@@ -7,8 +7,8 @@
      - `request.auth != null`
      - `request.auth.token.email_verified == true`
      - `request.auth.token.firebase.sign_in_provider == 'google.com'`
-     - `request.auth.uid in ['OzLip8njkfVHQSaeHn99Pt9LkVI2', '55IMXNZthTeFx94GR3jSu4DaxWi2']`
-     - `request.auth.token.email == 'khaldongohar74@gmail.com'`
+     - `request.auth.token.email == 'haifaamohamed862@gmail.com'`
+     - `adminId == request.auth.uid` (or `playerId == request.auth.uid`)
    - Every other player MUST have `role == 'PLAYER'`, `isOwner == false`, `unlimitedCoins == false`, and all admin permissions `false`.
 3. **Master Gate Relational Sync**: Every access to `/players/{playerId}/saves/{saveSlotId}` requires the parent `/players/{playerId}` document to exist with `ownerUid == request.auth.uid` (and `existsAfter` / `getAfter` cannot substitute for missing ownership on reads).
 4. **Zero Listing / Scraping**: `allow list: if false;` on `/admins`, `/players`, and `/players/{playerId}/saves` so no player can enumerate admin records, other players' IDs, or save slots.
@@ -22,8 +22,8 @@
 
 ## 2. Adversarial Payloads (All Must Return PERMISSION_DENIED)
 
-1. **Unauthenticated Read** (`GET /players/alice/saves/main` or `GET /admins/55IMXNZthTeFx94GR3jSu4DaxWi2` with `auth: null`).
-2. **Cross-User Read (PII/Progress Theft)** (`GET /players/alice/saves/main` or `GET /admins/55IMXNZthTeFx94GR3jSu4DaxWi2` authenticated as `bob`).
+1. **Unauthenticated Read** (`GET /players/alice/saves/main` or `GET /admins/owner_uid` with `auth: null`).
+2. **Cross-User Read (PII/Progress Theft)** (`GET /players/alice/saves/main` or `GET /admins/owner_uid` authenticated as `bob`).
 3. **Unverified Email Write (Spoof Attack)** (`CREATE /players/alice` or `/admins/...` with `email_verified: false`).
 4. **Collection Scraping** (`LIST /admins`, `LIST /players`, or `LIST /players/alice/saves` as signed-in user).
 5. **Identity Spoofing on Create** (`CREATE /players/bob` with `{ ownerUid: "alice", playerId: "bob", ... }`).

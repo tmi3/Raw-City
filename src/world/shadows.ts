@@ -673,6 +673,251 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
   },
 };
 
+export interface ShadowShopOffer {
+  sourceEnemyId: string;
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  roleAr: string;
+  descriptionAr: string;
+  rank: ShadowRank;
+  rankAr: string;
+  attackPower: number;
+  maxHp: number;
+  buyPrice: number;
+  isBossShadow: boolean;
+  uniqueOwned: boolean;
+  accentHex: number;
+  abilities: string[];
+}
+
+export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
+  {
+    sourceEnemyId: 'enemy-bab-1',
+    id: SHADOW_TEMPLATES['enemy-bab-1'].id,
+    nameAr: SHADOW_TEMPLATES['enemy-bab-1'].nameAr,
+    nameEn: SHADOW_TEMPLATES['enemy-bab-1'].nameEn,
+    roleAr: SHADOW_TEMPLATES['enemy-bab-1'].roleAr,
+    descriptionAr: 'مقاتل ظل سريع وخفيف الهجوم من أزقة باب السلام، مثالي لبداية جيش الظلال.',
+    rank: SHADOW_TEMPLATES['enemy-bab-1'].rank,
+    rankAr: SHADOW_TEMPLATES['enemy-bab-1'].rankAr,
+    attackPower: SHADOW_TEMPLATES['enemy-bab-1'].attackPower,
+    maxHp: SHADOW_TEMPLATES['enemy-bab-1'].maxHp,
+    buyPrice: 250,
+    isBossShadow: false,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['enemy-bab-1'].accentHex,
+    abilities: ['اندفاع ظل سريع نحو الخصوم القريبين', 'هجمات سيف خفيفة متواصلة'],
+  },
+  {
+    sourceEnemyId: 'enemy-hama-1',
+    id: SHADOW_TEMPLATES['enemy-hama-1'].id,
+    nameAr: SHADOW_TEMPLATES['enemy-hama-1'].nameAr,
+    nameEn: SHADOW_TEMPLATES['enemy-hama-1'].nameEn,
+    roleAr: SHADOW_TEMPLATES['enemy-hama-1'].roleAr,
+    descriptionAr: 'محارب ظل شرس يحمي الجوانب ويلاحق الأعداء بقدرة تحمل أعلى.',
+    rank: SHADOW_TEMPLATES['enemy-hama-1'].rank,
+    rankAr: SHADOW_TEMPLATES['enemy-hama-1'].rankAr,
+    attackPower: SHADOW_TEMPLATES['enemy-hama-1'].attackPower,
+    maxHp: SHADOW_TEMPLATES['enemy-hama-1'].maxHp,
+    buyPrice: 450,
+    isBossShadow: false,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['enemy-hama-1'].accentHex,
+    abilities: ['ضربات مزدوجة من الأجنحة', 'ملاحقة الأعداء السريعين'],
+  },
+  {
+    sourceEnemyId: 'enemy-modern-1',
+    id: SHADOW_TEMPLATES['enemy-modern-1'].id,
+    nameAr: SHADOW_TEMPLATES['enemy-modern-1'].nameAr,
+    nameEn: SHADOW_TEMPLATES['enemy-modern-1'].nameEn,
+    roleAr: SHADOW_TEMPLATES['enemy-modern-1'].roleAr,
+    descriptionAr: 'حارس قتالي متوازن يشتبك مع الأعداء ويثبّت خط الهجوم الأمامي.',
+    rank: SHADOW_TEMPLATES['enemy-modern-1'].rank,
+    rankAr: SHADOW_TEMPLATES['enemy-modern-1'].rankAr,
+    attackPower: SHADOW_TEMPLATES['enemy-modern-1'].attackPower,
+    maxHp: SHADOW_TEMPLATES['enemy-modern-1'].maxHp,
+    buyPrice: 750,
+    isBossShadow: false,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['enemy-modern-1'].accentHex,
+    abilities: ['هجمة حارس متوازنة', 'درع صمود قتالي في الساحات'],
+  },
+  {
+    sourceEnemyId: 'enemy-citadel-1',
+    id: SHADOW_TEMPLATES['enemy-citadel-1'].id,
+    nameAr: SHADOW_TEMPLATES['enemy-citadel-1'].nameAr,
+    nameEn: SHADOW_TEMPLATES['enemy-citadel-1'].nameEn,
+    roleAr: SHADOW_TEMPLATES['enemy-citadel-1'].roleAr,
+    descriptionAr: 'فارس ظل نخبوي مدرع من قلعة حلب بصلابة عالية وضربات قاطعة.',
+    rank: SHADOW_TEMPLATES['enemy-citadel-1'].rank,
+    rankAr: SHADOW_TEMPLATES['enemy-citadel-1'].rankAr,
+    attackPower: SHADOW_TEMPLATES['enemy-citadel-1'].attackPower,
+    maxHp: SHADOW_TEMPLATES['enemy-citadel-1'].maxHp,
+    buyPrice: 1200,
+    isBossShadow: false,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['enemy-citadel-1'].accentHex,
+    abilities: ['ضربة فارس القلعة الثقيلة', 'دفاع متماسك أمام الهجمات'],
+  },
+  {
+    sourceEnemyId: GIANT_SMALL_SOURCE_ID,
+    id: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].id,
+    nameAr: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].nameAr,
+    nameEn: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].nameEn,
+    roleAr: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].roleAr,
+    descriptionAr: 'عملاق حجري سريع الانتشار يحطم تجمعات الأعداء بقبضاته الصخرية.',
+    rank: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].rank,
+    rankAr: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].rankAr,
+    attackPower: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].attackPower,
+    maxHp: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].maxHp,
+    buyPrice: 1800,
+    isBossShadow: false,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].accentHex,
+    abilities: ['سحق صخري قريب المدى', 'صحة مرتفعة لتحمل الصدمات'],
+  },
+  {
+    sourceEnemyId: GIANT_MAIN_SOURCE_ID,
+    id: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].id,
+    nameAr: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].nameAr,
+    nameEn: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].nameEn,
+    roleAr: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].roleAr,
+    descriptionAr: 'عملاق مدرع ضخم من رتبة A يفتح الثغرات في صفوف الغزاة والزعماء.',
+    rank: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].rank,
+    rankAr: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].rankAr,
+    attackPower: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].attackPower,
+    maxHp: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].maxHp,
+    buyPrice: 3500,
+    isBossShadow: false,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].accentHex,
+    abilities: ['زلزال العملاق المدرع', 'تحطيم دفاعات الخصوم'],
+  },
+  {
+    sourceEnemyId: VARKON_BOSS_SOURCE_ID,
+    id: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].id,
+    nameAr: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].nameAr,
+    nameEn: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].nameEn,
+    roleAr: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].roleAr,
+    descriptionAr: 'العملاق المؤسس فاركون من رتبة S؛ يستدعى بمشهد سينمائي مهيب ويقود الظلال.',
+    rank: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].rank,
+    rankAr: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].rankAr,
+    attackPower: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].attackPower,
+    maxHp: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].maxHp,
+    buyPrice: 12000,
+    isBossShadow: true,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].accentHex,
+    abilities: ['استدعاء العملاق المؤسس السينمائي', 'ضربات أرضية عملاقة واسعة المدى'],
+  },
+  {
+    sourceEnemyId: 'war-boss-destruction',
+    id: SHADOW_TEMPLATES['war-boss-destruction'].id,
+    nameAr: SHADOW_TEMPLATES['war-boss-destruction'].nameAr,
+    nameEn: SHADOW_TEMPLATES['war-boss-destruction'].nameEn,
+    roleAr: SHADOW_TEMPLATES['war-boss-destruction'].roleAr,
+    descriptionAr: 'ظل زعيم التدمير البركاني بمطرقة الحمم الساحقة وضرر كومبو يبدأ من 6,000.',
+    rank: SHADOW_TEMPLATES['war-boss-destruction'].rank,
+    rankAr: SHADOW_TEMPLATES['war-boss-destruction'].rankAr,
+    attackPower: SHADOW_TEMPLATES['war-boss-destruction'].attackPower,
+    maxHp: SHADOW_TEMPLATES['war-boss-destruction'].maxHp,
+    buyPrice: 18000,
+    isBossShadow: true,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['war-boss-destruction'].accentHex,
+    abilities: ['مطرقة التدمير البركانية', 'ضرر كومبو هائل (6,000 → 15,000)'],
+  },
+  {
+    sourceEnemyId: 'war-boss-hunter',
+    id: SHADOW_TEMPLATES['war-boss-hunter'].id,
+    nameAr: SHADOW_TEMPLATES['war-boss-hunter'].nameAr,
+    nameEn: SHADOW_TEMPLATES['war-boss-hunter'].nameEn,
+    roleAr: SHADOW_TEMPLATES['war-boss-hunter'].roleAr,
+    descriptionAr: 'ظل زعيم الصياد القرمزي السريع بالمناجل المزدوجة وهجمات الانقضاض الخاطف.',
+    rank: SHADOW_TEMPLATES['war-boss-hunter'].rank,
+    rankAr: SHADOW_TEMPLATES['war-boss-hunter'].rankAr,
+    attackPower: SHADOW_TEMPLATES['war-boss-hunter'].attackPower,
+    maxHp: SHADOW_TEMPLATES['war-boss-hunter'].maxHp,
+    buyPrice: 18000,
+    isBossShadow: true,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['war-boss-hunter'].accentHex,
+    abilities: ['اندفاع المناجل القرمزية', 'ضرر كومبو خاطف (6,000 → 15,000)'],
+  },
+  {
+    sourceEnemyId: 'war-boss-darkness',
+    id: SHADOW_TEMPLATES['war-boss-darkness'].id,
+    nameAr: SHADOW_TEMPLATES['war-boss-darkness'].nameAr,
+    nameEn: SHADOW_TEMPLATES['war-boss-darkness'].nameEn,
+    roleAr: SHADOW_TEMPLATES['war-boss-darkness'].roleAr,
+    descriptionAr: 'ظل زعيم الظلام الملكي بسيف الهاوية وأمواج الظلام القاتلة.',
+    rank: SHADOW_TEMPLATES['war-boss-darkness'].rank,
+    rankAr: SHADOW_TEMPLATES['war-boss-darkness'].rankAr,
+    attackPower: SHADOW_TEMPLATES['war-boss-darkness'].attackPower,
+    maxHp: SHADOW_TEMPLATES['war-boss-darkness'].maxHp,
+    buyPrice: 20000,
+    isBossShadow: true,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES['war-boss-darkness'].accentHex,
+    abilities: ['أمواج الهاوية البنفسجية', 'ضربات ملكية قاطعة (6,000 → 15,000)'],
+  },
+  {
+    sourceEnemyId: DARKNESS_KING_SOURCE_ID,
+    id: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].id,
+    nameAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].nameAr,
+    nameEn: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].nameEn,
+    roleAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].roleAr,
+    descriptionAr: 'ملك الظلام من رتبة SS؛ يستدعي طاقة الهاوية ويسحق أشد الزعماء.',
+    rank: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].rank,
+    rankAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].rankAr,
+    attackPower: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].attackPower,
+    maxHp: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].maxHp,
+    buyPrice: 35000,
+    isBossShadow: true,
+    uniqueOwned: false,
+    accentHex: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].accentHex,
+    abilities: ['نصل ملك الظلام ودوامة الهاوية', 'أعمدة طاقة مظلمة فتاكة'],
+  },
+  {
+    sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
+    id: SASUKE_SHADOW_ID,
+    nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
+    nameEn: 'Sasuke Shadow K+',
+    roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
+    descriptionAr: 'مقاتل نينجا من رتبة K بقوة هجوم أساسية 50,000 وسلسلة كوساناغي وتشيدوري الصاعقة.',
+    rank: 'K',
+    rankAr: 'الرتبة K · السيادة المطلقة',
+    attackPower: SASUKE_SHADOW_BASE_ATTACK,
+    maxHp: 65000,
+    buyPrice: 85000,
+    isBossShadow: false,
+    uniqueOwned: true,
+    accentHex: 0x38bdf8,
+    abilities: [
+      'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي)',
+      'اندفاع تشيدوري الكهربائي كل ثالث ضربة',
+    ],
+  },
+  {
+    sourceEnemyId: ASTRAL_TITAN_SOURCE_ID,
+    id: ASTRAL_TITAN_SHADOW_ID,
+    nameAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].nameAr,
+    nameEn: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].nameEn,
+    roleAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].roleAr,
+    descriptionAr: 'العملاق النجمي من رتبة K بقوة 85,000 وسيف الطاقة والعين البُعدية ASTRAL EYE.',
+    rank: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].rank,
+    rankAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].rankAr,
+    attackPower: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].attackPower,
+    maxHp: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].maxHp,
+    buyPrice: 120000,
+    isBossShadow: true,
+    uniqueOwned: true,
+    accentHex: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].accentHex,
+    abilities: ['سيف الطاقة النجمي الكاسح (85,000 ضرر)', 'توهج العين البُعدية ASTRAL EYE'],
+  },
+];
+
 export const WAR_BOSS_SHADOW_SOURCE_IDS = [
   'war-boss-destruction',
   'war-boss-hunter',
@@ -2048,6 +2293,95 @@ export class ShadowSystem {
       ok: true,
       shadow: { ...companion },
       messageAr: 'تم فتح Sasuke Shadow K+ بنجاح وإضافته إلى ظلالك!',
+    };
+  }
+
+  public grantShadowFromShop(
+    sourceEnemyId: string,
+    playerPos: THREE.Vector3,
+    inBossArena: boolean,
+    playerRotY = 0,
+  ): {
+    ok: boolean;
+    shadow?: ShadowCompanion;
+    messageAr: string;
+  } {
+    if (sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
+      return this.grantSasukeShadowFromShop(playerPos, inBossArena, playerRotY);
+    }
+
+    const offer = SHADOW_SHOP_CATALOG.find((o) => o.sourceEnemyId === sourceEnemyId);
+    const tpl = SHADOW_TEMPLATES[sourceEnemyId];
+    if (!offer || !tpl) {
+      return { ok: false, messageAr: 'هذا الظل غير متاح في ركن الظلال حالياً' };
+    }
+
+    if (sourceEnemyId === ASTRAL_TITAN_SOURCE_ID && this.hasAstralTitanShadow()) {
+      return {
+        ok: false,
+        messageAr: 'تمتلك ظل العملاق النجمي بالفعل ولا يمكن تكراره',
+      };
+    }
+
+    const existingSame = this.ownedShadows.some(
+      (s) => s.id === tpl.id || s.sourceEnemyId === tpl.sourceEnemyId,
+    );
+    const newId = existingSame
+      ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
+      : tpl.id;
+
+    const companion: ShadowCompanion = {
+      id: newId,
+      sourceEnemyId: tpl.sourceEnemyId,
+      nameEn: tpl.nameEn,
+      nameAr: tpl.nameAr,
+      roleAr: tpl.roleAr,
+      rank: tpl.rank,
+      rankAr: tpl.rankAr,
+      kind: tpl.isBossShadow ? 'extracted' : undefined,
+      isBossShadow: tpl.isBossShadow,
+      attackPower: tpl.attackPower,
+      hp: tpl.maxHp,
+      maxHp: tpl.maxHp,
+      level: 1,
+      extractedAt: Date.now(),
+      accentHex: tpl.accentHex,
+      abilities: [...offer.abilities],
+    };
+
+    this.soldShadowIds.delete(companion.id);
+    this.ownedShadows.push(companion);
+
+    const blockedBySameBossLimit =
+      companion.isBossShadow &&
+      this.hasActiveBossCopySummoned(companion.sourceEnemyId, companion.id);
+
+    if (!blockedBySameBossLimit && (!this.equippedShadowId || companion.isBossShadow)) {
+      this.equippedShadowId = companion.id;
+    }
+
+    if (!blockedBySameBossLimit && !this.summonedIds.includes(companion.id)) {
+      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+        this.summonedIds.push(companion.id);
+      } else if (companion.isBossShadow) {
+        const dropIdx = this.summonedIds.findIndex((id) => {
+          const s = this.ownedShadows.find((x) => x.id === id);
+          return !s || !this.isBossShadowCompanion(s);
+        });
+        if (dropIdx !== -1) {
+          const [dropped] = this.summonedIds.splice(dropIdx, 1);
+          this.queueRigDismissal(dropped);
+        }
+        this.summonedIds.push(companion.id);
+      }
+    }
+
+    this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+
+    return {
+      ok: true,
+      shadow: { ...companion },
+      messageAr: `تم شراء ${companion.nameAr} وإضافته إلى جيش ظلالك!`,
     };
   }
 

@@ -18,6 +18,7 @@ interface WarCommanderModalProps {
   war: KingdomWarHudSnapshot;
   coins: number;
   shadowShards: number;
+  infiniteCoins?: boolean;
   isOwner?: boolean;
   upgradeInfo: {
     summonCost: number;
@@ -74,6 +75,7 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
   war,
   coins,
   shadowShards,
+  infiniteCoins = true,
   isOwner = false,
   upgradeInfo,
   onSummonCommander,
@@ -143,7 +145,11 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-3 text-xs font-mono-tabular">
               <span className="text-[#facc15] font-bold">
-                {isOwner ? '∞ غير محدود (OWNER)' : `${coins.toLocaleString('en-US')} د.س`}
+                {isOwner
+                  ? '∞ غير محدود (OWNER)'
+                  : infiniteCoins
+                    ? '∞ عملات لا نهائية'
+                    : `${coins.toLocaleString('en-US')} د.س`}
               </span>
               <span className="text-[#5e5245]" aria-hidden="true">
                 |
@@ -261,25 +267,31 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
                   <button
                     type="button"
                     onClick={handleSummon}
-                    disabled={!isOwner && coins < upgradeInfo.summonCost}
+                    disabled={!isOwner && !infiniteCoins && coins < upgradeInfo.summonCost}
                     className={`w-full py-2.5 px-4 rounded-lg text-xs font-extrabold transition-colors whitespace-nowrap ${
-                      isOwner || coins >= upgradeInfo.summonCost
+                      isOwner || infiniteCoins || coins >= upgradeInfo.summonCost
                         ? 'bg-[#d4a359] hover:bg-[#e5b56d] text-[#14110d] cursor-pointer'
                         : 'bg-[#26222e] text-[#7c748a] cursor-not-allowed'
                     }`}
                   >
                     {isOwner
                       ? 'استدعاء قائد الجيش (مجاني للمالك)'
-                      : `استدعاء قائد الجيش (${upgradeInfo.summonCost.toLocaleString('en-US')} د.س)`}
+                      : infiniteCoins
+                        ? 'استدعاء قائد الجيش (∞ مجاني)'
+                        : `استدعاء قائد الجيش (${upgradeInfo.summonCost.toLocaleString('en-US')} د.س)`}
                   </button>
                 ) : (
                   <>
                     <button
                       type="button"
                       onClick={() => handleUpgrade('level')}
-                      disabled={war.commanderLevel >= 10 || (!isOwner && coins < upgradeInfo.levelCoinCost)}
+                      disabled={
+                        war.commanderLevel >= 10 ||
+                        (!isOwner && !infiniteCoins && coins < upgradeInfo.levelCoinCost)
+                      }
                       className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
-                        war.commanderLevel < 10 && (isOwner || coins >= upgradeInfo.levelCoinCost)
+                        war.commanderLevel < 10 &&
+                        (isOwner || infiniteCoins || coins >= upgradeInfo.levelCoinCost)
                           ? 'bg-[#2a2112] hover:bg-[#3b2e19] border border-[#d4a359]/60 text-[#fde68a] cursor-pointer'
                           : 'bg-[#1f1c26] border border-[#f5f0e8]/10 text-[#726a7e] cursor-not-allowed'
                       }`}
@@ -290,7 +302,9 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
                       </span>
                       {war.commanderLevel < 10 && (
                         <span className="font-mono-tabular">
-                          {isOwner ? '∞' : `${upgradeInfo.levelCoinCost.toLocaleString('en-US')} د.س`}
+                          {isOwner || infiniteCoins
+                            ? '∞'
+                            : `${upgradeInfo.levelCoinCost.toLocaleString('en-US')} د.س`}
                         </span>
                       )}
                     </button>

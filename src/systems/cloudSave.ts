@@ -52,7 +52,7 @@ import {
 } from './storage';
 import { createDefaultRandomGateState } from '../world/randomGates';
 import {
-  getAllCatalogSwordsAndHoodies,
+  getAllCatalogItems,
   syncOwnerCatalogInventory,
 } from '../world/items';
 import {
@@ -680,6 +680,75 @@ export function subscribeToCloudAuth(
   });
 }
 
+export function formatGoogleAuthError(error: unknown): {
+  cancelled: boolean;
+  code: string;
+  messageAr: string;
+} {
+  const code =
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code
+      : '';
+  const rawMsg = error instanceof Error ? error.message : String(error ?? '');
+  const combined = `${code} ${rawMsg}`.toLowerCase();
+
+  if (
+    combined.includes('popup-closed-by-user') ||
+    combined.includes('cancelled-popup-request')
+  ) {
+    return { cancelled: true, code, messageAr: '' };
+  }
+
+  if (combined.includes('unauthorized-domain')) {
+    const host =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : '';
+    return {
+      cancelled: false,
+      code: code || 'auth/unauthorized-domain',
+      messageAr: host
+        ? `النطاق (${host}) غير مصرح به في Firebase Auth — أضفه إلى Authorized domains أو اربط مشروع Firebase جديداً للتطبيق.`
+        : 'النطاق الحالي غير مصرح به في إعدادات Firebase Auth.',
+    };
+  }
+
+  if (combined.includes('popup-blocked')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/popup-blocked',
+      messageAr: 'حظر المتصفح نافذة تسجيل الدخول المنبثقة — يرجى السماح بالنوافذ المنبثقة ثم المحاولة مجدداً.',
+    };
+  }
+
+  if (combined.includes('operation-not-allowed')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/operation-not-allowed',
+      messageAr: 'تسجيل الدخول عبر Google غير مفعّل في مشروع Firebase الحالي.',
+    };
+  }
+
+  if (combined.includes('network-request-failed')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/network-request-failed',
+      messageAr: 'تعذر الاتصال بخوادم Google — تحقق من اتصالك بالإنترنت ثم حاول مجدداً.',
+    };
+  }
+
+  return {
+    cancelled: false,
+    code,
+    messageAr: code
+      ? `تعذر تسجيل الدخول عبر Google (${code}). حاول مرة أخرى.`
+      : 'تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.',
+  };
+}
+
 export async function signInWithGoogleCloud(): Promise<CloudUserIdentity> {
   if (!auth || !googleProvider || !isFirebaseConfigured) {
     throw new Error('إعدادات Firebase السحابية غير مكتملة.');
@@ -1283,7 +1352,7 @@ export async function reconcileMainSaveOnSignIn(
       isVerifiedFirebaseOwner(auth.currentUser);
 
     if (isOwnerSession) {
-      const catalogIds = getAllCatalogSwordsAndHoodies().map((item) => item.id);
+      const catalogIds = getAllCatalogItems().map((item) => item.id);
       void syncOwnerAdminDocInFirestore(auth?.currentUser, catalogIds).catch(() => false);
     }
 
@@ -1314,7 +1383,7 @@ export async function reconcileMainSaveOnSignIn(
           hasCloudBackup,
           migratedLocalToCloud: !mainSlot.exists,
           settings: res.save.settings ?? ownerSettings,
-          messageAr: `تم تفعيل حساب المالك ومزامنة ${catalogSync.syncedIds.length} سيفاً وهودياً تلقائياً`,
+          messageAr: `تم تفعيل حساب المالك ومزامنة ${catalogSync.syncedIds.length} عنصراً ومورداً تلقائياً`,
         };
       }
 
@@ -1340,6 +1409,7 @@ export async function reconcileMainSaveOnSignIn(
     }
 
     let resolvedChosen = decision.chosen;
+    let ownerCatalogChanged = false;
     let ownerCatalogAddedCount = 0;
     if (isOwnerSession) {
       const catalogSync = syncOwnerCatalogInventory(resolvedChosen.inventory);
@@ -1348,11 +1418,12 @@ export async function reconcileMainSaveOnSignIn(
           ...resolvedChosen,
           inventory: catalogSync.inventory,
         };
+        ownerCatalogChanged = true;
         ownerCatalogAddedCount = catalogSync.addedItems.length;
       }
     }
 
-    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogAddedCount > 0) {
+    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged) {
       const mergedSettings = normalizeSettings(
         decision.source === 'local'
           ? (resolvedChosen.settings ?? fallbackSettings)
@@ -1383,12 +1454,13 @@ export async function reconcileMainSaveOnSignIn(
         hasCloudBackup,
         migratedLocalToCloud: !mainSlot.exists,
         settings: res.save.settings ?? mergedSettings,
-        messageAr:
-          ownerCatalogAddedCount > 0
-            ? `تمت مزامنة حساب المالك وإضافة ${ownerCatalogAddedCount} عنصر جديد إلى الحقيبة`
-            : !mainSlot.exists
-              ? 'تم نقل تقدمك الحالي إلى الحفظ السحابي الدائم بنجاح'
-              : 'تمت مزامنة أحدث تقدمك إلى السحابة',
+        messageAr: ownerCatalogChanged
+          ? ownerCatalogAddedCount > 0
+            ? `تمت مزامنة حساب المالك وإضافة ${ownerCatalogAddedCount} عنصر ومورد إلى الحقيبة`
+            : 'تمت مزامنة موارد وعناصر حساب المالك في الحقيبة'
+          : !mainSlot.exists
+            ? 'تم نقل تقدمك الحالي إلى الحفظ السحابي الدائم بنجاح'
+            : 'تمت مزامنة أحدث تقدمك إلى السحابة',
       };
     }
 

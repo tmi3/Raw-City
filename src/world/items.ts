@@ -1365,6 +1365,15 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
     KEBAB_ID,
   ],
   hoodie: [
+    BASIC_SWORD_ID,
+    DAMASCUS_SWORD_ID,
+    CITADEL_SABRE_ID,
+    BROOKS_SWORD_ID,
+    VOID_DESTROYER_SWORD_ID,
+    BASIC_HOODIE_ID,
+    ALEPPO_HOODIE_ID,
+    DAMASCUS_ROYAL_HOODIE_ID,
+    CITADEL_WARDEN_HOODIE_ID,
     PRO_HOODIE_ID,
   ],
   clothing: [
@@ -1378,6 +1387,7 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
     SWIFT_SHOES_ID,
     CITADEL_GREAVES_ID,
   ],
+  shadows: [],
   upgrade: [],
   market: [
     VOID_DESTROYER_SWORD_ID,
@@ -1390,18 +1400,23 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
   ],
 };
 
+function isStackableResourceCategory(category: GameItem['category']): boolean {
+  return category === 'food' || category === 'material' || category === 'other';
+}
+
 function cloneCatalogItemForInventory(template: GameItem): GameItem {
+  const minQty = isStackableResourceCategory(template.category) ? 10 : 1;
   return {
     ...template,
     stats: { ...template.stats },
     specialAbility: template.specialAbility ? { ...template.specialAbility } : null,
-    quantity: Math.max(1, template.quantity || 1),
+    quantity: Math.max(minQty, template.quantity || 1),
   };
 }
 
 /**
  * Dynamically collects every sword and hoodie currently present in ITEM_CATALOG
- * or SHOP_INVENTORIES, ensuring future swords and hoodies are included automatically.
+ * or SHOP_INVENTORIES.
  */
 export function getAllCatalogSwordsAndHoodies(): GameItem[] {
   const seen = new Set<string>();
@@ -1428,8 +1443,34 @@ export function getAllCatalogSwordsAndHoodies(): GameItem[] {
 }
 
 /**
- * Automatically grants every current and future catalog sword & hoodie to the verified OWNER
- * without removing or overwriting any existing owned/upgraded items.
+ * Dynamically collects EVERY item and resource released in the game across all
+ * categories (swords, hoodies, crowns, shirts, pants, shoes, food, materials, other).
+ */
+export function getAllCatalogItems(): GameItem[] {
+  const seen = new Set<string>();
+  const collected: GameItem[] = [];
+
+  const register = (item: GameItem | undefined) => {
+    if (!item || seen.has(item.id)) return;
+    seen.add(item.id);
+    collected.push(item);
+  };
+
+  for (const item of Object.values(ITEM_CATALOG)) {
+    register(item);
+  }
+  for (const ids of Object.values(SHOP_INVENTORIES)) {
+    for (const id of ids) {
+      register(ITEM_CATALOG[id]);
+    }
+  }
+
+  return collected;
+}
+
+/**
+ * Automatically grants every current and future game item & resource to the verified OWNER
+ * without removing or overwriting any existing owned/upgraded equipment.
  */
 export function syncOwnerCatalogInventory(existingInventory: GameItem[]): {
   inventory: GameItem[];
@@ -1442,28 +1483,116 @@ export function syncOwnerCatalogInventory(existingInventory: GameItem[]): {
     stats: { ...item.stats },
     specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
   }));
-  const ownedIds = new Set(next.map((item) => item.id));
-  const catalogItems = getAllCatalogSwordsAndHoodies();
+  const ownedById = new Map<string, GameItem>();
+  for (const item of next) {
+    if (!ownedById.has(item.id)) {
+      ownedById.set(item.id, item);
+    }
+  }
+
+  const catalogItems = getAllCatalogItems();
   const addedItems: GameItem[] = [];
+  let updatedStackQty = false;
 
   for (const template of catalogItems) {
-    if (ownedIds.has(template.id)) continue;
+    const existing = ownedById.get(template.id);
+    if (existing) {
+      if (isStackableResourceCategory(existing.category) && (existing.quantity ?? 1) < 10) {
+        existing.quantity = 10;
+        updatedStackQty = true;
+      }
+      continue;
+    }
     if (next.length >= 250) break;
     const cloned = cloneCatalogItemForInventory(template);
     next.push(cloned);
-    ownedIds.add(cloned.id);
+    ownedById.set(cloned.id, cloned);
     addedItems.push(cloned);
   }
 
   const syncedIds = catalogItems
-    .filter((item) => ownedIds.has(item.id))
+    .filter((item) => ownedById.has(item.id))
     .map((item) => item.id);
 
   return {
     inventory: next,
     addedItems,
     syncedIds,
-    changed: addedItems.length > 0,
+    changed: addedItems.length > 0 || updatedStackQty,
+  };
+}
+
+/**
+ * Dynamically collects every item currently available across all city shops
+ * (food, hoodies, clothing, market, upgrade, and any future shop categories).
+ */
+export function getAllShopItems(): GameItem[] {
+  const seen = new Set<string>();
+  const collected: GameItem[] = [];
+
+  for (const ids of Object.values(SHOP_INVENTORIES)) {
+    for (const id of ids) {
+      const item = ITEM_CATALOG[id];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      collected.push(item);
+    }
+  }
+
+  return collected;
+}
+
+/**
+ * Automatically adds every item sold in city shops (current and future) into
+ * the player's inventory while preserving existing items and upgrade levels.
+ */
+export function syncShopCatalogInventory(existingInventory: GameItem[]): {
+  inventory: GameItem[];
+  addedItems: GameItem[];
+  syncedIds: string[];
+  changed: boolean;
+} {
+  const next = existingInventory.map((item) => ({
+    ...item,
+    stats: { ...item.stats },
+    specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
+  }));
+  const ownedById = new Map<string, GameItem>();
+  for (const item of next) {
+    if (!ownedById.has(item.id)) {
+      ownedById.set(item.id, item);
+    }
+  }
+
+  const shopItems = getAllShopItems();
+  const addedItems: GameItem[] = [];
+  let updatedStackQty = false;
+
+  for (const template of shopItems) {
+    const existing = ownedById.get(template.id);
+    if (existing) {
+      if (isStackableResourceCategory(existing.category) && (existing.quantity ?? 1) < 10) {
+        existing.quantity = 10;
+        updatedStackQty = true;
+      }
+      continue;
+    }
+    if (next.length >= 250) break;
+    const cloned = cloneCatalogItemForInventory(template);
+    next.push(cloned);
+    ownedById.set(cloned.id, cloned);
+    addedItems.push(cloned);
+  }
+
+  const syncedIds = shopItems
+    .filter((item) => ownedById.has(item.id))
+    .map((item) => item.id);
+
+  return {
+    inventory: next,
+    addedItems,
+    syncedIds,
+    changed: addedItems.length > 0 || updatedStackQty,
   };
 }
 

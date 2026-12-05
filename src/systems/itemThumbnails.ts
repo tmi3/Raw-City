@@ -1304,3 +1304,90 @@ export function getItemImageUrl(itemId: string): string {
   cache.set(itemId, url);
   return url;
 }
+
+export function getShadowImageUrl(sourceId: string, rank: string, accentHex: number): string {
+  const key = `shadow:${sourceId}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  if (typeof document === 'undefined') return '';
+  const [canvas, ctx] = makeCtx();
+  const hex = `#${accentHex.toString(16).padStart(6, '0')}`;
+
+  // Dark abyssal purple-black backdrop
+  const bg = ctx.createRadialGradient(80, 74, 8, 80, 80, 96);
+  bg.addColorStop(0, `${hex}66`);
+  bg.addColorStop(0.55, '#190f2b');
+  bg.addColorStop(1, '#08060e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 160, 160);
+
+  ctx.strokeStyle = 'rgba(168, 85, 247, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(4, 4, 152, 152);
+
+  // Outer glowing shadow summoning seal
+  ctx.strokeStyle = hex;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(80, 82, 52, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(233, 213, 255, 0.32)';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.arc(80, 82, 43, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Shadow warrior silhouette
+  ctx.fillStyle = '#090710';
+  ctx.beginPath();
+  ctx.moveTo(46, 134);
+  ctx.lineTo(56, 78);
+  ctx.lineTo(48, 66);
+  ctx.lineTo(66, 56);
+  ctx.lineTo(68, 42);
+  ctx.lineTo(80, 32);
+  ctx.lineTo(92, 42);
+  ctx.lineTo(94, 56);
+  ctx.lineTo(112, 66);
+  ctx.lineTo(104, 78);
+  ctx.lineTo(114, 134);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = hex;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Glowing twin eyes
+  ctx.fillStyle = sourceId === 'sasuke-boss' ? '#ef4444' : '#e9d5ff';
+  ctx.shadowColor = hex;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.ellipse(73, 51, 4.5, 2.3, -0.15, 0, Math.PI * 2);
+  ctx.ellipse(87, 51, 4.5, 2.3, 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Rank crest badge at top-right
+  ctx.fillStyle = 'rgba(13, 8, 24, 0.92)';
+  ctx.strokeStyle = hex;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(108, 12, 38, 24, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8f6ff';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(rank, 127, 25);
+
+  const url = canvas.toDataURL('image/png');
+  cache.set(key, url);
+  return url;
+}

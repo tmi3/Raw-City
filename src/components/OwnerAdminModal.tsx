@@ -100,9 +100,9 @@ export const OwnerAdminModal: React.FC<OwnerAdminModalProps> = ({
                 <span>ترسانة المالك التلقائية</span>
               </span>
               <span className="text-sm font-extrabold text-[#bae6fd] font-mono-tabular">
-                {syncedCatalogCount} سيف وهودي
+                {syncedCatalogCount} عنصر ومورد
               </span>
-              <span className="text-[10px] text-[#9e9484]">مزامنة تلقائية مع كل إضافة جديدة</span>
+              <span className="text-[10px] text-[#9e9484]">تشمل جميع السيوف والملابس والطعام والموارد</span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#181424] border border-[#a855f7]/30 flex flex-col gap-1">
@@ -190,7 +190,7 @@ export const OwnerAdminModal: React.FC<OwnerAdminModalProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <RefreshCw className="w-4 h-4 text-[#d4a359]" />
-                  <span>مزامنة جميع السيوف والهوديات الآن</span>
+                  <span>مزامنة جميع موارد وعناصر اللعبة الآن</span>
                 </span>
               </button>
             </div>

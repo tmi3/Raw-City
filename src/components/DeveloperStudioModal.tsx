@@ -1226,9 +1226,10 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
                           className="px-2.5 py-2 bg-[#0e0d0b] border border-[#f5f0e8]/15 rounded-lg text-xs text-[#f5f0e8]"
                         >
                           <option value="market">سوق ومهمات</option>
-                          <option value="food">مطعم وأطعمة</option>
-                          <option value="hoodie">دار سترات</option>
+                          <option value="food">ركن الطعام</option>
+                          <option value="hoodie">السيوف والهودي</option>
                           <option value="clothing">أزياء وملابس</option>
+                          <option value="shadows">ركن الظلال</option>
                           <option value="upgrade">ورشة تطوير</option>
                         </select>
                         <input

@@ -656,7 +656,7 @@ export interface FloatingDamageEvent {
   createdAt: number;
 }
 
-export type ShopType = 'food' | 'hoodie' | 'clothing' | 'upgrade' | 'market';
+export type ShopType = 'food' | 'hoodie' | 'clothing' | 'shadows' | 'upgrade' | 'market';
 
 export type BuildingInteractionKind =
   | 'shop'
@@ -914,6 +914,7 @@ export interface HudSnapshot {
   randomGate?: RandomGateHudSnapshot | null;
   voidSwordShopBanner?: string | null;
   maxComboSteps?: number;
+  infiniteCoins?: boolean;
   isOwnerAccount?: boolean;
   ownerGodMode?: boolean;
 }

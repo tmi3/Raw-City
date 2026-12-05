@@ -4,6 +4,7 @@ import {
   BASIC_SWORD_ID,
   BROOKS_SWORD_ID,
   CITADEL_SABRE_ID,
+  CITADEL_WARDEN_HOODIE_ID,
   createHoodieDisplayModel,
   createSwordModelById,
   DAMASCUS_SWORD_ID,
@@ -28,6 +29,17 @@ export interface BuildingMapMarker {
   npcNameAr?: string;
 }
 
+export interface InternalShopStation {
+  id: string;
+  shopType: ShopType;
+  sectionTitleAr: string;
+  npcId: string;
+  npcNameAr: string;
+  npcPos: THREE.Vector3;
+  promptPos: THREE.Vector3;
+  facingYaw: number;
+}
+
 interface InternalBuilding {
   id: string;
   nameAr: string;
@@ -37,6 +49,7 @@ interface InternalBuilding {
   cz: number;
   w: number;
   d: number;
+  wallH: number;
   floorY: number;
   facing: BuildingFacing;
   doorPos: THREE.Vector3;
@@ -49,6 +62,7 @@ interface InternalBuilding {
   npcId?: string;
   npcPos?: THREE.Vector3;
   npcNameAr?: string;
+  stations?: InternalShopStation[];
   bedPos?: THREE.Vector3;
   storagePos?: THREE.Vector3;
   altarPos?: THREE.Vector3;
@@ -61,34 +75,14 @@ interface InternalBuilding {
 
 export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
   {
-    id: 'bldg-food',
-    nameAr: 'مطعم الياسمين الدمشقي',
-    kind: 'food',
-    x: -13,
-    z: 31,
-    doorX: -13,
-    doorZ: 27,
-    npcNameAr: 'المعلم أبو صبحي',
-  },
-  {
     id: 'bldg-hoodie',
-    nameAr: 'دار السترات الحلبية',
+    nameAr: 'المتجر',
     kind: 'hoodie',
-    x: 13,
-    z: 31,
-    doorX: 13,
-    doorZ: 27,
-    npcNameAr: 'الأستاذ كريم',
-  },
-  {
-    id: 'bldg-clothing',
-    nameAr: 'بوتيك الشام للأزياء',
-    kind: 'clothing',
-    x: -29,
-    z: 31,
-    doorX: -29,
-    doorZ: 27,
-    npcNameAr: 'السيدة سلمى',
+    x: 19,
+    z: 34,
+    doorX: 19,
+    doorZ: 26,
+    npcNameAr: 'السيوف والهودي · الطعام · الظلال · الأزياء',
   },
   {
     id: 'bldg-upgrade',
@@ -104,10 +98,10 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     id: 'bldg-home',
     nameAr: 'دارك الدمشقية (المنزل)',
     kind: 'home',
-    x: 28,
-    z: 31,
-    doorX: 28,
-    doorZ: 27,
+    x: 39,
+    z: 33,
+    doorX: 39,
+    doorZ: 29,
   },
   {
     id: 'bldg-market',
@@ -153,6 +147,7 @@ export class CityBuildingsSystem {
   private evolutionGuardianBarrierMat: THREE.MeshBasicMaterial | null = null;
   private evolutionGuardianFlashTimer = 0;
   private commanderAltarRing: THREE.Mesh | null = null;
+  private shadowShopRing: THREE.Mesh | null = null;
   private elapsedAcc = 0;
 
   constructor(
@@ -247,6 +242,9 @@ export class CityBuildingsSystem {
       cz: number;
       w: number;
       d: number;
+      wallH?: number;
+      doorW?: number;
+      doorH?: number;
       floorY: number;
       facing: BuildingFacing;
       wallMat: THREE.Material;
@@ -256,10 +254,10 @@ export class CityBuildingsSystem {
       npcNameAr?: string;
     }): { group: THREE.Group; building: InternalBuilding; localToWorld: (lx: number, ly: number, lz: number) => THREE.Vector3 } => {
       const { id, nameAr, subtitleAr, signLatin, kind, cx, cz, w, d, floorY, facing, wallMat } = opts;
-      const wallH = 4.35;
+      const wallH = opts.wallH ?? 4.35;
       const wallT = 0.42;
-      const doorW = 2.45;
-      const doorH = 2.9;
+      const doorW = opts.doorW ?? 2.45;
+      const doorH = opts.doorH ?? 2.9;
 
       // Local coordinate frame: +Z is front (door side) before rotation!
       // Rotations from local (+Z front) to world facing:
@@ -348,9 +346,11 @@ export class CityBuildingsSystem {
       addPart(group, 0.22, doorH + 0.12, wallT + 0.18, -doorW * 0.5 - 0.08, floorY + doorH * 0.5, localD * 0.5 - wallT * 0.5, materials.limestoneTrim);
       addPart(group, 0.22, doorH + 0.12, wallT + 0.18, doorW * 0.5 + 0.08, floorY + doorH * 0.5, localD * 0.5 - wallT * 0.5, materials.limestoneTrim);
       if (sidePierW > 1.8) {
-        const winW = Math.min(2.1, sidePierW * 0.62);
-        addPart(group, winW, 1.55, 0.1, -pierOffsetX, floorY + 2.0, localD * 0.5 + 0.02, materials.modernGlass, false, false);
-        addPart(group, winW, 1.55, 0.1, pierOffsetX, floorY + 2.0, localD * 0.5 + 0.02, materials.modernGlass, false, false);
+        const winW = localW >= 18 ? Math.min(4.6, sidePierW * 0.54) : Math.min(2.1, sidePierW * 0.62);
+        const winH = localW >= 18 ? 2.15 : 1.55;
+        const winY = localW >= 18 ? floorY + 2.25 : floorY + 2.0;
+        addPart(group, winW, winH, 0.1, -pierOffsetX, winY, localD * 0.5 + 0.02, materials.modernGlass, false, false);
+        addPart(group, winW, winH, 0.1, pierOffsetX, winY, localD * 0.5 + 0.02, materials.modernGlass, false, false);
         // Colorful exterior flower boxes beneath storefront windows
         addPart(group, winW + 0.14, 0.28, 0.36, -pierOffsetX, floorY + 1.05, localD * 0.5 + 0.18, materials.plasterTerracotta);
         addPart(group, winW + 0.14, 0.28, 0.36, pierOffsetX, floorY + 1.05, localD * 0.5 + 0.18, materials.plasterTerracotta);
@@ -434,7 +434,10 @@ export class CityBuildingsSystem {
       // Bilingual shop sign above entrance
       const signTex = regTex(createSignTexture(nameAr, signLatin, opts.accentBg, opts.accentFg));
       const signMat = regMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }));
-      const sign = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(Math.min(5.0, localW - 1.2), 1.15)), signMat);
+      const sign = new THREE.Mesh(
+        regGeo(new THREE.PlaneGeometry(localW >= 18 ? 7.6 : Math.min(5.0, localW - 1.2), localW >= 18 ? 1.45 : 1.15)),
+        signMat,
+      );
       sign.position.set(0, floorY + wallH - 0.35, localD * 0.5 + 0.24);
       group.add(sign);
 
@@ -457,7 +460,7 @@ export class CityBuildingsSystem {
 
       const doorWorld = localToWorld(0, floorY, localD * 0.5);
       const outsideWorld = localToWorld(0, floorY, localD * 0.5 + 1.75);
-      const insideWorld = localToWorld(0, floorY, localD * 0.5 - 1.55);
+      const insideWorld = localToWorld(0, floorY, localD * 0.5 - 1.75);
 
       const interiorHalfX = (facing === 'E' || facing === 'W' ? localD : localW) * 0.5 - 0.35;
       const interiorHalfZ = (facing === 'E' || facing === 'W' ? localW : localD) * 0.5 - 0.35;
@@ -471,6 +474,7 @@ export class CityBuildingsSystem {
         cz,
         w,
         d,
+        wallH,
         floorY,
         facing,
         doorPos: doorWorld,
@@ -493,155 +497,249 @@ export class CityBuildingsSystem {
     };
 
     // =========================================================================
-    // 1. FOOD SHOP / RESTAURANT (-13, 31, facing North toward Sahat Al-Yasmin)
-    // =========================================================================
-    {
-      const { group, building, localToWorld } = createShell({
-        id: 'bldg-food',
-        nameAr: 'مطعم الياسمين الدمشقي',
-        subtitleAr: 'مأكولات شامية ومشروبات منعشة',
-        signLatin: 'AL-YASMIN RESTAURANT',
-        kind: 'food',
-        cx: -13,
-        cz: 31,
-        w: 9,
-        d: 8,
-        floorY: 0.16,
-        facing: 'N',
-        wallMat: materials.plasterTerracotta,
-        accentBg: '#3a1b14',
-        accentFg: '#ffd17a',
-        npcId: 'npc-keeper-food',
-        npcNameAr: 'المعلم أبو صبحي',
-      });
-      const fy = building.floorY;
-
-      // Kitchen service counter at back
-      addPart(group, 4.8, 1.05, 0.95, 0, fy + 0.525, -1.75, materials.woodDark);
-      addPart(group, 4.9, 0.1, 1.05, 0, fy + 1.08, -1.75, materials.limestoneTrim);
-      const cw = localToWorld(0, fy + 0.55, -1.75);
-      physics.addCenteredBox(cw.x, cw.y, cw.z, 4.8, 1.1, 1.0, 'solid', 'wood');
-
-      // Charcoal grill & brass pots behind counter
-      addPart(group, 1.6, 0.95, 0.8, -1.4, fy + 0.475, -3.05, materials.basaltDark);
-      addPart(group, 1.25, 0.08, 0.6, -1.4, fy + 0.98, -3.05, emberMat, false, false);
-      const pot = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.28, 0.22, 0.36, 12)), materials.brass);
-      pot.position.set(1.1, fy + 1.3, -1.75);
-      pot.castShadow = true;
-      group.add(pot);
-
-      // Two Damascene dining tables on left & right sides
-      for (const tx of [-2.75, 2.75]) {
-        addPart(group, 1.3, 0.78, 1.3, tx, fy + 0.39, 0.9, materials.woodDark);
-        const tw = localToWorld(tx, fy + 0.4, 0.9);
-        physics.addCenteredBox(tw.x, tw.y, tw.z, 1.3, 0.85, 1.3, 'solid', 'wood');
-        const tray = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.38, 0.34, 0.05, 12)), materials.brass);
-        tray.position.set(tx, fy + 0.81, 0.9);
-        group.add(tray);
-      }
-      building.npcPos = localToWorld(0, fy, -2.75);
-    }
-
-    // =========================================================================
-    // 2. HOODIE SHOP (13, 31, facing North toward Sahat Al-Yasmin)
+    // 1. GRAND UNIFIED STORE "المتجر" (19, 34, 24×16m, facing North)
+    //    Houses 4 corners: Swords & Hoodies | Food | Shadows | Clothing
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
         id: 'bldg-hoodie',
-        nameAr: 'دار السترات الحلبية',
-        subtitleAr: 'سترات قتالية وتقليدية بألوان متعددة',
-        signLatin: 'ALEPPO HOODIE STUDIO',
+        nameAr: 'المتجر',
+        subtitleAr: 'السيوف والهودي · الطعام · الظلال · الأزياء',
+        signLatin: 'AL-MATJAR · GRAND EMPORIUM',
         kind: 'hoodie',
-        cx: 13,
-        cz: 31,
-        w: 9,
-        d: 8,
-        floorY: 0.16,
+        cx: 19,
+        cz: 34,
+        w: 24,
+        d: 16,
+        wallH: 5.4,
+        doorW: 3.6,
+        doorH: 3.4,
+        floorY: 0.18,
         facing: 'N',
         wallMat: materials.plasterSage,
-        accentBg: '#16272a',
-        accentFg: '#f2cc78',
-        npcId: 'npc-keeper-hoodie',
-        npcNameAr: 'الأستاذ كريم',
+        accentBg: '#120a24',
+        accentFg: '#f5d078',
       });
       const fy = building.floorY;
+      const wallH = building.wallH;
 
-      // Sales counter
-      addPart(group, 4.0, 1.0, 0.9, 0, fy + 0.5, -1.85, materials.woodDark);
-      const cw = localToWorld(0, fy + 0.5, -1.85);
-      physics.addCenteredBox(cw.x, cw.y, cw.z, 4.0, 1.05, 0.95, 'solid', 'wood');
+      const shadowObsidianMat = regMat(
+        new THREE.MeshStandardMaterial({ color: 0x161124, roughness: 0.45, metalness: 0.35 }),
+      );
+      const shadowPurpleMat = regMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xa855f7,
+          emissive: 0x9333ea,
+          emissiveIntensity: 1.75,
+          roughness: 0.25,
+        }),
+      );
 
-      // Hoodie Display Pedestals showcasing the new Pro Hoodie
-      const hoodieDisplaySpecs: Array<{ id: string; x: number; z: number }> = [
-        { id: PRO_HOODIE_ID, x: -2.8, z: -0.4 },
-        { id: PRO_HOODIE_ID, x: -2.8, z: 1.5 },
-        { id: PRO_HOODIE_ID, x: 2.8, z: -0.4 },
-        { id: PRO_HOODIE_ID, x: 2.8, z: 1.5 },
-      ];
-      for (const spec of hoodieDisplaySpecs) {
+      // Central grand aisle carpet & 4 extra brass pendant ceiling lamps over the 4 corners
+      addPart(group, 4.6, 0.03, 11.4, 0, fy + 0.015, 0.4, rugBorderMat, false, true);
+      addPart(group, 3.9, 0.04, 10.7, 0, fy + 0.02, 0.4, rugMat, false, true);
+      for (const [lx, lz] of [
+        [-6.4, -3.0],
+        [6.4, -3.0],
+        [-7.0, 2.8],
+        [7.0, 2.8],
+      ]) {
+        const stem = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.75, 8)), materials.brass);
+        stem.position.set(lx, fy + wallH - 0.38, lz);
+        group.add(stem);
+        const shade = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.36, 0.5, 0.3, 8)), ceilingLampMat);
+        shade.position.set(lx, fy + wallH - 0.78, lz);
+        group.add(shade);
+      }
+
+      const addSectionSign = (
+        ar: string,
+        en: string,
+        bg: string,
+        fg: string,
+        sx: number,
+        sy: number,
+        sz: number,
+        rotY = 0,
+      ) => {
+        const tex = regTex(createSignTexture(ar, en, bg, fg));
+        const mat = regMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+        const mesh = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(4.2, 1.05)), mat);
+        mesh.position.set(sx, sy, sz);
+        mesh.rotation.y = rotY;
+        group.add(mesh);
+      };
+
+      // -----------------------------------------------------------------------
+      // SECTION A (Back-Left): ركن السيوف والهودي (Swords & Hoodies)
+      // -----------------------------------------------------------------------
+      addPart(group, 4.6, 1.04, 0.95, -6.4, fy + 0.52, -3.4, materials.woodDark);
+      addPart(group, 4.7, 0.1, 1.05, -6.4, fy + 1.06, -3.4, materials.limestoneTrim);
+      const hCounter = localToWorld(-6.4, fy + 0.54, -3.4);
+      physics.addCenteredBox(hCounter.x, hCounter.y, hCounter.z, 4.65, 1.12, 1.0, 'solid', 'wood');
+      addSectionSign('ركن السيوف والهودي', 'SWORDS & HOODIES', '#16272a', '#f2cc78', -6.4, fy + 3.25, -7.52, 0);
+
+      for (const spec of [
+        { id: PRO_HOODIE_ID, x: -9.8, z: -1.7 },
+        { id: CITADEL_WARDEN_HOODIE_ID, x: -9.8, z: -4.7 },
+      ]) {
         addPart(group, 1.0, 0.82, 1.0, spec.x, fy + 0.41, spec.z, materials.limestoneTrim);
         const pw = localToWorld(spec.x, fy + 0.42, spec.z);
         physics.addCenteredBox(pw.x, pw.y, pw.z, 1.0, 0.9, 1.0, 'solid', 'stone');
         const hModel = createHoodieDisplayModel(spec.id, equipMaterials, this.geos);
         hModel.position.set(spec.x, fy + 1.05, spec.z);
-        hModel.scale.setScalar(1.2);
+        hModel.scale.setScalar(1.22);
         group.add(hModel);
       }
 
-      // Central woven carpet
-      addPart(group, 2.8, 0.03, 3.2, 0, fy + 0.015, 0.5, rugMat, false, true);
-      building.npcPos = localToWorld(0, fy, -2.8);
-    }
-
-    // =========================================================================
-    // 3. CLOTHING STORE (-29, 31, facing North near Souq Al-Harir)
-    // =========================================================================
-    {
-      const { group, building, localToWorld } = createShell({
-        id: 'bldg-clothing',
-        nameAr: 'بوتيك الشام للأزياء',
-        subtitleAr: 'قمصان، سراويل، وأحذية متناسقة',
-        signLatin: 'AL-SHAM CLOTHING BOUTIQUE',
-        kind: 'clothing',
-        cx: -29,
-        cz: 31,
-        w: 9,
-        d: 8,
-        floorY: 0.16,
-        facing: 'N',
-        wallMat: materials.plasterMutedBlue,
-        accentBg: '#1b2b3a',
-        accentFg: '#f5d288',
-        npcId: 'npc-keeper-clothing',
-        npcNameAr: 'السيدة سلمى',
+      addPart(group, 0.85, 0.86, 2.6, -3.2, fy + 0.43, -4.6, materials.woodDark);
+      const swStandW = localToWorld(-3.2, fy + 0.45, -4.6);
+      physics.addCenteredBox(swStandW.x, swStandW.y, swStandW.z, 0.9, 0.95, 2.6, 'solid', 'wood');
+      [BROOKS_SWORD_ID, DAMASCUS_SWORD_ID, CITADEL_SABRE_ID].forEach((sid, idx) => {
+        const s = createSwordModelById(sid, equipMaterials, this.geos);
+        s.position.set(-3.2, fy + 1.02, -5.3 + idx * 0.72);
+        s.rotation.z = 0.24;
+        group.add(s);
       });
-      const fy = building.floorY;
 
-      // Counter
-      addPart(group, 4.0, 1.0, 0.9, 0, fy + 0.5, -1.85, materials.woodDark);
-      const cw = localToWorld(0, fy + 0.5, -1.85);
-      physics.addCenteredBox(cw.x, cw.y, cw.z, 4.0, 1.05, 0.95, 'solid', 'wood');
+      // -----------------------------------------------------------------------
+      // SECTION B (Back-Right): ركن الظلال (Shadows Corner)
+      // -----------------------------------------------------------------------
+      const shadowRug = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(3.2, 3.3, 0.035, 24)),
+        shadowObsidianMat,
+      );
+      shadowRug.position.set(6.4, fy + 0.018, -3.4);
+      shadowRug.receiveShadow = true;
+      group.add(shadowRug);
 
-      // Left clothing rack (shirts & trousers)
-      addPart(group, 0.8, 1.8, 2.6, -2.9, fy + 0.9, 0.55, materials.woodDark);
-      addPart(group, 0.48, 0.85, 0.52, -2.85, fy + 1.15, -0.25, fabricIndigoMat);
-      addPart(group, 0.48, 0.85, 0.52, -2.85, fy + 1.15, 0.5, fabricCreamMat);
-      addPart(group, 0.48, 0.85, 0.52, -2.85, fy + 1.15, 1.25, fabricTealMat);
-      const rw1 = localToWorld(-2.9, fy + 0.9, 0.55);
-      physics.addCenteredBox(rw1.x, rw1.y, rw1.z, 0.85, 1.8, 2.6, 'solid', 'wood');
+      addPart(group, 4.6, 1.04, 0.95, 6.4, fy + 0.52, -3.4, shadowObsidianMat);
+      addPart(group, 4.72, 0.1, 1.04, 6.4, fy + 1.06, -3.4, shadowPurpleMat, false, false);
+      const shCounter = localToWorld(6.4, fy + 0.54, -3.4);
+      physics.addCenteredBox(shCounter.x, shCounter.y, shCounter.z, 4.65, 1.12, 1.0, 'solid', 'stone');
+      addSectionSign('ركن الظلال', 'SHADOWS SANCTUARY', '#140b24', '#d8b4fe', 6.4, fy + 3.25, -7.52, 0);
 
-      // Right shoe & folded fabric display + brass dressing mirror
-      addPart(group, 0.88, 1.15, 2.4, 2.85, fy + 0.575, 0.65, materials.woodDark);
-      addPart(group, 0.34, 0.2, 0.5, 2.8, fy + 1.25, 0.05, materials.basaltDark);
-      addPart(group, 0.34, 0.2, 0.5, 2.8, fy + 1.25, 0.9, materials.fabricAwningTeal);
-      const rw2 = localToWorld(2.85, fy + 0.6, 0.65);
-      physics.addCenteredBox(rw2.x, rw2.y, rw2.z, 0.92, 1.25, 2.4, 'solid', 'wood');
+      for (const [px, pz] of [
+        [3.3, -4.8],
+        [9.7, -4.8],
+      ]) {
+        addPart(group, 0.56, 2.4, 0.56, px, fy + 1.2, pz, shadowObsidianMat);
+        const gem = new THREE.Mesh(regGeo(new THREE.OctahedronGeometry(0.24, 0)), shadowPurpleMat);
+        gem.position.set(px, fy + 2.7, pz);
+        group.add(gem);
+        const pw = localToWorld(px, fy + 1.2, pz);
+        physics.addCenteredBox(pw.x, pw.y, pw.z, 0.62, 2.4, 0.62, 'solid', 'stone');
+      }
 
-      // Tall fitting mirror on back-right wall
-      addPart(group, 1.2, 2.2, 0.12, 2.75, fy + 1.25, -3.15, materials.brass);
-      addPart(group, 0.98, 1.98, 0.08, 2.75, fy + 1.25, -3.08, mirrorMat, false, false);
+      addPart(group, 1.1, 0.9, 1.1, 9.7, fy + 0.45, -1.7, shadowObsidianMat);
+      const shPedW = localToWorld(9.7, fy + 0.45, -1.7);
+      physics.addCenteredBox(shPedW.x, shPedW.y, shPedW.z, 1.12, 0.95, 1.12, 'solid', 'stone');
+      const shOrb = new THREE.Mesh(regGeo(new THREE.OctahedronGeometry(0.26, 0)), shadowPurpleMat);
+      shOrb.position.set(9.7, fy + 1.38, -1.7);
+      group.add(shOrb);
+      const shRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.56, 0.045, 8, 22)), shadowPurpleMat);
+      shRing.rotation.x = Math.PI * 0.42;
+      shRing.position.set(9.7, fy + 1.36, -1.7);
+      group.add(shRing);
+      this.shadowShopRing = shRing;
 
-      building.npcPos = localToWorld(0, fy, -2.8);
+      // -----------------------------------------------------------------------
+      // SECTION C (Front-Left): ركن الطعام (Food Corner)
+      // -----------------------------------------------------------------------
+      addPart(group, 0.95, 1.04, 4.4, -8.0, fy + 0.52, 2.6, materials.woodDark);
+      addPart(group, 1.05, 0.1, 4.5, -8.0, fy + 1.06, 2.6, materials.limestoneTrim);
+      const foodCounterW = localToWorld(-8.0, fy + 0.54, 2.6);
+      physics.addCenteredBox(foodCounterW.x, foodCounterW.y, foodCounterW.z, 1.0, 1.12, 4.45, 'solid', 'wood');
+      addSectionSign('ركن الطعام والمشروبات', 'FOOD & DRINKS', '#3a1b14', '#ffd17a', -11.52, fy + 3.15, 2.6, Math.PI / 2);
+
+      // Charcoal grill & brass pot
+      addPart(group, 0.85, 0.95, 1.6, -10.5, fy + 0.475, 4.0, materials.basaltDark);
+      addPart(group, 0.6, 0.08, 1.25, -10.5, fy + 0.98, 4.0, emberMat, false, false);
+      const grillW = localToWorld(-10.5, fy + 0.5, 4.0);
+      physics.addCenteredBox(grillW.x, grillW.y, grillW.z, 0.9, 1.0, 1.65, 'solid', 'stone');
+      const pot = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.28, 0.22, 0.36, 12)), materials.brass);
+      pot.position.set(-8.0, fy + 1.28, 1.4);
+      pot.castShadow = true;
+      group.add(pot);
+
+      // Damascene dining table
+      addPart(group, 1.4, 0.78, 1.4, -5.2, fy + 0.39, 5.6, materials.woodDark);
+      const tableW = localToWorld(-5.2, fy + 0.4, 5.6);
+      physics.addCenteredBox(tableW.x, tableW.y, tableW.z, 1.4, 0.85, 1.4, 'solid', 'wood');
+      const tray = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.4, 0.36, 0.05, 12)), materials.brass);
+      tray.position.set(-5.2, fy + 0.81, 5.6);
+      group.add(tray);
+
+      // -----------------------------------------------------------------------
+      // SECTION D (Front-Right): ركن الأزياء (Clothing & Outfits Corner)
+      // -----------------------------------------------------------------------
+      addPart(group, 0.95, 1.04, 4.4, 8.0, fy + 0.52, 2.6, materials.woodDark);
+      addPart(group, 1.05, 0.1, 4.5, 8.0, fy + 1.06, 2.6, materials.limestoneTrim);
+      const clothCounterW = localToWorld(8.0, fy + 0.54, 2.6);
+      physics.addCenteredBox(clothCounterW.x, clothCounterW.y, clothCounterW.z, 1.0, 1.12, 4.45, 'solid', 'wood');
+      addSectionSign('ركن الأزياء والملابس', 'FASHION & OUTFITS', '#1b2b3a', '#f5d288', 11.52, fy + 3.15, 2.6, -Math.PI / 2);
+
+      // Hanging garment rack
+      addPart(group, 2.6, 1.8, 0.8, 5.4, fy + 0.9, 5.6, materials.woodDark);
+      addPart(group, 0.52, 0.85, 0.48, 4.6, fy + 1.15, 5.6, fabricIndigoMat);
+      addPart(group, 0.52, 0.85, 0.48, 5.4, fy + 1.15, 5.6, fabricCreamMat);
+      addPart(group, 0.52, 0.85, 0.48, 6.2, fy + 1.15, 5.6, fabricTealMat);
+      const rackW = localToWorld(5.4, fy + 0.9, 5.6);
+      physics.addCenteredBox(rackW.x, rackW.y, rackW.z, 2.6, 1.8, 0.85, 'solid', 'wood');
+
+      // Shoe display shelf + brass dressing mirror on right wall
+      addPart(group, 1.6, 1.1, 0.85, 10.3, fy + 0.55, 0.2, materials.woodDark);
+      addPart(group, 0.5, 0.2, 0.34, 9.95, fy + 1.2, 0.2, materials.basaltDark);
+      addPart(group, 0.5, 0.2, 0.34, 10.65, fy + 1.2, 0.2, materials.fabricAwningTeal);
+      const shoeRackW = localToWorld(10.3, fy + 0.55, 0.2);
+      physics.addCenteredBox(shoeRackW.x, shoeRackW.y, shoeRackW.z, 1.6, 1.2, 0.88, 'solid', 'wood');
+
+      addPart(group, 0.12, 2.2, 1.2, 11.46, fy + 1.35, -0.4, materials.brass);
+      addPart(group, 0.08, 1.98, 0.98, 11.4, fy + 1.35, -0.4, mirrorMat, false, false);
+
+      // Register all 4 interior shop stations + NPCs
+      building.stations = [
+        {
+          id: 'bldg-hoodie-station-hoodie',
+          shopType: 'hoodie',
+          sectionTitleAr: 'ركن السيوف والهودي',
+          npcId: 'npc-keeper-hoodie',
+          npcNameAr: 'الأستاذ كريم',
+          npcPos: localToWorld(-6.4, fy, -5.2),
+          promptPos: localToWorld(-6.4, fy, -1.9),
+          facingYaw: Math.PI,
+        },
+        {
+          id: 'bldg-hoodie-station-shadows',
+          shopType: 'shadows',
+          sectionTitleAr: 'ركن الظلال',
+          npcId: 'npc-keeper-shadows',
+          npcNameAr: 'تاجر الظلال زيد',
+          npcPos: localToWorld(6.4, fy, -5.2),
+          promptPos: localToWorld(6.4, fy, -1.9),
+          facingYaw: Math.PI,
+        },
+        {
+          id: 'bldg-hoodie-station-food',
+          shopType: 'food',
+          sectionTitleAr: 'ركن الطعام',
+          npcId: 'npc-keeper-food',
+          npcNameAr: 'المعلم أبو صبحي',
+          npcPos: localToWorld(-9.7, fy, 2.6),
+          promptPos: localToWorld(-6.4, fy, 2.6),
+          facingYaw: -Math.PI / 2,
+        },
+        {
+          id: 'bldg-hoodie-station-clothing',
+          shopType: 'clothing',
+          sectionTitleAr: 'ركن الأزياء',
+          npcId: 'npc-keeper-clothing',
+          npcNameAr: 'السيدة سلمى',
+          npcPos: localToWorld(9.7, fy, 2.6),
+          promptPos: localToWorld(6.4, fy, 2.6),
+          facingYaw: Math.PI / 2,
+        },
+      ];
     }
 
     // =========================================================================
@@ -700,7 +798,7 @@ export class CityBuildingsSystem {
     }
 
     // =========================================================================
-    // 5. PLAYER HOME (28, 31, facing North toward Mosque Courtyard & Plaza)
+    // 5. PLAYER HOME (39, 33, facing North toward Mosque Courtyard & Plaza)
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
@@ -709,8 +807,8 @@ export class CityBuildingsSystem {
         subtitleAr: 'الراحة واستعادة الصحة وخزانة الملابس',
         signLatin: 'YOUR DAMASCUS HOME',
         kind: 'home',
-        cx: 28,
-        cz: 31,
+        cx: 39,
+        cz: 33,
         w: 9,
         d: 8,
         floorY: 0.16,
@@ -1071,6 +1169,19 @@ export class CityBuildingsSystem {
     }> = [];
 
     for (const b of this.buildings) {
+      if (b.stations && b.stations.length > 0) {
+        for (const st of b.stations) {
+          out.push({
+            npcId: st.npcId,
+            nameAr: st.npcNameAr,
+            shopType: st.shopType,
+            buildingNameAr: `${b.nameAr} · ${st.sectionTitleAr}`,
+            position: st.npcPos.clone(),
+            facingYaw: st.facingYaw,
+          });
+        }
+        continue;
+      }
       if (
         b.kind === 'home' ||
         b.kind === 'shadow_evolution' ||
@@ -1106,6 +1217,10 @@ export class CityBuildingsSystem {
     if (this.commanderAltarRing) {
       this.commanderAltarRing.rotation.z -= delta * 1.2;
       this.commanderAltarRing.rotation.y += delta * 0.65;
+    }
+    if (this.shadowShopRing) {
+      this.shadowShopRing.rotation.z += delta * 1.6;
+      this.shadowShopRing.rotation.y -= delta * 0.85;
     }
     if (this.evolutionGuardianGroup) {
       this.evolutionGuardianGroup.position.y = 0.18 + Math.sin(this.elapsedAcc * 1.9) * 0.04;
@@ -1161,7 +1276,7 @@ export class CityBuildingsSystem {
         playerPos.x <= b.interiorMaxX &&
         playerPos.z >= b.interiorMinZ &&
         playerPos.z <= b.interiorMaxZ &&
-        playerPos.y < b.floorY + 3.8
+        playerPos.y < b.floorY + b.wallH
       ) {
         return b;
       }
@@ -1221,6 +1336,29 @@ export class CityBuildingsSystem {
             buildingId: inside.id,
           };
         }
+      } else if (inside.stations && inside.stations.length > 0) {
+        let bestStation: InternalShopStation | null = null;
+        let bestDist = 3.4;
+        for (const st of inside.stations) {
+          const dPrompt = Math.hypot(playerPos.x - st.promptPos.x, playerPos.z - st.promptPos.z);
+          const dNpc = Math.hypot(playerPos.x - st.npcPos.x, playerPos.z - st.npcPos.z);
+          const d = Math.min(dPrompt, dNpc);
+          if (d < bestDist) {
+            bestDist = d;
+            bestStation = st;
+          }
+        }
+        if (bestStation) {
+          return {
+            id: bestStation.id,
+            kind: 'shop',
+            labelAr: `اضغط F · فتح ${bestStation.sectionTitleAr} (${bestStation.npcNameAr})`,
+            sublabelAr: inside.nameAr,
+            shopType: bestStation.shopType,
+            buildingId: inside.id,
+            npcId: bestStation.npcId,
+          };
+        }
       } else if (inside.npcPos && inside.npcId) {
         const dNpc = Math.hypot(playerPos.x - inside.npcPos.x, playerPos.z - inside.npcPos.z);
         if (dNpc < 3.8) {
@@ -1236,7 +1374,7 @@ export class CityBuildingsSystem {
         }
       }
 
-      if (Math.hypot(playerPos.x - inside.doorPos.x, playerPos.z - inside.doorPos.z) < 2.5) {
+      if (Math.hypot(playerPos.x - inside.doorPos.x, playerPos.z - inside.doorPos.z) < 2.7) {
         return {
           id: `${inside.id}-exit`,
           kind: 'door',

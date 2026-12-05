@@ -19,7 +19,6 @@ import {
   generateSecureAccessCode,
   hashPassword,
   OWNER_TRUSTED_EMAIL,
-  OWNER_TRUSTED_UID,
   requireRole,
   requireSession,
   signSessionToken,
@@ -278,12 +277,12 @@ async function startServer() {
     let ownerAccount = store.accounts.find(
       (a) =>
         a.email.toLowerCase() === OWNER_TRUSTED_EMAIL ||
-        a.id === `owner_${OWNER_TRUSTED_UID}`,
+        a.id === `owner_${check.uid}`,
     );
 
     if (!ownerAccount) {
       ownerAccount = {
-        id: `owner_${OWNER_TRUSTED_UID}`,
+        id: `owner_${check.uid}`,
         name: check.displayName,
         email: OWNER_TRUSTED_EMAIL,
         role: 'OWNER',

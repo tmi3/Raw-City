@@ -3,23 +3,43 @@ import {
   ArrowUpCircle,
   Award,
   Check,
+  ChevronDown,
   Coins,
+  Footprints,
+  Ghost,
+  Hammer,
   Heart,
+  Minus,
+  Package,
+  Plus,
+  Search,
   Shield,
+  Shirt,
+  ShoppingCart,
   Sparkles,
-  Store,
   Sword,
   Utensils,
   X,
 } from 'lucide-react';
-import { getItemImageUrl } from '../systems/itemThumbnails';
-import { CityMission, EquippedGear, GameItem, ItemCategory, ShopType } from '../types/game';
+import { getItemImageUrl, getShadowImageUrl } from '../systems/itemThumbnails';
+import {
+  CityMission,
+  EquippedGear,
+  GameItem,
+  ItemCategory,
+  ShadowCompanion,
+  ShadowRank,
+  ShopType,
+} from '../types/game';
 import {
   getUpgradePreview,
   ITEM_CATALOG,
+  JASMINE_TEA_ID,
+  QAMAR_DRINK_ID,
   SHOP_INVENTORIES,
   VOID_DESTROYER_SWORD_ID,
 } from '../world/items';
+import { SHADOW_SHOP_CATALOG, ShadowShopOffer } from '../world/shadows';
 
 interface ShopModalProps {
   shopType: ShopType;
@@ -31,20 +51,84 @@ interface ShopModalProps {
   maxHp: number;
   inventory: GameItem[];
   equipped: EquippedGear;
+  shadows?: ShadowCompanion[];
   missions: CityMission[];
+  infiniteCoins?: boolean;
   isOwner?: boolean;
-  onBuyItem: (itemId: string, consumeImmediately?: boolean) => void;
+  onBuyItem: (itemId: string, consumeImmediately?: boolean, quantity?: number) => void;
+  onBuyShadow?: (sourceId: string) => { ok: boolean; messageAr: string };
   onToggleEquip: (itemId: string) => void;
   onUpgradeItem: (itemId: string) => void;
   onClaimMission: (missionId: string) => void;
   onClose: () => void;
 }
 
+type SortMode = 'default' | 'price-asc' | 'price-desc' | 'rarity-desc' | 'owned-first';
+
+type SidebarFilterId =
+  | 'all'
+  | 'missions'
+  | 'drinks'
+  | 'meals'
+  | 'rank-k'
+  | 'rank-ss-s'
+  | 'rank-a-b'
+  | 'rank-c-e'
+  | ItemCategory;
+
+interface SidebarEntry {
+  id: SidebarFilterId;
+  label: string;
+  count: number;
+}
+
+const UNIFIED_STORE_SECTIONS: Array<{
+  shopType: ShopType;
+  labelAr: string;
+  keeperNameAr: string;
+}> = [
+  { shopType: 'hoodie', labelAr: 'السيوف والهودي', keeperNameAr: 'الأستاذ كريم' },
+  { shopType: 'food', labelAr: 'الطعام والمشروبات', keeperNameAr: 'المعلم أبو صبحي' },
+  { shopType: 'clothing', labelAr: 'الأزياء والملابس', keeperNameAr: 'السيدة سلمى' },
+  { shopType: 'shadows', labelAr: 'ركن الظلال', keeperNameAr: 'تاجر الظلال زيد' },
+];
+
 const RARITY_COLOR: Record<string, string> = {
-  Common: 'text-[#c5bba9]',
-  Rare: 'text-[#69c6e8]',
-  Epic: 'text-[#f0b85b]',
-  Legendary: 'text-[#3de8ff]',
+  Common: 'text-[#b8b0cc]',
+  Rare: 'text-[#67d4f5]',
+  Epic: 'text-[#c084fc]',
+  Legendary: 'text-[#fbbf24]',
+};
+
+const RARITY_ORDER: Record<string, number> = {
+  Common: 1,
+  Rare: 2,
+  Epic: 3,
+  Legendary: 4,
+};
+
+const SHADOW_RANK_SCORE: Record<ShadowRank, number> = {
+  E: 1,
+  D: 2,
+  C: 3,
+  B: 4,
+  A: 5,
+  S: 6,
+  SS: 7,
+  SSS: 8,
+  K: 9,
+};
+
+const SHADOW_RANK_COLOR: Record<ShadowRank, string> = {
+  E: 'text-[#93c5fd]',
+  D: 'text-[#818cf8]',
+  C: 'text-[#a78bfa]',
+  B: 'text-[#c084fc]',
+  A: 'text-[#d8b4fe]',
+  S: 'text-[#fbbf24]',
+  SS: 'text-[#f472b6]',
+  SSS: 'text-[#fb7185]',
+  K: 'text-[#38bdf8]',
 };
 
 const CATEGORY_LABEL_AR: Record<ItemCategory, string> = {
@@ -56,8 +140,86 @@ const CATEGORY_LABEL_AR: Record<ItemCategory, string> = {
   sword: 'سيف',
   food: 'طعام',
   material: 'مادة تطوير',
-  other: 'غرض',
+  other: 'مورد',
 };
+
+const CATEGORY_PLURAL_AR: Record<ItemCategory, string> = {
+  hoodie: 'السترات',
+  crown: 'التيجان',
+  shirt: 'القمصان',
+  pants: 'السراويل',
+  shoes: 'الأحذية',
+  sword: 'السيوف والأسلحة',
+  food: 'الطعام والمشروبات',
+  material: 'مواد التطوير',
+  other: 'عناصر خاصة',
+};
+
+const DRINK_IDS = new Set<string>([JASMINE_TEA_ID, QAMAR_DRINK_ID]);
+
+function isDrinkItem(item: GameItem): boolean {
+  return item.category === 'food' && DRINK_IDS.has(item.id);
+}
+
+function getSectionIcon(shopType: ShopType): React.ReactNode {
+  const cls = 'w-4 h-4 shrink-0';
+  switch (shopType) {
+    case 'hoodie':
+      return <Sword className={cls} />;
+    case 'food':
+      return <Utensils className={cls} />;
+    case 'clothing':
+      return <Shirt className={cls} />;
+    case 'shadows':
+      return <Ghost className={cls} />;
+    default:
+      return <ShoppingCart className={cls} />;
+  }
+}
+
+function getCategoryIcon(id: SidebarFilterId): React.ReactNode {
+  const cls = 'w-4 h-4 shrink-0';
+  switch (id) {
+    case 'all':
+      return <Package className={cls} />;
+    case 'sword':
+      return <Sword className={cls} />;
+    case 'material':
+      return <Hammer className={cls} />;
+    case 'hoodie':
+    case 'crown':
+      return <Shield className={cls} />;
+    case 'shirt':
+    case 'pants':
+      return <Shirt className={cls} />;
+    case 'shoes':
+      return <Footprints className={cls} />;
+    case 'food':
+    case 'meals':
+    case 'drinks':
+      return <Utensils className={cls} />;
+    case 'missions':
+      return <Award className={cls} />;
+    case 'rank-k':
+    case 'rank-ss-s':
+    case 'rank-a-b':
+    case 'rank-c-e':
+      return <Ghost className={cls} />;
+    default:
+      return <Sparkles className={cls} />;
+  }
+}
+
+function getShortStatSummary(item: GameItem): string {
+  const parts: string[] = [];
+  if (item.stats.damage !== undefined) parts.push(`ضرر ${item.stats.damage.toLocaleString('en-US')}`);
+  if (item.stats.defense !== undefined) parts.push(`دفاع +${item.stats.defense}`);
+  if (item.stats.healHp !== undefined) parts.push(`+${item.stats.healHp} صحة`);
+  if (item.stats.upgradeBonus !== undefined) parts.push(`تطوير +${item.stats.upgradeBonus}`);
+  if (item.stats.speedBonusPct !== undefined) parts.push(`سرعة +${item.stats.speedBonusPct}%`);
+  if (parts.length === 0) return CATEGORY_LABEL_AR[item.category];
+  return parts.slice(0, 2).join(' · ');
+}
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   shopType,
@@ -69,48 +231,257 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   maxHp,
   inventory,
   equipped,
+  shadows = [],
   missions,
+  infiniteCoins = true,
   isOwner = false,
   onBuyItem,
+  onBuyShadow,
   onToggleEquip,
   onUpgradeItem,
   onClaimMission,
   onClose,
 }) => {
-  const [clothingFilter, setClothingFilter] = useState<'all' | 'shirt' | 'pants' | 'shoes'>('all');
-  const [marketTab, setMarketTab] = useState<'goods' | 'missions'>('goods');
+  const hasUnlimitedCoins = isOwner || infiniteCoins;
+  const isUnifiedGrandStore =
+    buildingNameAr === 'المتجر' ||
+    shopType === 'hoodie' ||
+    shopType === 'food' ||
+    shopType === 'clothing' ||
+    shopType === 'shadows';
+
+  const [activeShopType, setActiveShopType] = useState<ShopType>(shopType);
+  const [sidebarFilter, setSidebarFilter] = useState<SidebarFilterId>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('default');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [buyQuantity, setBuyQuantity] = useState<number>(1);
+  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
   const claimingMissionIdsRef = useRef<Set<string>>(new Set());
 
-  const catalogItems = useMemo(() => {
-    const ids = SHOP_INVENTORIES[shopType] ?? [];
-    const items = ids.map((id) => ITEM_CATALOG[id]).filter(Boolean);
-    if (shopType === 'clothing' && clothingFilter !== 'all') {
-      return items.filter((i) => i.category === clothingFilter);
-    }
-    return items;
-  }, [shopType, clothingFilter]);
-
-  const upgradableOwned = useMemo(
-    () => inventory.filter((i) => i.category === 'sword' || i.category === 'hoodie'),
-    [inventory],
-  );
-
-  const listItems = shopType === 'upgrade' ? upgradableOwned : catalogItems;
+  useEffect(() => {
+    setActiveShopType(shopType);
+  }, [shopType]);
 
   useEffect(() => {
-    if (listItems.length === 0) {
+    setSidebarFilter('all');
+    setSearchQuery('');
+    setSortMode('default');
+    setBuyQuantity(1);
+    setSelectedId(null);
+  }, [activeShopType]);
+
+  const activeSectionMeta = useMemo(
+    () => UNIFIED_STORE_SECTIONS.find((s) => s.shopType === activeShopType) ?? null,
+    [activeShopType],
+  );
+
+  const displayedTitleAr = isUnifiedGrandStore
+    ? `المتجر · ${activeSectionMeta?.labelAr ?? buildingNameAr}`
+    : buildingNameAr;
+  const displayedKeeperAr = isUnifiedGrandStore
+    ? (activeSectionMeta?.keeperNameAr ?? npcNameAr)
+    : npcNameAr;
+
+  const ownedShadowCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of shadows) {
+      const key = s.sourceEnemyId || s.id;
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  }, [shadows]);
+
+  const baseShopItems = useMemo(() => {
+    if (activeShopType === 'shadows') return [];
+    if (activeShopType === 'upgrade') {
+      return inventory.filter((i) => i.category === 'sword' || i.category === 'hoodie');
+    }
+    const ids = SHOP_INVENTORIES[activeShopType] ?? [];
+    return ids.map((id) => ITEM_CATALOG[id]).filter(Boolean);
+  }, [activeShopType, inventory]);
+
+  const sidebarEntries = useMemo<SidebarEntry[]>(() => {
+    if (activeShopType === 'shadows') {
+      const kCount = SHADOW_SHOP_CATALOG.filter((s) => s.rank === 'K').length;
+      const ssSCount = SHADOW_SHOP_CATALOG.filter((s) => s.rank === 'SS' || s.rank === 'S').length;
+      const abCount = SHADOW_SHOP_CATALOG.filter((s) => s.rank === 'A' || s.rank === 'B').length;
+      const ceCount = SHADOW_SHOP_CATALOG.filter(
+        (s) => s.rank === 'C' || s.rank === 'D' || s.rank === 'E',
+      ).length;
+      const entries: SidebarEntry[] = [
+        { id: 'all', label: 'كل الظلال', count: SHADOW_SHOP_CATALOG.length },
+      ];
+      if (kCount > 0) entries.push({ id: 'rank-k', label: 'الرتبة K · السيادة', count: kCount });
+      if (ssSCount > 0) entries.push({ id: 'rank-ss-s', label: 'رتبة SS و S', count: ssSCount });
+      if (abCount > 0) entries.push({ id: 'rank-a-b', label: 'رتبة A و B', count: abCount });
+      if (ceCount > 0) entries.push({ id: 'rank-c-e', label: 'رتبة C إلى E', count: ceCount });
+      return entries;
+    }
+
+    const entries: SidebarEntry[] = [
+      { id: 'all', label: 'الكل', count: baseShopItems.length },
+    ];
+
+    if (activeShopType === 'food') {
+      const mealCount = baseShopItems.filter((i) => !isDrinkItem(i)).length;
+      const drinkCount = baseShopItems.filter((i) => isDrinkItem(i)).length;
+      if (mealCount > 0) entries.push({ id: 'meals', label: 'الوجبات والحلويات', count: mealCount });
+      if (drinkCount > 0) entries.push({ id: 'drinks', label: 'المشروبات', count: drinkCount });
+    } else {
+      const categoryOrder: ItemCategory[] = [
+        'sword',
+        'hoodie',
+        'shirt',
+        'pants',
+        'shoes',
+        'crown',
+        'material',
+        'food',
+        'other',
+      ];
+      for (const cat of categoryOrder) {
+        const count = baseShopItems.filter((i) => i.category === cat).length;
+        if (count > 0) {
+          entries.push({ id: cat, label: CATEGORY_PLURAL_AR[cat], count });
+        }
+      }
+    }
+
+    if (activeShopType === 'market') {
+      entries.push({
+        id: 'missions',
+        label: 'مهمات المدينة',
+        count: missions.filter((m) => !m.completed).length,
+      });
+    }
+
+    return entries;
+  }, [baseShopItems, activeShopType, missions]);
+
+  const filteredItems = useMemo(() => {
+    if (activeShopType === 'shadows' || sidebarFilter === 'missions') return [];
+
+    let items = [...baseShopItems];
+
+    if (sidebarFilter === 'meals') {
+      items = items.filter((i) => !isDrinkItem(i));
+    } else if (sidebarFilter === 'drinks') {
+      items = items.filter((i) => isDrinkItem(i));
+    } else if (sidebarFilter !== 'all') {
+      items = items.filter((i) => i.category === sidebarFilter);
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      items = items.filter(
+        (i) =>
+          i.nameAr.toLowerCase().includes(q) ||
+          i.name.toLowerCase().includes(q) ||
+          i.descriptionAr.toLowerCase().includes(q) ||
+          CATEGORY_LABEL_AR[i.category].includes(q),
+      );
+    }
+
+    if (sortMode === 'price-asc') {
+      items.sort((a, b) => (a.buyPrice ?? a.sellPrice * 2) - (b.buyPrice ?? b.sellPrice * 2));
+    } else if (sortMode === 'price-desc') {
+      items.sort((a, b) => (b.buyPrice ?? b.sellPrice * 2) - (a.buyPrice ?? a.sellPrice * 2));
+    } else if (sortMode === 'rarity-desc') {
+      items.sort((a, b) => (RARITY_ORDER[b.rarity] ?? 0) - (RARITY_ORDER[a.rarity] ?? 0));
+    } else if (sortMode === 'owned-first') {
+      const ownedSet = new Set(inventory.map((inv) => inv.id));
+      items.sort((a, b) => Number(ownedSet.has(b.id)) - Number(ownedSet.has(a.id)));
+    }
+
+    return items;
+  }, [activeShopType, baseShopItems, sidebarFilter, searchQuery, sortMode, inventory]);
+
+  const filteredShadows = useMemo<ShadowShopOffer[]>(() => {
+    if (activeShopType !== 'shadows') return [];
+
+    let list = [...SHADOW_SHOP_CATALOG];
+    if (sidebarFilter === 'rank-k') {
+      list = list.filter((s) => s.rank === 'K');
+    } else if (sidebarFilter === 'rank-ss-s') {
+      list = list.filter((s) => s.rank === 'SS' || s.rank === 'S');
+    } else if (sidebarFilter === 'rank-a-b') {
+      list = list.filter((s) => s.rank === 'A' || s.rank === 'B');
+    } else if (sidebarFilter === 'rank-c-e') {
+      list = list.filter((s) => s.rank === 'C' || s.rank === 'D' || s.rank === 'E');
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (s) =>
+          s.nameAr.toLowerCase().includes(q) ||
+          s.nameEn.toLowerCase().includes(q) ||
+          s.descriptionAr.toLowerCase().includes(q) ||
+          s.rankAr.toLowerCase().includes(q),
+      );
+    }
+
+    if (sortMode === 'price-asc') {
+      list.sort((a, b) => a.buyPrice - b.buyPrice);
+    } else if (sortMode === 'price-desc') {
+      list.sort((a, b) => b.buyPrice - a.buyPrice);
+    } else if (sortMode === 'rarity-desc') {
+      list.sort((a, b) => SHADOW_RANK_SCORE[b.rank] - SHADOW_RANK_SCORE[a.rank]);
+    } else if (sortMode === 'owned-first') {
+      list.sort(
+        (a, b) =>
+          (ownedShadowCounts.get(b.sourceEnemyId) ?? 0) -
+          (ownedShadowCounts.get(a.sourceEnemyId) ?? 0),
+      );
+    }
+
+    return list;
+  }, [activeShopType, sidebarFilter, searchQuery, sortMode, ownedShadowCounts]);
+
+  useEffect(() => {
+    if (activeShopType === 'shadows') {
+      if (filteredShadows.length === 0) {
+        setSelectedId(null);
+        return;
+      }
+      if (!selectedId || !filteredShadows.some((s) => s.sourceEnemyId === selectedId)) {
+        setSelectedId(filteredShadows[0].sourceEnemyId);
+      }
+      return;
+    }
+
+    if (filteredItems.length === 0) {
       setSelectedId(null);
       return;
     }
-    if (!selectedId || !listItems.some((i) => i.id === selectedId)) {
-      setSelectedId(listItems[0].id);
+    if (!selectedId || !filteredItems.some((i) => i.id === selectedId)) {
+      setSelectedId(filteredItems[0].id);
     }
-  }, [listItems, selectedId]);
+  }, [activeShopType, filteredItems, filteredShadows, selectedId]);
 
-  const selectedItem = listItems.find((i) => i.id === selectedId) ?? listItems[0] ?? null;
+  useEffect(() => {
+    setBuyQuantity(1);
+  }, [selectedId]);
 
-  const isOwned = (id: string) => inventory.some((i) => i.id === id);
+  const selectedItem =
+    activeShopType !== 'shadows'
+      ? filteredItems.find((i) => i.id === selectedId) ?? filteredItems[0] ?? null
+      : null;
+
+  const selectedShadow =
+    activeShopType === 'shadows'
+      ? filteredShadows.find((s) => s.sourceEnemyId === selectedId) ?? filteredShadows[0] ?? null
+      : null;
+
+  const ownedById = useMemo(() => {
+    const map = new Map<string, GameItem>();
+    for (const item of inventory) {
+      if (!map.has(item.id)) map.set(item.id, item);
+    }
+    return map;
+  }, [inventory]);
+
   const isEquipped = (item: GameItem) =>
     (item.category === 'hoodie' && equipped.hoodieId === item.id) ||
     (item.category === 'shirt' && equipped.shirtId === item.id) ||
@@ -127,698 +498,939 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     cat === 'sword' ||
     cat === 'crown';
 
-  const selectedOwnedItem = selectedItem
-    ? inventory.find((i) => i.id === selectedItem.id) ?? null
-    : null;
+  const selectedOwnedItem = selectedItem ? ownedById.get(selectedItem.id) ?? null : null;
   const selectedUpgradePreview =
-    shopType === 'upgrade' && selectedOwnedItem ? getUpgradePreview(selectedOwnedItem) : null;
+    activeShopType === 'upgrade' && selectedOwnedItem ? getUpgradePreview(selectedOwnedItem) : null;
+  const isSelectedStackable =
+    selectedItem !== null && activeShopType !== 'upgrade' && !isWearableOrSword(selectedItem.category);
+  const selectedUnitPrice = selectedItem
+    ? (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)
+    : 0;
+  const selectedTotalPrice = selectedUnitPrice * (isSelectedStackable ? buyQuantity : 1);
+
+  const selectedShadowOwnedCount = selectedShadow
+    ? ownedShadowCounts.get(selectedShadow.sourceEnemyId) ?? 0
+    : 0;
+  const selectedShadowLockedUnique = Boolean(
+    selectedShadow && selectedShadow.uniqueOwned && selectedShadowOwnedCount > 0,
+  );
 
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-5 bg-[#0b0a08]/90"
+      className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-[#040308]/92 backdrop-blur-sm overflow-hidden"
     >
-      <div className="w-full max-w-6xl bg-[#161310] border border-[#f5f0e8]/15 rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[92vh] max-h-[840px]">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-[#f5f0e8]/10 bg-[#12100d]">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#241e17] border border-[#d4a359]/40 flex items-center justify-center shrink-0">
-              <Store className="w-5 h-5 text-[#d4a359]" />
+      <div className="w-full max-w-6xl bg-[#0b0813] border border-[#7c3aed]/35 rounded-2xl shadow-[0_0_50px_rgba(88,28,135,0.28)] overflow-hidden flex flex-col h-[94vh] max-h-[850px]">
+        {/* Top Header */}
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-[#7c3aed]/25 bg-gradient-to-l from-[#140e26] via-[#0e0a1a] to-[#0a0712] shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#7e22ce]/35 to-[#3b0764]/50 border border-[#a855f7]/55 shadow-[0_0_18px_rgba(168,85,247,0.32)] flex items-center justify-center shrink-0">
+              <ShoppingCart className="w-5 h-5 text-[#e9d5ff]" />
             </div>
-            <div className="flex flex-col">
-              <h2 className="font-display text-xl font-bold text-[#f5f0e8]">{buildingNameAr}</h2>
-              <span className="text-xs text-[#b8ae9e]">البائع المسؤول: {npcNameAr}</span>
+            <div className="flex flex-col min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-extrabold text-[#f8f6ff] truncate">
+                {displayedTitleAr}
+              </h2>
+              <span className="text-[11px] text-[#a79bc2] truncate">
+                البائع المسؤول: {displayedKeeperAr}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3.5">
-            {shopType === 'food' && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#19211b] border border-[#6bd498]/30 text-xs font-mono-tabular text-[#6bd498] font-semibold">
-                <Heart className="w-3.5 h-3.5 fill-[#6bd498]" />
+          <div className="flex items-center gap-2.5 shrink-0">
+            {activeShopType === 'food' && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#111b19] border border-[#34d399]/35 text-xs font-mono-tabular text-[#6ee7b7] font-bold">
+                <Heart className="w-3.5 h-3.5 fill-[#34d399]" />
                 <span>
-                  {hp} / {maxHp}
+                  {hp}/{maxHp}
                 </span>
               </div>
             )}
+
             <div
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg border text-sm font-mono-tabular font-bold ${
-                isOwner
-                  ? 'bg-[#241c12] border-[#facc15]/50 text-[#facc15]'
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-mono-tabular font-bold ${
+                hasUnlimitedCoins
+                  ? 'bg-[#140f24] border-[#8b5cf6]/45 text-[#fde68a]'
                   : coins < 0
-                    ? 'bg-[#2a1715] border-[#ff7b6e]/45 text-[#ff7b6e]'
-                    : 'bg-[#1d1914] border-[#d4a359]/35 text-[#e8be74]'
+                    ? 'bg-[#261119] border-[#fb7185]/45 text-[#fda4af]'
+                    : 'bg-[#130f1e] border-[#8b5cf6]/35 text-[#fde68a]'
               }`}
             >
-              <Coins className="w-4 h-4" />
-              <span>{isOwner ? '∞ غير محدود (OWNER)' : `${coins} د.س`}</span>
+              <Coins className="w-4 h-4 text-[#facc15] shrink-0" />
+              <span className="whitespace-nowrap">
+                {isOwner
+                  ? '∞ غير محدود'
+                  : hasUnlimitedCoins
+                    ? '∞ لا نهائية'
+                    : coins.toLocaleString('en-US')}
+              </span>
             </div>
+
             <button
+              type="button"
               onClick={onClose}
               aria-label="إغلاق المتجر"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#a89e8e] hover:text-[#f5f0e8] rounded-lg hover:bg-[#221d17] transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-xl bg-[#130f1f] hover:bg-[#1e1733] border border-[#8b5cf6]/30 text-[#c4b5fd] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Sub-tabs for Clothing or Market */}
-        {shopType === 'clothing' && (
-          <div className="px-6 py-3 border-b border-[#f5f0e8]/10 bg-[#13100d] flex items-center gap-2.5 overflow-x-auto">
-            {(
-              [
-                { id: 'all', label: 'جميع الأزياء' },
-                { id: 'shirt', label: 'القمصان' },
-                { id: 'pants', label: 'السراويل' },
-                { id: 'shoes', label: 'الأحذية' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setClothingFilter(t.id)}
-                className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
-                  clothingFilter === t.id
-                    ? 'bg-[#d4a359] text-[#14110d]'
-                    : 'bg-[#1e1a15] hover:bg-[#28231c] text-[#c5bba9]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+        {/* Department Switcher inside Unified Store "المتجر" */}
+        {isUnifiedGrandStore && (
+          <div className="px-4 sm:px-6 py-2.5 border-b border-[#7c3aed]/20 bg-[#0d0917] flex flex-wrap items-center gap-2 shrink-0">
+            {UNIFIED_STORE_SECTIONS.map((sec) => {
+              const active = activeShopType === sec.shopType;
+              return (
+                <button
+                  key={sec.shopType}
+                  type="button"
+                  onClick={() => setActiveShopType(sec.shopType)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#4c1d95] text-white border border-[#a855f7]/70 shadow-[0_0_16px_rgba(126,34,206,0.4)]'
+                      : 'bg-[#130f20] hover:bg-[#1b142e] text-[#b4a7d1] hover:text-white border border-[#7c3aed]/25'
+                  }`}
+                >
+                  {getSectionIcon(sec.shopType)}
+                  <span>{sec.labelAr}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {shopType === 'market' && (
-          <div className="px-6 py-3 border-b border-[#f5f0e8]/10 bg-[#13100d] flex items-center gap-2.5">
-            <button
-              onClick={() => setMarketTab('goods')}
-              className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                marketTab === 'goods'
-                  ? 'bg-[#d4a359] text-[#14110d]'
-                  : 'bg-[#1e1a15] hover:bg-[#28231c] text-[#c5bba9]'
-              }`}
-            >
-              الإمدادات والأسلحة
-            </button>
-            <button
-              onClick={() => setMarketTab('missions')}
-              className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors flex items-center gap-2 ${
-                marketTab === 'missions'
-                  ? 'bg-[#d4a359] text-[#14110d]'
-                  : 'bg-[#1e1a15] hover:bg-[#28231c] text-[#c5bba9]'
-              }`}
-            >
-              <Award className="w-4 h-4" />
-              <span>لوحة مهمات المدينة ({missions.filter((m) => !m.completed).length})</span>
-            </button>
-          </div>
-        )}
-
-        {/* Body */}
-        {shopType === 'market' && marketTab === 'missions' ? (
-          <div className="flex-1 overflow-y-auto p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {missions.map((m) => {
-                const isDone = m.completed;
+        {/* Main Responsive Three-Zone Body */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto overflow-x-hidden lg:overflow-hidden">
+          {/* Zone 1: Categories Sidebar */}
+          <aside className="lg:w-52 shrink-0 bg-[#0d0a17] border-b lg:border-b-0 lg:border-l border-[#7c3aed]/25 p-3 sm:p-4 lg:overflow-y-auto overflow-x-hidden">
+            <nav aria-label="تصنيفات المتجر" className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-col gap-1.5">
+              {sidebarEntries.map((entry) => {
+                const active = sidebarFilter === entry.id;
                 return (
-                  <div
-                    key={m.id}
-                    className="p-5 rounded-xl bg-[#1b1713] border border-[#f5f0e8]/12 flex flex-col justify-between gap-4"
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => setSidebarFilter(entry.id)}
+                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer text-right ${
+                      active
+                        ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#4c1d95] text-white border border-[#a855f7]/70 shadow-[0_0_16px_rgba(126,34,206,0.42)]'
+                        : 'bg-[#120e1e]/70 lg:bg-transparent hover:bg-[#181229] text-[#a79bc2] hover:text-[#f3e8ff] border border-transparent'
+                    }`}
                   >
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-base font-bold text-[#f5f0e8]">{m.titleAr}</h3>
-                        <span className="text-sm font-mono-tabular text-[#e8be74] font-bold">
-                          +{m.rewardCoins} د.س
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#b8ae9e] leading-relaxed">{m.descriptionAr}</p>
-                      <span className="text-xs text-[#d4a359] font-medium">
-                        التقدم: {m.progressTextAr}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => {
-                        if (isDone || claimingMissionIdsRef.current.has(m.id)) return;
-                        claimingMissionIdsRef.current.add(m.id);
-                        onClaimMission(m.id);
-                        window.setTimeout(() => {
-                          claimingMissionIdsRef.current.delete(m.id);
-                        }, 450);
-                      }}
-                      disabled={isDone}
-                      className={`w-full min-h-[44px] py-2.5 px-4 rounded-lg text-xs font-bold transition-colors ${
-                        isDone
-                          ? 'bg-[#1d2b22] text-[#6bd498] border border-[#6bd498]/30 cursor-default'
-                          : 'bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d] cursor-pointer'
+                    <span className="flex items-center gap-2 min-w-0">
+                      {getCategoryIcon(entry.id)}
+                      <span className="truncate">{entry.label}</span>
+                    </span>
+                    <span
+                      className={`text-[11px] font-mono-tabular shrink-0 ${
+                        active ? 'text-[#e9d5ff]' : 'text-[#6e6487]'
                       }`}
                     >
-                      {isDone ? 'تم استلام المكافأة ✓' : 'استلام المكافأة'}
-                    </button>
-                  </div>
+                      {entry.count}
+                    </span>
+                  </button>
                 );
               })}
-            </div>
-          </div>
-        ) : listItems.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 gap-3">
-            <Sword className="w-10 h-10 text-[#6e665b]" />
-            <p className="text-base font-bold text-[#f5f0e8]">
-              {shopType === 'upgrade'
-                ? 'لا تملك سيوفاً أو سترات لتطويرها بعد'
-                : 'لا توجد منتجات في هذا القسم حالياً'}
-            </p>
-            <p className="text-xs text-[#9e9484] max-w-md leading-relaxed">
-              {shopType === 'upgrade'
-                ? 'افتح صندوق البداية في ساحة الياسمين أو اشترِ سترة من دار السترات الحلبية لتطويرها هنا.'
-                : 'اختر قسماً آخر من الأعلى لعرض الأزياء المتوفرة.'}
-            </p>
-          </div>
-        ) : (
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
-            {/* Left / Main Scrollable Product Grid (7 cols on desktop) */}
-            <div className="lg:col-span-7 overflow-y-auto p-4 sm:p-6 border-b lg:border-b-0 lg:border-l border-[#f5f0e8]/10">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {listItems.map((item) => {
-                  const isSelected = selectedItem?.id === item.id;
-                  const price = item.buyPrice ?? item.sellPrice * 2;
-                  const owned = isOwned(item.id);
-                  const equippedNow = isEquipped(item);
-                  const preview = shopType === 'upgrade' ? getUpgradePreview(item) : null;
-                  const reqShards = preview?.requiredShards ?? 0;
-                  const canAfford = preview
-                    ? (isOwner || coins >= preview.cost) && shadowShards >= reqShards
-                    : isOwner || coins >= price;
+            </nav>
+          </aside>
 
+          {/* Zone 2 & 3 Content */}
+          {sidebarFilter === 'missions' && activeShopType === 'market' ? (
+            <div className="flex-1 min-w-0 lg:overflow-y-auto overflow-x-hidden p-4 sm:p-6 bg-[#090710]">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {missions.map((m) => {
+                  const isDone = m.completed;
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={`p-4 rounded-xl border text-right transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
-                        isSelected
-                          ? 'bg-[#252019] border-[#d4a359] shadow-lg'
-                          : 'bg-[#1b1713] hover:bg-[#221d18] border-[#f5f0e8]/12'
-                      }`}
+                    <div
+                      key={m.id}
+                      className="p-4 sm:p-5 rounded-2xl bg-[#120e1f] border border-[#7c3aed]/25 flex flex-col justify-between gap-4"
                     >
-                      <div className="flex items-start gap-3.5">
-                        <img
-                          src={getItemImageUrl(item.id)}
-                          alt={item.nameAr}
-                          className="w-20 h-20 rounded-xl object-cover border border-[#f5f0e8]/15 shrink-0 bg-[#12100d]"
-                        />
-                        <div className="flex-1 min-w-0 flex flex-col gap-1">
-                          <span
-                            className={`text-[11px] font-semibold ${
-                              RARITY_COLOR[item.rarity] ?? 'text-[#c5bba9]'
-                            }`}
-                          >
-                            {item.rarityAr} · {CATEGORY_LABEL_AR[item.category]}
-                          </span>
-                          <h3 className="text-sm font-bold text-[#f5f0e8] leading-snug">
-                            {item.nameAr}
-                            {item.upgradeLevel ? ` +${item.upgradeLevel}` : ''}
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm sm:text-base font-bold text-[#f8f6ff]">
+                            {m.titleAr}
                           </h3>
-
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-tabular pt-0.5">
-                            {item.stats.damage !== undefined && (
-                              <span className="text-[#f0c06d]">
-                                ضرر {item.stats.damage.toLocaleString('en-US')}
-                              </span>
-                            )}
-                            {item.stats.defense !== undefined && (
-                              <span className="text-[#78c8e8]">دفاع +{item.stats.defense}</span>
-                            )}
-                            {item.stats.fixedMaxHp !== undefined && (
-                              <span className="text-[#e879f9]">صحة {item.stats.fixedMaxHp}</span>
-                            )}
-                            {item.stats.fixedMaxHp === undefined &&
-                              item.stats.hpMultiplier !== undefined && (
-                                <span className="text-[#e879f9]">صحة ×{item.stats.hpMultiplier}</span>
-                              )}
-                            {item.stats.maxHpBonusPct !== undefined && (
-                              <span className="text-[#c084fc]">+{item.stats.maxHpBonusPct}% صحة</span>
-                            )}
-                            {item.stats.speedBonusPct !== undefined && (
-                              <span className="text-[#6bd498]">+{item.stats.speedBonusPct}% سرعة</span>
-                            )}
-                            {item.id === VOID_DESTROYER_SWORD_ID && (
-                              <span className="text-[#d8b4fe]">2 كومبو فريد</span>
-                            )}
-                            {item.stats.healHp !== undefined && (
-                              <span className="text-[#6bd498]">+{item.stats.healHp} صحة</span>
-                            )}
-                            {item.stats.upgradeBonus !== undefined && (
-                              <span className="text-[#d4a359]">+{item.stats.upgradeBonus} تطوير</span>
-                            )}
-                          </div>
+                          <span className="text-xs sm:text-sm font-mono-tabular text-[#fde68a] font-bold shrink-0">
+                            +{m.rewardCoins} د.س
+                          </span>
                         </div>
+                        <p className="text-xs text-[#b8b0cc] leading-relaxed">{m.descriptionAr}</p>
+                        <span className="text-xs text-[#c084fc] font-semibold">
+                          التقدم: {m.progressTextAr}
+                        </span>
                       </div>
-
-                      <div className="flex items-center justify-between pt-2.5 border-t border-[#f5f0e8]/8 text-xs">
-                        {shopType === 'upgrade' && preview ? (
-                          <>
-                            <span className="text-[#9e9484]">
-                              المستوى +{preview.level} / +{preview.maxLevel}
-                            </span>
-                            <span
-                              className={`font-mono-tabular font-bold ${
-                                !preview.canUpgrade
-                                  ? 'text-[#6bd498]'
-                                  : canAfford
-                                    ? 'text-[#e8be74]'
-                                    : 'text-[#ff7b6e]'
-                              }`}
-                            >
-                              {preview.canUpgrade
-                                ? reqShards > 0
-                                  ? `${preview.cost.toLocaleString('en-US')} د.س + ${reqShards} شظية`
-                                  : `${preview.cost.toLocaleString('en-US')} د.س`
-                                : 'الحد الأقصى'}
-                            </span>
-                          </>
-                        ) : isWearableOrSword(item.category) && owned ? (
-                          <>
-                            <span className="text-[#6bd498] font-semibold flex items-center gap-1">
-                              <Check className="w-3.5 h-3.5" />
-                              {equippedNow ? 'مجهز حالياً' : 'مملوك في الحقيبة'}
-                            </span>
-                            <span className="text-[11px] text-[#9e9484]">معاينة وإدارة</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-[#9e9484]">السعر</span>
-                            <span
-                              className={`font-mono-tabular font-bold ${
-                                canAfford ? 'text-[#e8be74]' : 'text-[#ff7b6e]'
-                              }`}
-                            >
-                              {price.toLocaleString('en-US')} د.س
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isDone || claimingMissionIdsRef.current.has(m.id)) return;
+                          claimingMissionIdsRef.current.add(m.id);
+                          onClaimMission(m.id);
+                          window.setTimeout(() => {
+                            claimingMissionIdsRef.current.delete(m.id);
+                          }, 450);
+                        }}
+                        disabled={isDone}
+                        className={`w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold transition-colors ${
+                          isDone
+                            ? 'bg-[#122620] text-[#6ee7b7] border border-[#34d399]/35 cursor-default'
+                            : 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white cursor-pointer'
+                        }`}
+                      >
+                        {isDone ? 'تم استلام المكافأة ✓' : 'استلام المكافأة'}
+                      </button>
+                    </div>
                   );
                 })}
               </div>
             </div>
+          ) : (
+            <div className="flex-1 min-w-0 flex flex-col lg:flex-row lg:overflow-hidden">
+              {/* Zone 2: Search, Category Sort & Product Grid */}
+              <section className="flex-1 min-w-0 flex flex-col lg:overflow-hidden bg-[#090710]">
+                {/* Search & Sort Controls */}
+                <div className="p-3 sm:p-4 border-b border-[#7c3aed]/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="w-4 h-4 text-[#8b7fa8] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        activeShopType === 'shadows'
+                          ? 'ابحث عن ظل أو رتبة...'
+                          : 'ابحث عن مورد أو غرض...'
+                      }
+                      aria-label="ابحث في المتجر"
+                      className="w-full min-h-[42px] pr-10 pl-8 py-2 rounded-xl bg-[#120e1e] border border-[#7c3aed]/30 focus:border-[#a855f7] focus:outline-none text-xs sm:text-sm text-[#f5f3ff] placeholder-[#786e91]"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="مسح البحث"
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8b7fa8] hover:text-white p-1 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
 
-            {/* Right / Sticky Selected Item Inspector (5 cols on desktop) */}
-            <div className="lg:col-span-5 bg-[#13100d] p-5 sm:p-6 overflow-y-auto flex flex-col justify-between gap-5">
-              {selectedItem && (
-                <>
-                  <div className="flex flex-col gap-5">
-                    {/* Showcase Hero Header */}
-                    <div className="flex items-start gap-4">
-                      <img
-                        src={getItemImageUrl(selectedItem.id)}
-                        alt={selectedItem.nameAr}
-                        className="w-32 h-32 sm:w-36 sm:h-36 rounded-xl object-cover border border-[#f5f0e8]/20 shrink-0 bg-[#0f0d0a]"
-                      />
-                      <div className="flex flex-col gap-1.5 min-w-0">
-                        <span
-                          className={`text-xs font-semibold ${
-                            RARITY_COLOR[selectedItem.rarity] ?? 'text-[#c5bba9]'
-                          }`}
-                        >
-                          {selectedItem.rarityAr} · {CATEGORY_LABEL_AR[selectedItem.category]}
-                        </span>
-                        <h3 className="font-display text-xl font-bold text-[#f5f0e8] leading-snug">
+                  <div className="relative sm:w-44 shrink-0">
+                    <select
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                      aria-label="الفرز حسب التصنيف أو السعر"
+                      className="w-full min-h-[42px] appearance-none pr-3.5 pl-9 py-2 rounded-xl bg-[#120e1e] border border-[#7c3aed]/30 focus:border-[#a855f7] focus:outline-none text-xs font-bold text-[#e9d5ff] cursor-pointer"
+                    >
+                      <option value="default">الكل · افتراضي</option>
+                      <option value="price-asc">السعر: الأقل أولاً</option>
+                      <option value="price-desc">السعر: الأعلى أولاً</option>
+                      <option value="rarity-desc">
+                        {activeShopType === 'shadows' ? 'الرتبة: الأعلى' : 'الندرة: الأعلى'}
+                      </option>
+                      <option value="owned-first">المملوك أولاً</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#a79bc2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                {/* Equal Product / Shadow Cards Grid */}
+                <div className="flex-1 lg:overflow-y-auto overflow-x-hidden p-3 sm:p-4">
+                  {activeShopType === 'shadows' ? (
+                    filteredShadows.length === 0 ? (
+                      <div className="min-h-[260px] flex flex-col items-center justify-center text-center p-6 gap-3">
+                        <Ghost className="w-10 h-10 text-[#6d5f8d]" />
+                        <p className="text-sm sm:text-base font-bold text-[#f5f3ff]">
+                          لا توجد ظلال مطابقة لبحثك
+                        </p>
+                        <p className="text-xs text-[#9c90b8] max-w-sm leading-relaxed">
+                          جرّب تغيير كلمة البحث أو اختيار رتبة أخرى من القائمة الجانبية.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                        {filteredShadows.map((offer) => {
+                          const isSelected = selectedShadow?.sourceEnemyId === offer.sourceEnemyId;
+                          const ownedCount = ownedShadowCounts.get(offer.sourceEnemyId) ?? 0;
+                          const lockedUnique = offer.uniqueOwned && ownedCount > 0;
+                          const canAfford = hasUnlimitedCoins || coins >= offer.buyPrice;
+                          const btnDisabled = lockedUnique || !canAfford || !onBuyShadow;
+                          const thumbUrl = getShadowImageUrl(
+                            offer.sourceEnemyId,
+                            offer.rank,
+                            offer.accentHex,
+                          );
+
+                          return (
+                            <div
+                              key={offer.sourceEnemyId}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => setSelectedId(offer.sourceEnemyId)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setSelectedId(offer.sourceEnemyId);
+                                }
+                              }}
+                              className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                                isSelected
+                                  ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
+                                  : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
+                              }`}
+                            >
+                              <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                                {thumbUrl && !imgErrors[offer.sourceEnemyId] ? (
+                                  <img
+                                    src={thumbUrl}
+                                    alt={offer.nameAr}
+                                    onError={() =>
+                                      setImgErrors((prev) => ({
+                                        ...prev,
+                                        [offer.sourceEnemyId]: true,
+                                      }))
+                                    }
+                                    className="w-20 h-20 object-contain rounded-lg"
+                                  />
+                                ) : (
+                                  <Ghost className="w-9 h-9 text-[#a855f7]" />
+                                )}
+
+                                {ownedCount > 0 && (
+                                  <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#8b5cf6]/45 text-[10px] font-mono-tabular font-bold text-[#e9d5ff]">
+                                    {offer.uniqueOwned ? 'مملوك' : `×${ownedCount}`}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-col gap-0.5 min-w-0">
+                                <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                                  {offer.nameAr}
+                                </h3>
+                                <span
+                                  className={`text-[11px] truncate ${
+                                    SHADOW_RANK_COLOR[offer.rank] ?? 'text-[#c4b5fd]'
+                                  }`}
+                                >
+                                  هجوم {offer.attackPower.toLocaleString('en-US')} · صحة{' '}
+                                  {offer.maxHp.toLocaleString('en-US')}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
+                                <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                                  <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+                                  <span>{offer.buyPrice.toLocaleString('en-US')}</span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={btnDisabled}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedId(offer.sourceEnemyId);
+                                    onBuyShadow?.(offer.sourceEnemyId);
+                                  }}
+                                  className={`flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                                    btnDisabled
+                                      ? 'bg-[#1b1629] text-[#6d6485] cursor-not-allowed'
+                                      : 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white shadow-[0_2px_10px_rgba(126,34,206,0.35)] cursor-pointer'
+                                  }`}
+                                >
+                                  {lockedUnique ? 'مملوك ✓' : 'شراء'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : filteredItems.length === 0 ? (
+                    <div className="min-h-[260px] flex flex-col items-center justify-center text-center p-6 gap-3">
+                      <Sword className="w-10 h-10 text-[#6d5f8d]" />
+                      <p className="text-sm sm:text-base font-bold text-[#f5f3ff]">
+                        {activeShopType === 'upgrade'
+                          ? 'لا تملك سيوفاً أو سترات لتطويرها بعد'
+                          : 'لا توجد عناصر مطابقة لبحثك'}
+                      </p>
+                      <p className="text-xs text-[#9c90b8] max-w-sm leading-relaxed">
+                        {activeShopType === 'upgrade'
+                          ? 'افتح صندوق البداية في ساحة الياسمين أو اقتنِ سترة لتطويرها هنا.'
+                          : 'جرّب تغيير كلمة البحث أو اختيار تصنيف آخر من القائمة الجانبية.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {filteredItems.map((item) => {
+                        const isSelected = selectedItem?.id === item.id;
+                        const ownedItem = ownedById.get(item.id) ?? null;
+                        const owned = ownedItem !== null;
+                        const ownedQty = ownedItem?.quantity ?? 0;
+                        const equippedNow = isEquipped(item);
+                        const price = item.buyPrice ?? item.sellPrice * 2;
+                        const preview = activeShopType === 'upgrade' ? getUpgradePreview(item) : null;
+                        const reqShards = preview?.requiredShards ?? 0;
+                        const displayPrice = preview ? preview.cost : price;
+                        const canAfford = preview
+                          ? (hasUnlimitedCoins || coins >= preview.cost) && shadowShards >= reqShards
+                          : hasUnlimitedCoins || coins >= price;
+                        const wearable = isWearableOrSword(item.category);
+
+                        const cardActionLabel =
+                          activeShopType === 'upgrade'
+                            ? preview?.canUpgrade
+                              ? 'تطوير'
+                              : 'مكتمل'
+                            : wearable && owned
+                              ? equippedNow
+                                ? 'مجهز'
+                                : 'تجهيز'
+                              : 'شراء';
+
+                        const cardActionDisabled =
+                          activeShopType === 'upgrade'
+                            ? !preview?.canUpgrade || !canAfford
+                            : !(wearable && owned) && !canAfford;
+
+                        return (
+                          <div
+                            key={item.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelectedId(item.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setSelectedId(item.id);
+                              }
+                            }}
+                            className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                              isSelected
+                                ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
+                                : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
+                            }`}
+                          >
+                            {/* Centered Image Container with Corner Qty Badge */}
+                            <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                              {!imgErrors[item.id] ? (
+                                <img
+                                  src={getItemImageUrl(item.id)}
+                                  alt={item.nameAr}
+                                  referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setImgErrors((prev) => ({ ...prev, [item.id]: true }))
+                                  }
+                                  className="w-20 h-20 object-contain rounded-lg"
+                                />
+                              ) : (
+                                <Package className="w-9 h-9 text-[#8b5cf6]" />
+                              )}
+
+                              {(owned || item.upgradeLevel) && (
+                                <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#8b5cf6]/45 text-[10px] font-mono-tabular font-bold text-[#e9d5ff]">
+                                  {activeShopType === 'upgrade'
+                                    ? `+${item.upgradeLevel ?? 0}`
+                                    : wearable
+                                      ? equippedNow
+                                        ? 'مجهز'
+                                        : 'مملوك'
+                                      : `×${ownedQty}`}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Item Name & Compact Stat */}
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                                {item.nameAr}
+                                {item.upgradeLevel ? ` +${item.upgradeLevel}` : ''}
+                              </h3>
+                              <span
+                                className={`text-[11px] truncate ${
+                                  RARITY_COLOR[item.rarity] ?? 'text-[#a79bc2]'
+                                }`}
+                              >
+                                {getShortStatSummary(item)}
+                              </span>
+                            </div>
+
+                            {/* Price & Action Button Row */}
+                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
+                              <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                                <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+                                <span>{displayPrice.toLocaleString('en-US')}</span>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={cardActionDisabled}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedId(item.id);
+                                  if (activeShopType === 'upgrade') {
+                                    onUpgradeItem(item.id);
+                                  } else if (wearable && owned) {
+                                    onToggleEquip(ownedItem?.id ?? item.id);
+                                  } else {
+                                    onBuyItem(item.id, false, 1);
+                                  }
+                                }}
+                                className={`flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                                  cardActionDisabled
+                                    ? 'bg-[#1b1629] text-[#6d6485] cursor-not-allowed'
+                                    : wearable && owned && equippedNow
+                                      ? 'bg-[#1b2938] hover:bg-[#233549] text-[#bae6fd] border border-[#38bdf8]/40 cursor-pointer'
+                                      : 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white shadow-[0_2px_10px_rgba(126,34,206,0.35)] cursor-pointer'
+                                }`}
+                              >
+                                {cardActionLabel}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Zone 3: Selected Item / Shadow Details Sidebar */}
+              <aside className="lg:w-[320px] xl:w-[345px] shrink-0 bg-[#0d0a17] border-t lg:border-t-0 lg:border-r border-[#7c3aed]/25 p-4 sm:p-5 lg:overflow-y-auto overflow-x-hidden flex flex-col justify-between gap-4">
+                {activeShopType === 'shadows' && selectedShadow ? (
+                  <>
+                    <div className="flex flex-col gap-3.5">
+                      <div className="text-center flex flex-col gap-1">
+                        <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#f8f6ff] leading-snug">
+                          {selectedShadow.nameAr}
+                        </h3>
+                        <div className="text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                          <span
+                            className={SHADOW_RANK_COLOR[selectedShadow.rank] ?? 'text-[#c4b5fd]'}
+                          >
+                            {selectedShadow.rankAr}
+                          </span>
+                          <span className="text-[#5e5378]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="text-[#a79bc2]">رفيق ظل</span>
+                          {selectedShadowOwnedCount > 0 && (
+                            <>
+                              <span className="text-[#5e5378]" aria-hidden="true">
+                                ·
+                              </span>
+                              <span className="text-[#86efac] font-mono-tabular">
+                                في جيشك: {selectedShadowOwnedCount}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-2xl bg-[#080610] border border-[#8b5cf6]/35 p-3 flex items-center justify-center shadow-[0_0_28px_rgba(109,40,217,0.22)]">
+                        {!imgErrors[selectedShadow.sourceEnemyId] ? (
+                          <img
+                            src={getShadowImageUrl(
+                              selectedShadow.sourceEnemyId,
+                              selectedShadow.rank,
+                              selectedShadow.accentHex,
+                            )}
+                            alt={selectedShadow.nameAr}
+                            onError={() =>
+                              setImgErrors((prev) => ({
+                                ...prev,
+                                [selectedShadow.sourceEnemyId]: true,
+                              }))
+                            }
+                            className="w-full h-full object-contain rounded-xl"
+                          />
+                        ) : (
+                          <Ghost className="w-14 h-14 text-[#a855f7]" />
+                        )}
+                      </div>
+
+                      <p className="text-xs sm:text-[13px] text-[#d4cae8] leading-relaxed text-center">
+                        {selectedShadow.descriptionAr}
+                      </p>
+
+                      <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[#9c90b8]">قوة الهجوم</span>
+                          <span className="font-mono-tabular font-bold text-[#fde68a]">
+                            {selectedShadow.attackPower.toLocaleString('en-US')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-[#9c90b8]">الصحة القصوى</span>
+                          <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                            {selectedShadow.maxHp.toLocaleString('en-US')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-[#9c90b8]">التصنيف</span>
+                          <span className="font-bold text-[#c084fc]">
+                            {selectedShadow.isBossShadow ? 'ظل زعيم' : 'ظل مقاتل'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {selectedShadow.abilities.length > 0 && (
+                        <div className="pt-2.5 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
+                          <span className="font-bold text-[#c084fc]">قدرات الظل</span>
+                          {selectedShadow.abilities.map((ab, idx) => (
+                            <p key={idx} className="text-[11px] text-[#b8b0cc] leading-relaxed">
+                              • {ab}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-[#7c3aed]/25">
+                      <button
+                        type="button"
+                        disabled={
+                          selectedShadowLockedUnique ||
+                          (!hasUnlimitedCoins && coins < selectedShadow.buyPrice) ||
+                          !onBuyShadow
+                        }
+                        onClick={() => onBuyShadow?.(selectedShadow.sourceEnemyId)}
+                        className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2.5 transition-all ${
+                          selectedShadowLockedUnique ||
+                          (!hasUnlimitedCoins && coins < selectedShadow.buyPrice) ||
+                          !onBuyShadow
+                            ? 'bg-[#1a1526] text-[#73698c] border border-[#7c3aed]/15 cursor-not-allowed'
+                            : 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
+                        }`}
+                      >
+                        {selectedShadowLockedUnique ? (
+                          <span>مملوك في جيش ظلالك ✓</span>
+                        ) : (
+                          <>
+                            <span>شراء الظل</span>
+                            <span className="flex items-center gap-1 font-mono-tabular text-[#fde68a]">
+                              <Coins className="w-4 h-4 text-[#facc15]" />
+                              {selectedShadow.buyPrice.toLocaleString('en-US')}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </>
+                ) : selectedItem ? (
+                  <>
+                    <div className="flex flex-col gap-3.5">
+                      {/* Title & Rarity */}
+                      <div className="text-center flex flex-col gap-1">
+                        <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#f8f6ff] leading-snug">
                           {selectedItem.nameAr}
                           {selectedItem.upgradeLevel ? ` (+${selectedItem.upgradeLevel})` : ''}
                         </h3>
-                        {shopType !== 'upgrade' && (
-                          <div className="text-base font-mono-tabular font-bold text-[#e8be74] pt-1">
-                            {(selectedItem.buyPrice ?? selectedItem.sellPrice * 2).toLocaleString('en-US')} د.س
-                          </div>
-                        )}
-                        {selectedItem.category !== 'food' &&
-                          isWearableOrSword(selectedItem.category) &&
-                          isOwned(selectedItem.id) &&
-                          shopType !== 'upgrade' && (
-                            <span className="text-xs font-semibold text-[#6bd498] flex items-center gap-1 pt-0.5">
-                              <Check className="w-3.5 h-3.5" /> تملك هذه القطعة بالفعل
-                            </span>
-                          )}
-                      </div>
-                    </div>
-
-                    {/* Full Description */}
-                    <p className="text-sm text-[#c5bba9] leading-relaxed">
-                      {selectedItem.descriptionAr}
-                    </p>
-
-                    {/* Detailed Stats or Upgrade Preview Box */}
-                    {shopType === 'upgrade' && selectedUpgradePreview ? (
-                      <div className="p-4 rounded-xl bg-[#1a1612] border border-[#f5f0e8]/12 flex flex-col gap-2.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#9e9484]">مستوى التطوير الحالي</span>
-                          <span className="font-mono-tabular font-bold text-[#d4a359]">
-                            +{selectedUpgradePreview.level} / +{selectedUpgradePreview.maxLevel}
+                        <div className="text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                          <span className={RARITY_COLOR[selectedItem.rarity] ?? 'text-[#c4b5fd]'}>
+                            {selectedItem.rarityAr}
                           </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#9e9484]">{selectedUpgradePreview.statLabelAr}</span>
-                          {selectedUpgradePreview.canUpgrade ? (
-                            <div className="flex items-center gap-2 font-mono-tabular text-sm">
-                              <span className="text-[#c5bba9]">
-                                {selectedUpgradePreview.currentStat.toLocaleString('en-US')}
+                          <span className="text-[#5e5378]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="text-[#a79bc2]">
+                            {CATEGORY_LABEL_AR[selectedItem.category]}
+                          </span>
+                          {selectedOwnedItem && (
+                            <>
+                              <span className="text-[#5e5378]" aria-hidden="true">
+                                ·
                               </span>
-                              <span className="text-[#d4a359]">←</span>
-                              <span className="text-[#6bd498] font-bold">
-                                {selectedUpgradePreview.bonusPerLevel > 0
-                                  ? `${selectedUpgradePreview.nextStat.toLocaleString('en-US')} (+${selectedUpgradePreview.bonusPerLevel.toLocaleString('en-US')})`
-                                  : `مستوى +${selectedUpgradePreview.level + 1}`}
+                              <span className="text-[#86efac] font-mono-tabular">
+                                في الحقيبة: {selectedOwnedItem.quantity}
                               </span>
-                            </div>
-                          ) : (
-                            <span className="font-mono-tabular font-bold text-[#6bd498]">
-                              الحد الأقصى ({selectedUpgradePreview.currentStat.toLocaleString('en-US')})
-                            </span>
+                            </>
                           )}
                         </div>
-                        {selectedUpgradePreview.canUpgrade && (
-                          <>
-                            <div className="flex items-center justify-between pt-1.5 border-t border-[#f5f0e8]/8">
-                              <span className="text-[#9e9484]">تكلفة التطوير</span>
-                              <span
-                                className={`font-mono-tabular font-bold ${
-                                  isOwner || coins >= selectedUpgradePreview.cost
-                                    ? 'text-[#e8be74]'
-                                    : 'text-[#ff7b6e]'
-                                }`}
-                              >
-                                {isOwner
-                                  ? 'مجاني للمالك (0 د.س)'
-                                  : `${selectedUpgradePreview.cost.toLocaleString('en-US')} د.س`}
-                              </span>
-                            </div>
-                            {(selectedUpgradePreview.requiredShards ?? 0) > 0 && (
+                      </div>
+
+                      {/* Large Showcase Image */}
+                      <div className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-2xl bg-[#080610] border border-[#8b5cf6]/35 p-3 flex items-center justify-center shadow-[0_0_28px_rgba(109,40,217,0.22)]">
+                        {!imgErrors[selectedItem.id] ? (
+                          <img
+                            src={getItemImageUrl(selectedItem.id)}
+                            alt={selectedItem.nameAr}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setImgErrors((prev) => ({ ...prev, [selectedItem.id]: true }))
+                            }
+                            className="w-full h-full object-contain rounded-xl"
+                          />
+                        ) : (
+                          <Package className="w-14 h-14 text-[#8b5cf6]" />
+                        )}
+                      </div>
+
+                      {/* Short Clear Explanation */}
+                      <p className="text-xs sm:text-[13px] text-[#d4cae8] leading-relaxed text-center">
+                        {selectedItem.descriptionAr}
+                      </p>
+
+                      {/* Clean Hairline Stats Summary */}
+                      {activeShopType === 'upgrade' && selectedUpgradePreview ? (
+                        <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-2 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#9c90b8]">المستوى الحالي</span>
+                            <span className="font-mono-tabular font-bold text-[#c084fc]">
+                              +{selectedUpgradePreview.level} / +{selectedUpgradePreview.maxLevel}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#9c90b8]">
+                              {selectedUpgradePreview.statLabelAr}
+                            </span>
+                            <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                              {selectedUpgradePreview.canUpgrade
+                                ? `${selectedUpgradePreview.currentStat.toLocaleString('en-US')} ← ${selectedUpgradePreview.nextStat.toLocaleString('en-US')}`
+                                : `الحد الأقصى (${selectedUpgradePreview.currentStat.toLocaleString('en-US')})`}
+                            </span>
+                          </div>
+                          {(selectedUpgradePreview.requiredShards ?? 0) > 0 &&
+                            selectedUpgradePreview.canUpgrade && (
                               <div className="flex items-center justify-between">
-                                <span className="text-[#9e9484]">شظايا الظلال المطلوبة</span>
+                                <span className="text-[#9c90b8]">شظايا الظلال</span>
                                 <span
                                   className={`font-mono-tabular font-bold ${
                                     shadowShards >= (selectedUpgradePreview.requiredShards ?? 0)
                                       ? 'text-[#c084fc]'
-                                      : 'text-[#ff7b6e]'
+                                      : 'text-[#fda4af]'
                                   }`}
                                 >
-                                  {shadowShards.toLocaleString('en-US')} /{' '}
-                                  {(selectedUpgradePreview.requiredShards ?? 0).toLocaleString('en-US')} شظية
+                                  {shadowShards} / {selectedUpgradePreview.requiredShards}
                                 </span>
                               </div>
                             )}
-                          </>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="p-4 rounded-xl bg-[#1a1612] border border-[#f5f0e8]/12 flex flex-col gap-2 text-xs">
-                        {selectedItem.stats.damage !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484] flex items-center gap-1.5">
-                              <Sword className="w-3.5 h-3.5 text-[#f0c06d]" />
-                              قوة الضرر
-                            </span>
-                            <span className="font-mono-tabular font-bold text-[#f5f0e8] text-sm">
-                              {selectedItem.stats.damage.toLocaleString('en-US')}
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.attackSpeed !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">سرعة الهجوم</span>
-                            <span className="font-mono-tabular font-semibold text-[#f5f0e8]">
-                              {selectedItem.stats.attackSpeed.toFixed(2)}×
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.defense !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484] flex items-center gap-1.5">
-                              <Shield className="w-3.5 h-3.5 text-[#78c8e8]" />
-                              الدفاع الإضافي
-                            </span>
-                            <span className="font-mono-tabular font-bold text-[#78c8e8] text-sm">
-                              +{selectedItem.stats.defense}
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.speedBonusPct !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">زيادة سرعة الحركة</span>
-                            <span className="font-mono-tabular font-bold text-[#6bd498] text-sm">
-                              +{selectedItem.stats.speedBonusPct}%
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.maxHpBonusPct !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">زيادة الصحة القصوى</span>
-                            <span className="font-mono-tabular font-bold text-[#c084fc] text-sm">
-                              +{selectedItem.stats.maxHpBonusPct}%
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.id === VOID_DESTROYER_SWORD_ID && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">سلسلة الهجوم</span>
-                            <span className="font-semibold text-[#d8b4fe] text-xs">
-                              2 كومبو فريد (1→2)
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.fixedMaxHp !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">الصحة القصوى</span>
-                            <span className="font-mono-tabular font-bold text-[#e879f9] text-sm">
-                              {selectedItem.stats.fixedMaxHp} HP
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.fixedMaxHp === undefined &&
-                          selectedItem.stats.hpMultiplier !== undefined && (
+                        </div>
+                      ) : (
+                        <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
+                          {selectedItem.stats.damage !== undefined && (
                             <div className="flex justify-between items-center">
-                              <span className="text-[#9e9484]">مضاعف الصحة القصوى</span>
-                              <span className="font-mono-tabular font-bold text-[#e879f9] text-sm">
-                                ×{selectedItem.stats.hpMultiplier}
+                              <span className="text-[#9c90b8]">قوة الضرر</span>
+                              <span className="font-mono-tabular font-bold text-[#fde68a]">
+                                {selectedItem.stats.damage.toLocaleString('en-US')}
                               </span>
                             </div>
                           )}
-                        {selectedItem.stats.bonusHp !== undefined && (
+                          {selectedItem.stats.defense !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">الدفاع الإضافي</span>
+                              <span className="font-mono-tabular font-bold text-[#7dd3fc]">
+                                +{selectedItem.stats.defense}
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.healHp !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">استعادة الصحة</span>
+                              <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                                +{selectedItem.stats.healHp} نقطة
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.speedBonusPct !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">سرعة الحركة</span>
+                              <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                                +{selectedItem.stats.speedBonusPct}%
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.maxHpBonusPct !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">الصحة القصوى</span>
+                              <span className="font-mono-tabular font-bold text-[#c084fc]">
+                                +{selectedItem.stats.maxHpBonusPct}%
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.upgradeBonus !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">قوة الصقل والتدعيم</span>
+                              <span className="font-mono-tabular font-bold text-[#c084fc]">
+                                +{selectedItem.stats.upgradeBonus}
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.id === VOID_DESTROYER_SWORD_ID && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">سلسلة الهجوم</span>
+                              <span className="font-semibold text-[#e9d5ff]">2 كومبو فريد</span>
+                            </div>
+                          )}
                           <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">الصحة القصوى الإضافية</span>
-                            <span className="font-mono-tabular font-bold text-[#6bd498] text-sm">
-                              +{selectedItem.stats.bonusHp}
+                            <span className="text-[#9c90b8]">الوزن</span>
+                            <span className="font-mono-tabular text-[#b8b0cc]">
+                              {selectedItem.stats.weightKg.toFixed(1)} كغ
                             </span>
                           </div>
-                        )}
-                        {selectedItem.stats.defensePct !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">نسبة الدفاع الإضافي</span>
-                            <span className="font-mono-tabular font-bold text-[#78c8e8] text-sm">
-                              +{selectedItem.stats.defensePct}%
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.attackPowerPct !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">قوة الهجوم الإضافية</span>
-                            <span className="font-mono-tabular font-bold text-[#f0c06d] text-sm">
-                              +{selectedItem.stats.attackPowerPct}%
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.swordDamagePct !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">ضرر السيف الإضافي</span>
-                            <span className="font-mono-tabular font-bold text-[#f0c06d] text-sm">
-                              +{selectedItem.stats.swordDamagePct}%
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.specialEnergyPct !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">الطاقة الخاصة</span>
-                            <span className="font-mono-tabular font-bold text-[#3de8ff] text-sm">
-                              +{selectedItem.stats.specialEnergyPct}%
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.healHp !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">استعادة الصحة</span>
-                            <span className="font-mono-tabular font-bold text-[#6bd498] text-sm">
-                              +{selectedItem.stats.healHp} نقطة
-                            </span>
-                          </div>
-                        )}
-                        {selectedItem.stats.upgradeBonus !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#9e9484]">مكافأة الصقل والتدعيم</span>
-                            <span className="font-mono-tabular font-bold text-[#d4a359] text-sm">
-                              +{selectedItem.stats.upgradeBonus}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex justify-between items-center">
-                          <span className="text-[#9e9484]">الوزن</span>
-                          <span className="font-mono-tabular text-[#c5bba9]">
-                            {selectedItem.stats.weightKg.toFixed(1)} كغ
-                          </span>
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Special Combat Ability */}
-                    {selectedItem.specialAbility && (
-                      <div className="p-4 rounded-xl bg-[#1d1812] border border-[#d4a359]/35 flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between text-xs font-bold text-[#d4a359]">
-                          <span className="flex items-center gap-1.5">
-                            <Sparkles className="w-4 h-4" />
-                            {selectedItem.specialAbility.nameAr}
-                          </span>
-                          <span className="font-mono-tabular">
-                            تهدئة {selectedItem.specialAbility.cooldownSec} ث
-                          </span>
+                      {selectedItem.specialAbility && (
+                        <div className="pt-2.5 border-t border-[#7c3aed]/20 flex flex-col gap-1 text-xs">
+                          <div className="flex items-center justify-between font-bold text-[#c084fc]">
+                            <span>{selectedItem.specialAbility.nameAr}</span>
+                            <span className="font-mono-tabular text-[11px]">
+                              تهدئة {selectedItem.specialAbility.cooldownSec} ث
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#b8b0cc] leading-relaxed">
+                            {selectedItem.specialAbility.descriptionAr}
+                          </p>
                         </div>
-                        <p className="text-xs text-[#c5bba9] leading-relaxed">
-                          {selectedItem.specialAbility.descriptionAr}
-                        </p>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
 
-                  {/* Primary & Secondary Action Area */}
-                  <div className="pt-4 border-t border-[#f5f0e8]/10 flex flex-col gap-2.5">
-                    {shopType === 'upgrade' && selectedUpgradePreview ? (
-                      <button
-                        onClick={() => onUpgradeItem(selectedItem.id)}
-                        disabled={
-                          !selectedUpgradePreview.canUpgrade ||
-                          (!isOwner && coins < selectedUpgradePreview.cost) ||
-                          shadowShards < (selectedUpgradePreview.requiredShards ?? 0)
-                        }
-                        className={`w-full min-h-[48px] py-3 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
-                          !selectedUpgradePreview.canUpgrade
-                            ? 'bg-[#211d18] text-[#7a7165] cursor-not-allowed'
-                            : (isOwner || coins >= selectedUpgradePreview.cost) &&
-                                shadowShards >= (selectedUpgradePreview.requiredShards ?? 0)
-                              ? 'bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d] cursor-pointer'
-                              : 'bg-[#2a1d1a] text-[#ff8f82] border border-[#ff7b6e]/35 cursor-not-allowed'
-                        }`}
-                      >
-                        <ArrowUpCircle className="w-5 h-5" />
-                        {!selectedUpgradePreview.canUpgrade ? (
-                          <span>مكتمل التطوير</span>
-                        ) : !isOwner && coins < selectedUpgradePreview.cost ? (
-                          <span>
-                            عملات غير كافية ({selectedUpgradePreview.cost.toLocaleString('en-US')} د.س)
-                          </span>
-                        ) : shadowShards < (selectedUpgradePreview.requiredShards ?? 0) ? (
-                          <span>
-                            شظايا غير كافية ({selectedUpgradePreview.requiredShards} شظية ظل)
-                          </span>
-                        ) : (selectedUpgradePreview.requiredShards ?? 0) > 0 ? (
-                          <span>
-                            تأكيد التطوير (
-                            {isOwner
-                              ? 'بدون خصم عملات'
-                              : `${selectedUpgradePreview.cost.toLocaleString('en-US')} د.س`}{' '}
-                            + {selectedUpgradePreview.requiredShards} شظية)
-                          </span>
-                        ) : (
-                          <span>
-                            تأكيد التطوير (
-                            {isOwner
-                              ? 'مجاني للمالك'
-                              : `${selectedUpgradePreview.cost.toLocaleString('en-US')} د.س`}
-                            )
-                          </span>
-                        )}
-                      </button>
-                    ) : selectedItem.category === 'food' ? (
-                      <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
+                    {/* Quantity Stepper & Primary Action CTA */}
+                    <div className="pt-3 border-t border-[#7c3aed]/25 flex flex-col gap-3">
+                      {isSelectedStackable && (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-[#a79bc2] font-semibold">الكمية</span>
+                            <span className="font-mono-tabular text-[#fde68a] font-bold">
+                              السعر الفردي: {selectedUnitPrice.toLocaleString('en-US')} د.س
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl bg-[#120e1e] border border-[#7c3aed]/30">
+                            <button
+                              type="button"
+                              aria-label="إنقاص الكمية"
+                              onClick={() => setBuyQuantity((q) => Math.max(1, q - 1))}
+                              className="w-10 h-10 rounded-lg bg-[#1b142e] hover:bg-[#271d42] border border-[#8b5cf6]/30 text-[#e9d5ff] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Minus className="w-4 h-4" />
+                            </button>
+                            <span className="font-mono-tabular text-base font-extrabold text-white select-none">
+                              {buyQuantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="زيادة الكمية"
+                              onClick={() => setBuyQuantity((q) => Math.min(99, q + 1))}
+                              className="w-10 h-10 rounded-lg bg-[#1b142e] hover:bg-[#271d42] border border-[#8b5cf6]/30 text-[#e9d5ff] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeShopType === 'upgrade' && selectedUpgradePreview ? (
                         <button
-                          onClick={() => onBuyItem(selectedItem.id, false)}
-                          disabled={!isOwner && coins < (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)}
-                          className={`flex-1 min-h-[48px] py-3 px-4 rounded-xl text-xs font-bold transition-colors ${
-                            isOwner || coins >= (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)
-                              ? 'bg-[#26211b] hover:bg-[#332c24] text-[#f5f0e8] border border-[#f5f0e8]/15 cursor-pointer'
-                              : 'bg-[#1a1613] text-[#787066] border border-[#f5f0e8]/8 cursor-not-allowed'
+                          type="button"
+                          onClick={() => onUpgradeItem(selectedItem.id)}
+                          disabled={
+                            !selectedUpgradePreview.canUpgrade ||
+                            (!hasUnlimitedCoins && coins < selectedUpgradePreview.cost) ||
+                            shadowShards < (selectedUpgradePreview.requiredShards ?? 0)
+                          }
+                          className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+                            !selectedUpgradePreview.canUpgrade ||
+                            (!hasUnlimitedCoins && coins < selectedUpgradePreview.cost) ||
+                            shadowShards < (selectedUpgradePreview.requiredShards ?? 0)
+                              ? 'bg-[#1a1526] text-[#73698c] border border-[#7c3aed]/15 cursor-not-allowed'
+                              : 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
                           }`}
                         >
-                          شراء للحقيبة (
-                          {isOwner
-                            ? '∞'
-                            : `${selectedItem.buyPrice ?? selectedItem.sellPrice * 2} د.س`}
-                          )
+                          <ArrowUpCircle className="w-5 h-5" />
+                          {!selectedUpgradePreview.canUpgrade ? (
+                            <span>مكتمل التطوير</span>
+                          ) : !hasUnlimitedCoins && coins < selectedUpgradePreview.cost ? (
+                            <span>
+                              عملات غير كافية ({selectedUpgradePreview.cost.toLocaleString('en-US')})
+                            </span>
+                          ) : shadowShards < (selectedUpgradePreview.requiredShards ?? 0) ? (
+                            <span>
+                              تحتاج {selectedUpgradePreview.requiredShards} شظية ظل
+                            </span>
+                          ) : (
+                            <span>
+                              تطوير الآن ({selectedUpgradePreview.cost.toLocaleString('en-US')})
+                            </span>
+                          )}
                         </button>
+                      ) : isWearableOrSword(selectedItem.category) && selectedOwnedItem ? (
                         <button
-                          onClick={() => onBuyItem(selectedItem.id, true)}
-                          disabled={!isOwner && coins < (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)}
-                          className={`flex-1 min-h-[48px] py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
-                            isOwner || coins >= (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)
-                              ? 'bg-[#3b8a60] hover:bg-[#469d6f] text-white cursor-pointer'
-                              : 'bg-[#221a18] text-[#8a6d68] cursor-not-allowed'
+                          type="button"
+                          onClick={() => onToggleEquip(selectedOwnedItem.id)}
+                          className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                            isEquipped(selectedItem)
+                              ? 'bg-[#1a2636] hover:bg-[#223247] text-[#bae6fd] border border-[#38bdf8]/45'
+                              : 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)]'
                           }`}
                         >
-                          <Utensils className="w-4 h-4" />
-                          <span>شراء وتناول الآن</span>
+                          <Check className="w-4 h-4" />
+                          <span>
+                            {isEquipped(selectedItem)
+                              ? 'مجهز حالياً (اضغط للإزالة)'
+                              : 'تجهيز على الشخصية الآن'}
+                          </span>
                         </button>
-                      </div>
-                    ) : isWearableOrSword(selectedItem.category) && isOwned(selectedItem.id) ? (
-                      <button
-                        onClick={() => onToggleEquip(selectedOwnedItem?.id ?? selectedItem.id)}
-                        className={`w-full min-h-[48px] py-3 px-5 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
-                          isEquipped(selectedItem)
-                            ? 'bg-[#2a241d] hover:bg-[#362e25] text-[#f5f0e8] border border-[#d4a359]/45'
-                            : 'bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d]'
-                        }`}
-                      >
-                        {isEquipped(selectedItem) ? 'مجهز حالياً (اضغط للإزالة)' : 'تجهيز على الشخصية الآن'}
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => onBuyItem(selectedItem.id, false)}
-                        disabled={!isOwner && coins < (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)}
-                        className={`w-full min-h-[48px] py-3 px-5 rounded-xl text-sm font-bold transition-colors ${
-                          isOwner || coins >= (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)
-                            ? 'bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d] cursor-pointer'
-                            : 'bg-[#2a1d1a] text-[#ff8f82] border border-[#ff7b6e]/35 cursor-not-allowed'
-                        }`}
-                      >
-                        {isOwner
-                          ? 'إضافة فورية لحقيبة المالك (بدون خصم)'
-                          : coins >= (selectedItem.buyPrice ?? selectedItem.sellPrice * 2)
-                            ? `شراء الآن (${(selectedItem.buyPrice ?? selectedItem.sellPrice * 2).toLocaleString('en-US')} د.س)`
-                            : `رصيد غير كافٍ (${(selectedItem.buyPrice ?? selectedItem.sellPrice * 2).toLocaleString('en-US')} د.س)`}
-                      </button>
-                    )}
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onBuyItem(
+                                selectedItem.id,
+                                false,
+                                isSelectedStackable ? buyQuantity : 1,
+                              )
+                            }
+                            disabled={!hasUnlimitedCoins && coins < selectedTotalPrice}
+                            className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2.5 transition-all ${
+                              hasUnlimitedCoins || coins >= selectedTotalPrice
+                                ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
+                                : 'bg-[#1a1526] text-[#73698c] border border-[#7c3aed]/15 cursor-not-allowed'
+                            }`}
+                          >
+                            <span>شراء</span>
+                            <span className="flex items-center gap-1 font-mono-tabular text-[#fde68a]">
+                              <Coins className="w-4 h-4 text-[#facc15]" />
+                              {selectedTotalPrice.toLocaleString('en-US')}
+                            </span>
+                          </button>
+
+                          {selectedItem.category === 'food' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onBuyItem(
+                                  selectedItem.id,
+                                  true,
+                                  isSelectedStackable ? buyQuantity : 1,
+                                )
+                              }
+                              disabled={!hasUnlimitedCoins && coins < selectedTotalPrice}
+                              className={`w-full min-h-[42px] py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                                hasUnlimitedCoins || coins >= selectedTotalPrice
+                                  ? 'bg-[#132920] hover:bg-[#19382c] text-[#6ee7b7] border border-[#34d399]/35 cursor-pointer'
+                                  : 'bg-[#171321] text-[#69607d] cursor-not-allowed'
+                              }`}
+                            >
+                              <Utensils className="w-3.5 h-3.5" />
+                              <span>شراء وتناول الآن</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center gap-2 text-xs text-[#8b7fa8]">
+                    <Package className="w-8 h-8 text-[#6d28d9]" />
+                    <span>اختر مورداً أو غرضاً لعرض تفاصيله</span>
                   </div>
-                </>
-              )}
+                )}
+              </aside>
             </div>
-          </div>
-        )}
-
-        {/* Footer */}
-        <div className="px-6 py-3.5 bg-[#12100d] border-t border-[#f5f0e8]/10 flex items-center justify-between gap-3">
-          <span className="text-xs text-[#9e9484]">
-            {isOwner
-              ? 'حساب المالك: جميع المشتريات والتطويرات بالعملات مجانية دون خصم مع مزامنة السيوف والهوديات'
-              : shopType === 'upgrade'
-                ? 'التطوير يرفع القوة بشكل دائم ويُحفظ تلقائياً في ملفك'
-                : coins < 0
-                  ? 'رصيدك بالسالب بسبب الغرامات؛ هزيمة الخصوم أو إنجاز المهمات يعوض الرصيد'
-                  : 'تُضاف المشتريات مباشرة إلى حقيبتك'}
-          </span>
-          <button
-            onClick={onClose}
-            className="min-h-[40px] px-5 py-2 bg-[#f5f0e8] hover:bg-white text-[#14110d] text-xs font-bold rounded-lg transition-colors cursor-pointer shrink-0"
-          >
-            إغلاق المتجر
-          </button>
+          )}
         </div>
       </div>
     </div>

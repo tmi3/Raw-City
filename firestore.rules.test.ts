@@ -33,9 +33,9 @@ import {
 import {
   buildAdminOwnerCreatePayload,
   isVerifiedCloudOwnerIdentity,
+  OWNER_AUTO_SYNC_CATEGORIES,
   OWNER_EMAIL,
   OWNER_FULL_PERMISSIONS,
-  OWNER_TRUSTED_UID,
   PLAYER_DEFAULT_PERMISSIONS,
 } from './src/systems/ownerAccount.ts';
 import {
@@ -60,14 +60,22 @@ import {
 } from './src/systems/storage.ts';
 import type { SaveData } from './src/types/game.ts';
 import {
+  ALEPPO_WHETSTONE_ID,
   BROOKS_SWORD_ID,
+  DAMASCUS_SILK_ID,
   DARKNESS_KING_HOODIE_ID,
   DARKNESS_KING_HOODIE_MAX_HP,
-  getAllCatalogSwordsAndHoodies,
+  getAllCatalogItems,
+  getAllShopItems,
   ITEM_CATALOG,
+  JASMINE_TONIC_ID,
   ODO_SWORD_ID,
   PRO_HOODIE_ID,
+  SASUKE_SWORD_ID,
+  SHARINGAN_EYE_ID,
+  SHOP_INVENTORIES,
   syncOwnerCatalogInventory,
+  syncShopCatalogInventory,
   VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL,
   VOID_DESTROYER_SWORD_ID,
 } from './src/world/items.ts';
@@ -482,21 +490,22 @@ async function runSuite(): Promise<void> {
   assert.equal(cappedDoc.completedMissionIds.length, 200);
 
   // 10. Sole Google OWNER Rules, Permissions & Anti-Impersonation Contract
+  assert.equal(OWNER_EMAIL, 'haifaamohamed862@gmail.com');
   assert.ok(
     rulesSrc.includes("request.auth.token.firebase.sign_in_provider == 'google.com'"),
     'Rules must require Google Auth provider for sole OWNER',
   );
   assert.ok(
-    rulesSrc.includes(OWNER_TRUSTED_UID) &&
-      rulesSrc.includes('55IMXNZthTeFx94GR3jSu4DaxWi2') &&
-      rulesSrc.includes('9aWAPaFRPrc7goLVwOFcsNOj9vE2') &&
-      rulesSrc.includes('Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1') &&
-      rulesSrc.includes('ZxDu424IfEdcV6E0Mcp1hVYXZJf2'),
-    'Rules must require trusted Firebase UIDs for sole OWNER',
-  );
-  assert.ok(
     rulesSrc.includes(`request.auth.token.email == '${OWNER_EMAIL}'`),
     'Rules must require trusted OWNER email',
+  );
+  assert.ok(
+    rulesSrc.includes(`data.email == '${OWNER_EMAIL}'`),
+    'Admin doc rule must require trusted OWNER email',
+  );
+  assert.ok(
+    rulesSrc.includes('playerId == request.auth.uid'),
+    'Player role rule must require playerId == request.auth.uid for OWNER',
   );
 
   const ruleProfileKeys = extractListFromRules(rulesSrc, 'hasRequiredProfileKeys').sort();
@@ -529,10 +538,11 @@ async function runSuite(): Promise<void> {
   assert.ok(Object.values(OWNER_FULL_PERMISSIONS).every((v) => v === true));
   assert.ok(Object.values(PLAYER_DEFAULT_PERMISSIONS).every((v) => v === false));
 
+  const mockOwnerUid = 'VerifiedOwnerGoogleUid_01';
   const validOwnerIdentity: CloudUserIdentity = {
-    uid: OWNER_TRUSTED_UID,
-    displayName: 'Khaldon Gohar',
-    email: 'KhaldonGohar74@GMAIL.COM',
+    uid: mockOwnerUid,
+    displayName: 'Haifaa Mohamed',
+    email: 'HaifaaMohamed862@GMAIL.COM',
     emailVerified: true,
     photoURL: null,
     providerId: 'google.com',
@@ -543,9 +553,13 @@ async function runSuite(): Promise<void> {
 
   // Reject impersonation / partial-match attempts
   assert.equal(
-    isVerifiedCloudOwnerIdentity({ ...validOwnerIdentity, uid: 'imposter_uid_999' }),
+    isVerifiedCloudOwnerIdentity({
+      ...validOwnerIdentity,
+      email: 'other@gmail.com',
+      googleVerifiedEmail: 'other@gmail.com',
+    }),
     false,
-    'Wrong UID with owner email MUST be rejected',
+    'Different email MUST be rejected',
   );
   assert.equal(
     isVerifiedCloudOwnerIdentity({ ...validOwnerIdentity, emailVerified: false }),
@@ -570,9 +584,9 @@ async function runSuite(): Promise<void> {
 
   // 11. Admin Payload Contract & Fail-Closed Client Profile Role Fields
   const adminPayload = buildAdminOwnerCreatePayload(
-    OWNER_TRUSTED_UID,
-    'Khaldon Owner',
-    ['basic-sword', 'darkness-king-hoodie'],
+    mockOwnerUid,
+    'RAW CITY OWNER',
+    ['basic-sword', 'darkness-king-hoodie', SHARINGAN_EYE_ID],
     1733300000000,
     MOCK_SERVER_TS,
     MOCK_SERVER_TS,
@@ -586,7 +600,10 @@ async function runSuite(): Promise<void> {
   assert.equal(adminPayload.role, 'OWNER');
   assert.equal(adminPayload.isOwner, true);
   assert.equal(adminPayload.unlimitedCoins, true);
-  assert.equal(adminPayload.catalogItemCount, 2);
+  assert.equal(adminPayload.email, OWNER_EMAIL);
+  assert.deepEqual(adminPayload.autoSyncCatalogCategories, [...OWNER_AUTO_SYNC_CATEGORIES]);
+  assert.ok(adminPayload.autoSyncCatalogCategories.length <= 10);
+  assert.equal(adminPayload.catalogItemCount, 3);
 
   // Without live verified Firebase auth.currentUser, even forged identity falls back to PLAYER
   const failClosedRole = buildPlayerProfileRoleFields(validOwnerIdentity);
@@ -594,11 +611,21 @@ async function runSuite(): Promise<void> {
   assert.equal(failClosedRole.isOwner, false);
   assert.equal(failClosedRole.unlimitedCoins, false);
 
-  // 12. Dynamic Current + Future Catalog Sword & Hoodie Sync Preserving Upgraded Items
-  const allCatalog = getAllCatalogSwordsAndHoodies();
+  // 12. Dynamic Current + Future Catalog Items & Resources Sync Preserving Upgraded Items
+  const allCatalog = getAllCatalogItems();
+  assert.equal(allCatalog.length, Object.keys(ITEM_CATALOG).length);
   assert.ok(allCatalog.some((i) => i.id === VOID_DESTROYER_SWORD_ID));
   assert.ok(allCatalog.some((i) => i.id === DARKNESS_KING_HOODIE_ID));
-  assert.ok(allCatalog.every((i) => i.category === 'sword' || i.category === 'hoodie'));
+  assert.ok(allCatalog.some((i) => i.id === SASUKE_SWORD_ID));
+  assert.ok(allCatalog.some((i) => i.id === SHARINGAN_EYE_ID));
+  assert.ok(allCatalog.some((i) => i.id === ALEPPO_WHETSTONE_ID));
+  assert.ok(allCatalog.some((i) => i.id === DAMASCUS_SILK_ID));
+  assert.ok(allCatalog.some((i) => i.id === JASMINE_TONIC_ID));
+  assert.ok(allCatalog.some((i) => i.category === 'crown'));
+  assert.ok(allCatalog.some((i) => i.category === 'shirt'));
+  assert.ok(allCatalog.some((i) => i.category === 'pants'));
+  assert.ok(allCatalog.some((i) => i.category === 'shoes'));
+  assert.ok(allCatalog.some((i) => i.category === 'food'));
 
   const preUpgraded = richSave.inventory.map((i) => ({ ...i, stats: { ...i.stats } }));
   const synced1 = syncOwnerCatalogInventory(preUpgraded);
@@ -609,12 +636,14 @@ async function runSuite(): Promise<void> {
       `OWNER inventory missing catalog item ${catalogItem.id}`,
     );
   }
+  const sharinganOwned = synced1.inventory.find((i) => i.id === SHARINGAN_EYE_ID);
+  assert.ok(sharinganOwned && sharinganOwned.quantity >= 10, 'Stackable resources must be >= 10');
   const preservedVoid = synced1.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID);
   assert.equal(preservedVoid?.upgradeLevel, 3, 'Existing upgraded sword level must be preserved');
 
-  // Simulate adding future shop sword & hoodie at runtime without touching sync code
+  // Simulate adding future shop sword & material resource at runtime without touching sync code
   const futureSwordId = '__test_future_plasma_sword__';
-  const futureHoodieId = '__test_future_eclipse_hoodie__';
+  const futureMaterialId = '__test_future_mythic_ore__';
   try {
     ITEM_CATALOG[futureSwordId] = {
       id: futureSwordId,
@@ -632,34 +661,33 @@ async function runSuite(): Promise<void> {
       maxUpgradeLevel: 10,
       quantity: 1,
     };
-    ITEM_CATALOG[futureHoodieId] = {
-      id: futureHoodieId,
-      name: 'Future Eclipse Hoodie',
-      nameAr: 'هودي الكسوف التجريبي',
-      category: 'hoodie',
-      description: 'Simulated future hoodie item',
-      descriptionAr: 'هودي تجريبي مستقبلي',
-      buyPrice: 88000,
-      sellPrice: 44000,
+    ITEM_CATALOG[futureMaterialId] = {
+      id: futureMaterialId,
+      name: 'Future Mythic Ore',
+      nameAr: 'معدن أسطوري مستقبلي',
+      category: 'material',
+      description: 'Simulated future material resource',
+      descriptionAr: 'مورد تجريبي مستقبلي',
+      buyPrice: 5000,
+      sellPrice: 2500,
       rarity: 'Legendary',
       rarityAr: 'أسطوري',
-      stats: { defense: 120, fixedMaxHp: 9000, weightKg: 1.5 },
+      stats: { weightKg: 0.2 },
       specialAbility: null,
-      maxUpgradeLevel: 10,
       quantity: 1,
     };
 
     const syncedFuture = syncOwnerCatalogInventory(synced1.inventory);
     assert.equal(syncedFuture.changed, true);
     assert.ok(syncedFuture.inventory.some((i) => i.id === futureSwordId));
-    assert.ok(syncedFuture.inventory.some((i) => i.id === futureHoodieId));
+    assert.ok(syncedFuture.inventory.some((i) => i.id === futureMaterialId));
     assert.equal(
       syncedFuture.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.upgradeLevel,
       3,
     );
   } finally {
     delete ITEM_CATALOG[futureSwordId];
-    delete ITEM_CATALOG[futureHoodieId];
+    delete ITEM_CATALOG[futureMaterialId];
   }
 
   // 13. Server-Side Firebase ID Token Verification Rejects Missing / Spoofed Tokens
@@ -671,26 +699,22 @@ async function runSuite(): Promise<void> {
   assert.equal(forgedCheck.ok, false);
   assert.equal(forgedCheck.status, 401);
 
-  // 14. Owner UID 9aWAPaFRPrc7goLVwOFcsNOj9vE2 saves/main Create Payload & Set-Based Key Validation
+  // 14. Owner saves/main Create Payload & Set-Based Key Validation with All Catalog Items
   assert.ok(
     rulesSrc.includes('m.keys().toSet()'),
     'hasExactKeys must convert map keys to Set for O(1) Set.hasOnly rule evaluation',
   );
   const ownerCreateSave = createFreshSave();
   const ownerCatalogSync = syncOwnerCatalogInventory(ownerCreateSave.inventory);
-  const ownerWithSasuke: SaveData = {
+  const ownerWithAllItems: SaveData = {
     ...ownerCreateSave,
-    inventory: [
-      ...ownerCatalogSync.inventory,
-      { ...ITEM_CATALOG['sasuke-sword'], quantity: 1 },
-      { ...ITEM_CATALOG['sharingan-eye'], quantity: 3 },
-    ],
-    playerId: '9aWAPaFRPrc7goLVwOFcsNOj9vE2',
+    inventory: ownerCatalogSync.inventory,
+    playerId: mockOwnerUid,
   };
   const ownerFullDoc = buildFullCloudSaveDoc(
-    '9aWAPaFRPrc7goLVwOFcsNOj9vE2',
+    mockOwnerUid,
     'main',
-    ownerWithSasuke,
+    ownerWithAllItems,
     1,
     'migration',
     MOCK_SERVER_TS,
@@ -698,12 +722,13 @@ async function runSuite(): Promise<void> {
   );
   assertNoUndefinedOrNonFinite(ownerFullDoc);
   assert.deepEqual(Object.keys(ownerFullDoc).sort(), ruleRequiredKeys);
-  assert.equal(ownerFullDoc.ownerUid, '9aWAPaFRPrc7goLVwOFcsNOj9vE2');
-  assert.equal(ownerFullDoc.playerId, '9aWAPaFRPrc7goLVwOFcsNOj9vE2');
+  assert.equal(ownerFullDoc.ownerUid, mockOwnerUid);
+  assert.equal(ownerFullDoc.playerId, mockOwnerUid);
   assert.equal(ownerFullDoc.slotId, 'main');
   assert.equal(ownerFullDoc.lastWriteKind, 'migration');
   assert.equal(ownerFullDoc.saveRevision, 1);
   assert.ok(Number.isInteger(ownerFullDoc.lastSavedAt) && ownerFullDoc.lastSavedAt >= 0);
+  assert.equal(ownerFullDoc.inventory.length, allCatalog.length);
   assert.ok(ownerFullDoc.inventory.length <= 250);
   assert.ok(ownerFullDoc.shadows.length <= 150);
   assert.ok(Object.keys(ownerFullDoc.kingdomWar).length <= 60);
@@ -824,25 +849,24 @@ async function runSuite(): Promise<void> {
   assert.equal(upgradedFromLive.sasukeClearCount, 0);
   assert.deepEqual(upgradedFromLive.unlockedAchievements, []);
 
-  // 20. Project-scoped Owner UIDs (incl. ZxDu424IfEdcV6E0Mcp1hVYXZJf2) & backwards-compatible create keys
+  // 20. Owner Identity Isolation & Backwards-Compatible Create Keys
   assert.equal(
     isVerifiedCloudOwnerIdentity({
       ...validOwnerIdentity,
-      uid: 'Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1',
+      uid: 'AnotherValidFirebaseUid_99',
     }),
     true,
   );
   assert.equal(
     isVerifiedCloudOwnerIdentity({
       ...validOwnerIdentity,
-      uid: 'ZxDu424IfEdcV6E0Mcp1hVYXZJf2',
+      uid: 'invalid uid with spaces',
     }),
-    true,
+    false,
   );
   assert.equal(
     isVerifiedCloudOwnerIdentity({
       ...validOwnerIdentity,
-      uid: 'ZxDu424IfEdcV6E0Mcp1hVYXZJf2',
       email: 'other@example.com',
       googleVerifiedEmail: 'other@example.com',
     }),
@@ -869,8 +893,69 @@ async function runSuite(): Promise<void> {
     'firestore.rules hasRealProgress must match client discoveredLandmarks/shadows guards',
   );
 
+  // 22. Dynamic Shop Catalog Sync into Normal Player Inventory (Current + Future Shop Items)
+  const allShopItems = getAllShopItems();
+  assert.ok(allShopItems.length >= 20, 'Should collect all unique items across SHOP_INVENTORIES');
+  for (const ids of Object.values(SHOP_INVENTORIES)) {
+    for (const id of ids) {
+      assert.ok(
+        allShopItems.some((item) => item.id === id),
+        `getAllShopItems missing shop item ${id}`,
+      );
+    }
+  }
+
+  const baseShopSync = syncShopCatalogInventory(preUpgraded);
+  assert.equal(baseShopSync.changed, true);
+  for (const shopItem of allShopItems) {
+    assert.ok(
+      baseShopSync.inventory.some((owned) => owned.id === shopItem.id),
+      `Shop sync missing item ${shopItem.id}`,
+    );
+  }
+  assert.equal(
+    baseShopSync.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.upgradeLevel,
+    3,
+    'Shop sync must preserve existing upgraded weapon levels',
+  );
+  const tonicOwned = baseShopSync.inventory.find((i) => i.id === JASMINE_TONIC_ID);
+  assert.ok(tonicOwned && tonicOwned.quantity >= 10, 'Stackable shop items must sync with >= 10 quantity');
+
+  const futureShopSwordId = '__test_future_market_blade__';
+  try {
+    ITEM_CATALOG[futureShopSwordId] = {
+      id: futureShopSwordId,
+      name: 'Future Market Blade',
+      nameAr: 'نصل المتجر المستقبلي',
+      category: 'sword',
+      description: 'Simulated future shop weapon',
+      descriptionAr: 'سلاح متجر مستقبلي تجريبي',
+      buyPrice: 45000,
+      sellPrice: 22500,
+      rarity: 'Epic',
+      rarityAr: 'ملحمي',
+      stats: { damage: 350, weightKg: 2.1 },
+      specialAbility: null,
+      maxUpgradeLevel: 5,
+      quantity: 1,
+    };
+    SHOP_INVENTORIES.market.push(futureShopSwordId);
+
+    const dynamicShopSync = syncShopCatalogInventory(baseShopSync.inventory);
+    assert.equal(dynamicShopSync.changed, true);
+    assert.ok(dynamicShopSync.inventory.some((i) => i.id === futureShopSwordId));
+    assert.equal(
+      dynamicShopSync.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.upgradeLevel,
+      3,
+    );
+  } finally {
+    const idx = SHOP_INVENTORIES.market.indexOf(futureShopSwordId);
+    if (idx >= 0) SHOP_INVENTORIES.market.splice(idx, 1);
+    delete ITEM_CATALOG[futureShopSwordId];
+  }
+
   console.log(
-    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SETTINGS, CROSS-DEVICE & FIRESTORE RULES CONTRACT TESTS PASSED (21/21).',
+    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE & FIRESTORE RULES CONTRACT TESTS PASSED (22/22).',
   );
 }
 

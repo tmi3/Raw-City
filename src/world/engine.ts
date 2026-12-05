@@ -128,6 +128,7 @@ import {
   SHARINGAN_EYE_ID,
   SHARINGAN_EYE_ITEM,
   syncOwnerCatalogInventory,
+  syncShopCatalogInventory,
   VOID_DESTROYER_SHOP_NOTIFICATION,
   VOID_DESTROYER_SWORD_ID,
 } from './items';
@@ -172,6 +173,7 @@ import {
   isNebulaWingShadow,
   SASUKE_SHADOW_EYE_REQ,
   SASUKE_SHADOW_SWORD_REQ,
+  SHADOW_SHOP_CATALOG,
   ShadowSystem,
   VARKON_BOSS_SOURCE_ID,
 } from './shadows';
@@ -354,8 +356,13 @@ export class RawCityEngine {
   private devCoinsClaimed = false;
   private voidSwordShopNotified = false;
   private voidSwordBannerTimer = 0;
+  private readonly infiniteCoins = true;
   private isOwnerAccount = false;
   private ownerGodMode = false;
+
+  private hasInfiniteCoins(): boolean {
+    return this.infiniteCoins || this.isOwnerAccount;
+  }
   private watcherCamera = new THREE.PerspectiveCamera(56, 16 / 9, 0.3, 440);
   private watcherFeedCanvas: HTMLCanvasElement | null = null;
   private defenseAudioCooldown = 0;
@@ -1138,7 +1145,7 @@ export class RawCityEngine {
         this.emitHud();
       },
       onApplyDefeatPenalty: (wave) => {
-        const coinsLost = this.isOwnerAccount
+        const coinsLost = this.hasInfiniteCoins()
           ? 0
           : Math.min(
               Math.max(0, this.coins),
@@ -1148,7 +1155,7 @@ export class RawCityEngine {
           this.shadowShards,
           Math.round(this.shadowShards * (wave === 2 ? 0.25 : 0.18)),
         );
-        if (!this.isOwnerAccount) {
+        if (!this.hasInfiniteCoins()) {
           this.coins = Math.max(0, this.coins - coinsLost);
         }
         this.shadowShards = Math.max(0, this.shadowShards - shardsLost);
@@ -1954,9 +1961,9 @@ export class RawCityEngine {
     this.inventory = Array.isArray(save.inventory)
       ? save.inventory.map((i) => normalizeSavedItem(i))
       : [];
-    if (this.isOwnerAccount) {
-      this.inventory = syncOwnerCatalogInventory(this.inventory).inventory;
-    }
+    this.inventory = this.isOwnerAccount
+      ? syncOwnerCatalogInventory(this.inventory).inventory
+      : syncShopCatalogInventory(this.inventory).inventory;
     this.hudInventoryDirty = true;
     this.equipped = {
       hoodieId: save.equipped?.hoodieId ?? null,
@@ -3925,10 +3932,10 @@ export class RawCityEngine {
     this.audio.resume();
     const res = this.shadows.upgradeShadow(
       shadowId,
-      this.isOwnerAccount ? Number.MAX_SAFE_INTEGER : this.coins,
+      this.hasInfiniteCoins() ? Number.MAX_SAFE_INTEGER : this.coins,
     );
     if (res.ok) {
-      if (!this.isOwnerAccount) {
+      if (!this.hasInfiniteCoins()) {
         this.coins -= res.cost;
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
@@ -4120,6 +4127,50 @@ export class RawCityEngine {
     this.unlockedAchievements.add('ach-sasuke-shadow');
     this.unlockedAchievements.add('ach-shadow-rank-k');
     this.audio.playShadowExtractSuccess(true);
+    this.callbacks.onToast(grantRes.messageAr);
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+    return { ok: true, messageAr: grantRes.messageAr };
+  }
+
+  public buyShadowFromShop(sourceEnemyId: string): { ok: boolean; messageAr: string } {
+    this.audio.resume();
+    const offer = SHADOW_SHOP_CATALOG.find((o) => o.sourceEnemyId === sourceEnemyId);
+    if (!offer) {
+      return { ok: false, messageAr: 'هذا الظل غير متوفر حالياً في المتجر.' };
+    }
+
+    if (!this.hasInfiniteCoins() && this.coins < offer.buyPrice) {
+      const msg = `رصيدك غير كافٍ · تحتاج ${offer.buyPrice.toLocaleString('en-US')} د.س`;
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(msg);
+      return { ok: false, messageAr: msg };
+    }
+
+    const grantRes = this.shadows.grantShadowFromShop(
+      sourceEnemyId,
+      this.playerPos,
+      this.inBossArena || this.inSecondBossWorld,
+      this.playerRotY,
+    );
+    if (!grantRes.ok) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(grantRes.messageAr);
+      return { ok: false, messageAr: grantRes.messageAr };
+    }
+
+    if (!this.hasInfiniteCoins()) {
+      this.coins -= offer.buyPrice;
+    }
+
+    if (offer.rank === 'K') {
+      this.unlockedAchievements.add('ach-shadow-rank-k');
+    }
+    if (offer.sourceEnemyId === 'sasuke-boss') {
+      this.unlockedAchievements.add('ach-sasuke-shadow');
+    }
+
+    this.audio.playShadowExtractSuccess(offer.isBossShadow);
     this.callbacks.onToast(grantRes.messageAr);
     this.callbacks.onProgressChanged(true);
     this.emitHud();
@@ -4336,13 +4387,16 @@ export class RawCityEngine {
         return;
       }
       const b = this.buildings.getBuildingById(prompt.buildingId);
+      const station = b?.stations?.find(
+        (st) => st.npcId === prompt.npcId || st.shopType === prompt.shopType,
+      );
       if (prompt.npcId) {
         this.npcs.facePlayer(prompt.npcId, this.playerPos);
       }
       this.audio.playNpcGreet();
       this.callbacks.onOpenShop(
         prompt.shopType,
-        b?.npcNameAr ?? 'البائع',
+        station?.npcNameAr ?? b?.npcNameAr ?? 'البائع',
         b?.nameAr ?? 'المتجر',
       );
       return;
@@ -4399,47 +4453,53 @@ export class RawCityEngine {
     this.emitHud();
   }
 
-  public buyShopItem(itemId: string, consumeImmediately = false): boolean {
+  public buyShopItem(itemId: string, consumeImmediately = false, quantity = 1): boolean {
     const template = ITEM_CATALOG[itemId];
     if (!template) return false;
     const price = template.buyPrice ?? template.sellPrice * 2;
-    this.audio.resume();
-
-    if (!this.isOwnerAccount && this.coins < price) {
-      this.audio.playPenaltyWarning();
-      this.callbacks.onToast(`رصيدك غير كافٍ · تحتاج ${price.toLocaleString('en-US')} د.س`);
-      return false;
-    }
-
+    const requestedQty = Math.max(
+      1,
+      Math.min(99, Math.floor(Number.isFinite(quantity) ? quantity : 1)),
+    );
     const isWearableOrWeapon =
       template.category === 'hoodie' ||
       template.category === 'shirt' ||
       template.category === 'pants' ||
       template.category === 'shoes' ||
-      template.category === 'sword';
+      template.category === 'sword' ||
+      template.category === 'crown';
+    const effectiveQty = isWearableOrWeapon ? 1 : requestedQty;
+    const totalPrice = price * effectiveQty;
+    this.audio.resume();
+
+    if (!this.hasInfiniteCoins() && this.coins < totalPrice) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(`رصيدك غير كافٍ · تحتاج ${totalPrice.toLocaleString('en-US')} د.س`);
+      return false;
+    }
 
     if (isWearableOrWeapon && this.inventory.some((i) => i.id === template.id)) {
       this.callbacks.onToast(`أنت تملك ${template.nameAr} بالفعل في حقيبتك`);
       return false;
     }
 
-    if (!this.isOwnerAccount) {
-      this.coins -= price;
+    if (!this.hasInfiniteCoins()) {
+      this.coins -= totalPrice;
     }
 
     if (consumeImmediately && template.category === 'food') {
-      const heal = template.stats.healHp ?? 20;
+      const heal = (template.stats.healHp ?? 20) * effectiveQty;
       this.hp = Math.min(this.maxHp, this.hp + heal);
       this.audio.playEatFood();
-      this.callbacks.onToast(`تناولت ${template.nameAr} (+${heal} صحة)`);
+      this.callbacks.onToast(`تناولت ${effectiveQty > 1 ? `${effectiveQty}× ` : ''}${template.nameAr} (+${heal} صحة)`);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
       return true;
     }
 
-    const added = this.addItemToInventory(template, 1);
+    const added = this.addItemToInventory(template, effectiveQty);
     this.audio.playCoin();
-    this.callbacks.onItemCollected(added, 1);
+    this.callbacks.onItemCollected(added, effectiveQty);
     this.emitHud();
     this.callbacks.onProgressChanged(true);
     return true;
@@ -4455,7 +4515,7 @@ export class RawCityEngine {
       this.callbacks.onToast('وصلت هذه القطعة إلى الحد الأقصى للتطوير');
       return false;
     }
-    if (!this.isOwnerAccount && this.coins < preview.cost) {
+    if (!this.hasInfiniteCoins() && this.coins < preview.cost) {
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(`تحتاج ${preview.cost.toLocaleString('en-US')} د.س لإتمام التطوير`);
       return false;
@@ -4469,7 +4529,7 @@ export class RawCityEngine {
       return false;
     }
 
-    if (!this.isOwnerAccount) {
+    if (!this.hasInfiniteCoins()) {
       this.coins -= preview.cost;
     }
     if (requiredShards > 0) {
@@ -4553,14 +4613,22 @@ export class RawCityEngine {
         completed: this.completedMissionIds.has('mission-citadel'),
         progressTextAr: hasCitadel ? 'تم الوصول' : 'لم تكتشف بعد',
       },
-      ...this.customMap.getCustomMissions(this.completedMissionIds, this.coins, this.level),
+      ...this.customMap.getCustomMissions(
+        this.completedMissionIds,
+        this.hasInfiniteCoins() ? Number.MAX_SAFE_INTEGER : this.coins,
+        this.level,
+      ),
     ];
   }
 
   public claimMissionReward(missionId: string): boolean {
     if (this.completedMissionIds.has(missionId)) return false;
 
-    const customQuest = this.customMap.isQuestEligible(missionId, this.coins, this.level);
+    const customQuest = this.customMap.isQuestEligible(
+      missionId,
+      this.hasInfiniteCoins() ? Number.MAX_SAFE_INTEGER : this.coins,
+      this.level,
+    );
     if (customQuest) {
       this.completedMissionIds.add(missionId);
       this.hudMissionsDirty = true;
@@ -5937,10 +6005,10 @@ export class RawCityEngine {
   public summonWarCommander(): { ok: boolean; messageAr: string } {
     this.audio.resume();
     const res = this.war.summonCommander(
-      this.isOwnerAccount ? Number.MAX_SAFE_INTEGER : this.coins,
+      this.hasInfiniteCoins() ? Number.MAX_SAFE_INTEGER : this.coins,
     );
     if (res.ok) {
-      if (!this.isOwnerAccount) {
+      if (!this.hasInfiniteCoins()) {
         this.coins = Math.max(0, this.coins - res.coinsSpent);
       }
       this.audio.playCommanderWarCry();
@@ -5957,10 +6025,10 @@ export class RawCityEngine {
     this.audio.resume();
     if (mode === 'level') {
       const res = this.war.upgradeCommanderLevel(
-        this.isOwnerAccount ? Number.MAX_SAFE_INTEGER : this.coins,
+        this.hasInfiniteCoins() ? Number.MAX_SAFE_INTEGER : this.coins,
       );
       if (res.ok) {
-        if (!this.isOwnerAccount) {
+        if (!this.hasInfiniteCoins()) {
           this.coins = Math.max(0, this.coins - res.coinsSpent);
         }
         this.audio.playUpgradeSuccess();
@@ -5993,8 +6061,20 @@ export class RawCityEngine {
     this.isOwnerAccount = Boolean(isOwner);
     if (!this.isOwnerAccount) {
       this.ownerGodMode = false;
+      const shopSync = syncShopCatalogInventory(this.inventory);
+      if (shopSync.changed) {
+        this.inventory = shopSync.inventory;
+        this.hudInventoryDirty = true;
+        this.syncCharacterEquipment();
+        this.syncPlayerDerivedStats(false);
+        this.callbacks.onProgressChanged(true);
+      }
       this.emitHud();
-      return { changed: false, addedCount: 0, syncedIds: [] };
+      return {
+        changed: shopSync.changed,
+        addedCount: shopSync.addedItems.length,
+        syncedIds: shopSync.syncedIds,
+      };
     }
     const syncRes = syncOwnerCatalogInventory(this.inventory);
     if (syncRes.changed) {
@@ -7188,6 +7268,11 @@ export class RawCityEngine {
             if (this.isOwnerAccount) {
               this.callbacks.onToast(
                 `تنبيه: أُصيب المدني (${defeatedCiv.nameAr}) — حساب المالك معفى من الغرامات`,
+              );
+            } else if (this.hasInfiniteCoins()) {
+              this.audio.playPenaltyWarning();
+              this.callbacks.onToast(
+                `تنبيه أمني: تم إيذاء المدني (${defeatedCiv.nameAr}) — تجنب قتال المدنيين`,
               );
             } else {
               this.coins -= 200;
@@ -10269,6 +10354,7 @@ export class RawCityEngine {
           ),
       voidSwordShopBanner:
         this.voidSwordBannerTimer > 0 ? VOID_DESTROYER_SHOP_NOTIFICATION : null,
+      infiniteCoins: this.hasInfiniteCoins(),
       isOwnerAccount: this.isOwnerAccount,
       ownerGodMode: this.isOwnerAccount && this.ownerGodMode,
     });

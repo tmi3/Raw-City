@@ -148,8 +148,7 @@ export const KINGDOM_STRUCTURE_ANCHORS: KingdomStructureAnchor[] = [
   { id: 'struct-chamber', nameAr: 'غرفة قيادة الجيش', pos: new THREE.Vector3(0, 0, 35), radius: 5.0 },
   { id: 'struct-upgrade', nameAr: 'ورشة الصقل والتطوير', pos: new THREE.Vector3(21, 0, -8), radius: 4.5 },
   { id: 'struct-mosque', nameAr: 'جامع النور الكبير', pos: new THREE.Vector3(36, 0, 10), radius: 6.5 },
-  { id: 'struct-hoodie', nameAr: 'دار السترات الحلبية', pos: new THREE.Vector3(13, 0, 31), radius: 4.5 },
-  { id: 'struct-food', nameAr: 'مطعم الياسمين', pos: new THREE.Vector3(-13, 0, 31), radius: 4.5 },
+  { id: 'struct-hoodie', nameAr: 'المتجر الكبير', pos: new THREE.Vector3(19, 0, 34), radius: 7.5 },
   { id: 'struct-souq', nameAr: 'سوق الحرير التراثي', pos: new THREE.Vector3(-34, 0, 14), radius: 5.2 },
   { id: 'struct-market', nameAr: 'خان العاصي', pos: new THREE.Vector3(-22, 0, -40), radius: 4.8 },
 ];
@@ -173,14 +172,14 @@ export const OCCUPIED_DISTRICT_CONFIG: Array<{
     nameAr: 'باب السلام وساحة الياسمين',
     centerX: 0,
     centerZ: 8,
-    blockedShops: ['food', 'hoodie', 'upgrade'],
+    blockedShops: ['food', 'hoodie', 'clothing', 'shadows', 'upgrade'],
   },
   {
     id: 'souq-al-harir',
     nameAr: 'سوق الحرير وخان الجمرك',
     centerX: -36,
     centerZ: 14,
-    blockedShops: ['clothing'],
+    blockedShops: [],
   },
   {
     id: 'old-damascus',

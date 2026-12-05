@@ -17,19 +17,20 @@ import {
   OperationType,
 } from './firebase';
 
-export const OWNER_EMAIL = 'khaldongohar74@gmail.com';
-export const OWNER_TRUSTED_UID = 'OzLip8njkfVHQSaeHn99Pt9LkVI2';
-export const OWNER_TRUSTED_UIDS = [
-  'OzLip8njkfVHQSaeHn99Pt9LkVI2',
-  '55IMXNZthTeFx94GR3jSu4DaxWi2',
-  '9aWAPaFRPrc7goLVwOFcsNOj9vE2',
-  'Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1',
-  'ZxDu424IfEdcV6E0Mcp1hVYXZJf2',
+export const OWNER_EMAIL = 'haifaamohamed862@gmail.com';
+export const OWNER_AUTO_SYNC_CATEGORIES = [
+  'sword',
+  'hoodie',
+  'crown',
+  'shirt',
+  'pants',
+  'shoes',
+  'food',
+  'material',
+  'other',
 ] as const;
 
-export function isTrustedOwnerUid(uid: string | null | undefined): boolean {
-  return typeof uid === 'string' && (OWNER_TRUSTED_UIDS as readonly string[]).includes(uid);
-}
+const VALID_OWNER_UID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
 export interface OwnerAdminPermissions {
   canEditCity: boolean;
@@ -83,13 +84,13 @@ export interface VerifiedOwnerIdentityLike {
 }
 
 /**
- * Verifies the live Firebase Auth User directly from Google Auth + trusted UID.
- * Never trusts email alone or client-mutable flags.
+ * Verifies the live Firebase Auth User directly from Google Auth + verified OWNER email.
+ * Never trusts unverified emails, anonymous users, or client-mutable flags.
  */
 export function isVerifiedFirebaseOwner(user: User | null | undefined): boolean {
   if (!user) return false;
   if (user.isAnonymous) return false;
-  if (!isTrustedOwnerUid(user.uid)) return false;
+  if (typeof user.uid !== 'string' || !VALID_OWNER_UID_PATTERN.test(user.uid)) return false;
   if (!user.emailVerified) return false;
   const normalizedEmail = (user.email ?? '').trim().toLowerCase();
   if (normalizedEmail !== OWNER_EMAIL) return false;
@@ -113,7 +114,7 @@ export function isVerifiedCloudOwnerIdentity(
 ): boolean {
   if (!identity) return false;
   if (identity.isAnonymous) return false;
-  if (!isTrustedOwnerUid(identity.uid)) return false;
+  if (typeof identity.uid !== 'string' || !VALID_OWNER_UID_PATTERN.test(identity.uid)) return false;
   if (!identity.emailVerified) return false;
   if (identity.providerId !== 'google.com') return false;
   const email = (identity.email ?? '').trim().toLowerCase();
@@ -159,7 +160,7 @@ export function buildAdminOwnerCreatePayload(
     role: 'OWNER',
     isOwner: true,
     unlimitedCoins: true,
-    autoSyncCatalogCategories: ['sword', 'hoodie'],
+    autoSyncCatalogCategories: [...OWNER_AUTO_SYNC_CATEGORIES],
     permissions: { ...OWNER_FULL_PERMISSIONS },
     syncedItemIds: cleanIds,
     catalogItemCount: cleanIds.length,
@@ -234,7 +235,7 @@ export async function syncOwnerAdminDocInFirestore(
               displayName,
               isOwner: true,
               unlimitedCoins: true,
-              autoSyncCatalogCategories: ['sword', 'hoodie'],
+              autoSyncCatalogCategories: [...OWNER_AUTO_SYNC_CATEGORIES],
               permissions: { ...OWNER_FULL_PERMISSIONS },
               syncedItemIds: cleanIds,
               catalogItemCount: cleanIds.length,
@@ -254,7 +255,7 @@ export async function syncOwnerAdminDocInFirestore(
         displayName,
         isOwner: true,
         unlimitedCoins: true,
-        autoSyncCatalogCategories: ['sword', 'hoodie'],
+        autoSyncCatalogCategories: [...OWNER_AUTO_SYNC_CATEGORIES],
         permissions: { ...OWNER_FULL_PERMISSIONS },
         syncedItemIds: cleanIds,
         catalogItemCount: cleanIds.length,

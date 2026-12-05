@@ -47,6 +47,7 @@ interface ShadowEvolutionModalProps {
   shadowShards: number;
   coins: number;
   inventory?: GameItem[];
+  infiniteCoins?: boolean;
   isOwner?: boolean;
   summonedShadowIds: string[];
   equippedShadowId: string | null;
@@ -101,6 +102,7 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
   shadowShards,
   coins,
   inventory = [],
+  infiniteCoins = true,
   isOwner = false,
   summonedShadowIds,
   equippedShadowId,
@@ -336,9 +338,11 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
             <div className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#1e1810] border border-[#d4a359]/45 flex items-center gap-1.5">
               <Coins className="w-4 h-4 text-[#facc15]" />
               <span className="font-mono-tabular text-xs sm:text-sm font-extrabold text-[#fde68a]">
-                {isOwner ? '∞ غير محدود' : coins.toLocaleString()}
+                {isOwner || infiniteCoins ? '∞ لا نهائية' : coins.toLocaleString()}
               </span>
-              {!isOwner && <span className="text-[10px] text-[#e8be74] font-bold">د.س</span>}
+              {!(isOwner || infiniteCoins) && (
+                <span className="text-[10px] text-[#e8be74] font-bold">د.س</span>
+              )}
             </div>
 
             <button

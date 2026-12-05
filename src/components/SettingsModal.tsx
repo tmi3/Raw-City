@@ -27,6 +27,7 @@ interface SettingsModalProps {
   cloudUser: CloudUserIdentity | null;
   cloudStatus: CloudSyncStatus;
   cloudAuthBusy: boolean;
+  cloudAuthError?: string | null;
   isFirebaseConfigured: boolean;
   isOwner?: boolean;
   hasBackupAvailable: boolean;
@@ -68,6 +69,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cloudUser,
   cloudStatus,
   cloudAuthBusy,
+  cloudAuthError = null,
   isFirebaseConfigured,
   isOwner = false,
   hasBackupAvailable,
@@ -384,18 +386,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
               ) : (
-                <button
-                  onClick={onSignInGoogle}
-                  disabled={cloudAuthBusy}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#100e0c] hover:bg-[#1a1612] border border-[#d4a359]/40 text-xs font-semibold text-[#f5f0e8] flex items-center justify-between cursor-pointer transition-colors disabled:opacity-60"
-                >
-                  <span>تسجيل الدخول بحساب Google للحفظ الدائم</span>
-                  {cloudAuthBusy ? (
-                    <Loader2 className="w-4 h-4 text-[#d4a359] animate-spin" />
-                  ) : (
-                    <LogIn className="w-4 h-4 text-[#d4a359]" />
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={onSignInGoogle}
+                    disabled={cloudAuthBusy}
+                    className="w-full py-2.5 px-4 rounded-lg bg-[#100e0c] hover:bg-[#1a1612] border border-[#d4a359]/40 text-xs font-semibold text-[#f5f0e8] flex items-center justify-between cursor-pointer transition-colors disabled:opacity-60"
+                  >
+                    <span>تسجيل الدخول بحساب Google للحفظ الدائم</span>
+                    {cloudAuthBusy ? (
+                      <Loader2 className="w-4 h-4 text-[#d4a359] animate-spin" />
+                    ) : (
+                      <LogIn className="w-4 h-4 text-[#d4a359]" />
+                    )}
+                  </button>
+                  {cloudAuthError && (
+                    <div className="px-3 py-2 rounded-lg bg-[#2a1412] border border-[#e07a68]/45 text-[11px] text-[#f8d7d2] leading-relaxed">
+                      {cloudAuthError}
+                    </div>
                   )}
-                </button>
+                </div>
               )
             ) : (
               <p className="text-[11px] text-[#b8ae9e] bg-[#100e0c] border border-[#f5f0e8]/10 rounded-lg p-3">

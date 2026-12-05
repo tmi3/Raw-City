@@ -26,7 +26,9 @@ interface MainMenuProps {
   cloudUser: CloudUserIdentity | null;
   cloudStatus: CloudSyncStatus;
   cloudAuthBusy: boolean;
+  cloudAuthError?: string | null;
   isFirebaseConfigured: boolean;
+  infiniteCoins?: boolean;
   isOwner?: boolean;
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
@@ -43,7 +45,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   cloudUser,
   cloudStatus,
   cloudAuthBusy,
+  cloudAuthError = null,
   isFirebaseConfigured,
+  infiniteCoins = true,
   isOwner = false,
   onSignInGoogle,
   onSignOutGoogle,
@@ -140,10 +144,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#d5ccbe] font-mono-tabular">
               <span>المستوى {existingSave.level ?? 1}</span>
-              <span className={isOwner ? 'text-[#facc15] font-bold' : ''}>
+              <span className={isOwner || infiniteCoins ? 'text-[#facc15] font-bold' : ''}>
                 {isOwner
                   ? '∞ عملات غير محدودة (OWNER)'
-                  : `${(existingSave.coins ?? 0).toLocaleString('en-US')} عملة`}
+                  : infiniteCoins
+                    ? '∞ عملات لا نهائية'
+                    : `${(existingSave.coins ?? 0).toLocaleString('en-US')} عملة`}
               </span>
               <span>{(existingSave.shadowShards ?? 0).toLocaleString('en-US')} شظية</span>
               <span>{existingSave.shadows?.length ?? 0} ظلال</span>
@@ -249,23 +255,32 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </button>
               </div>
             ) : (
-              <button
-                onClick={onSignInGoogle}
-                disabled={cloudAuthBusy}
-                className="flex items-center justify-between px-5 py-3 bg-[#151a1d]/95 hover:bg-[#1d2529] text-[#f5f0e8] border border-[#d4a359]/40 text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <span className="flex flex-col items-start text-right">
-                  <span>ربط الحفظ السحابي (Google)</span>
-                  <span className="text-[11px] font-normal text-[#b8ae9e]">
-                    لحفظ التقدم بشكل دائم بعد إعادة التحميل و Remix
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={onSignInGoogle}
+                  disabled={cloudAuthBusy}
+                  className="flex items-center justify-between px-5 py-3 bg-[#151a1d]/95 hover:bg-[#1d2529] text-[#f5f0e8] border border-[#d4a359]/40 text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <span className="flex flex-col items-start text-right">
+                    <span>ربط الحفظ السحابي (Google)</span>
+                    <span className="text-[11px] font-normal text-[#b8ae9e]">
+                      لحفظ التقدم بشكل دائم بعد إعادة التحميل و Remix
+                    </span>
                   </span>
-                </span>
-                {cloudAuthBusy ? (
-                  <Loader2 className="w-4 h-4 text-[#d4a359] animate-spin shrink-0" />
-                ) : (
-                  <LogIn className="w-4 h-4 text-[#d4a359] shrink-0" />
+                  {cloudAuthBusy ? (
+                    <Loader2 className="w-4 h-4 text-[#d4a359] animate-spin shrink-0" />
+                  ) : (
+                    <LogIn className="w-4 h-4 text-[#d4a359] shrink-0" />
+                  )}
+                </button>
+                {cloudAuthError && (
+                  <div className="px-3 py-2 rounded-lg bg-[#2a1412]/95 border border-[#e07a68]/45 text-[11px] text-[#f8d7d2] leading-relaxed flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#f87171] shrink-0 mt-0.5" />
+                    <span>{cloudAuthError}</span>
+                  </div>
                 )}
-              </button>
+              </div>
             )
           )}
 

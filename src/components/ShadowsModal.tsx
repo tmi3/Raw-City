@@ -49,6 +49,7 @@ interface ShadowsModalProps {
   coins: number;
   shadowShards: number;
   inventory?: GameItem[];
+  infiniteCoins?: boolean;
   isOwner?: boolean;
   onToggleSummon: (shadowId: string) => void;
   onEquipShadow: (shadowId: string) => void;
@@ -81,6 +82,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
   coins,
   shadowShards,
   inventory = [],
+  infiniteCoins = true,
   isOwner = false,
   onToggleSummon,
   onEquipShadow,
@@ -168,7 +170,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
             </div>
             <div className="px-3 py-1.5 rounded-lg bg-[#151829] border border-[#d4a359]/35 flex items-center gap-1.5 text-xs font-mono-tabular font-bold text-[#e8be74]">
               <Coins className="w-3.5 h-3.5" />
-              <span>{isOwner ? '∞ غير محدود' : coins}</span>
+              <span>{isOwner || infiniteCoins ? '∞ لا نهائية' : coins}</span>
             </div>
             <button
               onClick={onClose}
@@ -462,7 +464,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   ? 1500 * Math.max(1, shadow.level)
                   : 120 * Math.max(1, shadow.level);
                 const isMaxLevel = shadow.level >= 10;
-                const canAffordUpgrade = isOwner || coins >= upgradeCost;
+                const canAffordUpgrade = isOwner || infiniteCoins || coins >= upgradeCost;
                 const nebulaHeal = isRescueSupport
                   ? getNebulaWingHealStats(shadow.rank, shadow.level, 100)
                   : null;

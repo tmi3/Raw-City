@@ -3,6 +3,7 @@ import {
   Backpack,
   Clock,
   Code2,
+  Coins,
   Crown,
   DoorOpen,
   Eye,
@@ -489,6 +490,16 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     className="h-full bg-[#38bdf8]/80 transition-all duration-200"
                     style={{ width: `${xpPct}%` }}
                   />
+                </div>
+
+                {/* Coins */}
+                <div className="flex items-center justify-between text-[10px] font-mono-tabular leading-none pt-1">
+                  <Coins className="w-3 h-3 text-[#facc15] shrink-0" />
+                  <span className="text-[#facc15] font-bold">
+                    {hud.infiniteCoins !== false || hud.isOwnerAccount
+                      ? '∞ لا نهائية'
+                      : `${hud.coins.toLocaleString('en-US')} د.س`}
+                  </span>
                 </div>
               </div>
 

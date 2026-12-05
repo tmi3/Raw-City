@@ -7,15 +7,7 @@ import { getAuth } from 'firebase-admin/auth';
 import type { AccountRole, SessionRole } from '../src/types/collab.ts';
 import { getCollabStore, type StoredAccount } from './store.ts';
 
-export const OWNER_TRUSTED_EMAIL = 'khaldongohar74@gmail.com';
-export const OWNER_TRUSTED_UID = 'OzLip8njkfVHQSaeHn99Pt9LkVI2';
-export const OWNER_TRUSTED_UIDS = new Set([
-  'OzLip8njkfVHQSaeHn99Pt9LkVI2',
-  '55IMXNZthTeFx94GR3jSu4DaxWi2',
-  '9aWAPaFRPrc7goLVwOFcsNOj9vE2',
-  'Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1',
-  'ZxDu424IfEdcV6E0Mcp1hVYXZJf2',
-]);
+export const OWNER_TRUSTED_EMAIL = 'haifaamohamed862@gmail.com';
 
 function resolveFirebaseProjectId(): string {
   const fromEnv =
@@ -58,7 +50,8 @@ export async function verifyGoogleOwnerFirebaseIdToken(
     const signInProvider = decoded.firebase?.sign_in_provider;
 
     if (
-      !OWNER_TRUSTED_UIDS.has(decoded.uid) ||
+      typeof decoded.uid !== 'string' ||
+      decoded.uid.length === 0 ||
       email !== OWNER_TRUSTED_EMAIL ||
       decoded.email_verified !== true ||
       signInProvider !== 'google.com'

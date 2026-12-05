@@ -40,7 +40,7 @@
         "role": {
           "type": "string",
           "enum": ["PLAYER", "OWNER"],
-          "description": "Verified account role enforced by Firestore rules (OWNER only for the sole trusted Google UID)."
+          "description": "Verified account role enforced by Firestore rules (OWNER only for the sole verified Google account)."
         },
         "isOwner": {
           "type": "boolean",
@@ -87,7 +87,7 @@
     },
     "AdminOwnerRecord": {
       "title": "AdminOwnerRecord",
-      "description": "Permanent verified sole OWNER authorization record, special admin privileges, and synced sword/hoodie catalog ledger.",
+      "description": "Permanent verified sole OWNER authorization record, special admin privileges, and full game item & resource catalog ledger.",
       "type": "object",
       "properties": {
         "ownerUid": {
@@ -95,7 +95,7 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Immutable trusted Firebase Auth UID of the sole OWNER."
+          "description": "Immutable Firebase Auth UID of the sole OWNER."
         },
         "email": {
           "type": "string",
@@ -124,7 +124,7 @@
         },
         "autoSyncCatalogCategories": {
           "type": "array",
-          "description": "Catalog equipment categories automatically synced into OWNER inventory (sword, hoodie)."
+          "description": "All catalog item & resource categories automatically synced into OWNER inventory (sword, hoodie, crown, shirt, pants, shoes, food, material, other)."
         },
         "permissions": {
           "type": "object",
@@ -132,15 +132,15 @@
         },
         "syncedItemIds": {
           "type": "array",
-          "description": "Bounded list (<= 250) of sword & hoodie catalog IDs permanently synced to OWNER."
+          "description": "Bounded list (<= 250) of all released game item & resource IDs permanently synced to OWNER."
         },
         "catalogItemCount": {
           "type": "integer",
-          "description": "Count of currently synced sword & hoodie catalog items."
+          "description": "Count of currently synced game items & resources."
         },
         "verifiedAt": {
           "type": "integer",
-          "description": "Epoch milliseconds when OWNER Google UID identity was first verified."
+          "description": "Epoch milliseconds when OWNER Google identity was first verified."
         },
         "createdAt": {
           "type": "string",
@@ -401,7 +401,7 @@
   "firestore": {
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminOwnerRecord" },
-      "description": "Permanent sole OWNER record gated strictly by Google Auth provider, verified email, and trusted Firebase UID."
+      "description": "Permanent sole OWNER record gated strictly by Google Auth provider, verified email, and matching Firebase Auth UID."
     },
     "/players/{playerId}": {
       "schema": { "$ref": "#/entities/PlayerProfile" },

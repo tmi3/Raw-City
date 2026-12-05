@@ -27,6 +27,7 @@ import {
   type CloudSyncStatus,
   type CloudUserIdentity,
   type CloudWriteKind,
+  formatGoogleAuthError,
   getPrivateMapSlotId,
   loadCloudSaveSlot,
   reconcileMainSaveOnSignIn,
@@ -101,7 +102,11 @@ import {
   INTRO_TOTAL_DURATION,
   IntroOverlaySnapshot,
 } from './world/introCinematic';
-import { getAllCatalogSwordsAndHoodies, syncOwnerCatalogInventory } from './world/items';
+import {
+  getAllCatalogItems,
+  syncOwnerCatalogInventory,
+  syncShopCatalogInventory,
+} from './world/items';
 
 const INITIAL_HUD: HudSnapshot = {
   districtName: 'باب السلام وساحة الياسمين',
@@ -190,6 +195,7 @@ const INITIAL_HUD: HudSnapshot = {
   rescueState: null,
   inBossGateCinematic: false,
   kingdomDefense: null,
+  infiniteCoins: true,
   isOwnerAccount: false,
   ownerGodMode: false,
 };
@@ -268,6 +274,7 @@ export default function App() {
     isFirebaseConfigured ? 'signed_out' : 'unconfigured',
   );
   const [cloudAuthBusy, setCloudAuthBusy] = useState(false);
+  const [cloudAuthError, setCloudAuthError] = useState<string | null>(null);
   const [hasLocalBackup, setHasLocalBackup] = useState<boolean>(() =>
     Boolean(loadLocalBackupSave()),
   );
@@ -324,7 +331,7 @@ export default function App() {
   );
   const isVerifiedOwnerRef = useRef(isVerifiedOwner);
   isVerifiedOwnerRef.current = isVerifiedOwner;
-  const syncedCatalogCount = useMemo(() => getAllCatalogSwordsAndHoodies().length, []);
+  const syncedCatalogCount = useMemo(() => getAllCatalogItems().length, []);
 
   const handleGoogleOwnerCollabLogin = useCallback(async (): Promise<CollabSessionInfo | null> => {
     const idToken = await getVerifiedOwnerFirebaseIdToken();
@@ -586,7 +593,9 @@ export default function App() {
               const baseFresh = createFreshSave();
               const freshForUid: SaveData = {
                 ...baseFresh,
-                inventory: liveOwner ? syncOwnerCatalogInventory(baseFresh.inventory).inventory : baseFresh.inventory,
+                inventory: liveOwner
+                  ? syncOwnerCatalogInventory(baseFresh.inventory).inventory
+                  : syncShopCatalogInventory(baseFresh.inventory).inventory,
                 playerId: identity.uid,
               };
               engineRef.current.loadSave(freshForUid);
@@ -608,14 +617,22 @@ export default function App() {
         needsInitialReconcileUidRef.current = identity.uid;
         coordinator.setSession(identity, undefined, localCandidate?.saveRevision ?? 0, localCandidate);
         if (localCandidate) {
-          setExistingSave(localCandidate);
+          const syncedLocalCandidate = (() => {
+            const syncRes = liveOwner
+              ? syncOwnerCatalogInventory(localCandidate.inventory)
+              : syncShopCatalogInventory(localCandidate.inventory);
+            return syncRes.changed
+              ? { ...localCandidate, inventory: syncRes.inventory }
+              : localCandidate;
+          })();
+          setExistingSave(syncedLocalCandidate);
           if (
             accountSwitched &&
             screenRef.current === 'playing' &&
             activeWorldSessionRef.current.kind === 'offline' &&
             engineRef.current
           ) {
-            engineRef.current.loadSave(localCandidate);
+            engineRef.current.loadSave(syncedLocalCandidate);
           }
         } else if (isForeignFirebaseUid(existingSaveRef.current?.playerId, identity.uid)) {
           setExistingSave(null);
@@ -750,6 +767,9 @@ export default function App() {
       unsubscribeMainDocRef.current = null;
       setCloudUser(identity);
       cloudUserRef.current = identity;
+      if (identity) {
+        setCloudAuthError(null);
+      }
 
       if (!identity) {
         needsInitialReconcileUidRef.current = null;
@@ -1422,12 +1442,12 @@ export default function App() {
         ? loadSaveDataForUid(user.uid)
         : rawPrevious;
     const baseFresh = createFreshSave();
-    const ownerInventory = isVerifiedOwnerRef.current
+    const initialInventory = isVerifiedOwnerRef.current
       ? syncOwnerCatalogInventory(baseFresh.inventory).inventory
-      : baseFresh.inventory;
+      : syncShopCatalogInventory(baseFresh.inventory).inventory;
     const fresh: SaveData = {
       ...baseFresh,
-      inventory: ownerInventory,
+      inventory: initialInventory,
       playerId: user?.uid ?? stableLocalPlayerId,
     };
 
@@ -1780,11 +1800,13 @@ export default function App() {
   const handleSignInGoogle = useCallback(() => {
     if (!isFirebaseConfigured || cloudAuthBusy) return;
     setCloudAuthBusy(true);
+    setCloudAuthError(null);
     void signInWithGoogleCloud()
       .catch((err) => {
-        const msg = err instanceof Error ? err.message : '';
-        if (!msg.includes('popup-closed-by-user') && !msg.includes('cancelled-popup-request')) {
-          showSaveToast('تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.');
+        const parsed = formatGoogleAuthError(err);
+        if (!parsed.cancelled && parsed.messageAr) {
+          setCloudAuthError(parsed.messageAr);
+          showSaveToast(parsed.messageAr);
         }
       })
       .finally(() => {
@@ -2199,8 +2221,8 @@ export default function App() {
         </div>
       )}
 
-      {screen === 'menu' && saveFeedback && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#171411]/95 border border-[#d4a359]/45 text-xs font-medium text-[#f5f0e8] shadow-xl pointer-events-none">
+      {(screen === 'menu' || showSettings) && saveFeedback && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#171411]/95 border border-[#d4a359]/45 text-xs font-medium text-[#f5f0e8] shadow-xl pointer-events-none max-w-md text-center">
           {saveFeedback}
         </div>
       )}
@@ -2212,7 +2234,9 @@ export default function App() {
           cloudUser={cloudUser}
           cloudStatus={cloudStatus}
           cloudAuthBusy={cloudAuthBusy}
+          cloudAuthError={cloudAuthError}
           isFirebaseConfigured={isFirebaseConfigured}
+          infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           onSignInGoogle={handleSignInGoogle}
           onSignOutGoogle={handleSignOutGoogle}
@@ -2476,10 +2500,18 @@ export default function App() {
           maxHp={hud.maxHp}
           inventory={hud.inventory}
           equipped={hud.equipped}
+          shadows={hud.shadows}
           missions={engineRef.current?.getCityMissions() ?? []}
+          infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
-          onBuyItem={(itemId, consumeImmediately) =>
-            engineRef.current?.buyShopItem(itemId, consumeImmediately)
+          onBuyItem={(itemId, consumeImmediately, quantity) =>
+            engineRef.current?.buyShopItem(itemId, consumeImmediately, quantity)
+          }
+          onBuyShadow={(sourceId) =>
+            engineRef.current?.buyShadowFromShop(sourceId) ?? {
+              ok: false,
+              messageAr: 'تعذر إتمام شراء الظل حالياً.',
+            }
           }
           onToggleEquip={handleToggleEquip}
           onUpgradeItem={(itemId) => engineRef.current?.upgradeEquipmentItem(itemId)}
@@ -2549,6 +2581,7 @@ export default function App() {
           level={hud.level}
           xp={hud.xp}
           xpToNextLevel={hud.xpToNextLevel}
+          infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           onToggleEquip={handleToggleEquip}
           onUseItem={handleUseItem}
@@ -2568,6 +2601,7 @@ export default function App() {
           shadowShards={hud.shadowShards}
           coins={hud.coins}
           inventory={hud.inventory}
+          infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           summonedShadowIds={hud.summonedShadowIds}
           equippedShadowId={hud.equippedShadowId}
@@ -2634,6 +2668,7 @@ export default function App() {
           war={hud.kingdomWar}
           coins={hud.coins}
           shadowShards={hud.shadowShards}
+          infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           upgradeInfo={engineRef.current.getWarCommanderUpgradeInfo()}
           onSummonCommander={() => {
@@ -2689,6 +2724,7 @@ export default function App() {
           coins={hud.coins}
           shadowShards={hud.shadowShards}
           inventory={hud.inventory}
+          infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           onToggleSummon={(shadowId) => {
             const startedSummon = engineRef.current?.toggleSummonShadow(shadowId);
@@ -2801,6 +2837,7 @@ export default function App() {
           cloudUser={cloudUser}
           cloudStatus={cloudStatus}
           cloudAuthBusy={cloudAuthBusy}
+          cloudAuthError={cloudAuthError}
           isFirebaseConfigured={isFirebaseConfigured}
           isOwner={isVerifiedOwner}
           hasBackupAvailable={hasLocalBackup || hasCloudBackup}
@@ -2853,7 +2890,7 @@ export default function App() {
             if (res?.changed && auth?.currentUser) {
               void syncOwnerAdminDocInFirestore(
                 auth.currentUser,
-                getAllCatalogSwordsAndHoodies().map((item) => item.id),
+                getAllCatalogItems().map((item) => item.id),
               );
             }
             performSave(true, true);
