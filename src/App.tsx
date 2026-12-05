@@ -1,0 +1,2893 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimeComboOverlay } from './components/AnimeComboOverlay';
+import { BossRewardModal } from './components/BossRewardModal';
+import { CityMapModal } from './components/CityMapModal';
+import { DeveloperStudioModal } from './components/DeveloperStudioModal';
+import { FpsCounter } from './components/FpsCounter';
+import { GameHUD, ItemCollectionNotice } from './components/GameHUD';
+import { IntroCinematicOverlay } from './components/IntroCinematicOverlay';
+import { InventoryModal } from './components/InventoryModal';
+import { MainMenu } from './components/MainMenu';
+import { MobileControls } from './components/MobileControls';
+import { NpcDialogueModal } from './components/NpcDialogueModal';
+import { OwnerAdminModal } from './components/OwnerAdminModal';
+import { PlayerHomeModal } from './components/PlayerHomeModal';
+import { PreBossGiftModal } from './components/PreBossGiftModal';
+import { PrivateMapModal } from './components/PrivateMapModal';
+import { SettingsModal } from './components/SettingsModal';
+import { ShadowEvolutionModal } from './components/ShadowEvolutionModal';
+import { ShadowExtractionOverlay } from './components/ShadowExtractionOverlay';
+import { ShadowsModal } from './components/ShadowsModal';
+import { ShopModal } from './components/ShopModal';
+import { SurveillanceAlertModal } from './components/SurveillanceAlertModal';
+import { WarCommanderModal } from './components/WarCommanderModal';
+import { AudioEngine } from './systems/audio';
+import {
+  CloudSaveCoordinator,
+  type CloudSyncStatus,
+  type CloudUserIdentity,
+  type CloudWriteKind,
+  getPrivateMapSlotId,
+  loadCloudSaveSlot,
+  reconcileMainSaveOnSignIn,
+  resetMainCloudSaveWithBackup,
+  restoreMainSaveFromCloudBackup,
+  signInWithGoogleCloud,
+  signOutFromGoogleCloud,
+  subscribeToCloudAuth,
+  subscribeToMainCloudSave,
+  syncCloudProfileSettings,
+  writeCloudSaveSlot,
+} from './systems/cloudSave';
+import {
+  loadRemotePrivateProgress,
+  loginGoogleOwner,
+  saveRemotePrivateProgress,
+} from './systems/collabApi';
+import { auth, isFirebaseConfigured, isOfflineError, isQuotaExceededError } from './systems/firebase';
+import {
+  getVerifiedOwnerFirebaseIdToken,
+  isVerifiedCloudOwnerIdentity,
+  isVerifiedFirebaseOwner,
+  OWNER_EMAIL,
+  syncOwnerAdminDocInFirestore,
+} from './systems/ownerAccount';
+import {
+  archiveLocalBackupSave,
+  chooseSafestSave,
+  clearActiveSessionIfBelongsToUid,
+  clearSaveData,
+  createFreshSave,
+  getOrCreateStableLocalPlayerId,
+  hasRealProgress,
+  hasSeenIntro,
+  isForeignFirebaseUid,
+  isGuestOrUnclaimedPlayerId,
+  isUntouchedDefaultSave,
+  loadBackupSaveForUid,
+  loadLocalBackupSave,
+  loadPrivateSaveData,
+  loadSaveData,
+  loadSaveDataForUid,
+  loadSaveFromIndexedDbForUid,
+  loadSettings,
+  markIntroSeen,
+  normalizeSettings,
+  parseAndMigrateSaveBackup,
+  persistPrivateSaveData,
+  persistSaveData,
+  saveSettings,
+  serializeSaveBackup,
+} from './systems/storage';
+import type { CollabSessionInfo, CustomMapData, PrivateMapEntrySession } from './types/collab';
+import {
+  BossVictoryRewards,
+  FloatingDamageEvent,
+  GameItem,
+  GameSettings,
+  GuardOrder,
+  HudSnapshot,
+  LandmarkInfo,
+  NpcDialogueData,
+  SaveData,
+  ShopType,
+  TimeOfDay,
+} from './types/game';
+import { BuildingMapMarker } from './world/buildings';
+import { LANDMARKS } from './world/cityData';
+import { RawCityEngine } from './world/engine';
+import {
+  INTRO_SCENE_META,
+  INTRO_TOTAL_DURATION,
+  IntroOverlaySnapshot,
+} from './world/introCinematic';
+import { getAllCatalogSwordsAndHoodies, syncOwnerCatalogInventory } from './world/items';
+
+const INITIAL_HUD: HudSnapshot = {
+  districtName: 'باب السلام وساحة الياسمين',
+  districtArabic: 'الحي الدمشقي التاريخي وساحة التدريب',
+  nearbyLandmark: LANDMARKS[0],
+  discoveredCount: 1,
+  totalLandmarks: LANDMARKS.length,
+  discoveredIds: ['sahat-al-yasmin'],
+  movementState: 'idle',
+  stamina: 1,
+  hp: 100,
+  maxHp: 100,
+  energy: 100,
+  maxEnergy: 100,
+  coins: 120,
+  shadowShards: 0,
+  xp: 0,
+  level: 1,
+  xpToNextLevel: 250,
+  playerX: 0,
+  playerY: 0.1,
+  playerZ: 16,
+  headingDeg: 180,
+  fps: 60,
+  isPointerLocked: false,
+  nearStarterChest: false,
+  starterChestOpened: false,
+  starterChestClaimed: false,
+  nearArsenalChest: false,
+  arsenalChestClaimed: false,
+  nearPreBossChest: false,
+  preBossChestOpened: false,
+  preBossChestClaimed: false,
+  preBossChestLabelScreen: null,
+  nearTrainingDummy: false,
+  insideBuildingName: null,
+  inBossArena: false,
+  bossGateEntering: false,
+  towerBeaconScreen: null,
+  secondBossBeaconScreen: null,
+  astralBeaconScreen: null,
+  secondBossGateEntering: false,
+  inSecondBossWorld: false,
+  inRandomGateWorld: false,
+  inAstralDimension: false,
+  astralPortalTransition: null,
+  boss: null,
+  activePrompt: null,
+  speechBubbles: [],
+  npcHealthBars: [],
+  inventory: [],
+  equipped: {
+    hoodieId: null,
+    shirtId: null,
+    pantsId: null,
+    shoesId: null,
+    swordId: null,
+    crownId: null,
+  },
+  isAttacking: false,
+  isDodging: false,
+  comboStep: 0,
+  abilityCooldownRemaining: 0,
+  abilityCooldownTotal: 0,
+  activeAbility: null,
+  isGuardianHoodieEquipped: false,
+  hoodieAbilityId: null,
+  hoodieAbilityNameAr: null,
+  hoodieAbilityCooldownRemaining: 0,
+  hoodieAbilityCooldownTotal: 30,
+  isGuardianAnimeComboActive: false,
+  isGuardianThunderActive: false,
+  animeComboStage: 'idle',
+  animeComboStrikeCount: 0,
+  impactFrame: null,
+  firstGuardianDefeated: false,
+  completedMissionIds: [],
+  shadows: [],
+  summonedShadowIds: [],
+  equippedShadowId: null,
+  nearShadowRemnant: null,
+  shadowRemnantMarkers: [],
+  shadowFeedback: null,
+  foundingExtraction: null,
+  activeCombatShadow: null,
+  rescueState: null,
+  inBossGateCinematic: false,
+  kingdomDefense: null,
+  isOwnerAccount: false,
+  ownerGodMode: false,
+};
+
+type ActiveWorldSession =
+  | { kind: 'offline' }
+  | { kind: 'private_map'; entry: PrivateMapEntrySession }
+  | { kind: 'dev_test'; draft: CustomMapData };
+
+const TIME_ORDER: TimeOfDay[] = ['dawn', 'noon', 'golden', 'dusk'];
+
+const INITIAL_INTRO_SNAPSHOT: IntroOverlaySnapshot = {
+  active: false,
+  elapsed: 0,
+  duration: INTRO_TOTAL_DURATION,
+  progress: 0,
+  scene: 1,
+  sceneTitleAr: INTRO_SCENE_META[1].titleAr,
+  sceneTitleEn: INTRO_SCENE_META[1].titleEn,
+  subtitleAr: '',
+  subtitleEn: '',
+  subtitleOpacity: 0,
+  subtitleOffsetPx: 0,
+  fadeOpacity: 1,
+  flashOpacity: 0,
+  flashColor: '#e0f7ff',
+  titleRevealProgress: 0,
+  animeSpeedLines: false,
+  audioSuspended: true,
+};
+
+export default function App() {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<RawCityEngine | null>(null);
+  const audioRef = useRef<AudioEngine | null>(null);
+
+  const [screen, setScreen] = useState<'intro' | 'menu' | 'playing'>(() =>
+    hasSeenIntro() ? 'menu' : 'intro',
+  );
+  const [introSnapshot, setIntroSnapshot] = useState<IntroOverlaySnapshot>(() => ({
+    ...INITIAL_INTRO_SNAPSHOT,
+    active: !hasSeenIntro(),
+  }));
+  const [introMuted, setIntroMuted] = useState(false);
+  const introElapsedRef = useRef(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showPrivateMapModal, setShowPrivateMapModal] = useState(false);
+  const [showDeveloperStudio, setShowDeveloperStudio] = useState(false);
+  const [showOwnerAdmin, setShowOwnerAdmin] = useState(false);
+  const [collabSession, setCollabSession] = useState<CollabSessionInfo | null>(null);
+  const [activeWorldSession, setActiveWorldSession] = useState<ActiveWorldSession>({
+    kind: 'offline',
+  });
+  const [showMap, setShowMap] = useState(false);
+  const [showInventory, setShowInventory] = useState(false);
+  const [showShadows, setShowShadows] = useState(false);
+  const [activeShop, setActiveShop] = useState<{
+    shopType: ShopType;
+    npcNameAr: string;
+    buildingNameAr: string;
+  } | null>(null);
+  const [activeDialogue, setActiveDialogue] = useState<NpcDialogueData | null>(null);
+  const [showHomeModal, setShowHomeModal] = useState(false);
+  const [showShadowEvolution, setShowShadowEvolution] = useState(false);
+  const [showWarCommander, setShowWarCommander] = useState(false);
+  const [showPreBossGift, setShowPreBossGift] = useState(false);
+  const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [existingSave, setExistingSave] = useState<SaveData | null>(() => loadSaveData());
+  const [stableLocalPlayerId] = useState<string>(() => getOrCreateStableLocalPlayerId());
+  const [cloudUser, setCloudUser] = useState<CloudUserIdentity | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
+    isFirebaseConfigured ? 'signed_out' : 'unconfigured',
+  );
+  const [cloudAuthBusy, setCloudAuthBusy] = useState(false);
+  const [hasLocalBackup, setHasLocalBackup] = useState<boolean>(() =>
+    Boolean(loadLocalBackupSave()),
+  );
+  const [hasCloudBackup, setHasCloudBackup] = useState(false);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [discoveredToast, setDiscoveredToast] = useState<LandmarkInfo | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [collectedNotice, setCollectedNotice] = useState<ItemCollectionNotice | null>(null);
+  const [floatingDamages, setFloatingDamages] = useState<FloatingDamageEvent[]>([]);
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+
+  const cloudCoordinatorRef = useRef<CloudSaveCoordinator | null>(null);
+  const unsubscribeMainDocRef = useRef<(() => void) | null>(null);
+  const attachMainSubRef = useRef<((uid: string) => void) | null>(null);
+  const settingsCloudSyncTimerRef = useRef<number>(0);
+  const cloudUserRef = useRef<CloudUserIdentity | null>(null);
+  cloudUserRef.current = cloudUser;
+  const existingSaveRef = useRef<SaveData | null>(existingSave);
+  existingSaveRef.current = existingSave;
+  const needsInitialReconcileUidRef = useRef<string | null>(null);
+  const privateCloudRevRef = useRef<Record<string, { exists: boolean; rev: number }>>({});
+
+  const toastTimerRef = useRef<number>(0);
+  const saveFeedbackTimerRef = useRef<number>(0);
+  const collectTimerRef = useRef<number>(0);
+  const floatingTimersRef = useRef<Set<number>>(new Set());
+  const isShowingCollectRef = useRef<boolean>(false);
+  const collectQueueRef = useRef<ItemCollectionNotice[]>([]);
+  const collectSeqRef = useRef<number>(1);
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const showMapRef = useRef(showMap);
+  showMapRef.current = showMap;
+  const showInventoryRef = useRef(showInventory);
+  showInventoryRef.current = showInventory;
+  const showShadowsRef = useRef(showShadows);
+  showShadowsRef.current = showShadows;
+  const activeWorldSessionRef = useRef<ActiveWorldSession>(activeWorldSession);
+  activeWorldSessionRef.current = activeWorldSession;
+  const activePlayerId = cloudUser?.uid ?? stableLocalPlayerId;
+  const isVerifiedOwner = useMemo(
+    () =>
+      Boolean(
+        cloudUser &&
+          cloudUser.isVerifiedOwner &&
+          isVerifiedCloudOwnerIdentity(cloudUser) &&
+          isVerifiedFirebaseOwner(auth?.currentUser),
+      ),
+    [cloudUser],
+  );
+  const isVerifiedOwnerRef = useRef(isVerifiedOwner);
+  isVerifiedOwnerRef.current = isVerifiedOwner;
+  const syncedCatalogCount = useMemo(() => getAllCatalogSwordsAndHoodies().length, []);
+
+  const handleGoogleOwnerCollabLogin = useCallback(async (): Promise<CollabSessionInfo | null> => {
+    const idToken = await getVerifiedOwnerFirebaseIdToken();
+    if (!idToken) return null;
+    const sessionRes = await loginGoogleOwner(idToken);
+    setCollabSession(sessionRes);
+    return sessionRes;
+  }, []);
+
+  // Detect touch/mobile environment automatically
+  useEffect(() => {
+    const checkTouch = () => {
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+      const touchCap = navigator.maxTouchPoints > 0 && window.innerWidth < 1024;
+      setIsTouchDevice(coarse || touchCap);
+    };
+    checkTouch();
+    window.addEventListener('resize', checkTouch);
+    return () => window.removeEventListener('resize', checkTouch);
+  }, []);
+
+  const isMobileControls =
+    settings.controlMode === 'mobile' ||
+    (settings.controlMode === 'auto' && isTouchDevice);
+
+  const showSaveToast = useCallback((message: string) => {
+    setSaveFeedback(message);
+    window.clearTimeout(saveFeedbackTimerRef.current);
+    saveFeedbackTimerRef.current = window.setTimeout(() => {
+      setSaveFeedback(null);
+    }, 2600);
+  }, []);
+
+  const showNextCollection = useCallback(() => {
+    const next = collectQueueRef.current.shift() ?? null;
+    setCollectedNotice(next);
+    if (next) {
+      isShowingCollectRef.current = true;
+      window.clearTimeout(collectTimerRef.current);
+      collectTimerRef.current = window.setTimeout(() => {
+        showNextCollection();
+      }, 2200);
+    } else {
+      isShowingCollectRef.current = false;
+    }
+  }, []);
+
+  const enqueueCollectionNotice = useCallback(
+    (item: GameItem, countAdded: number) => {
+      collectQueueRef.current.push({
+        id: collectSeqRef.current++,
+        item: { ...item },
+        countAdded,
+      });
+      if (!isShowingCollectRef.current) {
+        showNextCollection();
+      }
+    },
+    [showNextCollection],
+  );
+
+  const applySyncedSettings = useCallback((nextRaw: GameSettings | null | undefined) => {
+    if (!nextRaw) return;
+    const normalized = normalizeSettings(nextRaw);
+    settingsRef.current = normalized;
+    setSettings(normalized);
+    saveSettings(normalized);
+    engineRef.current?.updateSettings(normalized);
+    audioRef.current?.setVolumes(normalized.masterVolume, normalized.ambientVolume);
+  }, []);
+
+  const persistActiveWorldData = useCallback(
+    (
+      data: SaveData,
+      options?: {
+        immediateCloud?: boolean;
+        writeKind?: CloudWriteKind;
+        allowOverwriteWithDefault?: boolean;
+      },
+    ): boolean => {
+      const world = activeWorldSessionRef.current;
+      const user = cloudUserRef.current;
+      const { pendingCloudSync: prevPending, ...cleanData } = data;
+      const stamped: SaveData = {
+        ...cleanData,
+        settings: cleanData.settings ? normalizeSettings(cleanData.settings) : settingsRef.current,
+        playerId: user?.uid ?? cleanData.playerId ?? stableLocalPlayerId,
+        saveRevision:
+          Math.max(
+            cleanData.saveRevision ?? 0,
+            cloudCoordinatorRef.current?.getRevision() ?? 0,
+          ) || undefined,
+        ...(world.kind === 'offline' && (user || prevPending)
+          ? { pendingCloudSync: true }
+          : {}),
+      };
+
+      if (world.kind === 'offline') {
+        const wrote = persistSaveData(stamped, {
+          allowOverwriteWithDefault: options?.allowOverwriteWithDefault,
+        });
+        if (!wrote) {
+          // Anti-default-overwrite guard protected existing progress
+          return false;
+        }
+        setExistingSave(stamped);
+        if (loadBackupSaveForUid(user?.uid) || loadLocalBackupSave()) {
+          setHasLocalBackup(true);
+        }
+        if (
+          user &&
+          user.emailVerified &&
+          isFirebaseConfigured &&
+          needsInitialReconcileUidRef.current !== user.uid
+        ) {
+          cloudCoordinatorRef.current?.scheduleSave(
+            stamped,
+            options?.writeKind ?? 'autosave',
+            Boolean(options?.immediateCloud),
+          );
+        }
+        return true;
+      }
+
+      if (world.kind === 'private_map') {
+        const wrote = persistPrivateSaveData(
+          world.entry.mapData.mapId,
+          world.entry.playerKey,
+          stamped,
+          { allowOverwriteWithDefault: options?.allowOverwriteWithDefault },
+        );
+        if (!wrote) return false;
+        void saveRemotePrivateProgress(world.entry.visitorToken, stamped).catch(() => {});
+        if (user && user.emailVerified && isFirebaseConfigured) {
+          const slotId = getPrivateMapSlotId(world.entry.mapData.mapId);
+          const meta = privateCloudRevRef.current[slotId];
+          void writeCloudSaveSlot(user, stamped, {
+            slotId,
+            writeKind: options?.writeKind ?? 'autosave',
+            knownExists: meta?.exists,
+            knownRevision: meta?.rev,
+          })
+            .then((res) => {
+              privateCloudRevRef.current[slotId] = { exists: true, rev: res.revision };
+            })
+            .catch((err) => {
+              if (isQuotaExceededError(err)) {
+                setCloudStatus('quota_exceeded');
+              } else if (isOfflineError(err)) {
+                setCloudStatus('offline');
+              } else {
+                setCloudStatus('error');
+              }
+            });
+        }
+        return true;
+      }
+      // dev_test mode never overwrites single-player or private map saves
+      return false;
+    },
+    [stableLocalPlayerId],
+  );
+
+  const resolveLocalSaveCandidateForIdentity = useCallback((identity: CloudUserIdentity): SaveData | null => {
+    if (
+      screenRef.current === 'playing' &&
+      activeWorldSessionRef.current.kind === 'offline' &&
+      engineRef.current
+    ) {
+      const liveSave = engineRef.current.exportSaveData();
+      if (!isForeignFirebaseUid(liveSave.playerId, identity.uid)) {
+        return liveSave;
+      }
+      // Preserve previous Firebase user's active in-memory save into their own UID slot before switching
+      if (hasRealProgress(liveSave)) {
+        persistSaveData(liveSave, { skipBackupArchive: false });
+      }
+    }
+
+    const uidSave = loadSaveDataForUid(identity.uid);
+    if (uidSave) return uidSave;
+
+    const current = existingSaveRef.current ?? loadSaveData();
+    if (current && (current.playerId === identity.uid || isGuestOrUnclaimedPlayerId(current.playerId))) {
+      return current;
+    }
+    return null;
+  }, []);
+
+  const runInitialReconcileForIdentity = useCallback(
+    async (
+      identity: CloudUserIdentity,
+      coordinator: CloudSaveCoordinator,
+      isCancelled: () => boolean,
+      explicitLocal?: SaveData | null,
+    ): Promise<{ synced: boolean; liveOwner: boolean }> => {
+      const liveOwner =
+        identity.isVerifiedOwner &&
+        isVerifiedCloudOwnerIdentity(identity) &&
+        auth?.currentUser?.uid === identity.uid &&
+        isVerifiedFirebaseOwner(auth.currentUser);
+      engineRef.current?.setOwnerPrivileges(liveOwner);
+
+      let localCandidate =
+        explicitLocal && !isForeignFirebaseUid(explicitLocal.playerId, identity.uid)
+          ? explicitLocal
+          : resolveLocalSaveCandidateForIdentity(identity);
+
+      if (!localCandidate || !hasRealProgress(localCandidate)) {
+        const idbForUid = await loadSaveFromIndexedDbForUid(identity.uid);
+        if (idbForUid && !isForeignFirebaseUid(idbForUid.playerId, identity.uid)) {
+          const picked = chooseSafestSave(localCandidate, idbForUid);
+          localCandidate = picked?.chosen ?? idbForUid;
+        }
+      }
+
+      const previousUidInMemory = existingSaveRef.current?.playerId;
+      const accountSwitched = isForeignFirebaseUid(previousUidInMemory, identity.uid);
+
+      setCloudStatus('syncing');
+      try {
+        const result = await reconcileMainSaveOnSignIn(
+          identity,
+          localCandidate,
+          settingsRef.current,
+        );
+        if (isCancelled() || cloudUserRef.current?.uid !== identity.uid) {
+          return { synced: false, liveOwner };
+        }
+        needsInitialReconcileUidRef.current = null;
+        coordinator.setSession(identity, result.mainExistsInCloud, result.revision, result.save);
+        setHasCloudBackup(result.hasCloudBackup);
+        setHasLocalBackup(Boolean(loadBackupSaveForUid(identity.uid)));
+        setCloudStatus('synced');
+
+        if (result.settings) {
+          applySyncedSettings(result.settings);
+        }
+
+        if (result.save) {
+          setExistingSave(result.save);
+          if (
+            (result.source === 'remote' || accountSwitched) &&
+            screenRef.current === 'playing' &&
+            activeWorldSessionRef.current.kind === 'offline' &&
+            engineRef.current
+          ) {
+            engineRef.current.loadSave(result.save);
+          }
+        } else {
+          // Brand-new account with neither cloud nor UID-matching local save: never expose another UID's save
+          if (accountSwitched || isForeignFirebaseUid(existingSaveRef.current?.playerId, identity.uid)) {
+            setExistingSave(null);
+            if (
+              screenRef.current === 'playing' &&
+              activeWorldSessionRef.current.kind === 'offline' &&
+              engineRef.current
+            ) {
+              const baseFresh = createFreshSave();
+              const freshForUid: SaveData = {
+                ...baseFresh,
+                inventory: liveOwner ? syncOwnerCatalogInventory(baseFresh.inventory).inventory : baseFresh.inventory,
+                playerId: identity.uid,
+              };
+              engineRef.current.loadSave(freshForUid);
+            }
+          }
+        }
+
+        if (screenRef.current === 'playing' && engineRef.current) {
+          engineRef.current.setOwnerPrivileges(liveOwner);
+        }
+        if (result.messageAr) {
+          showSaveToast(result.messageAr);
+        }
+        return { synced: true, liveOwner };
+      } catch (err) {
+        if (isCancelled() || cloudUserRef.current?.uid !== identity.uid) {
+          return { synced: false, liveOwner };
+        }
+        needsInitialReconcileUidRef.current = identity.uid;
+        coordinator.setSession(identity, undefined, localCandidate?.saveRevision ?? 0, localCandidate);
+        if (localCandidate) {
+          setExistingSave(localCandidate);
+          if (
+            accountSwitched &&
+            screenRef.current === 'playing' &&
+            activeWorldSessionRef.current.kind === 'offline' &&
+            engineRef.current
+          ) {
+            engineRef.current.loadSave(localCandidate);
+          }
+        } else if (isForeignFirebaseUid(existingSaveRef.current?.playerId, identity.uid)) {
+          setExistingSave(null);
+        }
+        setHasLocalBackup(Boolean(loadBackupSaveForUid(identity.uid)));
+        if (isQuotaExceededError(err)) {
+          setCloudStatus('quota_exceeded');
+          showSaveToast('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على تقدمك محلياً');
+        } else if (isOfflineError(err)) {
+          setCloudStatus('offline');
+        } else {
+          setCloudStatus('error');
+          showSaveToast('تعذر الاتصال بالحفظ السحابي حالياً — تقدمك محفوظ محلياً');
+        }
+        return { synced: false, liveOwner };
+      }
+    },
+    [applySyncedSettings, resolveLocalSaveCandidateForIdentity, showSaveToast],
+  );
+
+  // Initialize CloudSaveCoordinator + Firebase Auth subscription + IndexedDB recovery
+  useEffect(() => {
+    const coordinator = new CloudSaveCoordinator({
+      onStateChange: (status) => {
+        setCloudStatus(status);
+      },
+      onSaveStamped: (stamped, origin) => {
+        setExistingSave(stamped);
+        if (origin === 'pulled_remote') {
+          if (stamped.settings) {
+            applySyncedSettings(stamped.settings);
+          }
+          if (
+            screenRef.current === 'playing' &&
+            activeWorldSessionRef.current.kind === 'offline' &&
+            engineRef.current
+          ) {
+            engineRef.current.loadSave(stamped);
+          }
+        }
+      },
+    });
+    cloudCoordinatorRef.current = coordinator;
+
+    // Recover from IndexedDB if localStorage was wiped/corrupted while IndexedDB survived
+    let cancelled = false;
+    const attachMainSaveSubscription = (uid: string) => {
+      if (cancelled || cloudUserRef.current?.uid !== uid) return;
+      unsubscribeMainDocRef.current?.();
+      unsubscribeMainDocRef.current = subscribeToMainCloudSave(uid, {
+        onRemoteSave: (remoteSave, remoteRev) => {
+          if (cancelled || cloudUserRef.current?.uid !== uid) return;
+          if (needsInitialReconcileUidRef.current === uid) return;
+          if (coordinator.hasPendingSave() || existingSaveRef.current?.pendingCloudSync) return;
+          if (remoteRev <= coordinator.getRevision()) return;
+
+          const currentLocal =
+            screenRef.current === 'playing' &&
+            activeWorldSessionRef.current.kind === 'offline' &&
+            engineRef.current
+              ? engineRef.current.exportSaveData()
+              : existingSaveRef.current;
+          const safe = chooseSafestSave(currentLocal, remoteSave);
+          if (!safe || safe.source !== 'remote') return;
+
+          coordinator.updateKnownRevision(true, remoteRev, remoteSave);
+          persistSaveData(remoteSave, { skipBackupArchive: true });
+          setExistingSave(remoteSave);
+          if (remoteSave.settings) {
+            applySyncedSettings(remoteSave.settings);
+          }
+          if (
+            screenRef.current === 'playing' &&
+            activeWorldSessionRef.current.kind === 'offline' &&
+            engineRef.current
+          ) {
+            engineRef.current.loadSave(remoteSave);
+            showSaveToast('تم تحديث تقدمك وإعداداتك تلقائياً من السحابة');
+          }
+        },
+        onError: (_err, kind) => {
+          if (cancelled || cloudUserRef.current?.uid !== uid) return;
+          setCloudStatus(kind);
+          if (kind === 'quota_exceeded') {
+            showSaveToast('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على تقدمك محلياً');
+          } else if (kind === 'error') {
+            showSaveToast('تعذر الاستماع لتحديثات الحفظ السحابي — بياناتك محفوظة محلياً');
+          }
+        },
+      });
+    };
+    attachMainSubRef.current = attachMainSaveSubscription;
+
+    void loadSaveFromIndexedDbForUid(cloudUserRef.current?.uid).then((idbSave) => {
+      if (cancelled || !idbSave || !hasRealProgress(idbSave)) return;
+      const activeUid = cloudUserRef.current?.uid;
+      if (activeUid && isForeignFirebaseUid(idbSave.playerId, activeUid)) return;
+      const current = existingSaveRef.current;
+      if (!current || !hasRealProgress(current)) {
+        persistSaveData(idbSave, { skipBackupArchive: false });
+        setExistingSave(idbSave);
+        setHasLocalBackup(Boolean(loadBackupSaveForUid(activeUid)));
+      }
+    });
+
+    const handleOnline = () => {
+      const user = cloudUserRef.current;
+      if (!user || !user.emailVerified || !isFirebaseConfigured) return;
+      if (needsInitialReconcileUidRef.current === user.uid) {
+        void runInitialReconcileForIdentity(user, coordinator, () => cancelled).then(
+          ({ synced }) => {
+            if (synced) {
+              attachMainSaveSubscription(user.uid);
+            }
+          },
+        );
+        return;
+      }
+      if (!coordinator.hasPendingSave()) {
+        const localForUid = loadSaveDataForUid(user.uid);
+        if (localForUid?.pendingCloudSync) {
+          coordinator.scheduleSave(localForUid, 'autosave', true);
+          return;
+        }
+      }
+      void coordinator.flushNow();
+    };
+    window.addEventListener('online', handleOnline);
+
+    const unsubscribeAuth = subscribeToCloudAuth((identity) => {
+      unsubscribeMainDocRef.current?.();
+      unsubscribeMainDocRef.current = null;
+      setCloudUser(identity);
+      cloudUserRef.current = identity;
+
+      if (!identity) {
+        needsInitialReconcileUidRef.current = null;
+        setHasCloudBackup(false);
+        setShowOwnerAdmin(false);
+        engineRef.current?.setOwnerPrivileges(false);
+        setCollabSession((prev) => (prev?.user.role === 'OWNER' ? null : prev));
+        coordinator.setSession(null, false, 0);
+        return;
+      }
+
+      const liveOwner =
+        identity.isVerifiedOwner &&
+        isVerifiedCloudOwnerIdentity(identity) &&
+        auth?.currentUser?.uid === identity.uid &&
+        isVerifiedFirebaseOwner(auth.currentUser);
+      engineRef.current?.setOwnerPrivileges(liveOwner);
+
+      if (!identity.emailVerified) {
+        needsInitialReconcileUidRef.current = null;
+        setCloudStatus('error');
+        showSaveToast('يرجى التحقق من بريد حساب Google لتفعيل الحفظ السحابي');
+        return;
+      }
+
+      if (liveOwner) {
+        void handleGoogleOwnerCollabLogin().catch(() => {});
+      }
+
+      needsInitialReconcileUidRef.current = identity.uid;
+      void runInitialReconcileForIdentity(identity, coordinator, () => cancelled).then(
+        ({ synced }) => {
+          if (synced) {
+            attachMainSaveSubscription(identity.uid);
+          }
+        },
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', handleOnline);
+      window.clearTimeout(settingsCloudSyncTimerRef.current);
+      unsubscribeMainDocRef.current?.();
+      unsubscribeMainDocRef.current = null;
+      attachMainSubRef.current = null;
+      unsubscribeAuth();
+      coordinator.dispose();
+      cloudCoordinatorRef.current = null;
+    };
+  }, [applySyncedSettings, handleGoogleOwnerCollabLogin, runInitialReconcileForIdentity, showSaveToast]);
+
+  const performSave = useCallback(
+    (silent = false, immediateCloud = !silent) => {
+      if (!engineRef.current) return;
+      const world = activeWorldSessionRef.current;
+      const data = engineRef.current.exportSaveData();
+      const savedLocally = persistActiveWorldData(data, {
+        immediateCloud,
+        writeKind: silent ? 'autosave' : 'manual',
+      });
+      if (silent) return;
+
+      if (world.kind === 'dev_test') {
+        showSaveToast('وضع الاختبار لا يغيّر الحفظ الفردي');
+        return;
+      }
+      if (world.kind === 'private_map') {
+        showSaveToast(
+          cloudUserRef.current?.emailVerified
+            ? 'تم حفظ تقدمك في الخريطة الخاصة (محلي + سحابي)'
+            : 'تم حفظ تقدمك المستقل في الخريطة الخاصة',
+        );
+        return;
+      }
+      if (!savedLocally) {
+        showSaveToast('تقدمك الحالي محفوظ بالفعل');
+        return;
+      }
+
+      const user = cloudUserRef.current;
+      const coordinator = cloudCoordinatorRef.current;
+      if (user && user.emailVerified && isFirebaseConfigured && coordinator) {
+        if (needsInitialReconcileUidRef.current === user.uid) {
+          void runInitialReconcileForIdentity(user, coordinator, () => false, data).then(
+            ({ synced }) => {
+              if (synced) {
+                attachMainSubRef.current?.(user.uid);
+                showSaveToast('تم حفظ التقدم محلياً ومزامنته مع السحابة بنجاح');
+              } else {
+                showSaveToast('تم الحفظ محلياً · تعذر الاتصال بالسحابة حالياً');
+              }
+            },
+          );
+          return;
+        }
+        void coordinator.flushNow().then((res) => {
+          if (res.outcome === 'pushed') {
+            showSaveToast('تم حفظ التقدم محلياً ومزامنته مع السحابة بنجاح');
+          } else if (res.outcome === 'noop') {
+            showSaveToast('تم حفظ التقدم محلياً (متزامن مع السحابة)');
+          } else if (res.outcome === 'pulled_remote') {
+            if (res.save?.settings) {
+              applySyncedSettings(res.save.settings);
+            }
+            if (
+              res.save &&
+              screenRef.current === 'playing' &&
+              activeWorldSessionRef.current.kind === 'offline' &&
+              engineRef.current
+            ) {
+              engineRef.current.loadSave(res.save);
+            }
+            showSaveToast('تمت استعادة أحدث تقدم من السحابة بنجاح');
+          } else if (res.outcome === 'offline') {
+            showSaveToast('تم الحفظ محلياً · ستتم المزامنة عند عودة الاتصال');
+          } else if (res.outcome === 'quota_exceeded') {
+            showSaveToast('تم الحفظ محلياً (تم بلوغ حد السحابة اليومي)');
+          } else {
+            showSaveToast('تم الحفظ محلياً · تعذر الاتصال بالسحابة حالياً');
+          }
+        });
+        return;
+      }
+
+      showSaveToast('تم حفظ التقدم محلياً (سجّل الدخول بـ Google للحفظ الدائم)');
+    },
+    [applySyncedSettings, persistActiveWorldData, runInitialReconcileForIdentity, showSaveToast],
+  );
+
+  // Initialize Three.js WebGL Engine once in isolated mount container
+  useEffect(() => {
+    const mount = canvasMountRef.current;
+    if (!mount) return;
+
+    const audio = new AudioEngine();
+    audio.setVolumes(settings.masterVolume, settings.ambientVolume);
+    audioRef.current = audio;
+
+    const engine = new RawCityEngine(mount, settings, audio, {
+      onHudUpdate: (snapshot) => setHud(snapshot),
+      onLandmarkDiscovered: (lm) => {
+        setDiscoveredToast(lm);
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => {
+          setDiscoveredToast(null);
+        }, 4200);
+        if (engineRef.current) {
+          persistActiveWorldData(engineRef.current.exportSaveData(), {
+            writeKind: 'autosave',
+          });
+        }
+      },
+      onChestOpened: () => {
+        if (engineRef.current) {
+          persistActiveWorldData(engineRef.current.exportSaveData(), {
+            writeKind: 'autosave',
+          });
+        }
+      },
+      onChestClaimed: () => {
+        if (engineRef.current) {
+          persistActiveWorldData(engineRef.current.exportSaveData(), {
+            immediateCloud: true,
+            writeKind: 'autosave',
+          });
+        }
+      },
+      onOpenPreBossGift: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowPreBossGift(true);
+        engine.setMode('paused');
+      },
+      onItemCollected: (item, countAdded) => {
+        enqueueCollectionNotice(item, countAdded);
+      },
+      onFloatingDamage: (ev) => {
+        setFloatingDamages((prev) => [...prev.slice(-8), ev]);
+        const timerId = window.setTimeout(() => {
+          floatingTimersRef.current.delete(timerId);
+          setFloatingDamages((prev) => prev.filter((item) => item.id !== ev.id));
+        }, 950);
+        floatingTimersRef.current.add(timerId);
+      },
+      onToast: (message) => {
+        showSaveToast(message);
+      },
+      onOpenShop: (shopType, npcNameAr, buildingNameAr) => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setActiveShop({ shopType, npcNameAr, buildingNameAr });
+        engine.setMode('paused');
+      },
+      onOpenHomeMenu: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowShadowEvolution(false);
+        setShowHomeModal(true);
+        engine.setMode('paused');
+      },
+      onOpenShadowEvolution: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowPreBossGift(false);
+        setShowWarCommander(false);
+        setShowShadowEvolution(true);
+        engine.setMode('paused');
+      },
+      onOpenWarCommander: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(true);
+        engine.setMode('paused');
+      },
+      onOpenNpcDialogue: (dialogue) => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setShowHomeModal(false);
+        setShowShadowEvolution(false);
+        setActiveDialogue(dialogue);
+        engine.setMode('paused');
+      },
+      onBossVictory: (rewards) => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowShadowEvolution(false);
+        setBossRewards(rewards);
+        engine.setMode('paused');
+        if (engineRef.current) {
+          persistActiveWorldData(engineRef.current.exportSaveData(), {
+            immediateCloud: true,
+            writeKind: 'autosave',
+          });
+        }
+      },
+      onProgressChanged: (immediateCloud = false) => {
+        if (engineRef.current) {
+          persistActiveWorldData(engineRef.current.exportSaveData(), {
+            immediateCloud: Boolean(immediateCloud),
+            writeKind: 'autosave',
+          });
+        }
+      },
+      onPauseRequested: () => {
+        const next = !isPausedRef.current;
+        isPausedRef.current = next;
+        setIsPaused(next);
+        engine.setMode(next ? 'paused' : 'playing');
+        if (next) {
+          persistActiveWorldData(engine.exportSaveData(), {
+            immediateCloud: true,
+            writeKind: 'autosave',
+          });
+        }
+      },
+      onContextLost: () => {
+        setContextLost(true);
+      },
+      onIntroFrame: (snap) => {
+        introElapsedRef.current = snap.elapsed;
+        setIntroSnapshot(snap);
+      },
+      onIntroCompleted: () => {
+        markIntroSeen();
+        audio.setVolumes(settingsRef.current.masterVolume, settingsRef.current.ambientVolume);
+        setIntroMuted(false);
+        setIntroSnapshot((prev) => ({ ...prev, active: false }));
+        setScreen('menu');
+      },
+    });
+
+    engineRef.current = engine;
+
+    if (screenRef.current === 'intro') {
+      engine.startIntroCinematic(0);
+    }
+
+    const flushSaveOnExit = (flushCloud: boolean) => {
+      if (screenRef.current === 'playing' && engineRef.current) {
+        const data = engineRef.current.exportSaveData();
+        persistActiveWorldData(data, {
+          immediateCloud: flushCloud,
+          writeKind: 'autosave',
+        });
+      }
+    };
+    const handleBeforeUnload = () => flushSaveOnExit(true);
+    const handlePageHide = () => flushSaveOnExit(true);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSaveOnExit(true);
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.clearTimeout(toastTimerRef.current);
+      window.clearTimeout(saveFeedbackTimerRef.current);
+      window.clearTimeout(collectTimerRef.current);
+      floatingTimersRef.current.forEach((id) => window.clearTimeout(id));
+      floatingTimersRef.current.clear();
+      engine.dispose();
+      audio.dispose();
+      engineRef.current = null;
+      audioRef.current = null;
+    };
+    // Mount once intentionally; settings updates flow via engine.updateSettings()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Periodic auto-save every 12 seconds during active gameplay
+  useEffect(() => {
+    if (screen !== 'playing' || isPaused) return;
+    const id = window.setInterval(() => {
+      performSave(true);
+    }, 12000);
+    return () => window.clearInterval(id);
+  }, [screen, isPaused, performSave]);
+
+  // Automatically change weather / atmosphere time-of-day every 10 minutes during gameplay
+  useEffect(() => {
+    if (screen !== 'playing' || isPaused) return;
+    const id = window.setInterval(() => {
+      const prev = settingsRef.current;
+      const idx = TIME_ORDER.indexOf(prev.timeOfDay);
+      const nextTod = TIME_ORDER[(idx + 1) % TIME_ORDER.length];
+      const next: GameSettings = { ...prev, timeOfDay: nextTod };
+      settingsRef.current = next;
+      setSettings(next);
+      saveSettings(next);
+      engineRef.current?.updateSettings(next);
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [screen, isPaused]);
+
+  // Keyboard shortcuts for Map (M), Inventory (I), Shadows (U), and closing modals
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (screen !== 'playing') return;
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+        e.preventDefault();
+        performSave(false);
+        return;
+      }
+      const modalBlocking = Boolean(
+        activeShop ||
+          activeDialogue ||
+          showHomeModal ||
+          showShadowEvolution ||
+          showWarCommander ||
+          showPreBossGift ||
+          showSettings ||
+          showPrivateMapModal ||
+          showDeveloperStudio ||
+          showOwnerAdmin ||
+          bossRewards,
+      );
+      if (e.code === 'KeyM' && !modalBlocking) {
+        const next = !showMapRef.current;
+        setShowInventory(false);
+        setShowShadows(false);
+        setShowMap(next);
+        engineRef.current?.setMode(next || isPaused ? 'paused' : 'playing');
+      } else if (e.code === 'KeyI' && !modalBlocking) {
+        const next = !showInventoryRef.current;
+        setShowMap(false);
+        setShowShadows(false);
+        setShowInventory(next);
+        engineRef.current?.setMode(next || isPaused ? 'paused' : 'playing');
+      } else if (e.code === 'KeyU' && !modalBlocking) {
+        const next = !showShadowsRef.current;
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(next);
+        engineRef.current?.setMode(next || isPaused ? 'paused' : 'playing');
+      } else if (e.code === 'Escape') {
+        if (showOwnerAdmin) {
+          setShowOwnerAdmin(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showDeveloperStudio) {
+          setShowDeveloperStudio(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showPrivateMapModal) {
+          setShowPrivateMapModal(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showSettings) {
+          setShowSettings(false);
+        } else if (bossRewards) {
+          setBossRewards(null);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showPreBossGift) {
+          setShowPreBossGift(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (activeShop) {
+          setActiveShop(null);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (activeDialogue) {
+          setActiveDialogue(null);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showShadowEvolution) {
+          setShowShadowEvolution(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showWarCommander) {
+          setShowWarCommander(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showHomeModal) {
+          setShowHomeModal(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showShadows) {
+          setShowShadows(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showInventory) {
+          setShowInventory(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showMap) {
+          setShowMap(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    screen,
+    isPaused,
+    performSave,
+    showSettings,
+    showPrivateMapModal,
+    showDeveloperStudio,
+    showOwnerAdmin,
+    showMap,
+    showInventory,
+    showShadows,
+    activeShop,
+    activeDialogue,
+    showHomeModal,
+    showShadowEvolution,
+    showWarCommander,
+    showPreBossGift,
+    bossRewards,
+  ]);
+
+  const handleUnlockIntroAudio = useCallback(() => {
+    if (screenRef.current !== 'intro' || introMuted) return;
+    audioRef.current?.resume();
+    audioRef.current?.startIntroCinematicAudio(introElapsedRef.current, true);
+  }, [introMuted]);
+
+  const handleToggleIntroMute = useCallback(() => {
+    setIntroMuted((prev) => {
+      const next = !prev;
+      const audio = audioRef.current;
+      if (audio) {
+        if (next) {
+          audio.setVolumes(0, 0);
+        } else {
+          audio.resume();
+          audio.setVolumes(settingsRef.current.masterVolume, settingsRef.current.ambientVolume);
+          audio.startIntroCinematicAudio(introElapsedRef.current, true);
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSkipIntro = useCallback(() => {
+    markIntroSeen();
+    if (introMuted && audioRef.current) {
+      audioRef.current.setVolumes(
+        settingsRef.current.masterVolume,
+        settingsRef.current.ambientVolume,
+      );
+      setIntroMuted(false);
+    }
+    engineRef.current?.stopIntroCinematic(true);
+    setIntroSnapshot((prev) => ({ ...prev, active: false }));
+    setScreen('menu');
+  }, [introMuted]);
+
+  // Unlock intro audio on first user pointer/keyboard gesture (unless clicking SKIP or pressing Escape)
+  useEffect(() => {
+    if (screen !== 'intro') return;
+    const onFirstGesture = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.code === 'Escape') {
+        handleSkipIntro();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-skip-intro="true"]')) return;
+      handleUnlockIntroAudio();
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    window.addEventListener('keydown', onFirstGesture);
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+  }, [screen, handleUnlockIntroAudio, handleSkipIntro]);
+
+  const handleSettingsChange = useCallback(
+    (next: GameSettings) => {
+      const normalized = normalizeSettings(next);
+      settingsRef.current = normalized;
+      setSettings(normalized);
+      saveSettings(normalized);
+      engineRef.current?.updateSettings(normalized);
+      audioRef.current?.setVolumes(normalized.masterVolume, normalized.ambientVolume);
+
+      const user = cloudUserRef.current;
+      if (user && user.emailVerified && isFirebaseConfigured) {
+        window.clearTimeout(settingsCloudSyncTimerRef.current);
+        settingsCloudSyncTimerRef.current = window.setTimeout(() => {
+          if (cloudUserRef.current?.uid === user.uid) {
+            void syncCloudProfileSettings(user, normalized).catch(() => false);
+          }
+        }, 650);
+
+        if (
+          screenRef.current === 'playing' &&
+          activeWorldSessionRef.current.kind === 'offline' &&
+          engineRef.current
+        ) {
+          persistActiveWorldData(
+            { ...engineRef.current.exportSaveData(), settings: normalized },
+            { writeKind: 'autosave' },
+          );
+        } else if (
+          existingSaveRef.current &&
+          !isForeignFirebaseUid(existingSaveRef.current.playerId, user.uid)
+        ) {
+          const updatedSave: SaveData = {
+            ...existingSaveRef.current,
+            settings: normalized,
+            playerId: user.uid,
+            pendingCloudSync: true,
+          };
+          persistSaveData(updatedSave, { skipBackupArchive: true });
+          setExistingSave(updatedSave);
+          if (needsInitialReconcileUidRef.current !== user.uid) {
+            cloudCoordinatorRef.current?.scheduleSave(updatedSave, 'autosave', false);
+          }
+        }
+      }
+    },
+    [persistActiveWorldData],
+  );
+
+  const handleReplayIntro = useCallback(() => {
+    if (!engineRef.current) return;
+    if (screenRef.current === 'playing') {
+      performSave(true);
+    }
+    setShowSettings(false);
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowPrivateMapModal(false);
+    setShowDeveloperStudio(false);
+    setShowOwnerAdmin(false);
+    setActiveShop(null);
+    setActiveDialogue(null);
+    setShowHomeModal(false);
+    setShowShadowEvolution(false);
+    setShowWarCommander(false);
+    setShowPreBossGift(false);
+    setBossRewards(null);
+    setIsPaused(false);
+    setIntroMuted(false);
+    audioRef.current?.resume();
+    audioRef.current?.setVolumes(settingsRef.current.masterVolume, settingsRef.current.ambientVolume);
+    setScreen('intro');
+    engineRef.current.startIntroCinematic(0);
+  }, [performSave]);
+
+  const handleContinue = useCallback(() => {
+    if (!engineRef.current) return;
+    audioRef.current?.resume();
+    const offlineSession: ActiveWorldSession = { kind: 'offline' };
+    activeWorldSessionRef.current = offlineSession;
+    setActiveWorldSession(offlineSession);
+    engineRef.current.applyCustomMapData(null);
+    const user = cloudUserRef.current;
+    const rawCandidate =
+      existingSave ?? (user ? loadSaveDataForUid(user.uid) : loadSaveData());
+    const safeCandidate =
+      user && rawCandidate && isForeignFirebaseUid(rawCandidate.playerId, user.uid)
+        ? loadSaveDataForUid(user.uid)
+        : rawCandidate;
+    const save = safeCandidate ?? {
+      ...createFreshSave(),
+      playerId: user?.uid ?? stableLocalPlayerId,
+    };
+    engineRef.current.loadSave(save);
+    engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+    engineRef.current.setMode('playing');
+    setIsPaused(false);
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowSettings(false);
+    setShowPrivateMapModal(false);
+    setShowDeveloperStudio(false);
+    setShowOwnerAdmin(false);
+    setActiveShop(null);
+    setActiveDialogue(null);
+    setShowHomeModal(false);
+    setShowShadowEvolution(false);
+    setShowWarCommander(false);
+    setShowPreBossGift(false);
+    setBossRewards(null);
+    setScreen('playing');
+  }, [existingSave, stableLocalPlayerId]);
+
+  const handleNewGame = useCallback(() => {
+    if (!engineRef.current) return;
+    audioRef.current?.resume();
+    const offlineSession: ActiveWorldSession = { kind: 'offline' };
+    activeWorldSessionRef.current = offlineSession;
+    setActiveWorldSession(offlineSession);
+    engineRef.current.applyCustomMapData(null);
+
+    const user = cloudUserRef.current;
+    const rawPrevious =
+      existingSaveRef.current ?? (user ? loadSaveDataForUid(user.uid) : loadSaveData());
+    const previousSave =
+      user && rawPrevious && isForeignFirebaseUid(rawPrevious.playerId, user.uid)
+        ? loadSaveDataForUid(user.uid)
+        : rawPrevious;
+    const baseFresh = createFreshSave();
+    const ownerInventory = isVerifiedOwnerRef.current
+      ? syncOwnerCatalogInventory(baseFresh.inventory).inventory
+      : baseFresh.inventory;
+    const fresh: SaveData = {
+      ...baseFresh,
+      inventory: ownerInventory,
+      playerId: user?.uid ?? stableLocalPlayerId,
+    };
+
+    if (previousSave && hasRealProgress(previousSave)) {
+      // Always archive a backup before an explicit New Game reset
+      archiveLocalBackupSave(previousSave);
+      setHasLocalBackup(true);
+      persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
+      setExistingSave(fresh);
+
+      if (user && user.emailVerified && isFirebaseConfigured) {
+        setCloudStatus('syncing');
+        void resetMainCloudSaveWithBackup(
+          user,
+          previousSave,
+          fresh,
+          cloudCoordinatorRef.current?.getRevision() ?? 0,
+        )
+          .then((res) => {
+            cloudCoordinatorRef.current?.updateKnownRevision(true, res.revision, res.save);
+            setHasCloudBackup(res.hasBackup);
+            setExistingSave(res.save);
+            persistSaveData(res.save, { allowOverwriteWithDefault: true, skipBackupArchive: true });
+            setCloudStatus('synced');
+            showSaveToast('تم البدء من جديد وحفظ نسخة احتياطية سحابية من تقدمك السابق');
+          })
+          .catch((err) => {
+            if (isQuotaExceededError(err)) {
+              setCloudStatus('quota_exceeded');
+              showSaveToast('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على التقدم محلياً');
+            } else if (isOfflineError(err)) {
+              setCloudStatus('offline');
+            } else {
+              setCloudStatus('error');
+              showSaveToast('تعذر تحديث الحفظ السحابي — تم البدء محلياً مع حفظ نسخة احتياطية');
+            }
+          });
+      }
+    } else if (!previousSave || isUntouchedDefaultSave(previousSave)) {
+      persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
+      setExistingSave(fresh);
+    }
+
+    engineRef.current.loadSave(fresh);
+    engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+    engineRef.current.setMode('playing');
+    setIsPaused(false);
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowSettings(false);
+    setShowPrivateMapModal(false);
+    setShowDeveloperStudio(false);
+    setShowOwnerAdmin(false);
+    setActiveShop(null);
+    setActiveDialogue(null);
+    setShowHomeModal(false);
+    setShowShadowEvolution(false);
+    setShowWarCommander(false);
+    setShowPreBossGift(false);
+    setBossRewards(null);
+    setScreen('playing');
+  }, [showSaveToast, stableLocalPlayerId]);
+
+  const handleEnterPrivateMap = useCallback(
+    async (entry: PrivateMapEntrySession) => {
+      if (!engineRef.current) return;
+      audioRef.current?.resume();
+
+      let isolatedSave = loadPrivateSaveData(entry.mapData.mapId, entry.playerKey);
+      try {
+        const remote = await loadRemotePrivateProgress(entry.visitorToken);
+        if (remote.save) {
+          const best = chooseSafestSave(isolatedSave, remote.save);
+          if (best) {
+            isolatedSave = best.chosen;
+          }
+        }
+      } catch {
+        // Fallback to local / cloud private save for this playerKey
+      }
+
+      const user = cloudUserRef.current;
+      if (user && user.emailVerified && isFirebaseConfigured) {
+        const slotId = getPrivateMapSlotId(entry.mapData.mapId);
+        try {
+          const cloudSlot = await loadCloudSaveSlot(user.uid, slotId);
+          privateCloudRevRef.current[slotId] = {
+            exists: cloudSlot.exists,
+            rev: cloudSlot.revision,
+          };
+          if (cloudSlot.save) {
+            const best = chooseSafestSave(isolatedSave, cloudSlot.save);
+            if (best) {
+              isolatedSave = best.chosen;
+            }
+          }
+        } catch {
+          // Keep best local/server save when offline
+        }
+      }
+
+      if (!isolatedSave) {
+        isolatedSave = createFreshSave();
+        if (entry.mapData.environment.spawnPoint) {
+          isolatedSave.playerPosition = { ...entry.mapData.environment.spawnPoint };
+        }
+        persistPrivateSaveData(entry.mapData.mapId, entry.playerKey, isolatedSave, {
+          allowOverwriteWithDefault: true,
+        });
+      } else {
+        persistPrivateSaveData(entry.mapData.mapId, entry.playerKey, isolatedSave);
+      }
+
+      const nextWorld: ActiveWorldSession = { kind: 'private_map', entry };
+      activeWorldSessionRef.current = nextWorld;
+      setActiveWorldSession(nextWorld);
+
+      engineRef.current.applyCustomMapData(entry.mapData);
+      engineRef.current.loadSave(isolatedSave);
+      engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+      engineRef.current.setMode('playing');
+
+      setIsPaused(false);
+      setShowMap(false);
+      setShowInventory(false);
+      setShowShadows(false);
+      setShowSettings(false);
+      setShowPrivateMapModal(false);
+      setShowDeveloperStudio(false);
+      setShowOwnerAdmin(false);
+      setActiveShop(null);
+      setActiveDialogue(null);
+      setShowHomeModal(false);
+      setShowShadowEvolution(false);
+      setShowWarCommander(false);
+      setShowPreBossGift(false);
+      setBossRewards(null);
+      setScreen('playing');
+      showSaveToast(
+        `خريطة ${entry.preview.ownerName} (${entry.preview.publishedVersion}) · تقدمك محفوظ بشكل مستقل`,
+      );
+    },
+    [showSaveToast],
+  );
+
+  const handleTestDraftMap = useCallback(
+    (draft: CustomMapData) => {
+      if (!engineRef.current) return;
+      audioRef.current?.resume();
+
+      const alreadyTesting =
+        screenRef.current === 'playing' && activeWorldSessionRef.current.kind === 'dev_test';
+      const nextWorld: ActiveWorldSession = { kind: 'dev_test', draft };
+      activeWorldSessionRef.current = nextWorld;
+      setActiveWorldSession(nextWorld);
+
+      engineRef.current.applyCustomMapData(draft);
+      if (!alreadyTesting) {
+        const testSave = createFreshSave();
+        if (draft.environment.spawnPoint) {
+          testSave.playerPosition = { ...draft.environment.spawnPoint };
+        }
+        engineRef.current.loadSave(testSave);
+      }
+      engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+      engineRef.current.setMode('playing');
+
+      setIsPaused(false);
+      setShowMap(false);
+      setShowInventory(false);
+      setShowShadows(false);
+      setShowSettings(false);
+      setShowPrivateMapModal(false);
+      setShowDeveloperStudio(false);
+      setActiveShop(null);
+      setActiveDialogue(null);
+      setShowHomeModal(false);
+      setShowShadowEvolution(false);
+      setShowWarCommander(false);
+      setShowPreBossGift(false);
+      setBossRewards(null);
+      setScreen('playing');
+      showSaveToast(`وضع الاختبار الحي (مراجعة #${draft.revision}) — لا يؤثر على الحفظ الفردي`);
+    },
+    [showSaveToast],
+  );
+
+  const handleResume = useCallback(() => {
+    setIsPaused(false);
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowSettings(false);
+    setShowPrivateMapModal(false);
+    setShowDeveloperStudio(false);
+    setShowOwnerAdmin(false);
+    setActiveShop(null);
+    setActiveDialogue(null);
+    setShowHomeModal(false);
+    setShowShadowEvolution(false);
+    setShowWarCommander(false);
+    setShowPreBossGift(false);
+    setBossRewards(null);
+    engineRef.current?.setMode('playing');
+  }, []);
+
+  const handlePause = useCallback(() => {
+    performSave(true, true);
+    setIsPaused(true);
+    engineRef.current?.setMode('paused');
+  }, [performSave]);
+
+  const handleReturnToMenu = useCallback(() => {
+    performSave(true, true);
+    const offlineSession: ActiveWorldSession = { kind: 'offline' };
+    activeWorldSessionRef.current = offlineSession;
+    setActiveWorldSession(offlineSession);
+    engineRef.current?.applyCustomMapData(null);
+    setIsPaused(false);
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowSettings(false);
+    setShowPrivateMapModal(false);
+    setShowDeveloperStudio(false);
+    setShowOwnerAdmin(false);
+    setActiveShop(null);
+    setActiveDialogue(null);
+    setShowHomeModal(false);
+    setShowShadowEvolution(false);
+    setShowWarCommander(false);
+    setShowPreBossGift(false);
+    setBossRewards(null);
+    setScreen('menu');
+    engineRef.current?.setMode('menu');
+  }, [performSave]);
+
+  const handleTeleport = useCallback(
+    (landmark: LandmarkInfo) => {
+      engineRef.current?.teleportToLandmark(landmark);
+      setShowMap(false);
+      setShowShadows(false);
+      setIsPaused(false);
+      setActiveShop(null);
+      setActiveDialogue(null);
+      setShowHomeModal(false);
+      setShowWarCommander(false);
+      engineRef.current?.setMode('playing');
+      performSave(true);
+      showSaveToast(`تم الوصول إلى ${landmark.arabicName}`);
+    },
+    [performSave, showSaveToast],
+  );
+
+  const handleTeleportBuilding = useCallback(
+    (bm: BuildingMapMarker) => {
+      engineRef.current?.teleportToBuilding(bm.id);
+      setShowMap(false);
+      setShowShadows(false);
+      setIsPaused(false);
+      setActiveShop(null);
+      setActiveDialogue(null);
+      setShowHomeModal(false);
+      setShowWarCommander(false);
+      engineRef.current?.setMode('playing');
+      performSave(true);
+      showSaveToast(`تم الوصول إلى ${bm.nameAr}`);
+    },
+    [performSave, showSaveToast],
+  );
+
+  const handleToggleEquip = useCallback(
+    (itemId: string) => {
+      engineRef.current?.toggleEquipItem(itemId);
+      performSave(true, true);
+    },
+    [performSave],
+  );
+
+  const handleUseItem = useCallback(
+    (itemId: string) => {
+      engineRef.current?.useInventoryItem(itemId);
+      performSave(true, true);
+    },
+    [performSave],
+  );
+
+  const handleSellItem = useCallback(
+    (itemId: string) => {
+      engineRef.current?.sellInventoryItem(itemId);
+      performSave(true, true);
+    },
+    [performSave],
+  );
+
+  const handleResetSave = useCallback(() => {
+    const prev =
+      screenRef.current === 'playing' &&
+      activeWorldSessionRef.current.kind === 'offline' &&
+      engineRef.current
+        ? engineRef.current.exportSaveData()
+        : existingSaveRef.current ?? loadSaveData();
+    if (prev && hasRealProgress(prev)) {
+      archiveLocalBackupSave(prev);
+      setHasLocalBackup(true);
+    }
+
+    const user = cloudUserRef.current;
+    const fresh: SaveData = {
+      ...createFreshSave(),
+      playerId: user?.uid ?? stableLocalPlayerId,
+    };
+
+    clearSaveData({ archiveBackup: true, uid: user?.uid });
+    setExistingSave(null);
+
+    if (user && user.emailVerified && isFirebaseConfigured && prev && hasRealProgress(prev)) {
+      setCloudStatus('syncing');
+      void resetMainCloudSaveWithBackup(
+        user,
+        prev,
+        fresh,
+        cloudCoordinatorRef.current?.getRevision() ?? 0,
+      )
+        .then((res) => {
+          cloudCoordinatorRef.current?.updateKnownRevision(true, res.revision, res.save);
+          setHasCloudBackup(res.hasBackup);
+          setCloudStatus('synced');
+          showSaveToast('تم إعادة ضبط الحفظ مع الاحتفاظ بنسخة احتياطية قابلة للاستعادة');
+        })
+        .catch((err) => {
+          if (isQuotaExceededError(err)) {
+            setCloudStatus('quota_exceeded');
+            showSaveToast('تم مسح الحفظ المحلي مع حفظ نسخة احتياطية (تجاوز حد السحابة اليومي)');
+          } else if (isOfflineError(err)) {
+            setCloudStatus('offline');
+            showSaveToast('تم مسح الحفظ المحلي مع حفظ نسخة احتياطية');
+          } else {
+            setCloudStatus('error');
+            showSaveToast('تم مسح الحفظ المحلي مع حفظ نسخة احتياطية — تعذر التحديث السحابي');
+          }
+        });
+      return;
+    }
+
+    showSaveToast('تم مسح التقدم مع الاحتفاظ بنسخة احتياطية');
+  }, [showSaveToast, stableLocalPlayerId]);
+
+  const handleSignInGoogle = useCallback(() => {
+    if (!isFirebaseConfigured || cloudAuthBusy) return;
+    setCloudAuthBusy(true);
+    void signInWithGoogleCloud()
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (!msg.includes('popup-closed-by-user') && !msg.includes('cancelled-popup-request')) {
+          showSaveToast('تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.');
+        }
+      })
+      .finally(() => {
+        setCloudAuthBusy(false);
+      });
+  }, [cloudAuthBusy, showSaveToast]);
+
+  const handleSignOutGoogle = useCallback(() => {
+    if (!isFirebaseConfigured || cloudAuthBusy) return;
+    setCloudAuthBusy(true);
+    const uidToClear = cloudUserRef.current?.uid ?? null;
+    const flushFirst: Promise<unknown> =
+      screenRef.current === 'playing' &&
+      activeWorldSessionRef.current.kind === 'offline' &&
+      engineRef.current
+        ? (() => {
+            persistActiveWorldData(engineRef.current!.exportSaveData(), {
+              immediateCloud: true,
+              writeKind: 'manual',
+            });
+            return cloudCoordinatorRef.current?.flushNow() ?? Promise.resolve();
+          })()
+        : cloudCoordinatorRef.current?.hasPendingSave()
+          ? cloudCoordinatorRef.current.flushNow()
+          : Promise.resolve();
+
+    void flushFirst
+      .catch(() => {})
+      .then(() => signOutFromGoogleCloud())
+      .then(() => {
+        window.clearTimeout(settingsCloudSyncTimerRef.current);
+        unsubscribeMainDocRef.current?.();
+        unsubscribeMainDocRef.current = null;
+        if (uidToClear) {
+          const remainingGuest = clearActiveSessionIfBelongsToUid(uidToClear);
+          setExistingSave(remainingGuest);
+          setHasLocalBackup(Boolean(loadLocalBackupSave()));
+        }
+        setHasCloudBackup(false);
+        if (screenRef.current === 'playing') {
+          const offlineSession: ActiveWorldSession = { kind: 'offline' };
+          activeWorldSessionRef.current = offlineSession;
+          setActiveWorldSession(offlineSession);
+          engineRef.current?.applyCustomMapData(null);
+          engineRef.current?.setMode('menu');
+          setIsPaused(false);
+          setShowMap(false);
+          setShowInventory(false);
+          setShowShadows(false);
+          setShowSettings(false);
+          setShowPrivateMapModal(false);
+          setShowDeveloperStudio(false);
+          setShowOwnerAdmin(false);
+          setActiveShop(null);
+          setActiveDialogue(null);
+          setShowHomeModal(false);
+          setShowShadowEvolution(false);
+          setShowWarCommander(false);
+          setShowPreBossGift(false);
+          setBossRewards(null);
+          setScreen('menu');
+        }
+        showSaveToast('تم تسجيل الخروج من الحساب السحابي (تقدمك محفوظ في حسابك)');
+      })
+      .catch(() => {
+        showSaveToast('تعذر تسجيل الخروج حالياً');
+      })
+      .finally(() => {
+        setCloudAuthBusy(false);
+      });
+  }, [cloudAuthBusy, persistActiveWorldData, showSaveToast]);
+
+  const handleSyncNow = useCallback(() => {
+    const user = cloudUserRef.current;
+    const coordinator = cloudCoordinatorRef.current;
+    if (!user || !isFirebaseConfigured || !coordinator) {
+      showSaveToast('سجّل الدخول بحساب Google أولاً لتفعيل المزامنة السحابية');
+      return;
+    }
+    const rawSource =
+      screenRef.current === 'playing' &&
+      activeWorldSessionRef.current.kind === 'offline' &&
+      engineRef.current
+        ? engineRef.current.exportSaveData()
+        : existingSaveRef.current ?? loadSaveDataForUid(user.uid) ?? loadSaveData();
+    const sourceSave =
+      rawSource && !isForeignFirebaseUid(rawSource.playerId, user.uid)
+        ? { ...rawSource, settings: rawSource.settings ?? settingsRef.current }
+        : loadSaveDataForUid(user.uid);
+
+    if (needsInitialReconcileUidRef.current === user.uid) {
+      void runInitialReconcileForIdentity(user, coordinator, () => false, sourceSave).then(
+        ({ synced }) => {
+          if (synced) {
+            attachMainSubRef.current?.(user.uid);
+            showSaveToast('تمت مزامنة واستعادة تقدمك وإعداداتك مع السحابة بنجاح');
+          } else {
+            showSaveToast('تعذر الحفظ السحابي الآن — بياناتك محفوظة محلياً وستُزامن لاحقاً');
+          }
+        },
+      );
+      return;
+    }
+
+    if (!sourceSave) {
+      showSaveToast('لا توجد بيانات حفظ لمزامنتها بعد');
+      return;
+    }
+    coordinator.scheduleSave(sourceSave, 'manual', true);
+    void coordinator.flushNow().then((res) => {
+      if (res.outcome === 'pushed') {
+        showSaveToast('تمت مزامنة تقدمك وإعداداتك مع السحابة بنجاح');
+      } else if (res.outcome === 'pulled_remote') {
+        if (res.save?.settings) {
+          applySyncedSettings(res.save.settings);
+        }
+        if (
+          res.save &&
+          screenRef.current === 'playing' &&
+          activeWorldSessionRef.current.kind === 'offline' &&
+          engineRef.current
+        ) {
+          engineRef.current.loadSave(res.save);
+        }
+        showSaveToast('تمت استعادة أحدث تقدم وإعدادات من السحابة بنجاح');
+      } else if (res.outcome === 'noop') {
+        showSaveToast('بياناتك متزامنة بالفعل مع السحابة');
+      } else if (res.outcome === 'offline') {
+        showSaveToast('أنت غير متصل — تم حفظ التغييرات محلياً وستُزامن تلقائياً عند عودة الاتصال');
+      } else if (res.outcome === 'quota_exceeded') {
+        showSaveToast('تم بلوغ حد الحفظ السحابي مؤقتاً — بياناتك محفوظة محلياً');
+      } else {
+        showSaveToast('تعذر الحفظ السحابي الآن — بياناتك محفوظة محلياً');
+      }
+    });
+  }, [applySyncedSettings, runInitialReconcileForIdentity, showSaveToast]);
+
+  const handleRestoreBackup = useCallback(() => {
+    const user = cloudUserRef.current;
+    const applyRestored = (restored: SaveData, sourceLabel: string) => {
+      const uidRestored: SaveData = {
+        ...restored,
+        playerId: user?.uid ?? restored.playerId ?? stableLocalPlayerId,
+      };
+      persistSaveData(uidRestored, { allowOverwriteWithDefault: false });
+      setExistingSave(uidRestored);
+      if (
+        screenRef.current === 'playing' &&
+        activeWorldSessionRef.current.kind === 'offline' &&
+        engineRef.current
+      ) {
+        engineRef.current.loadSave(uidRestored);
+      }
+      showSaveToast(`تمت استعادة النسخة الاحتياطية (${sourceLabel}) — المستوى ${uidRestored.level ?? 1}`);
+    };
+
+    if (user && user.emailVerified && isFirebaseConfigured && hasCloudBackup) {
+      setCloudStatus('syncing');
+      void restoreMainSaveFromCloudBackup(
+        user,
+        cloudCoordinatorRef.current?.getRevision() ?? 0,
+      )
+        .then((res) => {
+          if (res.restored && res.save) {
+            cloudCoordinatorRef.current?.updateKnownRevision(true, res.revision, res.save);
+            setCloudStatus('synced');
+            applyRestored(res.save, 'السحابة');
+            return;
+          }
+          const localBkp = loadBackupSaveForUid(user.uid);
+          setCloudStatus('synced');
+          if (localBkp) {
+            applyRestored(localBkp, 'المحلية');
+            cloudCoordinatorRef.current?.scheduleSave(localBkp, 'restore', true);
+          } else {
+            showSaveToast('لا توجد نسخة احتياطية صالحة للاستعادة');
+          }
+        })
+        .catch((err) => {
+          if (isQuotaExceededError(err)) {
+            setCloudStatus('quota_exceeded');
+          } else if (isOfflineError(err)) {
+            setCloudStatus('offline');
+          } else {
+            setCloudStatus('error');
+          }
+          const localBkp = loadBackupSaveForUid(user.uid);
+          if (localBkp) {
+            applyRestored(localBkp, 'المحلية');
+          } else {
+            showSaveToast('تعذر استعادة النسخة الاحتياطية');
+          }
+        });
+      return;
+    }
+
+    const localBkp = loadBackupSaveForUid(user?.uid);
+    if (!localBkp) {
+      showSaveToast('لا توجد نسخة احتياطية متاحة');
+      return;
+    }
+    applyRestored(localBkp, 'المحلية');
+    if (user && user.emailVerified && isFirebaseConfigured) {
+      cloudCoordinatorRef.current?.scheduleSave(localBkp, 'restore', true);
+    }
+  }, [hasCloudBackup, showSaveToast, stableLocalPlayerId]);
+
+  const handleExportBackup = useCallback(() => {
+    const sourceSave =
+      screenRef.current === 'playing' &&
+      activeWorldSessionRef.current.kind === 'offline' &&
+      engineRef.current
+        ? engineRef.current.exportSaveData()
+        : existingSaveRef.current ?? loadSaveData();
+    if (!sourceSave) {
+      showSaveToast('لا توجد بيانات حفظ لتصديرها');
+      return;
+    }
+    const json = serializeSaveBackup(sourceSave, activePlayerId);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `raw-city-save-lvl${sourceSave.level ?? 1}-${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showSaveToast('تم تصدير ملف النسخة الاحتياطية بنجاح');
+  }, [activePlayerId, showSaveToast]);
+
+  const handleImportBackupText = useCallback(
+    (rawText: string) => {
+      const parsed = parseAndMigrateSaveBackup(rawText);
+      if (!parsed.ok) {
+        showSaveToast(parsed.errorAr);
+        return;
+      }
+      const current = existingSaveRef.current ?? loadSaveData();
+      if (current && hasRealProgress(current)) {
+        archiveLocalBackupSave(current);
+        setHasLocalBackup(true);
+      }
+      const user = cloudUserRef.current;
+      const imported: SaveData = {
+        ...parsed.save,
+        playerId: user?.uid ?? stableLocalPlayerId,
+        lastSavedAt: Date.now(),
+      };
+      persistSaveData(imported, { allowOverwriteWithDefault: false });
+      setExistingSave(imported);
+      if (
+        screenRef.current === 'playing' &&
+        activeWorldSessionRef.current.kind === 'offline' &&
+        engineRef.current
+      ) {
+        engineRef.current.loadSave(imported);
+      }
+      if (user && user.emailVerified && isFirebaseConfigured) {
+        cloudCoordinatorRef.current?.scheduleSave(
+          imported,
+          parsed.fromLegacy ? 'migration' : 'restore',
+          true,
+        );
+      }
+      showSaveToast(
+        `تم استيراد التقدم بنجاح (المستوى ${imported.level ?? 1} · ${(imported.coins ?? 0).toLocaleString('en-US')} عملة)`,
+      );
+    },
+    [showSaveToast, stableLocalPlayerId],
+  );
+
+  const handleOpenMap = useCallback(() => {
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowMap(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenInventory = useCallback(() => {
+    setShowMap(false);
+    setShowShadows(false);
+    setShowInventory(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenShadows = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleQuickSummonShadow = useCallback(() => {
+    engineRef.current?.toggleSummonAllShadows();
+    performSave(true, true);
+  }, [performSave]);
+
+  const handleOpenSettings = useCallback(() => setShowSettings(true), []);
+  const handleInteractWorld = useCallback(() => engineRef.current?.interactWorld(), []);
+  const handleExtractShadow = useCallback(() => engineRef.current?.extractNearestShadow(), []);
+  const handleExitBuilding = useCallback(() => engineRef.current?.exitCurrentBuilding(), []);
+  const handleClaimStarterChest = useCallback(
+    (equipImmediately: boolean) => engineRef.current?.claimStarterChest(equipImmediately),
+    [],
+  );
+  const handleTriggerAttack = useCallback(() => engineRef.current?.triggerSwordAttack(), []);
+  const handleTriggerSpecial = useCallback(() => engineRef.current?.triggerSpecialAbility(), []);
+  const handleTriggerGuardianCombo = useCallback(
+    () => engineRef.current?.triggerHoodieAbility(),
+    [],
+  );
+  const handleTriggerDodge = useCallback(() => engineRef.current?.triggerDodge(), []);
+  const handleManualSave = useCallback(() => performSave(false), [performSave]);
+  const handleSetWarGuardOrder = useCallback(
+    (order: GuardOrder) => {
+      engineRef.current?.setWarGuardOrder(order);
+      performSave(true, true);
+    },
+    [performSave],
+  );
+  const handleStopKingdomAttack = useCallback(() => {
+    const res = engineRef.current?.stopKingdomAttack();
+    if (res?.ok) performSave(true, true);
+  }, [performSave]);
+  const handleResumeKingdomAttack = useCallback(() => {
+    const res = engineRef.current?.resumeKingdomAttack();
+    if (res?.ok) performSave(true, true);
+  }, [performSave]);
+  const handleOpenDeveloperStudioPaused = useCallback(() => {
+    setShowDeveloperStudio(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+  const handleVirtualMove = useCallback(
+    (x: number, y: number) => engineRef.current?.setVirtualMove(x, y),
+    [],
+  );
+  const handleVirtualSprint = useCallback(
+    (s: boolean) => engineRef.current?.setVirtualSprint(s),
+    [],
+  );
+  const handleLookDelta = useCallback(
+    (dx: number, dy: number) => engineRef.current?.addVirtualLookDelta(dx, dy),
+    [],
+  );
+  const handleTriggerJump = useCallback(() => engineRef.current?.triggerJump(), []);
+  const handleRegisterWatcherFeed = useCallback(
+    (canvas: HTMLCanvasElement | null) =>
+      engineRef.current?.registerWatcherFeedCanvas(canvas),
+    [],
+  );
+  const handleSurveillanceFocusMode = useCallback(
+    (mode: 'auto' | 'north' | 'east' | 'south' | 'west') =>
+      engineRef.current?.setSurveillanceFocusMode(mode),
+    [],
+  );
+  const handleOpenSurveillance = useCallback(
+    () => engineRef.current?.openSurveillanceAlert(),
+    [],
+  );
+  const handleDismissSurveillance = useCallback(
+    () => engineRef.current?.dismissSurveillanceAlert(),
+    [],
+  );
+
+  const worldModeLabel = useMemo(() => {
+    if (activeWorldSession.kind === 'private_map') {
+      return `خريطة خاصة · ${activeWorldSession.entry.preview.ownerName} (${activeWorldSession.entry.preview.publishedVersion})`;
+    }
+    if (activeWorldSession.kind === 'dev_test') {
+      return `وضع اختبار التعديلات · مراجعة #${activeWorldSession.draft.revision}`;
+    }
+    return null;
+  }, [activeWorldSession]);
+
+  return (
+    <div dir="rtl" className="relative w-full h-full overflow-hidden bg-[#0e0d0b]">
+      {/* Dedicated isolated WebGL canvas container */}
+      <div ref={canvasMountRef} className="fixed inset-0 z-0" />
+      <FpsCounter
+        engineRef={engineRef}
+        visible={settings.showFpsCounter && screen !== 'intro' && !contextLost}
+      />
+
+      {screen === 'intro' && (
+        <IntroCinematicOverlay
+          snapshot={introSnapshot}
+          isMuted={introMuted}
+          onToggleMute={handleToggleIntroMute}
+          onUnlockAudio={handleUnlockIntroAudio}
+          onSkip={handleSkipIntro}
+        />
+      )}
+
+      {contextLost && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e0d0b]/95 p-6">
+          <div className="max-w-md text-center flex flex-col gap-3">
+            <h2 className="font-display text-2xl font-bold text-[#f5f0e8]">
+              توقف عرض الرسوميات ثلاثية الأبعاد
+            </h2>
+            <p className="text-sm text-[#b8ae9e]">
+              أوقف المتصفح سياق WebGL مؤقتاً. أعد تحميل الصفحة لاستعادة المدينة الخام.
+            </p>
+            <button
+              onClick={() => window.location.reload()}
+              className="self-center px-5 py-2.5 bg-[#d4a359] text-[#14110d] font-bold text-sm rounded-lg cursor-pointer"
+            >
+              إعادة تحميل العالم
+            </button>
+          </div>
+        </div>
+      )}
+
+      {screen === 'menu' && saveFeedback && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#171411]/95 border border-[#d4a359]/45 text-xs font-medium text-[#f5f0e8] shadow-xl pointer-events-none">
+          {saveFeedback}
+        </div>
+      )}
+
+      {screen === 'menu' && (
+        <MainMenu
+          existingSave={existingSave}
+          collabSession={collabSession}
+          cloudUser={cloudUser}
+          cloudStatus={cloudStatus}
+          cloudAuthBusy={cloudAuthBusy}
+          isFirebaseConfigured={isFirebaseConfigured}
+          isOwner={isVerifiedOwner}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOutGoogle={handleSignOutGoogle}
+          onContinue={handleContinue}
+          onNewGame={handleNewGame}
+          onOpenPrivateMap={() => setShowPrivateMapModal(true)}
+          onOpenDeveloperStudio={() => setShowDeveloperStudio(true)}
+          onOpenSettings={() => setShowSettings(true)}
+        />
+      )}
+
+      {screen === 'playing' && (
+        <>
+          <AnimeComboOverlay
+            active={hud.isGuardianAnimeComboActive}
+            stage={hud.animeComboStage}
+            strikeCount={hud.animeComboStrikeCount}
+            thunderActive={hud.isGuardianThunderActive}
+            impactFrame={hud.impactFrame}
+          />
+
+          {!isPaused && <ShadowExtractionOverlay extraction={hud.foundingExtraction} />}
+
+          {!isPaused && hud.astralPortalTransition?.active && (() => {
+            const p = Math.max(0, Math.min(1, hud.astralPortalTransition.progress));
+            const eyeScale = 0.62 + p * 0.52;
+            const ringRot = p * 220;
+            const irisRot = -p * 165;
+            const blackout = p > 0.72 ? (p - 0.72) / 0.28 : 0;
+            return (
+              <div
+                dir="rtl"
+                className="fixed inset-0 z-30 pointer-events-none flex flex-col items-center justify-center overflow-hidden"
+                style={{
+                  background: `radial-gradient(circle at 50% 48%, rgba(147, 51, 234, ${0.18 + p * 0.34}) 0%, rgba(16, 4, 28, ${0.72 + p * 0.24}) 54%, rgba(3, 1, 8, ${0.9 + blackout * 0.1}) 100%)`,
+                }}
+              >
+                <div
+                  className="relative flex items-center justify-center"
+                  style={{
+                    width: 'min(58vmin, 310px)',
+                    height: 'min(58vmin, 310px)',
+                    transform: `scale(${eyeScale.toFixed(3)})`,
+                  }}
+                >
+                  <svg viewBox="0 0 240 240" className="w-full h-full drop-shadow-[0_0_45px_rgba(244,63,94,0.65)]">
+                    <defs>
+                      <radialGradient id="astralEyeIrisGrad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stopColor="#09020e" />
+                        <stop offset="22%" stopColor="#f43f5e" />
+                        <stop offset="56%" stopColor="#dc2626" />
+                        <stop offset="82%" stopColor="#7e22ce" />
+                        <stop offset="100%" stopColor="#12041f" />
+                      </radialGradient>
+                      <radialGradient id="astralPortalHalo" cx="50%" cy="50%" r="50%">
+                        <stop offset="55%" stopColor="rgba(168,85,247,0)" />
+                        <stop offset="84%" stopColor="rgba(192,38,211,0.5)" />
+                        <stop offset="100%" stopColor="rgba(244,63,94,0)" />
+                      </radialGradient>
+                    </defs>
+                    <circle cx="120" cy="120" r="116" fill="url(#astralPortalHalo)" />
+                    <g transform={`rotate(${ringRot.toFixed(1)} 120 120)`}>
+                      <circle
+                        cx="120"
+                        cy="120"
+                        r="102"
+                        fill="none"
+                        stroke="#c084fc"
+                        strokeWidth="2.4"
+                        strokeDasharray="18 8 4 8"
+                        strokeOpacity="0.9"
+                      />
+                      <circle cx="120" cy="120" r="90" fill="none" stroke="#f43f5e" strokeWidth="1.2" strokeOpacity="0.7" />
+                      {[0, 90, 180, 270].map((deg) => (
+                        <polygon
+                          key={deg}
+                          points="120,6 125,20 120,16 115,20"
+                          fill="#f0abfc"
+                          transform={`rotate(${deg} 120 120)`}
+                        />
+                      ))}
+                    </g>
+                    <path
+                      d="M 24 120 Q 120 48 216 120 Q 120 192 24 120 Z"
+                      fill="#120520"
+                      stroke="#a855f7"
+                      strokeWidth="3"
+                    />
+                    <circle cx="120" cy="120" r="52" fill="url(#astralEyeIrisGrad)" stroke="#fda4af" strokeWidth="1.6" />
+                    <g transform={`rotate(${irisRot.toFixed(1)} 120 120)`}>
+                      <circle cx="120" cy="120" r="36" fill="none" stroke="#190314" strokeWidth="2.2" />
+                      <circle cx="120" cy="120" r="24" fill="none" stroke="#fecdd3" strokeWidth="1.1" strokeDasharray="8 6" />
+                      {[0, 120, 240].map((deg) => (
+                        <g key={deg} transform={`rotate(${deg} 120 120)`}>
+                          <path
+                            d="M 120 74 L 124 88 L 120 84 L 116 88 Z"
+                            fill="#0c0211"
+                          />
+                          <circle cx="120" cy="85" r="4.2" fill="#09020e" stroke="#fda4af" strokeWidth="1.1" />
+                        </g>
+                      ))}
+                    </g>
+                    <polygon points="120,70 126,120 120,170 114,120" fill="#09020e" fillOpacity="0.92" />
+                    <circle cx="120" cy="120" r="10.5" fill="#05010a" stroke="#f43f5e" strokeWidth="2" />
+                    <circle cx="120" cy="120" r="3.6" fill="#fff1f2" />
+                  </svg>
+                </div>
+
+                <div className="mt-5 flex flex-col items-center gap-2 px-4 text-center">
+                  <span className="text-[11px] font-mono-tabular tracking-[0.28em] text-[#e879f9] uppercase">
+                    ASTRAL EYE · DIMENSIONAL RIFT
+                  </span>
+                  <h2 className="font-display text-lg sm:text-2xl font-black text-[#fff1f2] drop-shadow-[0_2px_14px_rgba(244,63,94,0.85)]">
+                    {hud.astralPortalTransition.stageAr}
+                  </h2>
+                  <div className="w-56 sm:w-72 h-1.5 rounded-full bg-[#1a0a29] border border-[#c084fc]/50 overflow-hidden mt-1">
+                    <div
+                      className="h-full bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]"
+                      style={{ width: `${Math.round(p * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {blackout > 0 && (
+                  <div
+                    className="absolute inset-0 bg-[#05010a]"
+                    style={{ opacity: Math.min(0.96, blackout * 0.96) }}
+                  />
+                )}
+              </div>
+            );
+          })()}
+
+          <GameHUD
+            hud={hud}
+            settings={settings}
+            isPaused={isPaused}
+            isMobileMode={isMobileControls}
+            discoveredToast={discoveredToast}
+            saveFeedback={saveFeedback}
+            collectedNotice={collectedNotice}
+            floatingDamages={floatingDamages}
+            worldModeLabel={worldModeLabel}
+            isCloudSignedIn={Boolean(
+              cloudUser && cloudUser.emailVerified && isFirebaseConfigured,
+            )}
+            onOpenDeveloperStudio={
+              activeWorldSession.kind === 'dev_test' || collabSession || isVerifiedOwner
+                ? handleOpenDeveloperStudioPaused
+                : undefined
+            }
+            onOpenOwnerAdmin={
+              isVerifiedOwner
+                ? () => {
+                    setShowOwnerAdmin(true);
+                    engineRef.current?.setMode('paused');
+                  }
+                : undefined
+            }
+            onResume={handleResume}
+            onPause={handlePause}
+            onOpenMap={handleOpenMap}
+            onOpenInventory={handleOpenInventory}
+            onOpenShadows={handleOpenShadows}
+            onQuickSummonShadow={handleQuickSummonShadow}
+            onOpenSettings={handleOpenSettings}
+            onInteractWorld={handleInteractWorld}
+            onExtractShadow={handleExtractShadow}
+            onExitBuilding={handleExitBuilding}
+            onClaimStarterChest={handleClaimStarterChest}
+            onTriggerAttack={handleTriggerAttack}
+            onTriggerSpecial={handleTriggerSpecial}
+            onTriggerGuardianCombo={handleTriggerGuardianCombo}
+            onTriggerDodge={handleTriggerDodge}
+            onManualSave={handleManualSave}
+            onReturnToMenu={handleReturnToMenu}
+            onSetWarGuardOrder={handleSetWarGuardOrder}
+            onStopKingdomAttack={handleStopKingdomAttack}
+            onResumeKingdomAttack={handleResumeKingdomAttack}
+            onOpenSurveillance={handleOpenSurveillance}
+          />
+
+          {!isPaused &&
+            !hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            !hud.astralPortalTransition?.active &&
+            !hud.foundingExtraction?.active &&
+            hud.kingdomDefense?.surveillance.visible &&
+            !showInventory &&
+            !showShadows &&
+            !showMap &&
+            !showWarCommander &&
+            !showSettings &&
+            !showPrivateMapModal &&
+            !showDeveloperStudio &&
+            !showOwnerAdmin &&
+            !showHomeModal &&
+            !showShadowEvolution &&
+            !showPreBossGift &&
+            !bossRewards &&
+            !activeShop &&
+            !activeDialogue && (
+              <SurveillanceAlertModal
+                defense={hud.kingdomDefense}
+                registerFeedCanvas={handleRegisterWatcherFeed}
+                onFocusModeChange={handleSurveillanceFocusMode}
+                onClose={handleDismissSurveillance}
+              />
+            )}
+
+          {isMobileControls &&
+            !isPaused &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            !hud.astralPortalTransition?.active &&
+            !hud.foundingExtraction?.active &&
+            !showInventory &&
+            !showShadows &&
+            !showMap &&
+            !showSettings &&
+            !showPrivateMapModal &&
+            !showDeveloperStudio &&
+            !showOwnerAdmin &&
+            !activeShop &&
+            !activeDialogue &&
+            !showHomeModal &&
+            !showShadowEvolution &&
+            !showWarCommander &&
+            !showPreBossGift &&
+            !bossRewards && (
+              <MobileControls
+                hud={hud}
+                onMove={handleVirtualMove}
+                onSprint={handleVirtualSprint}
+                onLookDelta={handleLookDelta}
+                onAttack={handleTriggerAttack}
+                onSpecial={handleTriggerSpecial}
+                onGuardianCombo={handleTriggerGuardianCombo}
+                onDodge={handleTriggerDodge}
+                onJump={handleTriggerJump}
+                onInteract={handleInteractWorld}
+                onOpenShadows={handleOpenShadows}
+                onQuickSummonShadow={handleQuickSummonShadow}
+              />
+            )}
+        </>
+      )}
+
+      {activeShop && (
+        <ShopModal
+          shopType={activeShop.shopType}
+          npcNameAr={activeShop.npcNameAr}
+          buildingNameAr={activeShop.buildingNameAr}
+          coins={hud.coins}
+          shadowShards={hud.shadowShards}
+          hp={hud.hp}
+          maxHp={hud.maxHp}
+          inventory={hud.inventory}
+          equipped={hud.equipped}
+          missions={engineRef.current?.getCityMissions() ?? []}
+          isOwner={isVerifiedOwner}
+          onBuyItem={(itemId, consumeImmediately) =>
+            engineRef.current?.buyShopItem(itemId, consumeImmediately)
+          }
+          onToggleEquip={handleToggleEquip}
+          onUpgradeItem={(itemId) => engineRef.current?.upgradeEquipmentItem(itemId)}
+          onClaimMission={(missionId) => engineRef.current?.claimMissionReward(missionId)}
+          onClose={() => {
+            setActiveShop(null);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {activeDialogue && (
+        <NpcDialogueModal
+          dialogue={activeDialogue}
+          onOpenShop={(shopType, npcNameAr, buildingNameAr) => {
+            const block = engineRef.current?.isShopBlocked(shopType);
+            if (block?.blocked) {
+              setActiveDialogue(null);
+              showSaveToast(`هذا المتجر مغلق بسبب احتلال حي ${block.districtAr}! حرّر الحي أولاً`);
+              if (screen === 'playing' && !isPaused) {
+                engineRef.current?.setMode('playing');
+              }
+              return;
+            }
+            setActiveDialogue(null);
+            setActiveShop({ shopType, npcNameAr, buildingNameAr });
+          }}
+          onClose={() => {
+            setActiveDialogue(null);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showHomeModal && (
+        <PlayerHomeModal
+          hp={hud.hp}
+          maxHp={hud.maxHp}
+          stamina={hud.stamina}
+          onRest={() => engineRef.current?.restAtHome()}
+          onOpenWardrobe={() => {
+            setShowHomeModal(false);
+            setShowInventory(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onSaveProgress={() => performSave(false)}
+          onClose={() => {
+            setShowHomeModal(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showInventory && (
+        <InventoryModal
+          inventory={hud.inventory}
+          equipped={hud.equipped}
+          coins={hud.coins}
+          hp={hud.hp}
+          maxHp={hud.maxHp}
+          level={hud.level}
+          xp={hud.xp}
+          xpToNextLevel={hud.xpToNextLevel}
+          isOwner={isVerifiedOwner}
+          onToggleEquip={handleToggleEquip}
+          onUseItem={handleUseItem}
+          onSellItem={handleSellItem}
+          onClose={() => {
+            setShowInventory(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showShadowEvolution && (
+        <ShadowEvolutionModal
+          shadows={hud.shadows}
+          shadowShards={hud.shadowShards}
+          coins={hud.coins}
+          inventory={hud.inventory}
+          isOwner={isVerifiedOwner}
+          summonedShadowIds={hud.summonedShadowIds}
+          equippedShadowId={hud.equippedShadowId}
+          onUpgradeToS={(shadowId) => {
+            const res = engineRef.current?.upgradeShadowToSWithShards(shadowId) ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onUpgradeNebulaWing={(shadowId) => {
+            const res = engineRef.current?.upgradeNebulaWingRankWithShards(shadowId) ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onMergeShadows={(primaryId, secondaryId) => {
+            const res = engineRef.current?.mergeShadowsWithShards(primaryId, secondaryId) ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onEvolveToK={(shadowId) => {
+            const res = engineRef.current?.evolveDarknessKingToKWithShards(shadowId) ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onSellShadow={(shadowId, confirmProtectedBossSale) => {
+            const res = engineRef.current?.sellShadow(shadowId, confirmProtectedBossSale) ?? {
+              ok: false,
+              coinsEarned: 0,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onUnlockSasukeShadow={() => {
+            const res = engineRef.current?.unlockSasukeShadowFromShop() ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onClose={() => {
+            setShowShadowEvolution(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showWarCommander && hud.kingdomWar && engineRef.current && (
+        <WarCommanderModal
+          war={hud.kingdomWar}
+          coins={hud.coins}
+          shadowShards={hud.shadowShards}
+          isOwner={isVerifiedOwner}
+          upgradeInfo={engineRef.current.getWarCommanderUpgradeInfo()}
+          onSummonCommander={() => {
+            const res = engineRef.current?.summonWarCommander() ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onUpgradeCommander={(mode) => {
+            const res = engineRef.current?.upgradeWarCommander(mode) ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onSetGuardOrder={(order) => {
+            engineRef.current?.setWarGuardOrder(order);
+            performSave(true, true);
+          }}
+          onStopKingdomAttack={() => {
+            const res = engineRef.current?.stopKingdomAttack() ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onResumeKingdomAttack={() => {
+            const res = engineRef.current?.resumeKingdomAttack() ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onClose={() => {
+            setShowWarCommander(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showShadows && (
+        <ShadowsModal
+          shadows={hud.shadows}
+          summonedShadowIds={hud.summonedShadowIds}
+          equippedShadowId={hud.equippedShadowId}
+          coins={hud.coins}
+          shadowShards={hud.shadowShards}
+          inventory={hud.inventory}
+          isOwner={isVerifiedOwner}
+          onToggleSummon={(shadowId) => {
+            const startedSummon = engineRef.current?.toggleSummonShadow(shadowId);
+            performSave(true, true);
+            if (startedSummon) {
+              setShowShadows(false);
+              setIsPaused(false);
+              engineRef.current?.setMode('playing');
+            }
+          }}
+          onEquipShadow={(shadowId) => {
+            engineRef.current?.equipShadow(shadowId);
+            performSave(true, true);
+          }}
+          onUpgradeShadow={(shadowId) => {
+            engineRef.current?.upgradeShadow(shadowId);
+            performSave(true, true);
+          }}
+          onUpgradeNebulaWing={(shadowId) => {
+            const res = engineRef.current?.upgradeNebulaWingRankWithShards(shadowId) ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onSellShadow={(shadowId, confirmProtectedBossSale) => {
+            const res = engineRef.current?.sellShadow(shadowId, confirmProtectedBossSale) ?? {
+              ok: false,
+              coinsEarned: 0,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onUnlockSasukeShadow={() => {
+            const res = engineRef.current?.unlockSasukeShadowFromShop() ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
+          onClose={() => {
+            setShowShadows(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showPreBossGift && (
+        <PreBossGiftModal
+          onClaim={(equipImmediately) => {
+            engineRef.current?.claimPreBossChest(equipImmediately);
+            setShowPreBossGift(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+          onClose={() => {
+            setShowPreBossGift(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {bossRewards && (
+        <BossRewardModal
+          rewards={bossRewards}
+          onOpenInventory={() => {
+            setBossRewards(null);
+            setShowInventory(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onClose={() => {
+            setBossRewards(null);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showMap && (
+        <CityMapModal
+          hud={hud}
+          onTeleport={handleTeleport}
+          onTeleportBuilding={handleTeleportBuilding}
+          onClose={() => {
+            setShowMap(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          settings={settings}
+          onChange={handleSettingsChange}
+          hasSave={Boolean(existingSave)}
+          onResetSave={handleResetSave}
+          onReplayIntro={handleReplayIntro}
+          playerId={activePlayerId}
+          cloudUser={cloudUser}
+          cloudStatus={cloudStatus}
+          cloudAuthBusy={cloudAuthBusy}
+          isFirebaseConfigured={isFirebaseConfigured}
+          isOwner={isVerifiedOwner}
+          hasBackupAvailable={hasLocalBackup || hasCloudBackup}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOutGoogle={handleSignOutGoogle}
+          onSyncNow={handleSyncNow}
+          onRestoreBackup={handleRestoreBackup}
+          onExportBackup={handleExportBackup}
+          onImportBackupText={handleImportBackupText}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showPrivateMapModal && (
+        <PrivateMapModal
+          onEnterPrivateMap={(session) => {
+            void handleEnterPrivateMap(session);
+          }}
+          onClose={() => {
+            setShowPrivateMapModal(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {isVerifiedOwner && showOwnerAdmin && (
+        <OwnerAdminModal
+          hud={hud}
+          ownerEmail={OWNER_EMAIL}
+          syncedCatalogCount={syncedCatalogCount}
+          onToggleGodMode={(enabled) => {
+            engineRef.current?.setOwnerGodMode(enabled);
+          }}
+          onFullRestore={() => {
+            engineRef.current?.adminFullRestore();
+          }}
+          onGrantShards={(amount) => {
+            engineRef.current?.adminGrantShards(amount);
+          }}
+          onGrantLevels={(levels) => {
+            engineRef.current?.adminGrantLevels(levels);
+          }}
+          onResetCooldowns={() => {
+            engineRef.current?.adminResetCooldowns();
+          }}
+          onResyncCatalog={() => {
+            const res = engineRef.current?.adminResyncOwnerCatalog();
+            if (res?.changed && auth?.currentUser) {
+              void syncOwnerAdminDocInFirestore(
+                auth.currentUser,
+                getAllCatalogSwordsAndHoodies().map((item) => item.id),
+              );
+            }
+            performSave(true, true);
+          }}
+          onOpenDeveloperStudio={() => {
+            setShowOwnerAdmin(false);
+            setShowDeveloperStudio(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onClose={() => {
+            setShowOwnerAdmin(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showDeveloperStudio && (
+        <DeveloperStudioModal
+          session={collabSession}
+          cloudOwnerVerified={isVerifiedOwner}
+          onGoogleOwnerLogin={handleGoogleOwnerCollabLogin}
+          onSessionChange={setCollabSession}
+          onTestDraftMap={handleTestDraftMap}
+          onGetPlayerCoords={() => engineRef.current?.getPlayerCoordinates() ?? null}
+          onClose={() => {
+            setShowDeveloperStudio(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}

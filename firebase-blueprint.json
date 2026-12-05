@@ -1,0 +1,415 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Private root profile anchoring a stable authenticated player ID and revision metadata.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable Firebase Auth UID of the owning player."
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable player identifier matching document ID and ownerUid."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Player display label derived from Google profile."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Current profile schema version (5)."
+        },
+        "activeSaveRevision": {
+          "type": "integer",
+          "description": "Monotonic save revision number for the main save slot."
+        },
+        "lastPlayedAt": {
+          "type": "integer",
+          "description": "Client epoch milliseconds when progress was last recorded."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["PLAYER", "OWNER"],
+          "description": "Verified account role enforced by Firestore rules (OWNER only for the sole trusted Google UID)."
+        },
+        "isOwner": {
+          "type": "boolean",
+          "description": "True exclusively for the verified sole OWNER account."
+        },
+        "unlimitedCoins": {
+          "type": "boolean",
+          "description": "True exclusively for the verified sole OWNER account."
+        },
+        "permissions": {
+          "type": "object",
+          "description": "Permanent capability flags persisted for OWNER/PLAYER."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Normalized player graphics, audio, and control settings synced across devices."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "playerId",
+        "displayName",
+        "schemaVersion",
+        "activeSaveRevision",
+        "lastPlayedAt",
+        "role",
+        "isOwner",
+        "unlimitedCoins",
+        "permissions",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminOwnerRecord": {
+      "title": "AdminOwnerRecord",
+      "description": "Permanent verified sole OWNER authorization record, special admin privileges, and synced sword/hoodie catalog ledger.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable trusted Firebase Auth UID of the sole OWNER."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified Google account email matching the sole OWNER."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Owner display name from Google profile."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OWNER"],
+          "description": "Locked sole OWNER role."
+        },
+        "isOwner": {
+          "type": "boolean",
+          "description": "Must be true."
+        },
+        "unlimitedCoins": {
+          "type": "boolean",
+          "description": "Must be true for unlimited coin privileges without deductions."
+        },
+        "autoSyncCatalogCategories": {
+          "type": "array",
+          "description": "Catalog equipment categories automatically synced into OWNER inventory (sword, hoodie)."
+        },
+        "permissions": {
+          "type": "object",
+          "description": "Complete special administrative permissions persisted in Firestore."
+        },
+        "syncedItemIds": {
+          "type": "array",
+          "description": "Bounded list (<= 250) of sword & hoodie catalog IDs permanently synced to OWNER."
+        },
+        "catalogItemCount": {
+          "type": "integer",
+          "description": "Count of currently synced sword & hoodie catalog items."
+        },
+        "verifiedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds when OWNER Google UID identity was first verified."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "email",
+        "displayName",
+        "role",
+        "isOwner",
+        "unlimitedCoins",
+        "autoSyncCatalogCategories",
+        "permissions",
+        "syncedItemIds",
+        "catalogItemCount",
+        "verifiedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerSaveSlot": {
+      "title": "PlayerSaveSlot",
+      "description": "Complete native-map permanent player progress snapshot stored under a stable player ID.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable Firebase Auth UID of the owning player."
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable player ID matching parent players/{playerId}."
+        },
+        "slotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Save slot document ID (main, backup, or private_<mapId>)."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Normalized save schema version (5)."
+        },
+        "saveRevision": {
+          "type": "integer",
+          "description": "Monotonically increasing integer revision for stale-write protection."
+        },
+        "lastWriteKind": {
+          "type": "string",
+          "enum": ["autosave", "manual", "migration", "backup", "explicit_reset", "restore"],
+          "description": "Classifies how this snapshot was written so security rules can enforce backup atomicity on reset."
+        },
+        "migratedFromLegacy": {
+          "type": "boolean",
+          "description": "True when migrated from a legacy v1-v4 local save."
+        },
+        "lastSavedAt": {
+          "type": "integer",
+          "description": "Client epoch milliseconds timestamp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the save slot was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest save write."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Game SaveData format version."
+        },
+        "currentDistrict": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Arabic name of the district where the player was saved."
+        },
+        "playTimeSeconds": {
+          "type": "number",
+          "description": "Accumulated play time in seconds."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Player level (>= 1)."
+        },
+        "xp": {
+          "type": "number",
+          "description": "Player experience points (>= 0)."
+        },
+        "coins": {
+          "type": "number",
+          "description": "Player coins (>= 0)."
+        },
+        "shadowShards": {
+          "type": "integer",
+          "description": "Player Shadow Shards currency (>= 0)."
+        },
+        "hp": {
+          "type": "number",
+          "description": "Current player HP (>= 1)."
+        },
+        "maxHp": {
+          "type": "number",
+          "description": "Base player maximum HP (>= 1)."
+        },
+        "energy": {
+          "type": "number",
+          "description": "Current special energy (>= 0)."
+        },
+        "maxEnergy": {
+          "type": "number",
+          "description": "Maximum special energy (>= 1)."
+        },
+        "playerPosition": {
+          "type": "object",
+          "description": "3D world coordinates map { x, y, z }."
+        },
+        "playerRotationY": {
+          "type": "number",
+          "description": "Player facing yaw in radians."
+        },
+        "cameraYaw": {
+          "type": "number",
+          "description": "Camera yaw in radians."
+        },
+        "cameraPitch": {
+          "type": "number",
+          "description": "Camera pitch in radians."
+        },
+        "equipped": {
+          "type": "object",
+          "description": "Equipped gear IDs map (hoodieId, shirtId, pantsId, shoesId, swordId, crownId)."
+        },
+        "inventory": {
+          "type": "array",
+          "description": "Bounded list (<= 250) of native GameItem maps including weapons, upgrades, hoodies, clothing, crowns, and items."
+        },
+        "shadows": {
+          "type": "array",
+          "description": "Bounded list (<= 150) of native ShadowCompanion maps including ranks, levels, stats, and abilities."
+        },
+        "summonedShadowIds": {
+          "type": "array",
+          "description": "Bounded list (<= 20) of currently summoned shadow IDs."
+        },
+        "equippedShadowId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Nullable ID of the primary equipped shadow."
+        },
+        "retiredStarterShadowIds": {
+          "type": "array",
+          "description": "Bounded list (<= 20) of retired starter shadow IDs."
+        },
+        "discoveredLandmarks": {
+          "type": "array",
+          "description": "Bounded list (<= 100) of discovered landmark IDs."
+        },
+        "completedMissionIds": {
+          "type": "array",
+          "description": "Bounded list (<= 200) of completed mission IDs."
+        },
+        "unlockedAchievements": {
+          "type": "array",
+          "description": "Bounded list (<= 100) of unlocked milestone achievement IDs."
+        },
+        "claimedBossShardRewardIds": {
+          "type": "array",
+          "description": "Bounded list (<= 250) of claimed boss shard run IDs."
+        },
+        "bossExtractionAttempts": {
+          "type": "object",
+          "description": "Map of boss source enemy IDs to extraction attempt counts."
+        },
+        "flags": {
+          "type": "object",
+          "description": "Map of chest, boss defeat (including sasukeClearCount), intro, and one-time progression flags and counters."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Normalized player graphics, audio, and control settings synced across devices."
+        },
+        "kingdomWar": {
+          "type": "object",
+          "description": "Native map holding kingdom war wave, phase, commander rank/level, and preserved battle state."
+        },
+        "kingdomDefense": {
+          "type": "object",
+          "description": "Native map holding perimeter wall defense counters and bounded active raiders/projectiles."
+        },
+        "randomGates": {
+          "type": "object",
+          "description": "Native map holding random gate timers, claimed event IDs, and active gate snapshot."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "playerId",
+        "slotId",
+        "schemaVersion",
+        "saveRevision",
+        "lastWriteKind",
+        "migratedFromLegacy",
+        "lastSavedAt",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "currentDistrict",
+        "playTimeSeconds",
+        "level",
+        "xp",
+        "coins",
+        "shadowShards",
+        "hp",
+        "maxHp",
+        "energy",
+        "maxEnergy",
+        "playerPosition",
+        "playerRotationY",
+        "cameraYaw",
+        "cameraPitch",
+        "equipped",
+        "inventory",
+        "shadows",
+        "summonedShadowIds",
+        "equippedShadowId",
+        "retiredStarterShadowIds",
+        "discoveredLandmarks",
+        "completedMissionIds",
+        "unlockedAchievements",
+        "claimedBossShardRewardIds",
+        "bossExtractionAttempts",
+        "flags",
+        "settings",
+        "kingdomWar",
+        "kingdomDefense",
+        "randomGates"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminOwnerRecord" },
+      "description": "Permanent sole OWNER record gated strictly by Google Auth provider, verified email, and trusted Firebase UID."
+    },
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private player profile root document keyed by stable Firebase Auth UID."
+    },
+    "/players/{playerId}/saves/{saveSlotId}": {
+      "schema": { "$ref": "#/entities/PlayerSaveSlot" },
+      "description": "Permanent player save slots (main, backup, private_<mapId>) gated by parent player profile."
+    }
+  }
+}

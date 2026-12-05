@@ -1,0 +1,319 @@
+import React from 'react';
+import { Award, CheckCircle2, Coins, Sparkles, Trophy, XCircle } from 'lucide-react';
+import { getItemImageUrl } from '../systems/itemThumbnails';
+import { BossVictoryRewards } from '../types/game';
+
+interface BossRewardModalProps {
+  rewards: BossVictoryRewards;
+  onOpenInventory: () => void;
+  onClose: () => void;
+}
+
+export const BossRewardModal: React.FC<BossRewardModalProps> = ({
+  rewards,
+  onOpenInventory,
+  onClose,
+}) => {
+  const isAstral = rewards.bossId === 'astral-titan';
+  const isDarkness =
+    !isAstral && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
+  const isSasuke = rewards.bossId === 'sasuke-boss' || rewards.accentTheme === 'crimson';
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-45 flex items-center justify-center p-4 bg-[#070b12]/90"
+    >
+      <div
+        className={`w-full max-w-2xl bg-[#11151d] rounded-2xl shadow-2xl overflow-hidden flex flex-col border ${
+          isAstral
+            ? 'border-[#f43f5e]/65'
+            : isSasuke
+              ? 'border-[#dc2626]/65'
+              : isDarkness
+                ? 'border-[#c026d3]/50'
+                : 'border-[#38d9ff]/40'
+        }`}
+      >
+        {/* Header */}
+        <div
+          className={`px-6 py-5 border-b flex items-center justify-between gap-4 ${
+            isAstral
+              ? 'bg-gradient-to-l from-[#330827] via-[#1f0a35] to-[#110c19] border-[#c084fc]/40'
+              : isSasuke
+                ? 'bg-gradient-to-l from-[#2e0910] to-[#131018] border-[#dc2626]/35'
+                : isDarkness
+                  ? 'bg-gradient-to-l from-[#240a2e] to-[#12101a] border-[#c026d3]/30'
+                  : 'bg-gradient-to-l from-[#0f1d2e] to-[#12161f] border-[#38d9ff]/25'
+          }`}
+        >
+          <div className="flex items-center gap-3.5">
+            <div
+              className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${
+                isAstral
+                  ? 'bg-[#2a0730] border-[#f43f5e]/75'
+                  : isSasuke
+                    ? 'bg-[#360b14] border-[#f87171]/60'
+                    : isDarkness
+                      ? 'bg-[#2e0c3a] border-[#e879f9]/60'
+                      : 'bg-[#0e2a3b] border-[#38d9ff]/60'
+              }`}
+            >
+              <Trophy
+                className={`w-6 h-6 ${
+                  isAstral
+                    ? 'text-[#fb7185]'
+                    : isSasuke
+                      ? 'text-[#f87171]'
+                      : isDarkness
+                        ? 'text-[#e879f9]'
+                        : 'text-[#38d9ff]'
+                }`}
+              />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span
+                className={`text-xs font-bold ${
+                  isAstral
+                    ? 'text-[#f5d0fe]'
+                    : isSasuke
+                      ? 'text-[#fca5a5]'
+                      : isDarkness
+                        ? 'text-[#e879f9]'
+                        : 'text-[#38d9ff]'
+                }`}
+              >
+                {rewards.isFirstClear
+                  ? 'أول انتصار أسطوري!'
+                  : isAstral
+                    ? 'انتصار في البُعد النجمي'
+                    : isSasuke
+                      ? 'انتصار في ساحة ساسكي'
+                      : 'انتصار متكرر في الدهليز'}
+              </span>
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#f5f0e8]">
+                {rewards.titleAr
+                  ? rewards.titleAr
+                  : isAstral
+                    ? 'هزيمة العملاق النجمي · ASTRAL TITAN'
+                    : isDarkness
+                      ? 'هزيمة ملك الظلام · THE DARKNESS KING'
+                      : 'هزيمة العملاق المؤسس والعملاق المهاجم · THE FOUNDING TITAN'}
+              </h2>
+            </div>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto">
+          {/* Coins, XP & Shadow Shards Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-4 rounded-xl bg-[#171c26] border border-[#d4a359]/35 flex flex-col gap-1">
+              <span className="text-xs text-[#b8ae9e]">العملات المكتسبة</span>
+              <div className="flex items-center gap-2 font-mono-tabular text-2xl font-extrabold text-[#e8be74]">
+                <Coins className="w-5 h-5" />
+                <span>+{rewards.totalCoinsEarned.toLocaleString('en-US')} د.س</span>
+              </div>
+              {rewards.bonusCoins10kWon && (
+                <span className="text-xs font-bold text-[#6bd498]">
+                  +10,000 د.س مكافأة حظ إضافية (40%)!
+                </span>
+              )}
+              {rewards.bonusCoins50kWon && (
+                <span className="text-xs font-extrabold text-[#fbbf24]">
+                  +50,000 د.س الجائزة الأسطورية الكبرى (1%)!
+                </span>
+              )}
+              {!rewards.bonusCoins10kWon &&
+                !rewards.bonusCoins50kWon &&
+                rewards.bonusCoinsWon &&
+                rewards.bonusCoinsAmount > 0 && (
+                  <span className="text-xs font-bold text-[#6bd498]">
+                    شامل مكافأة الحظ الكبرى (+{rewards.bonusCoinsAmount.toLocaleString('en-US')} د.س)!
+                  </span>
+                )}
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#171c26] border border-[#a855f7]/50 flex flex-col gap-1">
+              <span className="text-xs text-[#d8b4fe]">شظايا الظلال</span>
+              <div className="flex items-center gap-2 font-mono-tabular text-2xl font-extrabold text-[#e9d5ff]">
+                <img
+                  src={getItemImageUrl('shadow-shard')}
+                  alt="شظايا الظلال"
+                  className="w-6 h-6 rounded object-cover"
+                />
+                <span>+{rewards.shadowShardsEarned}</span>
+              </div>
+              <span className="text-[11px] text-[#c4b5fd]">
+                تُستخدم لترقية ودمج الظلال
+              </span>
+            </div>
+
+            <div
+              className={`p-4 rounded-xl bg-[#171c26] border flex flex-col gap-1 ${
+                isAstral
+                  ? 'border-[#f43f5e]/45'
+                  : isSasuke
+                    ? 'border-[#dc2626]/40'
+                    : isDarkness
+                      ? 'border-[#e879f9]/35'
+                      : 'border-[#38d9ff]/35'
+              }`}
+            >
+              <span className="text-xs text-[#b8ae9e]">نقاط الخبرة (XP)</span>
+              <div
+                className={`flex items-center gap-2 font-mono-tabular text-2xl font-extrabold ${
+                  isAstral
+                    ? 'text-[#f5d0fe]'
+                    : isSasuke
+                      ? 'text-[#fca5a5]'
+                      : isDarkness
+                        ? 'text-[#f0abfc]'
+                        : 'text-[#6ae4ff]'
+                }`}
+              >
+                <Sparkles className="w-5 h-5" />
+                <span>+{rewards.xpEarned.toLocaleString('en-US')} XP</span>
+              </div>
+              {rewards.leveledUp ? (
+                <span className="text-xs font-bold text-[#6bd498] flex items-center gap-1">
+                  <Award className="w-3.5 h-3.5" />
+                  ترقية! وصلت إلى المستوى {rewards.newLevel}
+                </span>
+              ) : (
+                <span className="text-xs text-[#9e9484]">
+                  المستوى الحالي: {rewards.newLevel}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Boss Drops (100% Boss Gate Sword + Special Loot) */}
+          {rewards.dropEntries.length > 0 ? (
+            <div className="flex flex-col gap-2.5">
+              <span className="text-xs font-bold text-[#d5ccbe]">
+                {isSasuke
+                  ? 'غنائم ساحة ساسكي (سيف ساسكي 7% · عيون الشارينغان 15%)'
+                  : rewards.isFirstClear
+                    ? 'غنائم الانتصار الأول والمضمونة'
+                    : 'غنائم بوابة الزعيم'}
+              </span>
+              <div className="grid grid-cols-1 gap-2.5">
+                {rewards.dropEntries.map((drop, idx) => (
+                  <div
+                    key={`${drop.item.id}-${idx}`}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                      drop.obtained
+                        ? isSasuke
+                          ? 'bg-[#281016] border-[#f87171]/60'
+                          : isDarkness
+                            ? 'bg-[#21112b] border-[#e879f9]/55'
+                            : 'bg-[#13222e] border-[#38d9ff]/55'
+                        : 'bg-[#16181f] border-[#f5f0e8]/10 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={getItemImageUrl(drop.item.id)}
+                        alt={drop.item.nameAr}
+                        className="w-14 h-14 rounded-lg object-cover border border-[#f5f0e8]/20 shrink-0 bg-[#0d1016]"
+                      />
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[11px] font-bold ${
+                              isSasuke
+                                ? 'text-[#fca5a5]'
+                                : isDarkness
+                                  ? 'text-[#f0abfc]'
+                                  : 'text-[#3de8ff]'
+                            }`}
+                          >
+                            {drop.item.rarityAr}
+                          </span>
+                          <span className="text-[11px] text-[#9e9484]">
+                            · {drop.chanceLabelAr}
+                          </span>
+                        </div>
+                        <span className="text-sm font-bold text-[#f5f0e8] truncate">
+                          {drop.item.nameAr}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      {drop.obtained ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#163a2a] border border-[#6bd498]/40 text-xs font-bold text-[#6bd498]">
+                          <CheckCircle2 className="w-4 h-4" />
+                          تم الحصول عليها
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#232022] border border-[#f5f0e8]/12 text-xs font-medium text-[#9e9484]">
+                          <XCircle className="w-4 h-4" />
+                          لم تسقط هذه المرة
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {rewards.footerSummaryAr && (
+                <div className="p-3 rounded-xl bg-[#161a22] border border-[#f5f0e8]/10 text-xs text-[#cbd5e1] leading-relaxed">
+                  {rewards.footerSummaryAr}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#161a22] border border-[#f5f0e8]/10 text-xs text-[#b8ae9e] leading-relaxed">
+              {rewards.footerSummaryAr
+                ? rewards.footerSummaryAr
+                : isAstral
+                  ? 'تم القضاء على العملاق النجمي (ASTRAL TITAN) وحفظ المكافآت لمرة واحدة! اقترب من هالته النجمية واضغط F لاستخراج ظله بنسبة نجاح مضمونة 100%.'
+                  : isDarkness
+                    ? 'تم القضاء على ملك الظلام بنجاح! اقترب من هالته الأرجوانية لاستخراج ظله (محاولة واحدة)، أو غادر عبر البوابة الأرجوانية للعودة إلى المدينة الخام.'
+                    : 'تم إكمال تحدي العملاق المهاجم والعملاق المؤسس واستخراج ظله وهزيمة عمالقة السقف بنجاح! بوابة الخروج الشمالية مفتوحة للعودة إلى المدينة الخام.'}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 bg-[#0d1017] border-t border-[#f5f0e8]/10 flex flex-wrap items-center justify-end gap-3">
+          {rewards.dropEntries.some((d) => d.obtained) && (
+            <button
+              onClick={onOpenInventory}
+              className={`px-5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                isSasuke
+                  ? 'bg-[#361119] hover:bg-[#4c1622] border-[#f87171]/55 text-[#fecaca]'
+                  : isDarkness
+                    ? 'bg-[#2a1438] hover:bg-[#3a1c4d] border-[#e879f9]/55 text-[#f5d0fe]'
+                    : 'bg-[#1c2f3f] hover:bg-[#243d52] border-[#38d9ff]/55 text-[#7ef3ff]'
+              }`}
+            >
+              فتح الحقيبة وتجهيز الغنائم
+            </button>
+          )}
+          <button
+            onClick={onClose}
+            className={`px-6 py-2.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+              isAstral
+                ? 'bg-gradient-to-l from-[#e11d48] to-[#9333ea] hover:from-[#f43f5e] hover:to-[#a855f7] text-white'
+                : isSasuke
+                  ? 'bg-[#dc2626] hover:bg-[#ef4444] text-white'
+                  : isDarkness
+                    ? 'bg-[#d946ef] hover:bg-[#e879f9] text-[#17061d]'
+                    : 'bg-[#38d9ff] hover:bg-[#5ce2ff] text-[#08131d]'
+            }`}
+          >
+            {isAstral
+              ? 'متابعة · استخرج الظل (مضمون 100%)'
+              : isSasuke
+                ? 'العودة إلى ساحة ساسكي · واصل القتال'
+                : isDarkness
+                  ? 'متابعة · استخرج الظل أو غادر الساحة'
+                  : 'متابعة · استخدم بوابة الخروج'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

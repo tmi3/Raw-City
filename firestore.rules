@@ -1,0 +1,547 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES (Optimized well below Firestore's 1,000-expr limit)
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Strict sole OWNER identity check: requires verified Google sign-in + trusted UID + email
+    function isVerifiedSoleOwner() {
+      return isVerifiedUser()
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.uid in ['OzLip8njkfVHQSaeHn99Pt9LkVI2', '55IMXNZthTeFx94GR3jSu4DaxWi2', '9aWAPaFRPrc7goLVwOFcsNOj9vE2', 'Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1', 'ZxDu424IfEdcV6E0Mcp1hVYXZJf2']
+        && request.auth.token.email == 'khaldongohar74@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(playerId) {
+      return isVerifiedUser() && request.auth.uid == playerId && isValidId(playerId);
+    }
+
+    function hasExactKeys(m, expectedKeys) {
+      let k = m.keys().toSet();
+      return k.size() == expectedKeys.size() && k.hasOnly(expectedKeys);
+    }
+
+    function hasKeysInRange(m, allowedKeys, requiredKeys) {
+      let k = m.keys().toSet();
+      return k.hasOnly(allowedKeys) && k.hasAll(requiredKeys);
+    }
+
+    function isValidSettings(s) {
+      return s is map
+        && hasExactKeys(s, [
+          'graphicsQuality',
+          'adaptiveQuality',
+          'showFpsCounter',
+          'shadowsEnabled',
+          'fov',
+          'mouseSensitivity',
+          'masterVolume',
+          'ambientVolume',
+          'timeOfDay',
+          'showControlHints',
+          'controlMode'
+        ])
+        && s.graphicsQuality in ['low', 'high', 'ultra']
+        && s.adaptiveQuality is bool
+        && s.showFpsCounter is bool
+        && s.shadowsEnabled is bool
+        && s.fov is number && s.fov >= 48 && s.fov <= 75
+        && s.mouseSensitivity is number && s.mouseSensitivity >= 0.4 && s.mouseSensitivity <= 2.2
+        && s.masterVolume is number && s.masterVolume >= 0 && s.masterVolume <= 1
+        && s.ambientVolume is number && s.ambientVolume >= 0 && s.ambientVolume <= 1
+        && s.timeOfDay in ['dawn', 'noon', 'golden', 'dusk']
+        && s.showControlHints is bool
+        && s.controlMode in ['auto', 'pc', 'mobile'];
+    }
+
+    function isValidFlags(f) {
+      return f is map
+        && f.size() == (14 + ('sasukeClearCount' in f ? 1 : 0))
+        && f.keys().toSet().hasOnly([
+          'starterChestOpened',
+          'starterChestClaimed',
+          'arsenalChestClaimed',
+          'preBossGiftOpened',
+          'preBossGiftClaimed',
+          'firstGuardianDefeated',
+          'guardianClearCount',
+          'secondBossDefeated',
+          'darknessKingClearCount',
+          'darknessKingIntroSeen',
+          'sasukeClearCount',
+          'varkonShadowFirstClearAttemptUsed',
+          'bossRewardRunSeq',
+          'devCoinsClaimed',
+          'voidSwordShopNotified'
+        ])
+        && f.starterChestOpened is bool
+        && f.starterChestClaimed is bool
+        && f.arsenalChestClaimed is bool
+        && f.preBossGiftOpened is bool
+        && f.preBossGiftClaimed is bool
+        && f.firstGuardianDefeated is bool
+        && f.guardianClearCount >= 0
+        && f.secondBossDefeated is bool
+        && f.darknessKingClearCount >= 0
+        && (!('sasukeClearCount' in f) || f.sasukeClearCount >= 0)
+        && f.bossRewardRunSeq >= 0;
+    }
+
+    function isValidPermissionsMap(perms, expectedVal) {
+      return perms is map
+        && hasExactKeys(perms, [
+          'canEditCity',
+          'canEditBuildingsAndShops',
+          'canEditNpcsAndEnemies',
+          'canEditQuestsAndAssets',
+          'canTestPlay',
+          'canSubmitProposals',
+          'canSyncGithub',
+          'canManageDevelopers',
+          'canManageAccessCodes',
+          'canPublishMaps',
+          'canUseOwnerAdminTools'
+        ])
+        && perms.canEditCity == expectedVal
+        && perms.canEditBuildingsAndShops == expectedVal
+        && perms.canEditNpcsAndEnemies == expectedVal
+        && perms.canEditQuestsAndAssets == expectedVal
+        && perms.canTestPlay == expectedVal
+        && perms.canSubmitProposals == expectedVal
+        && perms.canSyncGithub == expectedVal
+        && perms.canManageDevelopers == expectedVal
+        && perms.canManageAccessCodes == expectedVal
+        && perms.canPublishMaps == expectedVal
+        && perms.canUseOwnerAdminTools == expectedVal;
+    }
+
+    function hasRealProgress(data) {
+      let f = data.flags;
+      return data.level > 1
+        || data.xp > 0
+        || data.shadowShards > 0
+        || data.playTimeSeconds > 0
+        || data.inventory.size() > 0
+        || data.completedMissionIds.size() > 0
+        || data.discoveredLandmarks.size() > 1
+        || data.shadows.size() > 2
+        || ('unlockedAchievements' in data && data.unlockedAchievements.size() > 0)
+        || data.coins != 120
+        || f.starterChestOpened
+        || f.starterChestClaimed
+        || f.arsenalChestClaimed
+        || f.preBossGiftOpened
+        || f.preBossGiftClaimed
+        || f.firstGuardianDefeated
+        || f.secondBossDefeated
+        || f.guardianClearCount > 0
+        || f.darknessKingClearCount > 0
+        || ('sasukeClearCount' in f && f.sasukeClearCount > 0);
+    }
+
+    function isUntouchedDefault(data) {
+      return !hasRealProgress(data);
+    }
+
+    // =========================================================================
+    // ADMIN / OWNER RECORD VALIDATION (/admins/{adminId})
+    // =========================================================================
+    function hasRequiredAdminKeys(data) {
+      return hasExactKeys(data, [
+        'ownerUid',
+        'email',
+        'displayName',
+        'role',
+        'isOwner',
+        'unlimitedCoins',
+        'autoSyncCatalogCategories',
+        'permissions',
+        'syncedItemIds',
+        'catalogItemCount',
+        'verifiedAt',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidAdminOwnerDoc(data, adminId) {
+      return data is map
+        && data.ownerUid == adminId
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid in ['OzLip8njkfVHQSaeHn99Pt9LkVI2', '55IMXNZthTeFx94GR3jSu4DaxWi2', '9aWAPaFRPrc7goLVwOFcsNOj9vE2', 'Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1', 'ZxDu424IfEdcV6E0Mcp1hVYXZJf2']
+        && data.email == 'khaldongohar74@gmail.com'
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role == 'OWNER'
+        && data.isOwner == true
+        && data.unlimitedCoins == true
+        && data.autoSyncCatalogCategories is list && data.autoSyncCatalogCategories.size() <= 10
+        && isValidPermissionsMap(data.permissions, true)
+        && data.syncedItemIds is list && data.syncedItemIds.size() <= 250
+        && data.catalogItemCount is int && data.catalogItemCount >= 0 && data.catalogItemCount <= 250
+        && data.verifiedAt is number && data.verifiedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // PLAYER PROFILE VALIDATION (/players/{playerId})
+    // =========================================================================
+    function hasRequiredProfileKeys(data) {
+      return hasKeysInRange(
+        data,
+        [
+          'ownerUid',
+          'playerId',
+          'displayName',
+          'schemaVersion',
+          'activeSaveRevision',
+          'lastPlayedAt',
+          'role',
+          'isOwner',
+          'unlimitedCoins',
+          'permissions',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ],
+        [
+          'ownerUid',
+          'playerId',
+          'displayName',
+          'schemaVersion',
+          'activeSaveRevision',
+          'lastPlayedAt',
+          'role',
+          'isOwner',
+          'unlimitedCoins',
+          'permissions',
+          'createdAt',
+          'updatedAt'
+        ]
+      );
+    }
+
+    function isValidPlayerRoleAndPrivileges(data, playerId) {
+      return (
+        isVerifiedSoleOwner()
+        && playerId in ['OzLip8njkfVHQSaeHn99Pt9LkVI2', '55IMXNZthTeFx94GR3jSu4DaxWi2', '9aWAPaFRPrc7goLVwOFcsNOj9vE2', 'Gnm2Pc4jO0RPYKdXjgzx6JKS7Aj1', 'ZxDu424IfEdcV6E0Mcp1hVYXZJf2']
+        && data.role == 'OWNER'
+        && data.isOwner == true
+        && data.unlimitedCoins == true
+        && isValidPermissionsMap(data.permissions, true)
+      ) || (
+        data.role == 'PLAYER'
+        && data.isOwner == false
+        && data.unlimitedCoins == false
+        && isValidPermissionsMap(data.permissions, false)
+      );
+    }
+
+    function isValidPlayerProfile(data, playerId) {
+      return data is map
+        && data.ownerUid == request.auth.uid
+        && data.playerId == playerId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100
+        && data.activeSaveRevision is number && data.activeSaveRevision >= 0
+        && data.lastPlayedAt is number && data.lastPlayedAt >= 0
+        && (!('settings' in data) || isValidSettings(data.settings))
+        && isValidPlayerRoleAndPrivileges(data, playerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // SAVE SLOT VALIDATION (/players/{playerId}/saves/{saveSlotId})
+    // =========================================================================
+    function hasRequiredSaveKeys(data) {
+      return data.size() == (39 + ('unlockedAchievements' in data ? 1 : 0) + ('settings' in data ? 1 : 0))
+        && data.keys().toSet().hasOnly([
+          'ownerUid',
+          'playerId',
+          'slotId',
+          'schemaVersion',
+          'saveRevision',
+          'lastWriteKind',
+          'migratedFromLegacy',
+          'lastSavedAt',
+          'createdAt',
+          'updatedAt',
+          'version',
+          'currentDistrict',
+          'playTimeSeconds',
+          'level',
+          'xp',
+          'coins',
+          'shadowShards',
+          'hp',
+          'maxHp',
+          'energy',
+          'maxEnergy',
+          'playerPosition',
+          'playerRotationY',
+          'cameraYaw',
+          'cameraPitch',
+          'equipped',
+          'inventory',
+          'shadows',
+          'summonedShadowIds',
+          'equippedShadowId',
+          'retiredStarterShadowIds',
+          'discoveredLandmarks',
+          'completedMissionIds',
+          'unlockedAchievements',
+          'claimedBossShardRewardIds',
+          'bossExtractionAttempts',
+          'flags',
+          'settings',
+          'kingdomWar',
+          'kingdomDefense',
+          'randomGates'
+        ]);
+    }
+
+    function isValidPlayerSave(d, playerId, saveSlotId) {
+      return d.ownerUid == request.auth.uid
+        && d.playerId == playerId
+        && d.slotId == saveSlotId
+        && d.schemaVersion >= 1 && d.schemaVersion <= 100
+        && d.saveRevision >= 1
+        && d.lastWriteKind in ['autosave', 'manual', 'migration', 'backup', 'explicit_reset', 'restore']
+        && d.migratedFromLegacy is bool
+        && d.lastSavedAt >= 0
+        && d.version >= 1 && d.version <= 100
+        && d.currentDistrict is string && d.currentDistrict.size() <= 120
+        && d.playTimeSeconds >= 0
+        && d.level >= 1 && d.level <= 10000
+        && d.xp >= 0 && d.coins >= 0 && d.shadowShards >= 0
+        && d.hp >= 1 && d.maxHp >= 1 && d.energy >= 0 && d.maxEnergy >= 1
+        && d.playerPosition is map && d.playerPosition.size() == 3
+        && d.playerPosition.x is number && d.playerPosition.y is number && d.playerPosition.z is number
+        && d.playerRotationY is number && d.cameraYaw is number && d.cameraPitch is number
+        && d.equipped is map && d.equipped.size() == 6
+        && d.equipped.keys().toSet().hasOnly(['hoodieId', 'shirtId', 'pantsId', 'shoesId', 'swordId', 'crownId'])
+        && d.inventory is list && d.inventory.size() <= 250
+        && d.shadows is list && d.shadows.size() <= 150
+        && d.summonedShadowIds is list && d.summonedShadowIds.size() <= 20
+        && (d.equippedShadowId == null || (d.equippedShadowId is string && d.equippedShadowId.size() <= 128))
+        && d.retiredStarterShadowIds is list && d.retiredStarterShadowIds.size() <= 20
+        && d.discoveredLandmarks is list && d.discoveredLandmarks.size() <= 100
+        && d.completedMissionIds is list && d.completedMissionIds.size() <= 200
+        && (!('unlockedAchievements' in d) || (d.unlockedAchievements is list && d.unlockedAchievements.size() <= 100))
+        && d.claimedBossShardRewardIds is list && d.claimedBossShardRewardIds.size() <= 250
+        && d.bossExtractionAttempts is map && d.bossExtractionAttempts.size() <= 100
+        && isValidFlags(d.flags)
+        && (!('settings' in d) || (d.settings is map && d.settings.size() == 11))
+        && d.kingdomWar is map && d.kingdomWar.size() <= 60
+        && d.kingdomDefense is map && d.kingdomDefense.size() <= 30
+        && d.randomGates is map && d.randomGates.size() <= 30;
+    }
+
+    function allowedMutableSaveKeys() {
+      return [
+        'schemaVersion',
+        'saveRevision',
+        'lastWriteKind',
+        'migratedFromLegacy',
+        'lastSavedAt',
+        'updatedAt',
+        'version',
+        'currentDistrict',
+        'playTimeSeconds',
+        'level',
+        'xp',
+        'coins',
+        'shadowShards',
+        'hp',
+        'maxHp',
+        'energy',
+        'maxEnergy',
+        'playerPosition',
+        'playerRotationY',
+        'cameraYaw',
+        'cameraPitch',
+        'equipped',
+        'inventory',
+        'shadows',
+        'summonedShadowIds',
+        'equippedShadowId',
+        'retiredStarterShadowIds',
+        'discoveredLandmarks',
+        'completedMissionIds',
+        'unlockedAchievements',
+        'claimedBossShardRewardIds',
+        'bossExtractionAttempts',
+        'flags',
+        'settings',
+        'kingdomWar',
+        'kingdomDefense',
+        'randomGates'
+      ];
+    }
+
+    function isParentProfileOwned(playerId) {
+      return exists(/databases/$(database)/documents/players/$(playerId))
+        && get(/databases/$(database)/documents/players/$(playerId)).data.ownerUid == request.auth.uid;
+    }
+
+    // =========================================================================
+    // /admins/{adminId} — Sole Verified Google OWNER Record
+    // =========================================================================
+    match /admins/{adminId} {
+      allow get: if isVerifiedSoleOwner()
+        && isValidId(adminId)
+        && adminId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedSoleOwner()
+        && isValidId(adminId)
+        && adminId == request.auth.uid
+        && hasRequiredAdminKeys(incoming())
+        && isValidAdminOwnerDoc(incoming(), adminId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedSoleOwner()
+        && isValidId(adminId)
+        && adminId == request.auth.uid
+        && hasRequiredAdminKeys(incoming())
+        && isValidAdminOwnerDoc(incoming(), adminId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().verifiedAt == existing().verifiedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'syncedItemIds',
+          'catalogItemCount',
+          'permissions',
+          'autoSyncCatalogCategories',
+          'unlimitedCoins',
+          'isOwner',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // /players/{playerId} — Private root player profile
+    // =========================================================================
+    match /players/{playerId} {
+      allow get: if isOwner(playerId);
+      allow list: if false;
+
+      allow create: if isOwner(playerId)
+        && hasRequiredProfileKeys(incoming())
+        && isValidPlayerProfile(incoming(), playerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(playerId)
+        && hasRequiredProfileKeys(incoming())
+        && isValidPlayerProfile(incoming(), playerId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().playerId == existing().playerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().activeSaveRevision >= existing().activeSaveRevision
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'schemaVersion',
+          'activeSaveRevision',
+          'lastPlayedAt',
+          'role',
+          'isOwner',
+          'unlimitedCoins',
+          'permissions',
+          'settings',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // =======================================================================
+      // /players/{playerId}/saves/{saveSlotId} — Permanent Save Slots
+      // =======================================================================
+      match /saves/{saveSlotId} {
+        allow get: if isOwner(playerId)
+          && isValidId(saveSlotId)
+          && isParentProfileOwned(playerId);
+
+        allow list: if false;
+
+        allow create: if isOwner(playerId)
+          && isValidId(saveSlotId)
+          && hasRequiredSaveKeys(incoming())
+          && isValidPlayerSave(incoming(), playerId, saveSlotId)
+          && (saveSlotId != 'backup' || incoming().lastWriteKind == 'backup')
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentProfileOwned(playerId);
+
+        allow update: if isOwner(playerId)
+          && isValidId(saveSlotId)
+          && isValidPlayerSave(incoming(), playerId, saveSlotId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().playerId == existing().playerId
+          && incoming().slotId == existing().slotId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(allowedMutableSaveKeys())
+          && isParentProfileOwned(playerId)
+          && (
+            // Action 1: Normal progress sync (autosave, manual, migration, restore)
+            (
+              saveSlotId != 'backup'
+              && incoming().lastWriteKind in ['autosave', 'manual', 'migration', 'restore']
+              && incoming().saveRevision > existing().saveRevision
+              && (!hasRealProgress(existing()) || !isUntouchedDefault(incoming()))
+            )
+            ||
+            // Action 2: Explicit player-confirmed reset of main save with atomic backup
+            (
+              saveSlotId == 'main'
+              && incoming().lastWriteKind == 'explicit_reset'
+              && incoming().saveRevision > existing().saveRevision
+              && existsAfter(/databases/$(database)/documents/players/$(playerId)/saves/backup)
+            )
+            ||
+            // Action 3: Cloud backup snapshot write
+            (
+              saveSlotId == 'backup'
+              && incoming().lastWriteKind == 'backup'
+              && incoming().saveRevision >= existing().saveRevision
+              && (!hasRealProgress(existing()) || hasRealProgress(incoming()))
+            )
+          );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

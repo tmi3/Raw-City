@@ -1,0 +1,1792 @@
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  doc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type FieldValue,
+} from 'firebase/firestore';
+import type {
+  GameSettings,
+  KingdomDefenseSaveState,
+  KingdomWarSaveState,
+  RandomGateSaveState,
+  SaveData,
+} from '../types/game';
+import {
+  auth,
+  db,
+  firebaseProjectId,
+  firestoreDatabaseId,
+  getDocFresh,
+  googleProvider,
+  handleFirestoreError,
+  isFirebaseConfigured,
+  isOfflineError,
+  isQuotaExceededError,
+  OperationType,
+} from './firebase';
+import {
+  archiveLocalBackupSave,
+  chooseSafestSave,
+  createDefaultKingdomDefenseState,
+  createDefaultKingdomWarState,
+  createFreshSave,
+  CURRENT_SAVE_SCHEMA_VERSION,
+  DEFAULT_SETTINGS,
+  hasRealProgress,
+  isForeignFirebaseUid,
+  isUntouchedDefaultSave,
+  loadSettings,
+  normalizeSaveData,
+  normalizeSettings,
+  persistSaveData,
+  saveSettings,
+} from './storage';
+import { createDefaultRandomGateState } from '../world/randomGates';
+import {
+  getAllCatalogSwordsAndHoodies,
+  syncOwnerCatalogInventory,
+} from '../world/items';
+import {
+  isVerifiedCloudOwnerIdentity,
+  isVerifiedFirebaseOwner,
+  OWNER_FULL_PERMISSIONS,
+  PLAYER_DEFAULT_PERMISSIONS,
+  syncOwnerAdminDocInFirestore,
+  type OwnerAdminPermissions,
+} from './ownerAccount';
+
+export type CloudWriteKind =
+  | 'autosave'
+  | 'manual'
+  | 'migration'
+  | 'backup'
+  | 'explicit_reset'
+  | 'restore';
+
+export type CloudSyncStatus =
+  | 'unconfigured'
+  | 'signed_out'
+  | 'syncing'
+  | 'synced'
+  | 'offline'
+  | 'quota_exceeded'
+  | 'error';
+
+export interface CloudUserIdentity {
+  uid: string;
+  displayName: string;
+  email: string | null;
+  emailVerified: boolean;
+  photoURL: string | null;
+  providerId: string | null;
+  googleVerifiedEmail: string | null;
+  isVerifiedOwner: boolean;
+}
+
+export interface CloudSaveFlags {
+  starterChestOpened: boolean;
+  starterChestClaimed: boolean;
+  arsenalChestClaimed: boolean;
+  preBossGiftOpened: boolean;
+  preBossGiftClaimed: boolean;
+  firstGuardianDefeated: boolean;
+  guardianClearCount: number;
+  secondBossDefeated: boolean;
+  darknessKingClearCount: number;
+  darknessKingIntroSeen: boolean;
+  sasukeClearCount: number;
+  varkonShadowFirstClearAttemptUsed: boolean;
+  bossRewardRunSeq: number;
+  devCoinsClaimed: boolean;
+  voidSwordShopNotified: boolean;
+}
+
+export interface MutableCloudSaveFields {
+  schemaVersion: number;
+  saveRevision: number;
+  lastWriteKind: CloudWriteKind;
+  migratedFromLegacy: boolean;
+  lastSavedAt: number;
+  updatedAt: FieldValue;
+  version: number;
+  currentDistrict: string;
+  playTimeSeconds: number;
+  level: number;
+  xp: number;
+  coins: number;
+  shadowShards: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  playerPosition: { x: number; y: number; z: number };
+  playerRotationY: number;
+  cameraYaw: number;
+  cameraPitch: number;
+  equipped: {
+    hoodieId: string | null;
+    shirtId: string | null;
+    pantsId: string | null;
+    shoesId: string | null;
+    swordId: string | null;
+    crownId: string | null;
+  };
+  inventory: Record<string, unknown>[];
+  shadows: Record<string, unknown>[];
+  summonedShadowIds: string[];
+  equippedShadowId: string | null;
+  retiredStarterShadowIds: string[];
+  discoveredLandmarks: string[];
+  completedMissionIds: string[];
+  unlockedAchievements: string[];
+  claimedBossShardRewardIds: string[];
+  bossExtractionAttempts: Record<string, number>;
+  flags: CloudSaveFlags;
+  settings: GameSettings;
+  kingdomWar: Record<string, unknown>;
+  kingdomDefense: Record<string, unknown>;
+  randomGates: Record<string, unknown>;
+}
+
+export interface FullCloudSaveDoc extends MutableCloudSaveFields {
+  ownerUid: string;
+  playerId: string;
+  slotId: string;
+  createdAt: FieldValue;
+}
+
+const VALID_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export function sanitizeSlotId(raw: string): string {
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  return cleaned || 'main';
+}
+
+export function getPrivateMapSlotId(mapId: string): string {
+  return sanitizeSlotId(`private_${mapId}`);
+}
+
+export function toCloudUserIdentity(user: User): CloudUserIdentity {
+  const googleProviderInfo = Array.isArray(user.providerData)
+    ? user.providerData.find((p) => p.providerId === 'google.com')
+    : undefined;
+  const providerId = googleProviderInfo?.providerId ?? user.providerData?.[0]?.providerId ?? null;
+  const googleVerifiedEmail = googleProviderInfo?.email ?? user.email ?? null;
+  const base = {
+    uid: user.uid,
+    displayName: (user.displayName || user.email?.split('@')[0] || 'لاعب المدينة الخام')
+      .trim()
+      .slice(0, 80),
+    email: user.email ?? null,
+    emailVerified: Boolean(user.emailVerified),
+    photoURL: user.photoURL ?? null,
+    providerId,
+    googleVerifiedEmail,
+  };
+  return {
+    ...base,
+    isVerifiedOwner:
+      isVerifiedFirebaseOwner(user) &&
+      isVerifiedCloudOwnerIdentity({
+        ...base,
+        isAnonymous: user.isAnonymous,
+      }),
+  };
+}
+
+export function buildPlayerProfileRoleFields(identity: CloudUserIdentity): {
+  role: 'OWNER' | 'PLAYER';
+  isOwner: boolean;
+  unlimitedCoins: boolean;
+  permissions: OwnerAdminPermissions;
+} {
+  const liveOwner =
+    isVerifiedCloudOwnerIdentity(identity) &&
+    auth?.currentUser?.uid === identity.uid &&
+    isVerifiedFirebaseOwner(auth.currentUser);
+  if (liveOwner) {
+    return {
+      role: 'OWNER',
+      isOwner: true,
+      unlimitedCoins: true,
+      permissions: { ...OWNER_FULL_PERMISSIONS },
+    };
+  }
+  return {
+    role: 'PLAYER',
+    isOwner: false,
+    unlimitedCoins: false,
+    permissions: { ...PLAYER_DEFAULT_PERMISSIONS },
+  };
+}
+
+function toSafeInt(val: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? Math.trunc(Math.round(val)) : fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function toSafeNum(val: unknown, fallback: number, min = -1e12, max = 1e12): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+/**
+ * Recursively strips undefined, NaN, Infinity, and functions so every map/list
+ * stored in Firestore is valid native Firestore data (zero JSON strings).
+ */
+export function stripUndefinedForFirestore<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'number') {
+    return (Number.isFinite(value) ? value : 0) as T;
+  }
+  if (typeof value === 'string' || typeof value === 'boolean') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value
+      .filter((entry) => entry !== undefined && typeof entry !== 'function')
+      .map((entry) => stripUndefinedForFirestore(entry)) as T;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v === undefined || typeof v === 'function') continue;
+      out[k] = stripUndefinedForFirestore(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function boundKingdomWar(raw: KingdomWarSaveState | undefined): Record<string, unknown> {
+  const base = raw ?? createDefaultKingdomWarState();
+  const bounded: KingdomWarSaveState = {
+    ...base,
+    ...(Array.isArray(base.preservedMonsters)
+      ? { preservedMonsters: base.preservedMonsters.slice(0, 120) }
+      : {}),
+    ...(Array.isArray(base.preservedBosses)
+      ? { preservedBosses: base.preservedBosses.slice(0, 10) }
+      : {}),
+    ...(Array.isArray(base.preservedProjectiles)
+      ? { preservedProjectiles: base.preservedProjectiles.slice(0, 60) }
+      : {}),
+    ...(Array.isArray(base.preservedRemnants)
+      ? { preservedRemnants: base.preservedRemnants.slice(0, 12) }
+      : {}),
+    ...(Array.isArray(base.preservedGuards)
+      ? { preservedGuards: base.preservedGuards.slice(0, 40) }
+      : {}),
+    occupiedDistrictsCleared: (base.occupiedDistrictsCleared ?? []).slice(0, 40),
+  };
+  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+}
+
+function boundKingdomDefense(raw: KingdomDefenseSaveState | undefined): Record<string, unknown> {
+  const base = raw ?? createDefaultKingdomDefenseState();
+  const bounded: KingdomDefenseSaveState = {
+    ...base,
+    raiders: (base.raiders ?? []).slice(0, 40),
+    frontierProjectiles: (base.frontierProjectiles ?? []).slice(0, 40),
+  };
+  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+}
+
+function boundRandomGates(raw: RandomGateSaveState | undefined): Record<string, unknown> {
+  const base = raw ?? createDefaultRandomGateState();
+  const bounded: RandomGateSaveState = {
+    ...base,
+    claimedEventIds: (base.claimedEventIds ?? []).slice(-100),
+    activeGate: base.activeGate
+      ? {
+          ...base.activeGate,
+          monsters: (base.activeGate.monsters ?? []).slice(0, 60),
+        }
+      : null,
+  };
+  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+}
+
+function boundExtractionAttempts(raw: Record<string, number> | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 100) break;
+    if (typeof k === 'string' && k.length > 0 && k.length <= 128) {
+      out[k] = toSafeInt(v, 0, 0, 10_000_000);
+      count++;
+    }
+  }
+  return out;
+}
+
+const ASTRAL_FLAG_DEFEATED = 'flag:astral-titan-defeated';
+const ASTRAL_FLAG_REWARD = 'flag:astral-titan-reward-claimed';
+const ASTRAL_FLAG_EXTRACTED = 'flag:astral-titan-shadow-extracted';
+const ASTRAL_FLAG_PORTAL = 'flag:astral-titan-portal-unlocked';
+const LEGACY_ASTRAL_FLAG_DEFEATED = '__flag:astral-titan-defeated';
+const LEGACY_ASTRAL_FLAG_REWARD = '__flag:astral-titan-reward-claimed';
+const LEGACY_ASTRAL_FLAG_EXTRACTED = '__flag:astral-titan-shadow-extracted';
+const LEGACY_ASTRAL_FLAG_PORTAL = '__flag:astral-titan-portal-unlocked';
+const ALL_ASTRAL_FLAG_IDS = new Set([
+  ASTRAL_FLAG_DEFEATED,
+  ASTRAL_FLAG_REWARD,
+  ASTRAL_FLAG_EXTRACTED,
+  ASTRAL_FLAG_PORTAL,
+  LEGACY_ASTRAL_FLAG_DEFEATED,
+  LEGACY_ASTRAL_FLAG_REWARD,
+  LEGACY_ASTRAL_FLAG_EXTRACTED,
+  LEGACY_ASTRAL_FLAG_PORTAL,
+]);
+const ASTRAL_KEY_CLEARS = 'astral-titan-clear-count';
+const ASTRAL_KEY_SAVED_HP = 'astral-titan-saved-hp';
+const LEGACY_ASTRAL_KEY_CLEARS = '__astral-titan-clear-count';
+const LEGACY_ASTRAL_KEY_SAVED_HP = '__astral-titan-saved-hp';
+
+/**
+ * Builds the exact mutable Firestore payload adhering strictly to
+ * firebase-blueprint.json & firestore.rules.
+ */
+export function buildMutableCloudSavePayload(
+  save: SaveData,
+  saveRevision: number,
+  writeKind: CloudWriteKind,
+  updatedAtValue: FieldValue = serverTimestamp(),
+): MutableCloudSaveFields {
+  const normalized = normalizeSaveData(save);
+  if (!normalized) {
+    throw new Error('Cannot serialize invalid SaveData for cloud sync.');
+  }
+
+  const normalizeNullableId = (val: unknown): string | null =>
+    typeof val === 'string' && val.length >= 1 && val.length <= 128 ? val : null;
+
+  const normalizeStrList = (arr: unknown, maxLen: number): string[] => {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const v of arr) {
+      if (typeof v === 'string' && v.length >= 1 && v.length <= 128 && !seen.has(v)) {
+        seen.add(v);
+        out.push(v);
+        if (out.length >= maxLen) break;
+      }
+    }
+    return out;
+  };
+
+  return {
+    schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+    saveRevision: toSafeInt(saveRevision, 1, 1),
+    lastWriteKind: writeKind,
+    migratedFromLegacy: Boolean(normalized.migratedFromLegacy || writeKind === 'migration'),
+    lastSavedAt: toSafeInt(normalized.lastSavedAt || Date.now(), Date.now(), 0),
+    updatedAt: updatedAtValue,
+    version: toSafeInt(normalized.version, CURRENT_SAVE_SCHEMA_VERSION, 1, 100),
+    currentDistrict: (normalized.currentDistrict || 'باب السلام وساحة الياسمين').slice(0, 120),
+    playTimeSeconds: toSafeNum(normalized.playTimeSeconds, 0, 0),
+    level: toSafeInt(normalized.level, 1, 1, 10000),
+    xp: toSafeNum(normalized.xp, 0, 0),
+    coins: toSafeNum(normalized.coins, 120, 0),
+    shadowShards: toSafeInt(normalized.shadowShards, 0, 0),
+    hp: toSafeNum(normalized.hp, 100, 1),
+    maxHp: toSafeNum(normalized.maxHp, 100, 1),
+    energy: toSafeNum(normalized.energy, 100, 0),
+    maxEnergy: toSafeNum(normalized.maxEnergy, 100, 1),
+    playerPosition: {
+      x: toSafeNum(normalized.playerPosition.x, 0),
+      y: toSafeNum(normalized.playerPosition.y, 0.12),
+      z: toSafeNum(normalized.playerPosition.z, 16),
+    },
+    playerRotationY: toSafeNum(normalized.playerRotationY, Math.PI),
+    cameraYaw: toSafeNum(normalized.cameraYaw, Math.PI),
+    cameraPitch: toSafeNum(normalized.cameraPitch, 0.28),
+    equipped: {
+      hoodieId: normalizeNullableId(normalized.equipped.hoodieId),
+      shirtId: normalizeNullableId(normalized.equipped.shirtId),
+      pantsId: normalizeNullableId(normalized.equipped.pantsId),
+      shoesId: normalizeNullableId(normalized.equipped.shoesId),
+      swordId: normalizeNullableId(normalized.equipped.swordId),
+      crownId: normalizeNullableId(normalized.equipped.crownId),
+    },
+    inventory: (normalized.inventory ?? [])
+      .filter((entry) => Boolean(entry && typeof entry === 'object' && !Array.isArray(entry)))
+      .slice(0, 250)
+      .map((item) => stripUndefinedForFirestore(item) as unknown as Record<string, unknown>),
+    shadows: (normalized.shadows ?? [])
+      .filter((entry) => Boolean(entry && typeof entry === 'object' && !Array.isArray(entry)))
+      .slice(0, 150)
+      .map((shadow) => stripUndefinedForFirestore(shadow) as unknown as Record<string, unknown>),
+    summonedShadowIds: normalizeStrList(normalized.summonedShadowIds, 20),
+    equippedShadowId: normalizeNullableId(normalized.equippedShadowId),
+    retiredStarterShadowIds: normalizeStrList(normalized.retiredStarterShadowIds, 20),
+    discoveredLandmarks: normalizeStrList(normalized.discoveredLandmarks, 100),
+    completedMissionIds: normalizeStrList(normalized.completedMissionIds, 200),
+    unlockedAchievements: normalizeStrList(normalized.unlockedAchievements, 100),
+    claimedBossShardRewardIds: normalizeStrList(
+      [
+        ...(normalized.claimedBossShardRewardIds ?? []).filter((id) => !ALL_ASTRAL_FLAG_IDS.has(id)),
+        ...(normalized.astralTitanDefeated ? [ASTRAL_FLAG_DEFEATED] : []),
+        ...(normalized.astralTitanRewardClaimed ? [ASTRAL_FLAG_REWARD] : []),
+        ...(normalized.astralTitanShadowExtracted ? [ASTRAL_FLAG_EXTRACTED] : []),
+        ...(normalized.astralTitanPortalUnlocked ? [ASTRAL_FLAG_PORTAL] : []),
+      ],
+      250,
+    ),
+    bossExtractionAttempts: boundExtractionAttempts({
+      ...Object.fromEntries(
+        Object.entries(normalized.bossExtractionAttempts ?? {}).filter(
+          ([k]) =>
+            k !== ASTRAL_KEY_CLEARS &&
+            k !== ASTRAL_KEY_SAVED_HP &&
+            k !== LEGACY_ASTRAL_KEY_CLEARS &&
+            k !== LEGACY_ASTRAL_KEY_SAVED_HP,
+        ),
+      ),
+      [ASTRAL_KEY_CLEARS]: toSafeInt(normalized.astralTitanClearCount, 0, 0, 100000),
+      [ASTRAL_KEY_SAVED_HP]: toSafeInt(
+        normalized.astralTitanDefeated ? 0 : (normalized.astralTitanSavedHp ?? 10_000_000),
+        10_000_000,
+        0,
+        10_000_000,
+      ),
+    }),
+    flags: {
+      starterChestOpened: Boolean(normalized.starterChestOpened),
+      starterChestClaimed: Boolean(normalized.starterChestClaimed),
+      arsenalChestClaimed: Boolean(normalized.arsenalChestClaimed),
+      preBossGiftOpened: Boolean(normalized.preBossGiftOpened),
+      preBossGiftClaimed: Boolean(normalized.preBossGiftClaimed),
+      firstGuardianDefeated: Boolean(normalized.firstGuardianDefeated),
+      guardianClearCount: toSafeInt(normalized.guardianClearCount, 0, 0),
+      secondBossDefeated: Boolean(normalized.secondBossDefeated),
+      darknessKingClearCount: toSafeInt(normalized.darknessKingClearCount, 0, 0),
+      darknessKingIntroSeen: Boolean(normalized.darknessKingIntroSeen),
+      sasukeClearCount: toSafeInt(normalized.sasukeClearCount, 0, 0),
+      varkonShadowFirstClearAttemptUsed: Boolean(normalized.varkonShadowFirstClearAttemptUsed),
+      bossRewardRunSeq: toSafeInt(normalized.bossRewardRunSeq, 0, 0),
+      devCoinsClaimed: Boolean(normalized.devCoinsClaimed),
+      voidSwordShopNotified: Boolean(normalized.voidSwordShopNotified),
+    },
+    settings: stripUndefinedForFirestore(
+      normalizeSettings(normalized.settings ?? loadSettings()),
+    ),
+    kingdomWar: boundKingdomWar(normalized.kingdomWar),
+    kingdomDefense: boundKingdomDefense(normalized.kingdomDefense),
+    randomGates: boundRandomGates(normalized.randomGates),
+  };
+}
+
+/**
+ * Deterministic snapshot fingerprint used to skip duplicate/no-op cloud writes
+ * while ensuring every real mutation (currencies, items, upgrades, shadows,
+ * quests, achievements, bosses, gates, settings) immediately invalidates it.
+ */
+export function computeSaveContentFingerprint(save: SaveData): string {
+  const normalized = normalizeSaveData(save);
+  if (!normalized) return 'invalid';
+  const payload = buildMutableCloudSavePayload(normalized, 1, 'autosave', 0 as unknown as FieldValue);
+  const stable = {
+    ...payload,
+    lastSavedAt: 0,
+    saveRevision: 0,
+    lastWriteKind: 'autosave',
+    updatedAt: 0,
+    // Bucket idle playtime into 60s steps so standing still doesn't spam cloud writes every 12s
+    playTimeSeconds: Math.floor((payload.playTimeSeconds ?? 0) / 60),
+    playerPosition: {
+      x: Math.round(payload.playerPosition.x),
+      y: Math.round(payload.playerPosition.y),
+      z: Math.round(payload.playerPosition.z),
+    },
+  };
+  return JSON.stringify(stable);
+}
+
+export function buildFullCloudSaveDoc(
+  uid: string,
+  slotId: string,
+  save: SaveData,
+  saveRevision: number,
+  writeKind: CloudWriteKind,
+  createdAtValue: FieldValue = serverTimestamp(),
+  updatedAtValue: FieldValue = serverTimestamp(),
+): FullCloudSaveDoc {
+  const safeSlot = sanitizeSlotId(slotId);
+  if (!VALID_ID_PATTERN.test(uid)) {
+    throw new Error('Invalid player UID for cloud save.');
+  }
+  return {
+    ownerUid: uid,
+    playerId: uid,
+    slotId: safeSlot,
+    createdAt: createdAtValue,
+    ...buildMutableCloudSavePayload(save, saveRevision, writeKind, updatedAtValue),
+  };
+}
+
+/**
+ * Reconstructs a normalized SaveData object from a native Firestore save document.
+ */
+export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | undefined): SaveData | null {
+  if (!rawDoc || typeof rawDoc !== 'object') return null;
+  const flags =
+    rawDoc.flags && typeof rawDoc.flags === 'object'
+      ? (rawDoc.flags as Partial<CloudSaveFlags>)
+      : {};
+
+  const assembled: Partial<SaveData> = {
+    version: typeof rawDoc.version === 'number' ? rawDoc.version : CURRENT_SAVE_SCHEMA_VERSION,
+    playerPosition: rawDoc.playerPosition as SaveData['playerPosition'],
+    playerRotationY: rawDoc.playerRotationY as number,
+    cameraYaw: rawDoc.cameraYaw as number,
+    cameraPitch: rawDoc.cameraPitch as number,
+    currentDistrict: rawDoc.currentDistrict as string,
+    discoveredLandmarks: rawDoc.discoveredLandmarks as string[],
+    playTimeSeconds: rawDoc.playTimeSeconds as number,
+    lastSavedAt: rawDoc.lastSavedAt as number,
+    hp: rawDoc.hp as number,
+    maxHp: rawDoc.maxHp as number,
+    energy: rawDoc.energy as number,
+    maxEnergy: rawDoc.maxEnergy as number,
+    coins: rawDoc.coins as number,
+    xp: rawDoc.xp as number,
+    level: rawDoc.level as number,
+    inventory: rawDoc.inventory as SaveData['inventory'],
+    equipped: rawDoc.equipped as SaveData['equipped'],
+    starterChestOpened: Boolean(flags.starterChestOpened ?? rawDoc.starterChestOpened),
+    starterChestClaimed: Boolean(flags.starterChestClaimed ?? rawDoc.starterChestClaimed),
+    arsenalChestClaimed: Boolean(flags.arsenalChestClaimed ?? rawDoc.arsenalChestClaimed),
+    preBossGiftOpened: Boolean(flags.preBossGiftOpened ?? rawDoc.preBossGiftOpened),
+    preBossGiftClaimed: Boolean(flags.preBossGiftClaimed ?? rawDoc.preBossGiftClaimed),
+    completedMissionIds: rawDoc.completedMissionIds as string[],
+    unlockedAchievements: rawDoc.unlockedAchievements as string[] | undefined,
+    firstGuardianDefeated: Boolean(flags.firstGuardianDefeated ?? rawDoc.firstGuardianDefeated),
+    guardianClearCount:
+      typeof flags.guardianClearCount === 'number'
+        ? flags.guardianClearCount
+        : (rawDoc.guardianClearCount as number | undefined),
+    secondBossDefeated: Boolean(flags.secondBossDefeated ?? rawDoc.secondBossDefeated),
+    darknessKingClearCount:
+      typeof flags.darknessKingClearCount === 'number'
+        ? flags.darknessKingClearCount
+        : (rawDoc.darknessKingClearCount as number | undefined),
+    darknessKingIntroSeen: Boolean(flags.darknessKingIntroSeen ?? rawDoc.darknessKingIntroSeen),
+    sasukeClearCount:
+      typeof flags.sasukeClearCount === 'number'
+        ? flags.sasukeClearCount
+        : (rawDoc.sasukeClearCount as number | undefined),
+    astralTitanDefeated:
+      Boolean(rawDoc.astralTitanDefeated) ||
+      (Array.isArray(rawDoc.claimedBossShardRewardIds) &&
+        (rawDoc.claimedBossShardRewardIds.includes(ASTRAL_FLAG_DEFEATED) ||
+          rawDoc.claimedBossShardRewardIds.includes(LEGACY_ASTRAL_FLAG_DEFEATED))),
+    astralTitanRewardClaimed:
+      Boolean(rawDoc.astralTitanRewardClaimed) ||
+      (Array.isArray(rawDoc.claimedBossShardRewardIds) &&
+        (rawDoc.claimedBossShardRewardIds.includes(ASTRAL_FLAG_REWARD) ||
+          rawDoc.claimedBossShardRewardIds.includes(LEGACY_ASTRAL_FLAG_REWARD))),
+    astralTitanShadowExtracted:
+      Boolean(rawDoc.astralTitanShadowExtracted) ||
+      (Array.isArray(rawDoc.claimedBossShardRewardIds) &&
+        (rawDoc.claimedBossShardRewardIds.includes(ASTRAL_FLAG_EXTRACTED) ||
+          rawDoc.claimedBossShardRewardIds.includes(LEGACY_ASTRAL_FLAG_EXTRACTED))),
+    astralTitanPortalUnlocked:
+      Boolean(rawDoc.astralTitanPortalUnlocked) ||
+      (Array.isArray(rawDoc.claimedBossShardRewardIds) &&
+        (rawDoc.claimedBossShardRewardIds.includes(ASTRAL_FLAG_PORTAL) ||
+          rawDoc.claimedBossShardRewardIds.includes(LEGACY_ASTRAL_FLAG_PORTAL))),
+    astralTitanClearCount:
+      rawDoc.bossExtractionAttempts && typeof rawDoc.bossExtractionAttempts === 'object'
+        ? typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[ASTRAL_KEY_CLEARS] === 'number'
+          ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[ASTRAL_KEY_CLEARS] ?? 0)
+          : typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[LEGACY_ASTRAL_KEY_CLEARS] === 'number'
+            ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[LEGACY_ASTRAL_KEY_CLEARS] ?? 0)
+            : (rawDoc.astralTitanClearCount as number | undefined)
+        : (rawDoc.astralTitanClearCount as number | undefined),
+    astralTitanSavedHp:
+      rawDoc.bossExtractionAttempts && typeof rawDoc.bossExtractionAttempts === 'object'
+        ? typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[ASTRAL_KEY_SAVED_HP] === 'number'
+          ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[ASTRAL_KEY_SAVED_HP] ?? 10_000_000)
+          : typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[LEGACY_ASTRAL_KEY_SAVED_HP] === 'number'
+            ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[LEGACY_ASTRAL_KEY_SAVED_HP] ?? 10_000_000)
+            : (rawDoc.astralTitanSavedHp as number | undefined)
+        : (rawDoc.astralTitanSavedHp as number | undefined),
+    shadows: rawDoc.shadows as SaveData['shadows'],
+    summonedShadowIds: rawDoc.summonedShadowIds as string[],
+    equippedShadowId: (rawDoc.equippedShadowId as string | null) ?? null,
+    shadowShards: rawDoc.shadowShards as number,
+    claimedBossShardRewardIds: Array.isArray(rawDoc.claimedBossShardRewardIds)
+      ? (rawDoc.claimedBossShardRewardIds as string[]).filter((id) => !ALL_ASTRAL_FLAG_IDS.has(id))
+      : undefined,
+    bossRewardRunSeq:
+      typeof flags.bossRewardRunSeq === 'number'
+        ? flags.bossRewardRunSeq
+        : (rawDoc.bossRewardRunSeq as number | undefined),
+    retiredStarterShadowIds: rawDoc.retiredStarterShadowIds as string[],
+    varkonShadowFirstClearAttemptUsed: Boolean(
+      flags.varkonShadowFirstClearAttemptUsed ?? rawDoc.varkonShadowFirstClearAttemptUsed,
+    ),
+    bossExtractionAttempts:
+      rawDoc.bossExtractionAttempts && typeof rawDoc.bossExtractionAttempts === 'object'
+        ? Object.fromEntries(
+            Object.entries(rawDoc.bossExtractionAttempts as Record<string, number>).filter(
+              ([k]) =>
+                k !== ASTRAL_KEY_CLEARS &&
+                k !== ASTRAL_KEY_SAVED_HP &&
+                k !== LEGACY_ASTRAL_KEY_CLEARS &&
+                k !== LEGACY_ASTRAL_KEY_SAVED_HP,
+            ),
+          )
+        : undefined,
+    kingdomWar: rawDoc.kingdomWar as KingdomWarSaveState,
+    kingdomDefense: rawDoc.kingdomDefense as KingdomDefenseSaveState,
+    devCoinsClaimed: Boolean(flags.devCoinsClaimed ?? rawDoc.devCoinsClaimed),
+    voidSwordShopNotified: Boolean(flags.voidSwordShopNotified ?? rawDoc.voidSwordShopNotified),
+    randomGates: rawDoc.randomGates as RandomGateSaveState,
+    ...(rawDoc.settings && typeof rawDoc.settings === 'object'
+      ? { settings: normalizeSettings(rawDoc.settings) }
+      : {}),
+    saveRevision:
+      typeof rawDoc.saveRevision === 'number' && Number.isFinite(rawDoc.saveRevision)
+        ? Math.max(1, Math.floor(rawDoc.saveRevision))
+        : 1,
+    playerId: typeof rawDoc.playerId === 'string' ? rawDoc.playerId : undefined,
+    migratedFromLegacy: Boolean(rawDoc.migratedFromLegacy),
+  };
+
+  return normalizeSaveData(assembled);
+}
+
+export function subscribeToCloudAuth(
+  callback: (user: CloudUserIdentity | null) => void,
+): () => void {
+  if (!auth || !isFirebaseConfigured) {
+    callback(null);
+    return () => {};
+  }
+  return onAuthStateChanged(auth, (user) => {
+    callback(user ? toCloudUserIdentity(user) : null);
+  });
+}
+
+export async function signInWithGoogleCloud(): Promise<CloudUserIdentity> {
+  if (!auth || !googleProvider || !isFirebaseConfigured) {
+    throw new Error('إعدادات Firebase السحابية غير مكتملة.');
+  }
+  const result = await signInWithPopup(auth, googleProvider);
+  return toCloudUserIdentity(result.user);
+}
+
+export async function signOutFromGoogleCloud(): Promise<void> {
+  if (!auth || !isFirebaseConfigured) return;
+  await signOut(auth);
+}
+
+export function getQuotaUpgradeUrl(): string | null {
+  if (!firebaseProjectId || !firestoreDatabaseId) return null;
+  return `https://console.firebase.google.com/project/${encodeURIComponent(firebaseProjectId)}/firestore/databases/${encodeURIComponent(firestoreDatabaseId)}/data?openUpgradeDialog=true`;
+}
+
+export async function ensurePlayerProfile(
+  identity: CloudUserIdentity,
+  activeSaveRevision = 0,
+  preferredSettings?: GameSettings,
+): Promise<{ exists: boolean; activeSaveRevision: number; settings: GameSettings | null }> {
+  if (!db || !isFirebaseConfigured) {
+    throw new Error('Firestore not configured');
+  }
+  const profilePath = `players/${identity.uid}`;
+  const profileRef = doc(db, 'players', identity.uid);
+  let snap;
+  try {
+    snap = await getDocFresh(profileRef);
+  } catch (error) {
+    if (isOfflineError(error) || isQuotaExceededError(error)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, profilePath);
+  }
+  const roleFields = buildPlayerProfileRoleFields(identity);
+  const safePreferredSettings = normalizeSettings(preferredSettings ?? loadSettings());
+  if (!snap.exists()) {
+    try {
+      const safeRev = toSafeInt(activeSaveRevision, 0, 0);
+      await setDoc(profileRef, {
+        ownerUid: identity.uid,
+        playerId: identity.uid,
+        displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+        schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+        activeSaveRevision: safeRev,
+        lastPlayedAt: Date.now(),
+        settings: safePreferredSettings,
+        ...roleFields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return { exists: true, activeSaveRevision: safeRev, settings: safePreferredSettings };
+    } catch (error) {
+      if (isOfflineError(error) || isQuotaExceededError(error)) {
+        throw error;
+      }
+      handleFirestoreError(error, OperationType.CREATE, profilePath);
+    }
+  }
+  const existingData = snap.data() as Record<string, unknown>;
+  const existingRev = toSafeInt(existingData.activeSaveRevision, 0, 0);
+  const existingSettings =
+    existingData.settings && typeof existingData.settings === 'object'
+      ? normalizeSettings(existingData.settings)
+      : null;
+  const existingPerms = existingData.permissions as Record<string, unknown> | undefined;
+  const needsRoleOrSchemaSync =
+    existingData.role !== roleFields.role ||
+    existingData.isOwner !== roleFields.isOwner ||
+    existingData.unlimitedCoins !== roleFields.unlimitedCoins ||
+    !existingPerms ||
+    existingPerms.canUseOwnerAdminTools !== roleFields.permissions.canUseOwnerAdminTools ||
+    !existingSettings;
+
+  if (needsRoleOrSchemaSync) {
+    const resolvedSettings = existingSettings ?? safePreferredSettings;
+    try {
+      await updateDoc(profileRef, {
+        displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+        schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+        activeSaveRevision: existingRev,
+        lastPlayedAt: Date.now(),
+        settings: resolvedSettings,
+        ...roleFields,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      if (isOfflineError(error) || isQuotaExceededError(error)) {
+        throw error;
+      }
+      handleFirestoreError(error, OperationType.UPDATE, profilePath);
+    }
+    return { exists: true, activeSaveRevision: existingRev, settings: resolvedSettings };
+  }
+  return { exists: true, activeSaveRevision: existingRev, settings: existingSettings };
+}
+
+export async function syncCloudProfileSettings(
+  identity: CloudUserIdentity,
+  nextSettings: GameSettings,
+): Promise<boolean> {
+  if (!db || !isFirebaseConfigured || !identity.emailVerified) return false;
+  const profilePath = `players/${identity.uid}`;
+  const profileRef = doc(db, 'players', identity.uid);
+  const cleanSettings = normalizeSettings(nextSettings);
+  try {
+    const profileInfo = await ensurePlayerProfile(identity, 0, cleanSettings);
+    const roleFields = buildPlayerProfileRoleFields(identity);
+    await updateDoc(profileRef, {
+      displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      activeSaveRevision: profileInfo.activeSaveRevision,
+      lastPlayedAt: Date.now(),
+      settings: cleanSettings,
+      ...roleFields,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    if (isOfflineError(error) || isQuotaExceededError(error)) {
+      return false;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, profilePath);
+  }
+}
+
+export interface LoadedCloudSlot {
+  exists: boolean;
+  save: SaveData | null;
+  revision: number;
+}
+
+export async function loadCloudSaveSlot(
+  uid: string,
+  slotId = 'main',
+): Promise<LoadedCloudSlot> {
+  if (!db || !isFirebaseConfigured) {
+    return { exists: false, save: null, revision: 0 };
+  }
+  const safeSlot = sanitizeSlotId(slotId);
+  const slotPath = `players/${uid}/saves/${safeSlot}`;
+  try {
+    const snap = await getDocFresh(doc(db, 'players', uid, 'saves', safeSlot));
+    if (!snap.exists()) {
+      return { exists: false, save: null, revision: 0 };
+    }
+    const raw = snap.data() as Record<string, unknown>;
+    const save = cloudDocToSaveData(raw);
+    const revision = toSafeInt(raw.saveRevision, 1, 1);
+    return { exists: true, save, revision };
+  } catch (error) {
+    if (isOfflineError(error) || isQuotaExceededError(error)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, slotPath);
+  }
+}
+
+export function subscribeToMainCloudSave(
+  uid: string,
+  callbacks: {
+    onRemoteSave: (save: SaveData, revision: number) => void;
+    onError?: (error: unknown, kind: 'offline' | 'quota_exceeded' | 'error') => void;
+  },
+): () => void {
+  if (!db || !isFirebaseConfigured || !VALID_ID_PATTERN.test(uid)) {
+    return () => {};
+  }
+  const mainPath = `players/${uid}/saves/main`;
+  const mainRef = doc(db, 'players', uid, 'saves', 'main');
+  return onSnapshot(
+    mainRef,
+    (snap) => {
+      if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+      const raw = snap.data() as Record<string, unknown>;
+      const parsed = cloudDocToSaveData(raw);
+      if (!parsed) return;
+      const rev = toSafeInt(raw.saveRevision, parsed.saveRevision ?? 1, 1);
+      callbacks.onRemoteSave({ ...parsed, playerId: uid, saveRevision: rev }, rev);
+    },
+    (error) => {
+      if (isQuotaExceededError(error)) {
+        callbacks.onError?.(error, 'quota_exceeded');
+        return;
+      }
+      if (isOfflineError(error)) {
+        callbacks.onError?.(error, 'offline');
+        return;
+      }
+      try {
+        handleFirestoreError(error, OperationType.GET, mainPath);
+      } catch (structuredErr) {
+        callbacks.onError?.(structuredErr, 'error');
+      }
+    },
+  );
+}
+
+export async function writeCloudSaveSlot(
+  identity: CloudUserIdentity,
+  save: SaveData,
+  options: {
+    slotId?: string;
+    writeKind: CloudWriteKind;
+    knownExists?: boolean;
+    knownRevision?: number;
+    knownProfileRevision?: number;
+  },
+): Promise<{ saved: boolean; revision: number; save: SaveData }> {
+  if (!db || !isFirebaseConfigured) {
+    return { saved: false, revision: options.knownRevision ?? 0, save };
+  }
+  const safeSlot = sanitizeSlotId(options.slotId ?? 'main');
+  const slotPath = `players/${identity.uid}/saves/${safeSlot}`;
+  const slotRef = doc(db, 'players', identity.uid, 'saves', safeSlot);
+  const profileRef = doc(db, 'players', identity.uid);
+
+  const normalized = normalizeSaveData(save);
+  if (!normalized) {
+    return { saved: false, revision: options.knownRevision ?? 0, save };
+  }
+
+  let exists = options.knownExists;
+  let baseRev = options.knownRevision ?? normalized.saveRevision ?? 0;
+  let knownProfileRev = options.knownProfileRevision ?? 0;
+  const resolvedSettings = normalizeSettings(normalized.settings ?? loadSettings());
+  let ensuredProfile: { exists: boolean; activeSaveRevision: number; settings: GameSettings | null } | null = null;
+
+  // Verify current remote doc when existence is unknown so we never overwrite valid data with empty defaults
+  if (exists === undefined) {
+    ensuredProfile = await ensurePlayerProfile(identity, baseRev, resolvedSettings);
+    const current = await loadCloudSaveSlot(identity.uid, safeSlot);
+    exists = current.exists;
+    knownProfileRev = Math.max(knownProfileRev, ensuredProfile.activeSaveRevision);
+    baseRev = Math.max(baseRev, current.revision, safeSlot === 'main' ? ensuredProfile.activeSaveRevision : 0);
+    if (
+      current.exists &&
+      current.save &&
+      hasRealProgress(current.save) &&
+      isUntouchedDefaultSave(normalized) &&
+      options.writeKind !== 'explicit_reset'
+    ) {
+      return { saved: false, revision: current.revision, save: current.save };
+    }
+  } else if (!exists) {
+    ensuredProfile = await ensurePlayerProfile(
+      identity,
+      safeSlot === 'main' ? toSafeInt(baseRev, 0, 0) + 1 : 0,
+      resolvedSettings,
+    );
+    knownProfileRev = Math.max(knownProfileRev, ensuredProfile.activeSaveRevision);
+    baseRev = Math.max(baseRev, safeSlot === 'main' ? ensuredProfile.activeSaveRevision : 0);
+  }
+
+  const nextRevision =
+    Math.max(toSafeInt(baseRev, 0, 0), safeSlot === 'main' ? knownProfileRev : 0) + 1;
+  const { pendingCloudSync: _dropPending, ...cleanNormalized } = normalized;
+  const stampedSave: SaveData = {
+    ...cleanNormalized,
+    settings: resolvedSettings,
+    saveRevision: nextRevision,
+    playerId: identity.uid,
+    lastSavedAt: Date.now(),
+  };
+
+  if (!exists) {
+    const profileCheck = ensuredProfile ?? {
+      exists: true,
+      activeSaveRevision: knownProfileRev,
+      settings: resolvedSettings,
+    };
+    try {
+      await setDoc(
+        slotRef,
+        buildFullCloudSaveDoc(
+          identity.uid,
+          safeSlot,
+          stampedSave,
+          nextRevision,
+          options.writeKind,
+        ),
+      );
+    } catch (error) {
+      if (isOfflineError(error) || isQuotaExceededError(error)) {
+        throw error;
+      }
+      // Check if a concurrent sign-in/write created the slot right before setDoc executed
+      let recoveredRemote: LoadedCloudSlot | null = null;
+      try {
+        const probe = await loadCloudSaveSlot(identity.uid, safeSlot);
+        if (probe.exists) {
+          recoveredRemote = probe;
+        }
+      } catch {
+        // Ignore probe failure and surface original CREATE error below
+      }
+      if (!recoveredRemote) {
+        handleFirestoreError(error, OperationType.CREATE, slotPath);
+      }
+
+      const mergedRev = Math.max(nextRevision, recoveredRemote.revision + 1);
+      const safeChoice = chooseSafestSave(stampedSave, recoveredRemote.save);
+      const chosenBase = { ...(safeChoice?.chosen ?? stampedSave) };
+      delete chosenBase.pendingCloudSync;
+      const docToUpdate: SaveData = {
+        ...chosenBase,
+        settings: normalizeSettings(chosenBase.settings ?? resolvedSettings),
+        saveRevision: mergedRev,
+        playerId: identity.uid,
+        lastSavedAt: Date.now(),
+      };
+      if (
+        recoveredRemote.save &&
+        hasRealProgress(recoveredRemote.save) &&
+        isUntouchedDefaultSave(docToUpdate) &&
+        options.writeKind !== 'explicit_reset'
+      ) {
+        return { saved: false, revision: recoveredRemote.revision, save: recoveredRemote.save };
+      }
+      try {
+        const mutable = buildMutableCloudSavePayload(docToUpdate, mergedRev, options.writeKind);
+        await updateDoc(slotRef, mutable as unknown as Record<string, FieldValue | unknown>);
+        if (safeSlot === 'main') {
+          await updateDoc(profileRef, {
+            displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+            schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+            activeSaveRevision: Math.max(profileCheck.activeSaveRevision, mergedRev),
+            lastPlayedAt: docToUpdate.lastSavedAt,
+            settings: docToUpdate.settings ?? resolvedSettings,
+            ...buildPlayerProfileRoleFields(identity),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        return { saved: true, revision: mergedRev, save: docToUpdate };
+      } catch (updateErr) {
+        if (isOfflineError(updateErr) || isQuotaExceededError(updateErr)) {
+          throw updateErr;
+        }
+        handleFirestoreError(updateErr, OperationType.UPDATE, slotPath);
+      }
+    }
+    if (safeSlot === 'main') {
+      try {
+        await updateDoc(profileRef, {
+          displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+          schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+          activeSaveRevision: Math.max(profileCheck.activeSaveRevision, nextRevision),
+          lastPlayedAt: stampedSave.lastSavedAt,
+          settings: resolvedSettings,
+          ...buildPlayerProfileRoleFields(identity),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        if (isOfflineError(error) || isQuotaExceededError(error)) {
+          throw error;
+        }
+        handleFirestoreError(error, OperationType.UPDATE, `players/${identity.uid}`);
+      }
+    }
+    return { saved: true, revision: nextRevision, save: stampedSave };
+  }
+
+  try {
+    const mutable = buildMutableCloudSavePayload(stampedSave, nextRevision, options.writeKind);
+    await updateDoc(slotRef, mutable as unknown as Record<string, FieldValue | unknown>);
+  } catch (error) {
+    if (isOfflineError(error) || isQuotaExceededError(error)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, slotPath);
+  }
+
+  if (safeSlot === 'main') {
+    try {
+      await updateDoc(profileRef, {
+        displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+        schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+        activeSaveRevision: Math.max(knownProfileRev, nextRevision),
+        lastPlayedAt: stampedSave.lastSavedAt,
+        settings: resolvedSettings,
+        ...buildPlayerProfileRoleFields(identity),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      if (isOfflineError(error) || isQuotaExceededError(error)) {
+        throw error;
+      }
+      handleFirestoreError(error, OperationType.UPDATE, `players/${identity.uid}`);
+    }
+  }
+
+  return { saved: true, revision: nextRevision, save: stampedSave };
+}
+
+/**
+ * Atomically archives the player's current progressed save into `saves/backup`
+ * BEFORE resetting `saves/main` with `lastWriteKind: 'explicit_reset'`.
+ * Satisfies Firestore rule Pillar 7 (`existsAfter(.../saves/backup)`).
+ */
+export async function resetMainCloudSaveWithBackup(
+  identity: CloudUserIdentity,
+  previousSave: SaveData | null,
+  freshSave: SaveData,
+  knownMainRevision = 0,
+): Promise<{ revision: number; save: SaveData; hasBackup: boolean }> {
+  if (!db || !isFirebaseConfigured) {
+    return { revision: knownMainRevision + 1, save: freshSave, hasBackup: false };
+  }
+  const mainPath = `players/${identity.uid}/saves/main`;
+  const profileRef = doc(db, 'players', identity.uid);
+  const mainRef = doc(db, 'players', identity.uid, 'saves', 'main');
+  const backupRef = doc(db, 'players', identity.uid, 'saves', 'backup');
+
+  try {
+    const profileInfo = await ensurePlayerProfile(identity, knownMainRevision);
+    const [mainSnap, backupSnap] = await Promise.all([getDocFresh(mainRef), getDocFresh(backupRef)]);
+    const remoteMain = mainSnap.exists()
+      ? cloudDocToSaveData(mainSnap.data() as Record<string, unknown>)
+      : null;
+    const remoteMainRev = mainSnap.exists()
+      ? toSafeInt(mainSnap.data().saveRevision, 1, 1)
+      : 0;
+    const remoteBackupRev = backupSnap.exists()
+      ? toSafeInt(backupSnap.data().saveRevision, 0, 0)
+      : 0;
+
+    // Pick whichever prior save has real progress to archive into cloud backup
+    const backupCandidate =
+      previousSave && hasRealProgress(previousSave)
+        ? previousSave
+        : remoteMain && hasRealProgress(remoteMain)
+          ? remoteMain
+          : previousSave ?? remoteMain ?? freshSave;
+
+    const nextMainRev = Math.max(knownMainRevision, remoteMainRev, profileInfo.activeSaveRevision, 0) + 1;
+    const nextBackupRev = Math.max(remoteBackupRev, remoteMainRev, 1) + 1;
+
+    const stampedFresh: SaveData = {
+      ...freshSave,
+      saveRevision: nextMainRev,
+      playerId: identity.uid,
+      lastSavedAt: Date.now(),
+    };
+
+    const batch = writeBatch(db);
+    if (!backupSnap.exists()) {
+      batch.set(
+        backupRef,
+        buildFullCloudSaveDoc(
+          identity.uid,
+          'backup',
+          backupCandidate,
+          nextBackupRev,
+          'backup',
+        ),
+      );
+    } else if (hasRealProgress(backupCandidate)) {
+      batch.update(
+        backupRef,
+        buildMutableCloudSavePayload(backupCandidate, nextBackupRev, 'backup') as unknown as Record<
+          string,
+          unknown
+        >,
+      );
+    }
+
+    if (!mainSnap.exists()) {
+      batch.set(
+        mainRef,
+        buildFullCloudSaveDoc(
+          identity.uid,
+          'main',
+          stampedFresh,
+          nextMainRev,
+          'explicit_reset',
+        ),
+      );
+    } else {
+      batch.update(
+        mainRef,
+        buildMutableCloudSavePayload(stampedFresh, nextMainRev, 'explicit_reset') as unknown as Record<
+          string,
+          unknown
+        >,
+      );
+    }
+
+    const resolvedSettings = normalizeSettings(freshSave.settings ?? profileInfo.settings ?? loadSettings());
+    batch.update(profileRef, {
+      displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      activeSaveRevision: nextMainRev,
+      lastPlayedAt: stampedFresh.lastSavedAt,
+      settings: resolvedSettings,
+      ...buildPlayerProfileRoleFields(identity),
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return {
+      revision: nextMainRev,
+      save: stampedFresh,
+      hasBackup: backupSnap.exists() || hasRealProgress(backupCandidate),
+    };
+  } catch (error) {
+    if (isOfflineError(error) || isQuotaExceededError(error)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, mainPath);
+  }
+}
+
+export async function restoreMainSaveFromCloudBackup(
+  identity: CloudUserIdentity,
+  knownMainRevision = 0,
+): Promise<{ restored: boolean; save: SaveData | null; revision: number }> {
+  if (!db || !isFirebaseConfigured) {
+    return { restored: false, save: null, revision: knownMainRevision };
+  }
+  await ensurePlayerProfile(identity, knownMainRevision);
+  const backupSlot = await loadCloudSaveSlot(identity.uid, 'backup');
+  if (!backupSlot.exists || !backupSlot.save) {
+    return { restored: false, save: null, revision: knownMainRevision };
+  }
+  const mainSlot = await loadCloudSaveSlot(identity.uid, 'main');
+  const writeRes = await writeCloudSaveSlot(identity, backupSlot.save, {
+    slotId: 'main',
+    writeKind: 'restore',
+    knownExists: mainSlot.exists,
+    knownRevision: Math.max(knownMainRevision, mainSlot.revision),
+  });
+  persistSaveData(writeRes.save, { allowOverwriteWithDefault: false });
+  return { restored: writeRes.saved, save: writeRes.save, revision: writeRes.revision };
+}
+
+export interface ReconcileOnSignInResult {
+  save: SaveData | null;
+  source: 'local' | 'remote' | 'none';
+  revision: number;
+  mainExistsInCloud: boolean;
+  hasCloudBackup: boolean;
+  migratedLocalToCloud: boolean;
+  settings: GameSettings | null;
+  messageAr: string | null;
+}
+
+const reconcileInFlightByUid = new Map<string, Promise<ReconcileOnSignInResult>>();
+
+export async function reconcileMainSaveOnSignIn(
+  identity: CloudUserIdentity,
+  localSave: SaveData | null,
+  currentSettings?: GameSettings,
+): Promise<ReconcileOnSignInResult> {
+  if (!db || !isFirebaseConfigured) {
+    return {
+      save: localSave,
+      source: localSave ? 'local' : 'none',
+      revision: localSave?.saveRevision ?? 0,
+      mainExistsInCloud: false,
+      hasCloudBackup: false,
+      migratedLocalToCloud: false,
+      settings: null,
+      messageAr: null,
+    };
+  }
+
+  const existingInFlight = reconcileInFlightByUid.get(identity.uid);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const safeLocalSave =
+    localSave && isForeignFirebaseUid(localSave.playerId, identity.uid)
+      ? null
+      : localSave;
+
+  const run = (async (): Promise<ReconcileOnSignInResult> => {
+    const fallbackSettings = normalizeSettings(currentSettings ?? loadSettings());
+    const profileInfo = await ensurePlayerProfile(
+      identity,
+      safeLocalSave?.saveRevision ?? 0,
+      fallbackSettings,
+    );
+    const [mainSlot, backupSlot] = await Promise.all([
+      loadCloudSaveSlot(identity.uid, 'main'),
+      loadCloudSaveSlot(identity.uid, 'backup'),
+    ]);
+
+    const hasCloudBackup = Boolean(
+      backupSlot.exists && backupSlot.save && hasRealProgress(backupSlot.save),
+    );
+    const decision = chooseSafestSave(safeLocalSave, mainSlot.save);
+
+    const isOwnerSession =
+      identity.isVerifiedOwner &&
+      isVerifiedCloudOwnerIdentity(identity) &&
+      auth?.currentUser?.uid === identity.uid &&
+      isVerifiedFirebaseOwner(auth.currentUser);
+
+    if (isOwnerSession) {
+      const catalogIds = getAllCatalogSwordsAndHoodies().map((item) => item.id);
+      void syncOwnerAdminDocInFirestore(auth?.currentUser, catalogIds).catch(() => false);
+    }
+
+    if (!decision) {
+      if (isOwnerSession) {
+        const freshOwnerSave = createFreshSave();
+        const catalogSync = syncOwnerCatalogInventory(freshOwnerSave.inventory);
+        const ownerSettings = mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings;
+        const ownerSaveWithArsenal: SaveData = {
+          ...freshOwnerSave,
+          inventory: catalogSync.inventory,
+          settings: ownerSettings,
+          playerId: identity.uid,
+        };
+        const baseRev = Math.max(mainSlot.revision, profileInfo.activeSaveRevision, 0);
+        const res = await writeCloudSaveSlot(identity, ownerSaveWithArsenal, {
+          slotId: 'main',
+          writeKind: mainSlot.exists ? 'autosave' : 'migration',
+          knownExists: mainSlot.exists,
+          knownRevision: baseRev,
+        });
+        persistSaveData(res.save, { skipBackupArchive: true });
+        return {
+          save: res.save,
+          source: 'local',
+          revision: res.revision,
+          mainExistsInCloud: true,
+          hasCloudBackup,
+          migratedLocalToCloud: !mainSlot.exists,
+          settings: res.save.settings ?? ownerSettings,
+          messageAr: `تم تفعيل حساب المالك ومزامنة ${catalogSync.syncedIds.length} سيفاً وهودياً تلقائياً`,
+        };
+      }
+
+      const restoredSettings = mainSlot.save?.settings ?? profileInfo.settings ?? null;
+      if (restoredSettings) {
+        saveSettings(restoredSettings);
+      }
+
+      return {
+        save: null,
+        source: 'none',
+        revision: Math.max(mainSlot.revision, profileInfo.activeSaveRevision),
+        mainExistsInCloud: mainSlot.exists,
+        hasCloudBackup,
+        migratedLocalToCloud: false,
+        settings: restoredSettings,
+        messageAr: 'تم ربط الحفظ السحابي بنجاح',
+      };
+    }
+
+    if (decision.displaced && hasRealProgress(decision.displaced)) {
+      archiveLocalBackupSave(decision.displaced);
+    }
+
+    let resolvedChosen = decision.chosen;
+    let ownerCatalogAddedCount = 0;
+    if (isOwnerSession) {
+      const catalogSync = syncOwnerCatalogInventory(resolvedChosen.inventory);
+      if (catalogSync.changed) {
+        resolvedChosen = {
+          ...resolvedChosen,
+          inventory: catalogSync.inventory,
+        };
+        ownerCatalogAddedCount = catalogSync.addedItems.length;
+      }
+    }
+
+    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogAddedCount > 0) {
+      const mergedSettings = normalizeSettings(
+        decision.source === 'local'
+          ? (resolvedChosen.settings ?? fallbackSettings)
+          : (mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings),
+      );
+      const baseRev = Math.max(
+        mainSlot.revision,
+        profileInfo.activeSaveRevision,
+        resolvedChosen.saveRevision ?? 0,
+      );
+      const writeKind: CloudWriteKind = mainSlot.exists ? 'autosave' : 'migration';
+      const res = await writeCloudSaveSlot(
+        identity,
+        { ...resolvedChosen, settings: mergedSettings },
+        {
+          slotId: 'main',
+          writeKind,
+          knownExists: mainSlot.exists,
+          knownRevision: baseRev,
+        },
+      );
+      persistSaveData(res.save, { skipBackupArchive: false });
+      return {
+        save: res.save,
+        source: decision.source === 'remote' ? 'remote' : 'local',
+        revision: res.revision,
+        mainExistsInCloud: true,
+        hasCloudBackup,
+        migratedLocalToCloud: !mainSlot.exists,
+        settings: res.save.settings ?? mergedSettings,
+        messageAr:
+          ownerCatalogAddedCount > 0
+            ? `تمت مزامنة حساب المالك وإضافة ${ownerCatalogAddedCount} عنصر جديد إلى الحقيبة`
+            : !mainSlot.exists
+              ? 'تم نقل تقدمك الحالي إلى الحفظ السحابي الدائم بنجاح'
+              : 'تمت مزامنة أحدث تقدمك إلى السحابة',
+      };
+    }
+
+    if (decision.source === 'remote') {
+      const { pendingCloudSync: _dropPending, ...cleanChosen } = resolvedChosen;
+      const restoredSettings =
+        cleanChosen.settings ?? profileInfo.settings ?? null;
+      const syncedRemote: SaveData = {
+        ...cleanChosen,
+        ...(restoredSettings ? { settings: normalizeSettings(restoredSettings) } : {}),
+        saveRevision: Math.max(mainSlot.revision, resolvedChosen.saveRevision ?? 1),
+        playerId: identity.uid,
+      };
+      if (syncedRemote.settings) {
+        saveSettings(syncedRemote.settings);
+      }
+      persistSaveData(syncedRemote, { allowOverwriteWithDefault: false });
+      return {
+        save: syncedRemote,
+        source: 'remote',
+        revision: Math.max(
+          syncedRemote.saveRevision ?? mainSlot.revision,
+          profileInfo.activeSaveRevision,
+        ),
+        mainExistsInCloud: true,
+        hasCloudBackup,
+        migratedLocalToCloud: false,
+        settings: syncedRemote.settings ?? null,
+        messageAr: `تمت استعادة تقدمك السحابي (المستوى ${syncedRemote.level ?? 1})`,
+      };
+    }
+
+    const syncedSettings = resolvedChosen.settings ?? profileInfo.settings ?? null;
+    if (syncedSettings) {
+      saveSettings(syncedSettings);
+    }
+    return {
+      save: resolvedChosen,
+      source: decision.source,
+      revision: Math.max(
+        mainSlot.revision,
+        profileInfo.activeSaveRevision,
+        resolvedChosen.saveRevision ?? 0,
+      ),
+      mainExistsInCloud: mainSlot.exists,
+      hasCloudBackup,
+      migratedLocalToCloud: false,
+      settings: syncedSettings,
+      messageAr: 'تم ربط الحفظ السحابي بنجاح',
+    };
+  })();
+
+  reconcileInFlightByUid.set(identity.uid, run);
+  try {
+    return await run;
+  } finally {
+    if (reconcileInFlightByUid.get(identity.uid) === run) {
+      reconcileInFlightByUid.delete(identity.uid);
+    }
+  }
+}
+
+export type CloudFlushOutcome =
+  | 'pushed'
+  | 'pulled_remote'
+  | 'noop'
+  | 'offline'
+  | 'quota_exceeded'
+  | 'error';
+
+export interface CloudFlushResult {
+  ok: boolean;
+  outcome: CloudFlushOutcome;
+  save?: SaveData;
+  revision: number;
+}
+
+/**
+ * Serialized, debounced cloud save writer with content-hash deduplication,
+ * offline queueing, and automatic bidirectional cross-device conflict resolution.
+ */
+export class CloudSaveCoordinator {
+  private identity: CloudUserIdentity | null = null;
+  private mainExists: boolean | undefined = false;
+  private mainRevision = 0;
+  private pendingSave: SaveData | null = null;
+  private pendingKind: CloudWriteKind = 'autosave';
+  private debounceTimer: number | null = null;
+  private inFlight: Promise<CloudFlushResult> | null = null;
+  private lastCloudWriteAt = 0;
+  private lastSyncedFingerprint: string | null = null;
+  private onStateChange?: (status: CloudSyncStatus, revision: number, lastSavedAt?: number) => void;
+  private onSaveStamped?: (stamped: SaveData, origin: 'pushed' | 'pulled_remote') => void;
+
+  constructor(callbacks?: {
+    onStateChange?: (status: CloudSyncStatus, revision: number, lastSavedAt?: number) => void;
+    onSaveStamped?: (stamped: SaveData, origin: 'pushed' | 'pulled_remote') => void;
+  }) {
+    this.onStateChange = callbacks?.onStateChange;
+    this.onSaveStamped = callbacks?.onSaveStamped;
+  }
+
+  public setSession(
+    identity: CloudUserIdentity | null,
+    mainExists: boolean | undefined,
+    revision: number,
+    initialSyncedSave?: SaveData | null,
+  ): void {
+    this.identity = identity;
+    this.mainExists = mainExists;
+    this.mainRevision = revision;
+    this.lastSyncedFingerprint = initialSyncedSave
+      ? computeSaveContentFingerprint(initialSyncedSave)
+      : null;
+    if (!identity) {
+      this.pendingSave = null;
+      this.lastSyncedFingerprint = null;
+      if (this.debounceTimer !== null) {
+        window.clearTimeout(this.debounceTimer);
+        this.debounceTimer = null;
+      }
+      this.onStateChange?.(isFirebaseConfigured ? 'signed_out' : 'unconfigured', 0);
+    }
+  }
+
+  public updateKnownRevision(
+    mainExists: boolean | undefined,
+    revision: number,
+    syncedSave?: SaveData | null,
+  ): void {
+    this.mainExists = mainExists;
+    this.mainRevision = Math.max(this.mainRevision, revision);
+    if (syncedSave) {
+      this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedSave);
+    }
+  }
+
+  public getRevision(): number {
+    return this.mainRevision;
+  }
+
+  public hasPendingSave(): boolean {
+    return Boolean(this.pendingSave || this.inFlight);
+  }
+
+  public scheduleSave(save: SaveData, kind: CloudWriteKind = 'autosave', immediate = false): void {
+    if (!this.identity || !isFirebaseConfigured) return;
+    if (!this.identity.emailVerified) return;
+
+    // Skip redundant automatic cloud writes when no real progress/settings changed
+    if (
+      kind === 'autosave' &&
+      !immediate &&
+      !save.pendingCloudSync &&
+      this.lastSyncedFingerprint !== null &&
+      computeSaveContentFingerprint(save) === this.lastSyncedFingerprint
+    ) {
+      return;
+    }
+
+    this.pendingSave = save;
+    // Preserve higher-priority write kind if coalescing
+    if (kind === 'manual' || kind === 'migration' || kind === 'restore') {
+      this.pendingKind = kind;
+    } else if (this.pendingKind === 'autosave') {
+      this.pendingKind = kind;
+    }
+
+    if (this.debounceTimer !== null) {
+      window.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+
+    if (immediate) {
+      void this.flushNow();
+      return;
+    }
+
+    // Coalesce burst mutations (e.g. chest claim + equip + mission) within 2.5s
+    // and enforce a minimum 6s spacing for background autosaves to stay quota-friendly.
+    const elapsed = Date.now() - this.lastCloudWriteAt;
+    const delayMs = Math.max(2500, elapsed < 6000 ? 6000 - elapsed : 2500);
+    this.debounceTimer = window.setTimeout(() => {
+      this.debounceTimer = null;
+      void this.flushNow();
+    }, delayMs);
+  }
+
+  public async flushNow(): Promise<CloudFlushResult> {
+    if (!this.identity || !isFirebaseConfigured || !this.identity.emailVerified) {
+      return { ok: false, outcome: 'error', revision: this.mainRevision };
+    }
+    if (this.debounceTimer !== null) {
+      window.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    if (this.inFlight) {
+      const prior = await this.inFlight;
+      if (!this.pendingSave) return prior;
+    }
+    const saveToWrite = this.pendingSave;
+    const writeKind = this.pendingKind;
+    if (!saveToWrite) {
+      return { ok: true, outcome: 'noop', revision: this.mainRevision };
+    }
+
+    const contentFp = computeSaveContentFingerprint(saveToWrite);
+    if (
+      writeKind === 'autosave' &&
+      this.lastSyncedFingerprint !== null &&
+      contentFp === this.lastSyncedFingerprint
+    ) {
+      this.pendingSave = null;
+      this.pendingKind = 'autosave';
+      const { pendingCloudSync: _drop, ...clean } = saveToWrite;
+      persistSaveData({ ...clean, playerId: this.identity.uid, saveRevision: this.mainRevision || undefined }, { skipBackupArchive: true });
+      this.onStateChange?.('synced', this.mainRevision, saveToWrite.lastSavedAt);
+      return { ok: true, outcome: 'noop', save: clean, revision: this.mainRevision };
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.onStateChange?.('offline', this.mainRevision);
+      return { ok: false, outcome: 'offline', revision: this.mainRevision };
+    }
+
+    this.pendingSave = null;
+    this.pendingKind = 'autosave';
+
+    const actor = this.identity;
+    this.onStateChange?.('syncing', this.mainRevision);
+
+    const run = async (): Promise<CloudFlushResult> => {
+      try {
+        // On manual sync, reconcile against latest server doc first so Device B pulls
+        // newer Device A saves cleanly rather than colliding or reverting progress.
+        if (writeKind === 'manual') {
+          const remote = await loadCloudSaveSlot(actor.uid, 'main');
+          if (remote.exists && remote.save) {
+            this.mainExists = true;
+            this.mainRevision = Math.max(this.mainRevision, remote.revision);
+            const safe = chooseSafestSave(saveToWrite, remote.save);
+            if (safe && safe.source === 'remote') {
+              const { pendingCloudSync: _dropPending, ...cleanRemote } = remote.save;
+              const syncedRemote: SaveData = {
+                ...cleanRemote,
+                playerId: actor.uid,
+                saveRevision: remote.revision,
+              };
+              if (syncedRemote.settings) {
+                saveSettings(syncedRemote.settings);
+              }
+              persistSaveData(syncedRemote, { skipBackupArchive: true });
+              this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedRemote);
+              this.onSaveStamped?.(syncedRemote, 'pulled_remote');
+              this.onStateChange?.('synced', this.mainRevision, syncedRemote.lastSavedAt);
+              return {
+                ok: true,
+                outcome: 'pulled_remote',
+                save: syncedRemote,
+                revision: remote.revision,
+              };
+            }
+          }
+        }
+
+        const res = await writeCloudSaveSlot(actor, saveToWrite, {
+          slotId: 'main',
+          writeKind,
+          knownExists: this.mainExists,
+          knownRevision: this.mainRevision,
+        });
+        if (this.identity?.uid !== actor.uid) {
+          return { ok: false, outcome: 'error', revision: this.mainRevision };
+        }
+        this.mainExists = true;
+        this.mainRevision = Math.max(this.mainRevision, res.revision);
+        this.lastCloudWriteAt = Date.now();
+        if (res.saved) {
+          this.lastSyncedFingerprint = computeSaveContentFingerprint(res.save);
+          persistSaveData(res.save, { skipBackupArchive: true });
+          this.onSaveStamped?.(res.save, 'pushed');
+          this.onStateChange?.('synced', this.mainRevision, res.save.lastSavedAt);
+          return { ok: true, outcome: 'pushed', save: res.save, revision: this.mainRevision };
+        }
+        // Guard prevented default overwrite — remote was preserved & returned
+        this.lastSyncedFingerprint = computeSaveContentFingerprint(res.save);
+        persistSaveData(res.save, { skipBackupArchive: true });
+        this.onSaveStamped?.(res.save, 'pulled_remote');
+        this.onStateChange?.('synced', this.mainRevision, res.save.lastSavedAt);
+        return { ok: true, outcome: 'pulled_remote', save: res.save, revision: this.mainRevision };
+      } catch (err) {
+        if (this.identity?.uid !== actor.uid) {
+          return { ok: false, outcome: 'error', revision: this.mainRevision };
+        }
+        if (isQuotaExceededError(err)) {
+          this.pendingSave = this.pendingSave ?? saveToWrite;
+          this.pendingKind = writeKind;
+          this.onStateChange?.('quota_exceeded', this.mainRevision);
+          return { ok: false, outcome: 'quota_exceeded', revision: this.mainRevision };
+        }
+        if (isOfflineError(err)) {
+          // Keep pending save for next retry when back online
+          this.pendingSave = this.pendingSave ?? saveToWrite;
+          this.pendingKind = writeKind;
+          this.onStateChange?.('offline', this.mainRevision);
+          return { ok: false, outcome: 'offline', revision: this.mainRevision };
+        }
+
+        // Only retry when a real cross-device revision conflict or concurrent creation occurred
+        try {
+          const remote = await loadCloudSaveSlot(actor.uid, 'main');
+          const hasRevisionConflict =
+            remote.exists && (remote.revision > this.mainRevision || this.mainExists === false);
+          if (hasRevisionConflict) {
+            const safe = chooseSafestSave(saveToWrite, remote.save);
+            if (safe && safe.source === 'local' && hasRealProgress(safe.chosen)) {
+              const retryRes = await writeCloudSaveSlot(actor, safe.chosen, {
+                slotId: 'main',
+                writeKind,
+                knownExists: remote.exists,
+                knownRevision: Math.max(remote.revision, this.mainRevision),
+              });
+              this.mainExists = true;
+              this.mainRevision = Math.max(this.mainRevision, retryRes.revision);
+              this.lastCloudWriteAt = Date.now();
+              if (retryRes.saved) {
+                this.lastSyncedFingerprint = computeSaveContentFingerprint(retryRes.save);
+                persistSaveData(retryRes.save, { skipBackupArchive: true });
+                this.onSaveStamped?.(retryRes.save, 'pushed');
+              }
+              this.onStateChange?.('synced', this.mainRevision, retryRes.save.lastSavedAt);
+              return {
+                ok: retryRes.saved,
+                outcome: retryRes.saved ? 'pushed' : 'noop',
+                save: retryRes.save,
+                revision: this.mainRevision,
+              };
+            }
+            if (safe && safe.source === 'remote' && remote.save) {
+              this.mainExists = true;
+              this.mainRevision = remote.revision;
+              const { pendingCloudSync: _dropPending, ...cleanRemote } = remote.save;
+              const syncedRemote: SaveData = {
+                ...cleanRemote,
+                playerId: actor.uid,
+                saveRevision: remote.revision,
+              };
+              if (syncedRemote.settings) {
+                saveSettings(syncedRemote.settings);
+              }
+              persistSaveData(syncedRemote, { skipBackupArchive: true });
+              this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedRemote);
+              this.onSaveStamped?.(syncedRemote, 'pulled_remote');
+              this.onStateChange?.('synced', this.mainRevision, syncedRemote.lastSavedAt);
+              return {
+                ok: true,
+                outcome: 'pulled_remote',
+                save: syncedRemote,
+                revision: this.mainRevision,
+              };
+            }
+          }
+        } catch (retryErr) {
+          if (isQuotaExceededError(retryErr)) {
+            this.pendingSave = this.pendingSave ?? saveToWrite;
+            this.pendingKind = writeKind;
+            this.onStateChange?.('quota_exceeded', this.mainRevision);
+            return { ok: false, outcome: 'quota_exceeded', revision: this.mainRevision };
+          }
+          if (isOfflineError(retryErr)) {
+            this.pendingSave = this.pendingSave ?? saveToWrite;
+            this.pendingKind = writeKind;
+            this.onStateChange?.('offline', this.mainRevision);
+            return { ok: false, outcome: 'offline', revision: this.mainRevision };
+          }
+        }
+        this.pendingSave = this.pendingSave ?? saveToWrite;
+        this.pendingKind = writeKind;
+        this.onStateChange?.('error', this.mainRevision);
+        return { ok: false, outcome: 'error', revision: this.mainRevision };
+      } finally {
+        this.inFlight = null;
+      }
+    };
+
+    this.inFlight = run();
+    const result = await this.inFlight;
+    if (this.pendingSave && this.identity?.uid === actor.uid && result.ok) {
+      return this.flushNow();
+    }
+    return result;
+  }
+
+  public dispose(): void {
+    if (this.debounceTimer !== null) {
+      window.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    this.pendingSave = null;
+  }
+}

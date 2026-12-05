@@ -1,0 +1,919 @@
+export type GraphicsQuality = 'low' | 'high' | 'ultra';
+export type TimeOfDay = 'dawn' | 'noon' | 'golden' | 'dusk';
+export type ControlMode = 'auto' | 'pc' | 'mobile';
+export type MovementState = 'idle' | 'walk' | 'run' | 'jump' | 'dodge';
+export type SurfaceMaterial = 'stone' | 'asphalt' | 'wood' | 'grass';
+
+export type ItemRarity = 'Common' | 'Rare' | 'Epic' | 'Legendary';
+export type ItemCategory =
+  | 'hoodie'
+  | 'shirt'
+  | 'pants'
+  | 'shoes'
+  | 'sword'
+  | 'crown'
+  | 'food'
+  | 'material'
+  | 'other';
+
+export interface ItemStats {
+  defense?: number;
+  damage?: number;
+  attackSpeed?: number;
+  healHp?: number;
+  staminaRestore?: number;
+  upgradeBonus?: number;
+  speedBonusPct?: number;
+  bonusHp?: number;
+  defensePct?: number;
+  attackPowerPct?: number;
+  swordDamagePct?: number;
+  specialEnergyPct?: number;
+  hpMultiplier?: number;
+  fixedMaxHp?: number;
+  maxHpBonusPct?: number;
+  weightKg: number;
+}
+
+export interface SwordAbilitySpec {
+  id:
+    | 'jump-combo'
+    | 'lunge'
+    | 'crescent-wave'
+    | 'whirlwind'
+    | 'guardian-execution'
+    | 'brooks-fire-combo'
+    | 'seismic-lava-smash'
+    | 'crimson-blood-slash'
+    | 'abyssal-void-cleave'
+    | 'darkness-king-combo'
+    | 'odo-sovereign-slash'
+    | 'void-destroyer-cataclysm';
+  nameAr: string;
+  descriptionAr: string;
+  cooldownSec: number;
+  damageMultiplier: number;
+}
+
+export type HoodieAbilityId = 'guardian-anime-combo' | 'guardian-thunder';
+
+export interface ImpactFrameSnapshot {
+  key: number;
+  tone:
+    | 'execution'
+    | 'thunder'
+    | 'boss-defeat'
+    | 'titan-transform'
+    | 'electric-surge'
+    | 'enraged'
+    | 'giant-emerge'
+    | 'shadow-summon'
+    | 'astral-eye';
+  labelAr: string;
+}
+
+export interface GameItem {
+  id: string;
+  name: string;
+  nameAr: string;
+  rarity: ItemRarity;
+  rarityAr: string;
+  category: ItemCategory;
+  description: string;
+  descriptionAr: string;
+  stats: ItemStats;
+  specialAbility: SwordAbilitySpec | null;
+  buyPrice?: number;
+  sellPrice: number;
+  quantity: number;
+  upgradeLevel?: number;
+  maxUpgradeLevel?: number;
+}
+
+export interface EquippedGear {
+  hoodieId: string | null;
+  shirtId: string | null;
+  pantsId: string | null;
+  shoesId: string | null;
+  swordId: string | null;
+  crownId?: string | null;
+}
+
+export interface GameSettings {
+  graphicsQuality: GraphicsQuality;
+  adaptiveQuality: boolean;
+  showFpsCounter: boolean;
+  shadowsEnabled: boolean;
+  fov: number;
+  mouseSensitivity: number;
+  masterVolume: number;
+  ambientVolume: number;
+  timeOfDay: TimeOfDay;
+  showControlHints: boolean;
+  controlMode: ControlMode;
+}
+
+export interface Vec3Tuple {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K';
+
+export type ShadowKind = 's-combat' | 'rescue-support' | 'extracted';
+
+export interface ShadowCompanion {
+  id: string;
+  sourceEnemyId: string;
+  nameEn: string;
+  nameAr: string;
+  roleAr: string;
+  rank: ShadowRank;
+  rankAr: string;
+  kind?: ShadowKind;
+  permanentStarter?: boolean;
+  isBossShadow: boolean;
+  attackPower: number;
+  hp?: number;
+  maxHp: number;
+  level: number;
+  extractedAt: number;
+  evolvedToKAt?: number;
+  accentHex: number;
+  abilities?: string[];
+}
+
+export interface ActiveCombatShadowHud {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  rank: ShadowRank;
+  rankAr: string;
+  hp: number;
+  maxHp: number;
+  statusAr: string;
+  isFightingBoss: boolean;
+}
+
+export type RescuePhase =
+  | 'idle'
+  | 'approaching'
+  | 'lifting'
+  | 'flying_to_gate'
+  | 'healing'
+  | 'pickup_return'
+  | 'flying_to_battle'
+  | 'landing';
+
+export interface RescueStateSnapshot {
+  active: boolean;
+  phase: RescuePhase;
+  progress: number;
+  bannerAr: string | null;
+}
+
+export interface ShadowRemnantSnapshot {
+  id: string;
+  sourceEnemyId: string;
+  nameEn: string;
+  nameAr: string;
+  rank: ShadowRank;
+  rankAr: string;
+  isBossShadow: boolean;
+  attemptsRemaining: number;
+  maxAttempts: number;
+  successChancePct: number;
+  alreadyOwned: boolean;
+  screenX: number;
+  screenY: number;
+  distance: number;
+}
+
+export interface ShadowExtractionFeedback {
+  key: number;
+  success: boolean;
+  nameAr: string;
+  nameEn: string;
+  rank: ShadowRank;
+  rankAr: string;
+  isBossShadow: boolean;
+  messageAr: string;
+}
+
+export type WarMonsterType = 'fast' | 'massive' | 'ranged' | 'armored';
+
+export type WarBossId =
+  | 'war-boss-destruction'
+  | 'war-boss-hunter'
+  | 'war-boss-darkness';
+
+export type GuardOrder = 'attack' | 'defend' | 'protect_gate' | 'protect_player';
+
+export type KingdomWarPhase =
+  | 'countdown'
+  | 'attack_active'
+  | 'rebuilding'
+  | 'occupied'
+  | 'victory'
+  | 'liberated';
+
+export interface PreservedWarMonsterState {
+  id: string;
+  type: WarMonsterType;
+  districtId?: string;
+  pos: Vec3Tuple;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  moveSpeed: number;
+  armorReduction: number;
+  attackRange: number;
+  attackCooldown: number;
+  swingTimer: number;
+  hitFlashTimer: number;
+  targetStructureIdx: number;
+  phaseOffset: number;
+  alive: boolean;
+  squadId?: number;
+  squadSlot?: number;
+  squadRole?: 'player' | 'shadows' | 'guards' | 'structures';
+}
+
+export interface PreservedWarEnemyCommanderState {
+  pos: Vec3Tuple;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  attackCooldown: number;
+  skillCooldown: number;
+  swingTimer: number;
+  telegraphTimer: number;
+  telegraphPos: Vec3Tuple;
+  hitFlashTimer: number;
+  phaseOffset: number;
+  alive: boolean;
+}
+
+export interface PreservedWarBossState {
+  id: WarBossId;
+  pos: Vec3Tuple;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  attackCooldown: number;
+  skillCooldown: number;
+  swingTimer: number;
+  telegraphTimer: number;
+  telegraphKind: 'none' | 'lava-smash' | 'crimson-dash' | 'dark-pillar';
+  telegraphPos: Vec3Tuple;
+  hitFlashTimer: number;
+  targetStructureIdx: number;
+  phaseOffset: number;
+  alive: boolean;
+  districtId?: string;
+}
+
+export interface PreservedWarProjectileState {
+  pos: Vec3Tuple;
+  vel: Vec3Tuple;
+  damage: number;
+  fromEnemy: boolean;
+  life: number;
+  isBoss: boolean;
+}
+
+export interface PreservedWarRemnantState {
+  bossId: WarBossId;
+  pos: Vec3Tuple;
+  chancePct: number;
+}
+
+export interface PreservedWarGuardState {
+  id: string;
+  index: number;
+  pos: Vec3Tuple;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  attackCooldown: number;
+  swingTimer: number;
+  respawnTimer: number;
+  phaseOffset: number;
+}
+
+export interface PreservedWarCommanderState {
+  pos: Vec3Tuple;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  attackCooldown: number;
+  skillCooldown: number;
+  warCryCooldown: number;
+  warCryBuffTimer: number;
+  swingTimer: number;
+  respawnTimer: number;
+  phaseOffset: number;
+}
+
+export interface KingdomWarSaveState {
+  wave: 1 | 2;
+  phase: KingdomWarPhase;
+  attackStartAtEpochMs: number;
+  warningBroadcastedWave: number;
+  defeatedBossIds: WarBossId[];
+  bossExtractionAttemptedIds: WarBossId[];
+  bossRewardClaimedIds: WarBossId[];
+  guardOrder: GuardOrder;
+  commanderSummoned: boolean;
+  commanderLevel: number;
+  commanderRank: ShadowRank;
+  kingdomIntegrity: number;
+  rebuildProgress: number;
+  occupiedDistrictsCleared: string[];
+  warOutcomeProcessedWave: number;
+  attackPaused?: boolean;
+  pauseStateManaged?: boolean;
+  pausedCountdownRemainingMs?: number | null;
+  pausedMonstersRemaining?: number | null;
+  elapsedSeconds?: number;
+  ambienceTimer?: number;
+  spawnSequenceSeed?: number;
+  preservedMonsters?: PreservedWarMonsterState[];
+  preservedBosses?: PreservedWarBossState[];
+  preservedProjectiles?: PreservedWarProjectileState[];
+  preservedRemnants?: PreservedWarRemnantState[];
+  preservedGuards?: PreservedWarGuardState[];
+  preservedCommander?: PreservedWarCommanderState | null;
+  level5AttackTriggered?: boolean;
+  level5VictoryRewardClaimed?: boolean;
+  enemyCommanderDefeated?: boolean;
+  preservedEnemyCommander?: PreservedWarEnemyCommanderState | null;
+}
+
+export type KingdomDefenseWallSide = 'north' | 'east' | 'south' | 'west';
+
+export interface PreservedFrontierRaiderState {
+  id: string;
+  type: WarMonsterType;
+  nameAr: string;
+  side: KingdomDefenseWallSide;
+  pos: Vec3Tuple;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  attackCooldown: number;
+  swingTimer: number;
+  hitFlashTimer: number;
+  phaseOffset: number;
+  alive: boolean;
+}
+
+export interface PreservedFrontierProjectileState {
+  pos: Vec3Tuple;
+  vel: Vec3Tuple;
+  life: number;
+}
+
+export interface KingdomDefenseSaveState {
+  raiderSeq: number;
+  frontierCycleIdx: number;
+  frontierSpawnTimer: number;
+  totalKills: number;
+  interceptedProjectiles: number;
+  raiders: PreservedFrontierRaiderState[];
+  frontierProjectiles: PreservedFrontierProjectileState[];
+}
+
+export interface WarBossHudEntry {
+  id: WarBossId;
+  nameAr: string;
+  nameEn: string;
+  roleAr: string;
+  hp: number;
+  maxHp: number;
+  defeated: boolean;
+  accentColor: string;
+  extractionAttempted: boolean;
+  extractionChancePct: number;
+}
+
+export interface KingdomWarHudSnapshot {
+  wave: 1 | 2;
+  phase: KingdomWarPhase;
+  attackPaused: boolean;
+  countdownMs: number;
+  countdownFormatted: string;
+  monstersAlive: number;
+  monstersTotal: number;
+  bosses: WarBossHudEntry[];
+  guardOrder: GuardOrder;
+  guardsAlive: number;
+  guardsTotal: number;
+  commanderSummoned: boolean;
+  commanderLevel: number;
+  commanderRank: ShadowRank;
+  commanderHp: number;
+  commanderMaxHp: number;
+  commanderAlive: boolean;
+  kingdomIntegrity: number;
+  rebuildProgress: number;
+  occupiedDistrictsTotal: number;
+  occupiedDistrictsClearedCount: number;
+  occupiedDistricts: Array<{
+    id: string;
+    nameAr: string;
+    cleared: boolean;
+    enemiesAlive: number;
+  }>;
+  activeBannerAr: string | null;
+  warningNoticeAr: string | null;
+  warResultBannerAr: string | null;
+  nearCommanderChamberAltar: boolean;
+  level5AttackTriggered?: boolean;
+  enemyCommander?: {
+    nameAr: string;
+    nameEn: string;
+    hp: number;
+    maxHp: number;
+    defeated: boolean;
+  } | null;
+}
+
+export type KingdomDefenseDirection =
+  | 'north'
+  | 'south'
+  | 'east'
+  | 'west'
+  | 'northeast'
+  | 'northwest'
+  | 'southeast'
+  | 'southwest';
+
+export type ThreatLevel = 'none' | 'low' | 'medium' | 'high' | 'critical';
+
+export interface SurveillanceAlertSnapshot {
+  alertId: number;
+  visible: boolean;
+  threatActive: boolean;
+  direction: KingdomDefenseDirection;
+  directionAr: string;
+  threatLevel: ThreatLevel;
+  threatLevelAr: string;
+  enemyCount: number;
+  distanceMeters: number;
+  approxLocationAr: string;
+  movementSummaryAr: string;
+  focusMode: 'auto' | 'north' | 'east' | 'south' | 'west';
+  detectedAtEpochMs: number;
+}
+
+export interface KingdomDefenseHudSnapshot {
+  wallGuardsTotal: number;
+  wallGuardsRankS: number;
+  wallGuardsRankSS: number;
+  wallGuardsEngaged: number;
+  interceptedProjectilesCount: number;
+  enemiesEliminatedCount: number;
+  activePerimeterThreatCount: number;
+  surveillance: SurveillanceAlertSnapshot;
+}
+
+export interface SaveData {
+  version: number;
+  playerPosition: Vec3Tuple;
+  playerRotationY: number;
+  cameraYaw: number;
+  cameraPitch: number;
+  currentDistrict: string;
+  discoveredLandmarks: string[];
+  playTimeSeconds: number;
+  lastSavedAt: number;
+  hp: number;
+  maxHp: number;
+  energy?: number;
+  maxEnergy?: number;
+  coins: number;
+  xp?: number;
+  level?: number;
+  inventory: GameItem[];
+  equipped: EquippedGear;
+  starterChestOpened: boolean;
+  starterChestClaimed: boolean;
+  arsenalChestClaimed: boolean;
+  preBossGiftOpened?: boolean;
+  preBossGiftClaimed?: boolean;
+  completedMissionIds?: string[];
+  firstGuardianDefeated?: boolean;
+  guardianClearCount?: number;
+  secondBossDefeated?: boolean;
+  darknessKingClearCount?: number;
+  darknessKingIntroSeen?: boolean;
+  sasukeClearCount?: number;
+  astralTitanDefeated?: boolean;
+  astralTitanClearCount?: number;
+  astralTitanRewardClaimed?: boolean;
+  astralTitanShadowExtracted?: boolean;
+  astralTitanSavedHp?: number;
+  astralTitanPortalUnlocked?: boolean;
+  unlockedAchievements?: string[];
+  shadows?: ShadowCompanion[];
+  summonedShadowIds?: string[];
+  equippedShadowId?: string | null;
+  shadowShards?: number;
+  claimedBossShardRewardIds?: string[];
+  bossRewardRunSeq?: number;
+  retiredStarterShadowIds?: string[];
+  varkonShadowFirstClearAttemptUsed?: boolean;
+  bossExtractionAttempts?: Record<string, number>;
+  kingdomWar?: KingdomWarSaveState;
+  kingdomDefense?: KingdomDefenseSaveState;
+  devCoinsClaimed?: boolean;
+  voidSwordShopNotified?: boolean;
+  randomGates?: RandomGateSaveState;
+  settings?: GameSettings;
+  saveRevision?: number;
+  playerId?: string;
+  migratedFromLegacy?: boolean;
+  pendingCloudSync?: boolean;
+}
+
+export type RandomGateDifficulty = 'E' | 'C' | 'A' | 'S';
+
+export interface RandomGateSaveState {
+  nextSpawnAtMs: number;
+  lastLocationId: string | null;
+  eventSeq: number;
+  claimedEventIds: string[];
+  activeGate: {
+    eventId: string;
+    difficulty: RandomGateDifficulty;
+    locationId: string;
+    locationNameAr: string;
+    x: number;
+    z: number;
+    spawnedAtMs: number;
+    expiresAtMs: number;
+    totalMonsters: number;
+    monsters: Array<{
+      id: string;
+      type: WarMonsterType;
+      isChampion: boolean;
+      hp: number;
+      maxHp: number;
+      x: number;
+      z: number;
+    }>;
+  } | null;
+}
+
+export interface RandomGateHudSnapshot {
+  active: boolean;
+  eventId: string;
+  difficulty: RandomGateDifficulty;
+  titleAr: string;
+  locationNameAr: string;
+  accentHex: string;
+  remainingSec: number;
+  durationSec: number;
+  monstersAlive: number;
+  monstersTotal: number;
+  distanceMeters: number;
+  x: number;
+  z: number;
+  screenBeacon: { x: number; y: number; onScreen: boolean } | null;
+  nextSpawnInSec: number;
+  insideRandomGate?: boolean;
+}
+
+export interface ColliderBox {
+  id?: string;
+  tag?: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  kind: 'solid' | 'platform';
+  surface?: SurfaceMaterial;
+}
+
+export interface RampSurface {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  startY: number;
+  endY: number;
+  axis: 'x' | 'z';
+  surface?: SurfaceMaterial;
+}
+
+export interface DistrictZone {
+  id: string;
+  name: string;
+  arabicName: string;
+  subtitle: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  accentColor: string;
+}
+
+export interface LandmarkInfo {
+  id: string;
+  name: string;
+  arabicName: string;
+  districtId: string;
+  description: string;
+  position: Vec3Tuple;
+  radius: number;
+}
+
+export interface ActorStateSnapshot {
+  actorId: string;
+  position: Vec3Tuple;
+  rotationY: number;
+  velocity: Vec3Tuple;
+  movementState: MovementState;
+  equipped: EquippedGear;
+  isAttacking: boolean;
+  timestamp: number;
+}
+
+export interface FloatingDamageEvent {
+  id: number;
+  damage: number;
+  labelAr: string;
+  kind: 'normal' | 'combo' | 'special';
+  screenX: number;
+  screenY: number;
+  createdAt: number;
+}
+
+export type ShopType = 'food' | 'hoodie' | 'clothing' | 'upgrade' | 'market';
+
+export type BuildingInteractionKind =
+  | 'shop'
+  | 'door'
+  | 'home_bed'
+  | 'home_storage'
+  | 'shadow_evolution'
+  | 'war_commander'
+  | 'war_rebuild'
+  | 'npc'
+  | 'arena_enter'
+  | 'arena_exit'
+  | 'second_arena_enter'
+  | 'second_arena_exit'
+  | 'random_gate_enter'
+  | 'random_gate_exit'
+  | 'astral_arena_enter'
+  | 'astral_arena_exit';
+
+export interface ActivePromptInfo {
+  id: string;
+  kind: BuildingInteractionKind;
+  labelAr: string;
+  sublabelAr?: string;
+  shopType?: ShopType;
+  buildingId?: string;
+  npcId?: string;
+}
+
+export interface SpeechBubbleSnapshot {
+  id: string;
+  speakerNameAr: string;
+  textAr: string;
+  screenX: number;
+  screenY: number;
+  isShopkeeper: boolean;
+}
+
+export interface NpcHealthBarSnapshot {
+  id: string;
+  nameAr: string;
+  hp: number;
+  maxHp: number;
+  screenX: number;
+  screenY: number;
+  isEnemy?: boolean;
+}
+
+export interface NpcDialogueData {
+  npcId: string;
+  nameAr: string;
+  roleAr: string;
+  districtAr: string;
+  isShopkeeper: boolean;
+  shopType?: ShopType;
+  greetingAr: string;
+  linesAr: string[];
+}
+
+export interface CityMission {
+  id: string;
+  titleAr: string;
+  descriptionAr: string;
+  rewardCoins: number;
+  completed: boolean;
+  progressTextAr: string;
+}
+
+export type BossPhase = 1 | 2 | 3;
+export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
+
+export interface BossHudSnapshot {
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan';
+  status: BossStatus;
+  nameEn: string;
+  nameAr: string;
+  hp: number;
+  maxHp: number;
+  phase: BossPhase;
+  phaseLabelAr?: string;
+  warningAr: string | null;
+  phaseBannerAr: string | null;
+  entranceBannerActive: boolean;
+  isTransforming?: boolean;
+  transformRevealActive?: boolean;
+  isEnraged?: boolean;
+  minionsAlive?: number;
+  gateLocked: boolean;
+  exitUnlocked: boolean;
+  awaitingFoundingExtraction?: boolean;
+  awaitingDarknessExtraction?: boolean;
+  awaitingAstralExtraction?: boolean;
+  invasionPhase?:
+    | 'idle'
+    | 'wall_shaking'
+    | 'wall_cracking'
+    | 'main_emerging'
+    | 'small_emerging'
+    | 'fighting'
+    | 'victory';
+  invasionBannerAr?: string | null;
+  mainGiant?: {
+    nameAr: string;
+    nameEn: string;
+    hp: number;
+    maxHp: number;
+    defeated: boolean;
+  } | null;
+  smallGiantsAlive?: number;
+  smallGiantsTotal?: number;
+}
+
+export type FoundingExtractionStage =
+  | 'idle'
+  | 'command'
+  | 'vortex'
+  | 'arise'
+  | 'notification';
+
+export interface FoundingExtractionSnapshot {
+  active: boolean;
+  stage: Exclude<FoundingExtractionStage, 'idle'>;
+  progress: number;
+  elapsed: number;
+  duration: number;
+  isReplay: boolean;
+  shadowNameAr: string;
+  shadowNameEn: string;
+  rankAr: string;
+  empoweredLevel?: number;
+  theme?: 'cyan' | 'astral';
+  headerTitleAr?: string;
+  vortexLabelAr?: string;
+  footerNoteAr?: string;
+}
+
+export type AnimeComboStage =
+  | 'idle'
+  | 'opening'
+  | 'dash'
+  | 'strike1'
+  | 'strike2'
+  | 'strike3'
+  | 'aerial'
+  | 'finisher'
+  | 'recover';
+
+export interface BossRewardDropEntry {
+  item: GameItem;
+  obtained: boolean;
+  chanceLabelAr: string;
+}
+
+export interface BossVictoryRewards {
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan';
+  isFirstClear: boolean;
+  titleAr?: string;
+  accentTheme?: 'cyan' | 'purple' | 'crimson';
+  footerSummaryAr?: string;
+  guaranteedCoins: number;
+  bonusCoinsWon: boolean;
+  bonusCoins10kWon?: boolean;
+  bonusCoins50kWon?: boolean;
+  bonusCoinsAmount: number;
+  totalCoinsEarned: number;
+  xpEarned: number;
+  newLevel: number;
+  leveledUp: boolean;
+  shadowShardsEarned: number;
+  dropEntries: BossRewardDropEntry[];
+}
+
+export interface HudSnapshot {
+  districtName: string;
+  districtArabic: string;
+  nearbyLandmark: LandmarkInfo | null;
+  discoveredCount: number;
+  totalLandmarks: number;
+  discoveredIds: string[];
+  movementState: MovementState;
+  stamina: number;
+  energy: number;
+  maxEnergy: number;
+  hp: number;
+  maxHp: number;
+  coins: number;
+  devCoinsClaimed?: boolean;
+  shadowShards: number;
+  xp: number;
+  level: number;
+  xpToNextLevel: number;
+  playerX: number;
+  playerY: number;
+  playerZ: number;
+  headingDeg: number;
+  fps: number;
+  isPointerLocked: boolean;
+  nearStarterChest: boolean;
+  starterChestOpened: boolean;
+  starterChestClaimed: boolean;
+  nearArsenalChest: boolean;
+  arsenalChestClaimed: boolean;
+  nearPreBossChest: boolean;
+  preBossChestOpened: boolean;
+  preBossChestClaimed: boolean;
+  preBossChestLabelScreen: { x: number; y: number } | null;
+  towerBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  secondBossBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  astralBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  bossGateEntering: boolean;
+  secondBossGateEntering: boolean;
+  nearTrainingDummy: boolean;
+  insideBuildingName: string | null;
+  inBossArena: boolean;
+  inSecondBossWorld: boolean;
+  inRandomGateWorld: boolean;
+  inAstralDimension?: boolean;
+  astralPortalTransition?: { active: boolean; progress: number; stageAr: string } | null;
+  boss: BossHudSnapshot | null;
+  activePrompt: ActivePromptInfo | null;
+  speechBubbles: SpeechBubbleSnapshot[];
+  npcHealthBars: NpcHealthBarSnapshot[];
+  inventory: GameItem[];
+  equipped: EquippedGear;
+  isAttacking: boolean;
+  isDodging: boolean;
+  comboStep: number;
+  abilityCooldownRemaining: number;
+  abilityCooldownTotal: number;
+  activeAbility: SwordAbilitySpec | null;
+  isGuardianHoodieEquipped: boolean;
+  hoodieAbilityId: HoodieAbilityId | null;
+  hoodieAbilityNameAr: string | null;
+  hoodieAbilityCooldownRemaining: number;
+  hoodieAbilityCooldownTotal: number;
+  isGuardianAnimeComboActive: boolean;
+  isGuardianThunderActive: boolean;
+  animeComboStage: AnimeComboStage;
+  animeComboStrikeCount: number;
+  impactFrame: ImpactFrameSnapshot | null;
+  completedMissionIds: string[];
+  firstGuardianDefeated: boolean;
+  shadows: ShadowCompanion[];
+  summonedShadowIds: string[];
+  equippedShadowId: string | null;
+  activeCombatShadow: ActiveCombatShadowHud | null;
+  rescueState: RescueStateSnapshot | null;
+  nearShadowRemnant: ShadowRemnantSnapshot | null;
+  shadowRemnantMarkers: ShadowRemnantSnapshot[];
+  shadowFeedback: ShadowExtractionFeedback | null;
+  foundingExtraction: FoundingExtractionSnapshot | null;
+  inBossGateCinematic?: boolean;
+  kingdomWar?: KingdomWarHudSnapshot | null;
+  kingdomDefense?: KingdomDefenseHudSnapshot | null;
+  randomGate?: RandomGateHudSnapshot | null;
+  voidSwordShopBanner?: string | null;
+  maxComboSteps?: number;
+  isOwnerAccount?: boolean;
+  ownerGodMode?: boolean;
+}
