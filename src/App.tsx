@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimeComboOverlay } from './components/AnimeComboOverlay';
 import { BossRewardModal } from './components/BossRewardModal';
+import { CityConquestCommandModal } from './components/CityConquestCommandModal';
+import { CityConquestEconomyModal } from './components/CityConquestEconomyModal';
 import { CityMapModal } from './components/CityMapModal';
 import { DeveloperStudioModal } from './components/DeveloperStudioModal';
 import { FpsCounter } from './components/FpsCounter';
+import { FridgeModal } from './components/FridgeModal';
 import { GameHUD, ItemCollectionNotice } from './components/GameHUD';
+import { GateGuardModal } from './components/GateGuardModal';
 import { IntroCinematicOverlay } from './components/IntroCinematicOverlay';
 import { InventoryModal } from './components/InventoryModal';
 import { MainMenu } from './components/MainMenu';
@@ -20,6 +24,7 @@ import { ShadowExtractionOverlay } from './components/ShadowExtractionOverlay';
 import { ShadowsModal } from './components/ShadowsModal';
 import { ShopModal } from './components/ShopModal';
 import { SurveillanceAlertModal } from './components/SurveillanceAlertModal';
+import { TvCameraModal } from './components/TvCameraModal';
 import { WarCommanderModal } from './components/WarCommanderModal';
 import { AudioEngine } from './systems/audio';
 import {
@@ -83,10 +88,12 @@ import {
 import type { CollabSessionInfo, CustomMapData, PrivateMapEntrySession } from './types/collab';
 import {
   BossVictoryRewards,
+  CityCameraChannelId,
   FloatingDamageEvent,
   GameItem,
   GameSettings,
   GuardOrder,
+  HouseId,
   HudSnapshot,
   LandmarkInfo,
   NpcDialogueData,
@@ -97,6 +104,7 @@ import {
 import { BuildingMapMarker } from './world/buildings';
 import { LANDMARKS } from './world/cityData';
 import { RawCityEngine } from './world/engine';
+import { getHouseSpec } from './world/houses';
 import {
   INTRO_SCENE_META,
   INTRO_TOTAL_DURATION,
@@ -152,6 +160,9 @@ const INITIAL_HUD: HudSnapshot = {
   inSecondBossWorld: false,
   inRandomGateWorld: false,
   inAstralDimension: false,
+  inCityConquest: false,
+  cityConquestBeaconScreen: null,
+  cityConquest: null,
   astralPortalTransition: null,
   boss: null,
   activePrompt: null,
@@ -198,6 +209,12 @@ const INITIAL_HUD: HudSnapshot = {
   infiniteCoins: true,
   isOwnerAccount: false,
   ownerGodMode: false,
+  ownedHouses: [],
+  activeHomeId: 'default',
+  masterGateGuardShadowIds: [null, null],
+  isSitting: false,
+  sittingFloor: null,
+  activeTvCameraId: 'master-gate',
 };
 
 type ActiveWorldSession =
@@ -260,8 +277,13 @@ export default function App() {
   } | null>(null);
   const [activeDialogue, setActiveDialogue] = useState<NpcDialogueData | null>(null);
   const [showHomeModal, setShowHomeModal] = useState(false);
+  const [showFridgeModal, setShowFridgeModal] = useState(false);
+  const [showTvModal, setShowTvModal] = useState(false);
+  const [showGateGuardModal, setShowGateGuardModal] = useState(false);
   const [showShadowEvolution, setShowShadowEvolution] = useState(false);
   const [showWarCommander, setShowWarCommander] = useState(false);
+  const [showCityConquestCommand, setShowCityConquestCommand] = useState(false);
+  const [showCityConquestEconomy, setShowCityConquestEconomy] = useState(false);
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -945,6 +967,9 @@ export default function App() {
         setActiveShop(null);
         setActiveDialogue(null);
         setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setShowPreBossGift(true);
         engine.setMode('paused');
       },
@@ -968,6 +993,9 @@ export default function App() {
         setShowShadows(false);
         setActiveDialogue(null);
         setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setActiveShop({ shopType, npcNameAr, buildingNameAr });
         engine.setMode('paused');
       },
@@ -978,7 +1006,55 @@ export default function App() {
         setActiveShop(null);
         setActiveDialogue(null);
         setShowShadowEvolution(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setShowHomeModal(true);
+        engine.setMode('paused');
+      },
+      onOpenFridge: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowFridgeModal(true);
+        engine.setMode('paused');
+      },
+      onOpenTvCameras: (initialCam?: CityCameraChannelId) => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowFridgeModal(false);
+        setShowGateGuardModal(false);
+        if (initialCam) {
+          engine.setTvCameraChannel(initialCam);
+        }
+        setShowTvModal(true);
+        engine.setMode('paused');
+      },
+      onOpenGateGuardSelect: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(true);
         engine.setMode('paused');
       },
       onOpenShadowEvolution: () => {
@@ -988,6 +1064,9 @@ export default function App() {
         setActiveShop(null);
         setActiveDialogue(null);
         setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setShowPreBossGift(false);
         setShowWarCommander(false);
         setShowShadowEvolution(true);
@@ -1000,9 +1079,48 @@ export default function App() {
         setActiveShop(null);
         setActiveDialogue(null);
         setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setShowPreBossGift(false);
         setShowShadowEvolution(false);
+        setShowCityConquestCommand(false);
+        setShowCityConquestEconomy(false);
         setShowWarCommander(true);
+        engine.setMode('paused');
+      },
+      onOpenCityConquestCommand: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowCityConquestEconomy(false);
+        setShowCityConquestCommand(true);
+        engine.setMode('paused');
+      },
+      onOpenCityConquestEconomy: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowCityConquestCommand(false);
+        setShowCityConquestEconomy(true);
         engine.setMode('paused');
       },
       onOpenNpcDialogue: (dialogue) => {
@@ -1011,6 +1129,9 @@ export default function App() {
         setShowShadows(false);
         setActiveShop(null);
         setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setShowShadowEvolution(false);
         setActiveDialogue(dialogue);
         engine.setMode('paused');
@@ -1022,6 +1143,9 @@ export default function App() {
         setActiveShop(null);
         setActiveDialogue(null);
         setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
         setShowShadowEvolution(false);
         setBossRewards(rewards);
         engine.setMode('paused');
@@ -1161,8 +1285,13 @@ export default function App() {
         activeShop ||
           activeDialogue ||
           showHomeModal ||
+          showFridgeModal ||
+          showTvModal ||
+          showGateGuardModal ||
           showShadowEvolution ||
           showWarCommander ||
+          showCityConquestCommand ||
+          showCityConquestEconomy ||
           showPreBossGift ||
           showSettings ||
           showPrivateMapModal ||
@@ -1212,11 +1341,27 @@ export default function App() {
         } else if (activeDialogue) {
           setActiveDialogue(null);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showTvModal) {
+          setShowTvModal(false);
+          engineRef.current?.setTvCameraChannel('watcher-auto');
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showFridgeModal) {
+          setShowFridgeModal(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showGateGuardModal) {
+          setShowGateGuardModal(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showShadowEvolution) {
           setShowShadowEvolution(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showWarCommander) {
           setShowWarCommander(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showCityConquestCommand) {
+          setShowCityConquestCommand(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showCityConquestEconomy) {
+          setShowCityConquestEconomy(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showHomeModal) {
           setShowHomeModal(false);
@@ -1249,8 +1394,13 @@ export default function App() {
     activeShop,
     activeDialogue,
     showHomeModal,
+    showFridgeModal,
+    showTvModal,
+    showGateGuardModal,
     showShadowEvolution,
     showWarCommander,
+    showCityConquestCommand,
+    showCityConquestEconomy,
     showPreBossGift,
     bossRewards,
   ]);
@@ -1377,6 +1527,8 @@ export default function App() {
     setShowHomeModal(false);
     setShowShadowEvolution(false);
     setShowWarCommander(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
     setBossRewards(null);
     setIsPaused(false);
@@ -1421,6 +1573,8 @@ export default function App() {
     setShowHomeModal(false);
     setShowShadowEvolution(false);
     setShowWarCommander(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
     setBossRewards(null);
     setScreen('playing');
@@ -1507,6 +1661,8 @@ export default function App() {
     setShowHomeModal(false);
     setShowShadowEvolution(false);
     setShowWarCommander(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
     setBossRewards(null);
     setScreen('playing');
@@ -1582,8 +1738,13 @@ export default function App() {
       setActiveShop(null);
       setActiveDialogue(null);
       setShowHomeModal(false);
+      setShowFridgeModal(false);
+      setShowTvModal(false);
+      setShowGateGuardModal(false);
       setShowShadowEvolution(false);
       setShowWarCommander(false);
+      setShowCityConquestCommand(false);
+      setShowCityConquestEconomy(false);
       setShowPreBossGift(false);
       setBossRewards(null);
       setScreen('playing');
@@ -1626,8 +1787,13 @@ export default function App() {
       setActiveShop(null);
       setActiveDialogue(null);
       setShowHomeModal(false);
+      setShowFridgeModal(false);
+      setShowTvModal(false);
+      setShowGateGuardModal(false);
       setShowShadowEvolution(false);
       setShowWarCommander(false);
+      setShowCityConquestCommand(false);
+      setShowCityConquestEconomy(false);
       setShowPreBossGift(false);
       setBossRewards(null);
       setScreen('playing');
@@ -1648,8 +1814,13 @@ export default function App() {
     setActiveShop(null);
     setActiveDialogue(null);
     setShowHomeModal(false);
+    setShowFridgeModal(false);
+    setShowTvModal(false);
+    setShowGateGuardModal(false);
     setShowShadowEvolution(false);
     setShowWarCommander(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
     setBossRewards(null);
     engineRef.current?.setMode('playing');
@@ -1678,8 +1849,13 @@ export default function App() {
     setActiveShop(null);
     setActiveDialogue(null);
     setShowHomeModal(false);
+    setShowFridgeModal(false);
+    setShowTvModal(false);
+    setShowGateGuardModal(false);
     setShowShadowEvolution(false);
     setShowWarCommander(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
     setBossRewards(null);
     setScreen('menu');
@@ -1695,7 +1871,12 @@ export default function App() {
       setActiveShop(null);
       setActiveDialogue(null);
       setShowHomeModal(false);
+      setShowFridgeModal(false);
+      setShowTvModal(false);
+      setShowGateGuardModal(false);
       setShowWarCommander(false);
+      setShowCityConquestCommand(false);
+      setShowCityConquestEconomy(false);
       engineRef.current?.setMode('playing');
       performSave(true);
       showSaveToast(`تم الوصول إلى ${landmark.arabicName}`);
@@ -1712,10 +1893,37 @@ export default function App() {
       setActiveShop(null);
       setActiveDialogue(null);
       setShowHomeModal(false);
+      setShowFridgeModal(false);
+      setShowTvModal(false);
+      setShowGateGuardModal(false);
       setShowWarCommander(false);
+      setShowCityConquestCommand(false);
+      setShowCityConquestEconomy(false);
       engineRef.current?.setMode('playing');
       performSave(true);
       showSaveToast(`تم الوصول إلى ${bm.nameAr}`);
+    },
+    [performSave, showSaveToast],
+  );
+
+  const handleTeleportHouse = useCallback(
+    (houseId: HouseId) => {
+      engineRef.current?.teleportToHouse(houseId);
+      setShowMap(false);
+      setShowShadows(false);
+      setIsPaused(false);
+      setActiveShop(null);
+      setActiveDialogue(null);
+      setShowHomeModal(false);
+      setShowFridgeModal(false);
+      setShowTvModal(false);
+      setShowGateGuardModal(false);
+      setShowWarCommander(false);
+      setShowCityConquestCommand(false);
+      setShowCityConquestEconomy(false);
+      engineRef.current?.setMode('playing');
+      performSave(true);
+      showSaveToast(`تم الانتقال إلى ${getHouseSpec(houseId).nameAr}`);
     },
     [performSave, showSaveToast],
   );
@@ -1865,6 +2073,8 @@ export default function App() {
           setShowHomeModal(false);
           setShowShadowEvolution(false);
           setShowWarCommander(false);
+          setShowCityConquestCommand(false);
+          setShowCityConquestEconomy(false);
           setShowPreBossGift(false);
           setBossRewards(null);
           setScreen('menu');
@@ -2173,6 +2383,53 @@ export default function App() {
     [],
   );
 
+  const handleEnterCityConquest = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setIsPaused(false);
+    setActiveShop(null);
+    setActiveDialogue(null);
+    setShowHomeModal(false);
+    setShowFridgeModal(false);
+    setShowTvModal(false);
+    setShowGateGuardModal(false);
+    setShowWarCommander(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
+    engineRef.current?.enterCityConquest();
+    engineRef.current?.setMode('playing');
+    performSave(true, true);
+  }, [performSave]);
+
+  const handleExitCityConquest = useCallback(() => {
+    setShowMap(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(false);
+    setIsPaused(false);
+    engineRef.current?.exitCityConquest('manual');
+    engineRef.current?.setMode('playing');
+    performSave(true, true);
+  }, [performSave]);
+
+  const handleOpenCityConquestCommand = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowCityConquestEconomy(false);
+    setShowCityConquestCommand(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenCityConquestEconomy = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowCityConquestCommand(false);
+    setShowCityConquestEconomy(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
   const worldModeLabel = useMemo(() => {
     if (activeWorldSession.kind === 'private_map') {
       return `خريطة خاصة · ${activeWorldSession.entry.preview.ownerName} (${activeWorldSession.entry.preview.publishedVersion})`;
@@ -2417,6 +2674,18 @@ export default function App() {
             onStopKingdomAttack={handleStopKingdomAttack}
             onResumeKingdomAttack={handleResumeKingdomAttack}
             onOpenSurveillance={handleOpenSurveillance}
+            onOpenTvFromSofa={() => {
+              engineRef.current?.setTvCameraChannel('master-gate');
+              setShowTvModal(true);
+              engineRef.current?.setMode('paused');
+            }}
+            onStandUpFromSofa={() => {
+              engineRef.current?.standUpFromSofa();
+            }}
+            onEnterCityConquest={handleEnterCityConquest}
+            onExitCityConquest={handleExitCityConquest}
+            onOpenCityConquestCommand={handleOpenCityConquestCommand}
+            onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
           />
 
           {!isPaused &&
@@ -2424,6 +2693,7 @@ export default function App() {
             !hud.inSecondBossWorld &&
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
+            !hud.inCityConquest &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             !hud.astralPortalTransition?.active &&
@@ -2433,11 +2703,16 @@ export default function App() {
             !showShadows &&
             !showMap &&
             !showWarCommander &&
+            !showCityConquestCommand &&
+            !showCityConquestEconomy &&
             !showSettings &&
             !showPrivateMapModal &&
             !showDeveloperStudio &&
             !showOwnerAdmin &&
             !showHomeModal &&
+            !showFridgeModal &&
+            !showTvModal &&
+            !showGateGuardModal &&
             !showShadowEvolution &&
             !showPreBossGift &&
             !bossRewards &&
@@ -2467,8 +2742,13 @@ export default function App() {
             !activeShop &&
             !activeDialogue &&
             !showHomeModal &&
+            !showFridgeModal &&
+            !showTvModal &&
+            !showGateGuardModal &&
             !showShadowEvolution &&
             !showWarCommander &&
+            !showCityConquestCommand &&
+            !showCityConquestEconomy &&
             !showPreBossGift &&
             !bossRewards && (
               <MobileControls
@@ -2484,6 +2764,8 @@ export default function App() {
                 onInteract={handleInteractWorld}
                 onOpenShadows={handleOpenShadows}
                 onQuickSummonShadow={handleQuickSummonShadow}
+                onOpenCityConquestCommand={handleOpenCityConquestCommand}
+                onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
               />
             )}
         </>
@@ -2502,6 +2784,8 @@ export default function App() {
           equipped={hud.equipped}
           shadows={hud.shadows}
           missions={engineRef.current?.getCityMissions() ?? []}
+          ownedHouses={hud.ownedHouses ?? []}
+          activeHomeId={hud.activeHomeId ?? 'default'}
           infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           onBuyItem={(itemId, consumeImmediately, quantity) =>
@@ -2513,6 +2797,27 @@ export default function App() {
               messageAr: 'تعذر إتمام شراء الظل حالياً.',
             }
           }
+          onBuyHouse={(houseId) => {
+            const res = engineRef.current?.buyHouse(houseId) ?? {
+              ok: false,
+              messageAr: 'تعذر إتمام شراء المنزل حالياً.',
+            };
+            if (res.ok) {
+              setActiveShop(null);
+              if (screen === 'playing' && !isPaused) {
+                engineRef.current?.setMode('playing');
+              }
+              performSave(true, true);
+            }
+            return res;
+          }}
+          onSelectActiveHome={(homeId) => {
+            engineRef.current?.setActiveHome(homeId);
+            performSave(true, true);
+          }}
+          onTeleportToHouse={(houseId) => {
+            handleTeleportHouse(houseId);
+          }}
           onToggleEquip={handleToggleEquip}
           onUpgradeItem={(itemId) => engineRef.current?.upgradeEquipmentItem(itemId)}
           onClaimMission={(missionId) => engineRef.current?.claimMissionReward(missionId)}
@@ -2555,15 +2860,99 @@ export default function App() {
           hp={hud.hp}
           maxHp={hud.maxHp}
           stamina={hud.stamina}
+          activeHomeId={hud.activeHomeId ?? 'default'}
+          ownedHouses={hud.ownedHouses ?? []}
           onRest={() => engineRef.current?.restAtHome()}
           onOpenWardrobe={() => {
             setShowHomeModal(false);
             setShowInventory(true);
             engineRef.current?.setMode('paused');
           }}
+          onOpenTvCameras={() => {
+            setShowHomeModal(false);
+            engineRef.current?.setTvCameraChannel('master-gate');
+            setShowTvModal(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onOpenFridge={() => {
+            setShowHomeModal(false);
+            setShowFridgeModal(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onOpenGateGuards={() => {
+            setShowHomeModal(false);
+            setShowGateGuardModal(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onOpenRealEstateShop={() => {
+            setShowHomeModal(false);
+            setActiveShop({
+              shopType: 'houses',
+              npcNameAr: 'المهندس سامر',
+              buildingNameAr: 'المتجر',
+            });
+            engineRef.current?.setMode('paused');
+          }}
           onSaveProgress={() => performSave(false)}
           onClose={() => {
             setShowHomeModal(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showFridgeModal && (
+        <FridgeModal
+          hp={hud.hp}
+          maxHp={hud.maxHp}
+          inventory={hud.inventory}
+          onEatFromFridge={(itemId) => {
+            engineRef.current?.eatFoodFromFridge(itemId);
+            performSave(true, true);
+          }}
+          onClose={() => {
+            setShowFridgeModal(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showTvModal && (
+        <TvCameraModal
+          activeChannelId={hud.activeTvCameraId ?? 'master-gate'}
+          isSitting={Boolean(hud.isSitting)}
+          sittingFloor={hud.sittingFloor ?? null}
+          registerFeedCanvas={handleRegisterWatcherFeed}
+          onSelectChannel={(channelId) => {
+            engineRef.current?.setTvCameraChannel(channelId);
+          }}
+          onStandUp={() => {
+            engineRef.current?.standUpFromSofa();
+          }}
+          onClose={() => {
+            setShowTvModal(false);
+            engineRef.current?.setTvCameraChannel('watcher-auto');
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showGateGuardModal && (
+        <GateGuardModal
+          shadows={hud.shadows}
+          assignedGuardIds={hud.masterGateGuardShadowIds ?? [null, null]}
+          onAssignGuards={(slot0, slot1) => {
+            engineRef.current?.setMasterGateGuards(slot0, slot1);
+            performSave(true, true);
+          }}
+          onClose={() => {
+            setShowGateGuardModal(false);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
             }
@@ -2812,11 +3201,75 @@ export default function App() {
         />
       )}
 
+      {showCityConquestCommand && hud.cityConquest && (
+        <CityConquestCommandModal
+          conquest={hud.cityConquest}
+          shadows={hud.shadows}
+          onAssignShadowStation={(shadowId, station, targetX, targetZ) => {
+            engineRef.current?.assignConquestShadowStation(shadowId, station, targetX, targetZ);
+            performSave(true, true);
+          }}
+          onAssignAllShadowsStation={(station, targetX, targetZ) => {
+            engineRef.current?.assignAllConquestShadowsStation(station, targetX, targetZ);
+            performSave(true, true);
+          }}
+          onUnassignShadow={(shadowId) => {
+            engineRef.current?.unassignConquestShadow(shadowId);
+            performSave(true, true);
+          }}
+          onSetArmyFormation={(formation) => {
+            engineRef.current?.setConquestArmyFormation(formation);
+            performSave(true, true);
+          }}
+          onSetArmyOrder={(order, customTarget) => {
+            engineRef.current?.setConquestArmyOrder(order, customTarget);
+            performSave(true, true);
+          }}
+          onAssignArmyUnitStation={(unitId, station, targetX, targetZ) => {
+            engineRef.current?.assignConquestArmyUnitStation(unitId, station, targetX, targetZ);
+            performSave(true, true);
+          }}
+          onClose={() => {
+            setShowCityConquestCommand(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showCityConquestEconomy && hud.cityConquest && (
+        <CityConquestEconomyModal
+          conquest={hud.cityConquest}
+          onSetTaxRate={(rate) => {
+            engineRef.current?.setConquestTaxRate(rate);
+            performSave(true, true);
+          }}
+          onCollectTreasury={() => {
+            engineRef.current?.collectConquestTreasuryToCoins();
+            performSave(true, true);
+          }}
+          onUpgradePalace={() => {
+            engineRef.current?.upgradeConquestPalace();
+            performSave(true, true);
+          }}
+          onClose={() => {
+            setShowCityConquestEconomy(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
       {showMap && (
         <CityMapModal
           hud={hud}
           onTeleport={handleTeleport}
           onTeleportBuilding={handleTeleportBuilding}
+          onTeleportHouse={handleTeleportHouse}
+          onEnterCityConquest={handleEnterCityConquest}
+          onExitCityConquest={handleExitCityConquest}
           onClose={() => {
             setShowMap(false);
             if (screen === 'playing' && !isPaused) {

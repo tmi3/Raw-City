@@ -534,12 +534,135 @@ export interface SaveData {
   devCoinsClaimed?: boolean;
   voidSwordShopNotified?: boolean;
   randomGates?: RandomGateSaveState;
+  ownedHouses?: HouseId[];
+  activeHomeId?: ActiveHomeId;
+  masterGateGuardShadowIds?: [string | null, string | null];
+  cityConquest?: CityConquestSaveState;
   settings?: GameSettings;
   saveRevision?: number;
   playerId?: string;
   migratedFromLegacy?: boolean;
   pendingCloudSync?: boolean;
 }
+
+export type CityConquestArmyRole = 'knight' | 'archer' | 'elite' | 'soldier';
+export type CityConquestFormation = 'line' | 'wedge' | 'ring' | 'patrol';
+export type CityConquestArmyOrder =
+  | 'guard_palace'
+  | 'hold_walls'
+  | 'patrol_streets'
+  | 'follow_player'
+  | 'charge_target';
+export type CityConquestStationId =
+  | 'palace'
+  | 'north_wall'
+  | 'south_wall'
+  | 'east_wall'
+  | 'west_wall'
+  | 'towers'
+  | 'main_gate'
+  | 'plaza'
+  | 'follow_player'
+  | 'attack_mission';
+export type CityConquestTaxRate = 'low' | 'normal' | 'high';
+
+export interface CityConquestArmyUnitState {
+  id: string;
+  nameAr: string;
+  role: CityConquestArmyRole;
+  station: CityConquestStationId;
+  x: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+}
+
+export interface CityConquestShadowAssignment {
+  shadowId: string;
+  station: CityConquestStationId;
+  targetX: number;
+  targetZ: number;
+}
+
+export interface CityConquestSaveState {
+  conquered: boolean;
+  kingHp: number;
+  kingMaxHp: number;
+  palaceLevel: 1 | 2 | 3;
+  treasuryGold: number;
+  wood: number;
+  stone: number;
+  taxRate: CityConquestTaxRate;
+  economyLastTickAt: number;
+  armyFormation: CityConquestFormation;
+  armyOrder: CityConquestArmyOrder;
+  customTarget: { x: number; z: number } | null;
+  armyUnits: CityConquestArmyUnitState[];
+  shadowAssignments: CityConquestShadowAssignment[];
+}
+
+export interface CityConquestMapMarker {
+  id: string;
+  labelAr: string;
+  kind: 'player' | 'king' | 'army' | 'shadow' | 'boss_shadow';
+  roleOrRank: string;
+  station: CityConquestStationId;
+  x: number;
+  z: number;
+  hp?: number;
+  maxHp?: number;
+  isBossShadow?: boolean;
+}
+
+export interface CityConquestHudSnapshot {
+  inCityConquest: boolean;
+  conquered: boolean;
+  rulerTitleAr: string;
+  king: {
+    nameAr: string;
+    nameEn: string;
+    hp: number;
+    maxHp: number;
+    defeated: boolean;
+    phase: 1 | 2 | 3;
+    warningAr: string | null;
+  };
+  palaceLevel: 1 | 2 | 3;
+  treasuryGold: number;
+  wood: number;
+  stone: number;
+  taxRate: CityConquestTaxRate;
+  goldPerMin: number;
+  woodPerMin: number;
+  stonePerMin: number;
+  population: number;
+  armyAlive: number;
+  armyTotal: number;
+  armyFormation: CityConquestFormation;
+  armyOrder: CityConquestArmyOrder;
+  customTarget: { x: number; z: number } | null;
+  assignedShadowsCount: number;
+  bossShadowsAssignedCount: number;
+  armyUnits: CityConquestArmyUnitState[];
+  shadowAssignments: CityConquestShadowAssignment[];
+  mapMarkers: CityConquestMapMarker[];
+  currentRoomAr: string | null;
+}
+
+export type HouseId = 'medium-house' | 'master-house';
+export type ActiveHomeId = 'default' | HouseId;
+export type CityCameraChannelId =
+  | 'master-gate'
+  | 'sahat-al-yasmin'
+  | 'bab-al-salam'
+  | 'hama-norias'
+  | 'aleppo-citadel'
+  | 'al-jalaa'
+  | 'wall-north'
+  | 'wall-east'
+  | 'wall-south'
+  | 'wall-west'
+  | 'watcher-auto';
 
 export type RandomGateDifficulty = 'E' | 'C' | 'A' | 'S';
 
@@ -656,13 +779,18 @@ export interface FloatingDamageEvent {
   createdAt: number;
 }
 
-export type ShopType = 'food' | 'hoodie' | 'clothing' | 'shadows' | 'upgrade' | 'market';
+export type ShopType = 'food' | 'hoodie' | 'clothing' | 'shadows' | 'upgrade' | 'market' | 'houses';
 
 export type BuildingInteractionKind =
   | 'shop'
   | 'door'
   | 'home_bed'
   | 'home_storage'
+  | 'house_door_locked'
+  | 'master_sofa'
+  | 'master_tv'
+  | 'master_fridge'
+  | 'master_gate_guards'
   | 'shadow_evolution'
   | 'war_commander'
   | 'war_rebuild'
@@ -674,7 +802,13 @@ export type BuildingInteractionKind =
   | 'random_gate_enter'
   | 'random_gate_exit'
   | 'astral_arena_enter'
-  | 'astral_arena_exit';
+  | 'astral_arena_exit'
+  | 'city_conquest_enter'
+  | 'city_conquest_exit'
+  | 'city_conquest_throne'
+  | 'city_conquest_command_table'
+  | 'city_conquest_treasury'
+  | 'city_conquest_royal_bed';
 
 export interface ActivePromptInfo {
   id: string;
@@ -684,6 +818,10 @@ export interface ActivePromptInfo {
   shopType?: ShopType;
   buildingId?: string;
   npcId?: string;
+  houseId?: HouseId;
+  floorNumber?: 1 | 2;
+  sofaPos?: Vec3Tuple;
+  sofaYaw?: number;
 }
 
 export interface SpeechBubbleSnapshot {
@@ -917,4 +1055,13 @@ export interface HudSnapshot {
   infiniteCoins?: boolean;
   isOwnerAccount?: boolean;
   ownerGodMode?: boolean;
+  ownedHouses?: HouseId[];
+  activeHomeId?: ActiveHomeId;
+  masterGateGuardShadowIds?: [string | null, string | null];
+  isSitting?: boolean;
+  sittingFloor?: 1 | 2 | null;
+  activeTvCameraId?: CityCameraChannelId;
+  inCityConquest?: boolean;
+  cityConquest?: CityConquestHudSnapshot | null;
+  cityConquestBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
 }

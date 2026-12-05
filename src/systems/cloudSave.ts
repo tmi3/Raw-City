@@ -14,6 +14,7 @@ import {
   type FieldValue,
 } from 'firebase/firestore';
 import type {
+  CityConquestSaveState,
   GameSettings,
   KingdomDefenseSaveState,
   KingdomWarSaveState,
@@ -36,6 +37,7 @@ import {
 import {
   archiveLocalBackupSave,
   chooseSafestSave,
+  createDefaultCityConquestState,
   createDefaultKingdomDefenseState,
   createDefaultKingdomWarState,
   createFreshSave,
@@ -45,6 +47,7 @@ import {
   isForeignFirebaseUid,
   isUntouchedDefaultSave,
   loadSettings,
+  normalizeCityConquestState,
   normalizeSaveData,
   normalizeSettings,
   persistSaveData,
@@ -301,7 +304,20 @@ function boundKingdomDefense(raw: KingdomDefenseSaveState | undefined): Record<s
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
 }
 
-function boundRandomGates(raw: RandomGateSaveState | undefined): Record<string, unknown> {
+function boundCityConquest(raw: CityConquestSaveState | undefined): Record<string, unknown> {
+  const base = raw ? normalizeCityConquestState(raw) : createDefaultCityConquestState();
+  const bounded: CityConquestSaveState = {
+    ...base,
+    armyUnits: (base.armyUnits ?? []).slice(0, 30),
+    shadowAssignments: (base.shadowAssignments ?? []).slice(0, 40),
+  };
+  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+}
+
+function boundRandomGates(
+  raw: RandomGateSaveState | undefined,
+  cityConquest?: CityConquestSaveState,
+): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
     ...base,
@@ -313,7 +329,9 @@ function boundRandomGates(raw: RandomGateSaveState | undefined): Record<string, 
         }
       : null,
   };
-  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+  const out = stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+  out.__cityConquest = boundCityConquest(cityConquest);
+  return out;
 }
 
 function boundExtractionAttempts(raw: Record<string, number> | undefined): Record<string, number> {
@@ -352,6 +370,13 @@ const ASTRAL_KEY_CLEARS = 'astral-titan-clear-count';
 const ASTRAL_KEY_SAVED_HP = 'astral-titan-saved-hp';
 const LEGACY_ASTRAL_KEY_CLEARS = '__astral-titan-clear-count';
 const LEGACY_ASTRAL_KEY_SAVED_HP = '__astral-titan-saved-hp';
+
+const HOUSE_TOKEN_PREFIX = 'house:';
+const HOUSE_OWNED_MEDIUM = 'house:owned:medium-house';
+const HOUSE_OWNED_MASTER = 'house:owned:master-house';
+const HOUSE_ACTIVE_PREFIX = 'house:active:';
+const HOUSE_GUARD0_PREFIX = 'house:guard0:';
+const HOUSE_GUARD1_PREFIX = 'house:guard1:';
 
 /**
  * Builds the exact mutable Firestore payload adhering strictly to
@@ -435,11 +460,22 @@ export function buildMutableCloudSavePayload(
     unlockedAchievements: normalizeStrList(normalized.unlockedAchievements, 100),
     claimedBossShardRewardIds: normalizeStrList(
       [
-        ...(normalized.claimedBossShardRewardIds ?? []).filter((id) => !ALL_ASTRAL_FLAG_IDS.has(id)),
+        ...(normalized.claimedBossShardRewardIds ?? []).filter(
+          (id) => !ALL_ASTRAL_FLAG_IDS.has(id) && !id.startsWith(HOUSE_TOKEN_PREFIX),
+        ),
         ...(normalized.astralTitanDefeated ? [ASTRAL_FLAG_DEFEATED] : []),
         ...(normalized.astralTitanRewardClaimed ? [ASTRAL_FLAG_REWARD] : []),
         ...(normalized.astralTitanShadowExtracted ? [ASTRAL_FLAG_EXTRACTED] : []),
         ...(normalized.astralTitanPortalUnlocked ? [ASTRAL_FLAG_PORTAL] : []),
+        ...(normalized.ownedHouses?.includes('medium-house') ? [HOUSE_OWNED_MEDIUM] : []),
+        ...(normalized.ownedHouses?.includes('master-house') ? [HOUSE_OWNED_MASTER] : []),
+        ...(normalized.activeHomeId ? [`${HOUSE_ACTIVE_PREFIX}${normalized.activeHomeId}`] : []),
+        ...(normalized.masterGateGuardShadowIds?.[0]
+          ? [`${HOUSE_GUARD0_PREFIX}${normalized.masterGateGuardShadowIds[0]}`]
+          : []),
+        ...(normalized.masterGateGuardShadowIds?.[1]
+          ? [`${HOUSE_GUARD1_PREFIX}${normalized.masterGateGuardShadowIds[1]}`]
+          : []),
       ],
       250,
     ),
@@ -483,7 +519,7 @@ export function buildMutableCloudSavePayload(
     ),
     kingdomWar: boundKingdomWar(normalized.kingdomWar),
     kingdomDefense: boundKingdomDefense(normalized.kingdomDefense),
-    randomGates: boundRandomGates(normalized.randomGates),
+    randomGates: boundRandomGates(normalized.randomGates, normalized.cityConquest),
   };
 }
 
@@ -627,8 +663,35 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
     equippedShadowId: (rawDoc.equippedShadowId as string | null) ?? null,
     shadowShards: rawDoc.shadowShards as number,
     claimedBossShardRewardIds: Array.isArray(rawDoc.claimedBossShardRewardIds)
-      ? (rawDoc.claimedBossShardRewardIds as string[]).filter((id) => !ALL_ASTRAL_FLAG_IDS.has(id))
+      ? (rawDoc.claimedBossShardRewardIds as string[]).filter(
+          (id) => !ALL_ASTRAL_FLAG_IDS.has(id) && !id.startsWith(HOUSE_TOKEN_PREFIX),
+        )
       : undefined,
+    ownedHouses: Array.isArray(rawDoc.claimedBossShardRewardIds)
+      ? [
+          ...((rawDoc.claimedBossShardRewardIds as string[]).includes(HOUSE_OWNED_MEDIUM)
+            ? (['medium-house'] as const)
+            : []),
+          ...((rawDoc.claimedBossShardRewardIds as string[]).includes(HOUSE_OWNED_MASTER)
+            ? (['master-house'] as const)
+            : []),
+        ]
+      : undefined,
+    activeHomeId: (() => {
+      if (!Array.isArray(rawDoc.claimedBossShardRewardIds)) return undefined;
+      const tok = (rawDoc.claimedBossShardRewardIds as string[]).find((id) =>
+        typeof id === 'string' && id.startsWith(HOUSE_ACTIVE_PREFIX),
+      );
+      const val = tok ? tok.slice(HOUSE_ACTIVE_PREFIX.length) : undefined;
+      return val === 'medium-house' || val === 'master-house' || val === 'default' ? val : undefined;
+    })(),
+    masterGateGuardShadowIds: (() => {
+      if (!Array.isArray(rawDoc.claimedBossShardRewardIds)) return undefined;
+      const list = rawDoc.claimedBossShardRewardIds as string[];
+      const g0 = list.find((id) => typeof id === 'string' && id.startsWith(HOUSE_GUARD0_PREFIX))?.slice(HOUSE_GUARD0_PREFIX.length) ?? null;
+      const g1 = list.find((id) => typeof id === 'string' && id.startsWith(HOUSE_GUARD1_PREFIX))?.slice(HOUSE_GUARD1_PREFIX.length) ?? null;
+      return [g0, g1] as [string | null, string | null];
+    })(),
     bossRewardRunSeq:
       typeof flags.bossRewardRunSeq === 'number'
         ? flags.bossRewardRunSeq
@@ -653,7 +716,22 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
     kingdomDefense: rawDoc.kingdomDefense as KingdomDefenseSaveState,
     devCoinsClaimed: Boolean(flags.devCoinsClaimed ?? rawDoc.devCoinsClaimed),
     voidSwordShopNotified: Boolean(flags.voidSwordShopNotified ?? rawDoc.voidSwordShopNotified),
-    randomGates: rawDoc.randomGates as RandomGateSaveState,
+    randomGates: (() => {
+      if (!rawDoc.randomGates || typeof rawDoc.randomGates !== 'object') return undefined;
+      const clone = { ...(rawDoc.randomGates as Record<string, unknown>) };
+      delete clone.__cityConquest;
+      return clone as unknown as RandomGateSaveState;
+    })(),
+    cityConquest: (() => {
+      if (rawDoc.cityConquest && typeof rawDoc.cityConquest === 'object') {
+        return rawDoc.cityConquest as CityConquestSaveState;
+      }
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg && rg.__cityConquest && typeof rg.__cityConquest === 'object') {
+        return rg.__cityConquest as CityConquestSaveState;
+      }
+      return undefined;
+    })(),
     ...(rawDoc.settings && typeof rawDoc.settings === 'object'
       ? { settings: normalizeSettings(rawDoc.settings) }
       : {}),

@@ -4,15 +4,19 @@ import {
   Clock,
   Code2,
   Coins,
+  Compass,
   Crown,
   DoorOpen,
   Eye,
   Ghost,
   Hammer,
   Heart,
+  Home,
+  Lock,
   Map,
   Menu,
   MessageSquare,
+  Mountain,
   PackageOpen,
   Pause,
   Play,
@@ -20,9 +24,12 @@ import {
   Settings,
   Shield,
   ShieldOff,
+  Snowflake,
   Sparkles,
   Store,
   Sword,
+  Trees,
+  Tv,
   Wind,
   Zap,
 } from 'lucide-react';
@@ -73,10 +80,16 @@ interface GameHUDProps {
   onStopKingdomAttack?: () => void;
   onResumeKingdomAttack?: () => void;
   onOpenSurveillance?: () => void;
+  onOpenTvFromSofa?: () => void;
+  onStandUpFromSofa?: () => void;
   worldModeLabel?: string | null;
   isCloudSignedIn?: boolean;
   onOpenDeveloperStudio?: () => void;
   onOpenOwnerAdmin?: () => void;
+  onEnterCityConquest?: () => void;
+  onExitCityConquest?: () => void;
+  onOpenCityConquestCommand?: () => void;
+  onOpenCityConquestEconomy?: () => void;
 }
 
 const GameHUDInner: React.FC<GameHUDProps> = ({
@@ -109,10 +122,15 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onStopKingdomAttack,
   onResumeKingdomAttack,
   onOpenSurveillance,
+  onOpenTvFromSofa,
+  onStandUpFromSofa,
   worldModeLabel,
   isCloudSignedIn = false,
   onOpenDeveloperStudio,
   onOpenOwnerAdmin,
+  onExitCityConquest,
+  onOpenCityConquestCommand,
+  onOpenCityConquestEconomy,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -290,6 +308,37 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </span>
                 <span className="text-[10px] font-mono-tabular whitespace-nowrap opacity-90">
                   {hud.randomGate.distanceMeters}م
+                </span>
+              </div>
+            )}
+
+          {!hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inCityConquest &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.cityConquestBeaconScreen && (
+              <div
+                data-testid="city-conquest-beacon-marker"
+                style={{
+                  left: `${hud.cityConquestBeaconScreen.x}px`,
+                  top: `${hud.cityConquestBeaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_18px_rgba(245,158,11,0.45)] ${
+                  hud.cityConquestBeaconScreen.onScreen
+                    ? 'bg-[#1c1306]/92 border-[#fbbf24]/85 text-[#fef3c7]'
+                    : 'bg-[#1c1306]/86 border-[#d97706]/65 text-[#fde68a] opacity-90'
+                }`}
+              >
+                <Crown className="w-3 h-3 text-[#fbbf24] shrink-0" />
+                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                  CITY CONQUEST
+                </span>
+                <span className="text-[10px] font-mono-tabular text-[#fef08a] whitespace-nowrap">
+                  {hud.cityConquestBeaconScreen.distance}م
                 </span>
               </div>
             )}
@@ -562,10 +611,90 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </div>
               )}
 
+              {/* CITY CONQUEST Sovereign Resources & Command Strip */}
+              {hud.inCityConquest && hud.cityConquest && (
+                <div className="pointer-events-auto flex flex-col gap-1.5 w-[176px] sm:w-[220px]">
+                  <div className="px-2.5 py-1.5 rounded-md bg-[#1a130b]/88 border border-[#fbbf24]/50 flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-extrabold">
+                      <span className="flex items-center gap-1 text-[#fbbf24] truncate">
+                        <Crown className="w-3 h-3 shrink-0" />
+                        <span>
+                          {hud.cityConquest.conquered ? 'الملك الحاكم' : 'CITY CONQUEST'}
+                        </span>
+                      </span>
+                      <span className="text-[9px] font-mono-tabular text-[#fde68a] shrink-0">
+                        قصر م{hud.cityConquest.palaceLevel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1 text-[9px] font-mono-tabular leading-none pt-0.5">
+                      <span className="flex items-center gap-0.5 text-[#fde047]" title="ذهب الخزينة">
+                        <Coins className="w-2.5 h-2.5 shrink-0" />
+                        <span className="truncate">{hud.cityConquest.treasuryGold.toLocaleString('en-US')}</span>
+                      </span>
+                      <span className="flex items-center gap-0.5 text-[#86efac]" title="الخشب">
+                        <Trees className="w-2.5 h-2.5 shrink-0" />
+                        <span className="truncate">{hud.cityConquest.wood.toLocaleString('en-US')}</span>
+                      </span>
+                      <span className="flex items-center gap-0.5 text-[#cbd5e1]" title="الحجر">
+                        <Mountain className="w-2.5 h-2.5 shrink-0" />
+                        <span className="truncate">{hud.cityConquest.stone.toLocaleString('en-US')}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[9px] text-[#d6ccb9] pt-0.5">
+                      <span className="flex items-center gap-1">
+                        <Shield className="w-2.5 h-2.5 text-[#fbbf24]" />
+                        <span>
+                          الجيش {hud.cityConquest.armyAlive}/{hud.cityConquest.armyTotal}
+                        </span>
+                      </span>
+                      <span className="font-mono-tabular text-[#c4b5fd]">
+                        الظلال {hud.cityConquest.assignedShadowsCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {!isMobileMode && onOpenCityConquestCommand && (
+                      <button
+                        type="button"
+                        onClick={onOpenCityConquestCommand}
+                        className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#261a0a]/90 hover:bg-[#382710] border border-[#fbbf24]/60 text-[10px] font-bold text-[#fef3c7] cursor-pointer transition-colors"
+                      >
+                        <Compass className="w-3 h-3 text-[#fbbf24]" />
+                        <span>القيادة</span>
+                      </button>
+                    )}
+                    {!isMobileMode && onOpenCityConquestEconomy && (
+                      <button
+                        type="button"
+                        onClick={onOpenCityConquestEconomy}
+                        className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#0f2217]/90 hover:bg-[#173322] border border-[#4ade80]/55 text-[10px] font-bold text-[#dcfce7] cursor-pointer transition-colors"
+                      >
+                        <Coins className="w-3 h-3 text-[#4ade80]" />
+                        <span>الاقتصاد</span>
+                      </button>
+                    )}
+                    {onExitCityConquest && (
+                      <button
+                        type="button"
+                        onClick={onExitCityConquest}
+                        className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#1b1713]/90 hover:bg-[#29221c] border border-[#38bdf8]/50 text-[10px] font-bold text-[#bae6fd] cursor-pointer transition-colors"
+                      >
+                        <DoorOpen className="w-3 h-3 text-[#38bdf8]" />
+                        <span>RAW CITY</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Permanent Kingdom Wall Surveillance & Defense Chip (click or press N) */}
               {!hud.inBossArena &&
                 !hud.inSecondBossWorld &&
                 !hud.inRandomGateWorld &&
+                !hud.inCityConquest &&
                 hud.kingdomDefense &&
                 onOpenSurveillance && (
                 <button
@@ -927,8 +1056,68 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               </div>
             )}
 
+            {/* CITY CONQUEST Sovereign King Boss Health Bar (50,000,000 HP) */}
+            {hud.inCityConquest &&
+              hud.cityConquest &&
+              !hud.cityConquest.conquered &&
+              !hud.cityConquest.king.defeated && (() => {
+                const king = hud.cityConquest.king;
+                const kingPct = Math.max(0, Math.min(100, (king.hp / Math.max(1, king.maxHp)) * 100));
+                return (
+                  <div
+                    data-testid="city-conquest-king-bar"
+                    className="w-64 sm:w-88 flex flex-col gap-1 items-center"
+                  >
+                    <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                      <span className="font-extrabold text-[#fef3c7] flex items-center gap-1 truncate">
+                        <Crown className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
+                        <span className="truncate">
+                          {king.nameAr} · المرحلة {king.phase}
+                        </span>
+                      </span>
+                      <span className="font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                        {king.hp.toLocaleString('en-US')}/{king.maxHp.toLocaleString('en-US')}
+                      </span>
+                    </div>
+                    <div className="relative w-full h-2.5 bg-[#1b1207]/95 border border-[#fbbf24]/70 rounded-full overflow-hidden shadow-[0_0_16px_rgba(245,158,11,0.45)]">
+                      <div
+                        className={`h-full transition-all duration-200 ${
+                          king.phase === 3
+                            ? 'bg-gradient-to-l from-[#ef4444] via-[#f59e0b] to-[#fbbf24]'
+                            : king.phase === 2
+                              ? 'bg-gradient-to-l from-[#f97316] to-[#fbbf24]'
+                              : 'bg-gradient-to-l from-[#d97706] to-[#fde047]'
+                        }`}
+                        style={{ width: `${kingPct}%` }}
+                      />
+                      <div className="absolute top-0 bottom-0 left-[60%] w-[1.5px] bg-[#fffbeb]/70 pointer-events-none" />
+                      <div className="absolute top-0 bottom-0 left-[25%] w-[1.5px] bg-[#fca5a5]/85 pointer-events-none" />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
+                      <span className="px-2 py-0.5 rounded bg-[#1b1309]/88 border border-[#fbbf24]/35 text-[#fde68a] font-bold">
+                        الجيش الملكي: {hud.cityConquest.armyAlive}/{hud.cityConquest.armyTotal}
+                      </span>
+                      {king.warningAr && (
+                        <span className="px-2.5 py-0.5 rounded bg-[#2c0d0e]/92 border border-[#ef4444]/70 text-[#fecaca] font-extrabold">
+                          {king.warningAr}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+            {hud.inCityConquest &&
+              hud.cityConquest?.conquered &&
+              hud.cityConquest.currentRoomAr && (
+                <div className="px-3 py-1 rounded-md bg-[#1b1409]/90 border border-[#fbbf24]/55 text-[11px] font-extrabold text-[#fef3c7] flex items-center gap-1.5 shadow-lg">
+                  <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  <span>داخل القصر الملكي: {hud.cityConquest.currentRoomAr}</span>
+                </div>
+              )}
+
             {/* Kingdom War Compact Top Status */}
-            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && hud.kingdomWar && (
+            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inCityConquest && hud.kingdomWar && (
               <div className="flex flex-col items-center gap-1 max-w-[92vw]">
                 {hud.kingdomWar.phase === 'countdown' && hud.kingdomWar.level5AttackTriggered && (
                   <div className="px-3 py-1.5 rounded-lg bg-[#1c0f12]/90 border border-[#ef4444]/55 flex flex-wrap items-center justify-center gap-2 text-[11px] shadow-lg">
@@ -1258,6 +1447,31 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               </button>
             )}
 
+            {hud.isSitting && (
+              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 mb-0.5">
+                {onOpenTvFromSofa && (
+                  <button
+                    type="button"
+                    onClick={onOpenTvFromSofa}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0d2238]/95 hover:bg-[#133252] border border-[#38bdf8]/75 text-xs font-extrabold text-[#e0f2fe] shadow-[0_0_16px_rgba(56,189,248,0.35)] cursor-pointer transition-colors"
+                  >
+                    <Tv className="w-3.5 h-3.5 text-[#38bdf8]" />
+                    <span>فتح كاميرات المدينة (F)</span>
+                  </button>
+                )}
+                {onStandUpFromSofa && (
+                  <button
+                    type="button"
+                    onClick={onStandUpFromSofa}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1c1814]/95 hover:bg-[#2a231c] border border-[#d4a359]/65 text-xs font-extrabold text-[#fde68a] cursor-pointer transition-colors"
+                  >
+                    <Home className="w-3.5 h-3.5 text-[#d4a359]" />
+                    <span>النهوض عن الكنبة</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {hud.activePrompt &&
               !hud.nearShadowRemnant &&
               !(hud.nearStarterChest && !hud.starterChestClaimed) &&
@@ -1278,10 +1492,25 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                             ? 'bg-[#230e19]/95 hover:bg-[#331324] border border-[#fb7185]/80 text-[#ffe4e6] shadow-[0_0_18px_rgba(251,113,133,0.35)]'
                             : hud.activePrompt.kind === 'shadow_evolution'
                               ? 'bg-[#1a1030]/92 hover:bg-[#261645] border border-[#c084fc]/70'
-                              : hud.activePrompt.kind === 'war_commander' ||
-                                  hud.activePrompt.kind === 'war_rebuild'
-                                ? 'bg-[#1d1610]/94 hover:bg-[#2a2016] border border-[#facc15]/65'
-                                : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
+                              : hud.activePrompt.kind === 'master_tv' ||
+                                  hud.activePrompt.kind === 'master_fridge'
+                                ? 'bg-[#0d1f33]/94 hover:bg-[#14304f] border border-[#38bdf8]/75 text-[#e0f2fe]'
+                                : hud.activePrompt.kind === 'master_gate_guards'
+                                  ? 'bg-[#1a1033]/94 hover:bg-[#26174a] border border-[#a855f7]/75 text-[#f3e8ff]'
+                                  : hud.activePrompt.kind === 'house_door_locked'
+                                    ? 'bg-[#261318]/94 hover:bg-[#361a21] border border-[#fb7185]/70 text-[#ffe4e6]'
+                                    : hud.activePrompt.kind === 'war_commander' ||
+                                        hud.activePrompt.kind === 'war_rebuild'
+                                      ? 'bg-[#1d1610]/94 hover:bg-[#2a2016] border border-[#facc15]/65'
+                                      : hud.activePrompt.kind === 'city_conquest_enter' ||
+                                          hud.activePrompt.kind === 'city_conquest_throne' ||
+                                          hud.activePrompt.kind === 'city_conquest_command_table' ||
+                                          hud.activePrompt.kind === 'city_conquest_treasury' ||
+                                          hud.activePrompt.kind === 'city_conquest_royal_bed'
+                                        ? 'bg-[#21170a]/95 hover:bg-[#31220e] border border-[#fbbf24]/75 text-[#fef3c7]'
+                                        : hud.activePrompt.kind === 'city_conquest_exit'
+                                          ? 'bg-[#131d2b]/95 hover:bg-[#1a283c] border border-[#38bdf8]/75 text-[#e0f2fe]'
+                                          : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
                   }`}
                 >
                   {hud.activePrompt.kind === 'shop' ? (
@@ -1308,6 +1537,27 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <Shield className="w-3.5 h-3.5 text-[#facc15]" />
                   ) : hud.activePrompt.kind === 'war_rebuild' ? (
                     <Hammer className="w-3.5 h-3.5 text-[#facc15]" />
+                  ) : hud.activePrompt.kind === 'master_tv' ? (
+                    <Tv className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  ) : hud.activePrompt.kind === 'master_fridge' ? (
+                    <Snowflake className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  ) : hud.activePrompt.kind === 'master_sofa' ? (
+                    <Home className="w-3.5 h-3.5 text-[#d4a359]" />
+                  ) : hud.activePrompt.kind === 'master_gate_guards' ? (
+                    <Shield className="w-3.5 h-3.5 text-[#c084fc]" />
+                  ) : hud.activePrompt.kind === 'house_door_locked' ? (
+                    <Lock className="w-3.5 h-3.5 text-[#fb7185]" />
+                  ) : hud.activePrompt.kind === 'city_conquest_enter' ||
+                      hud.activePrompt.kind === 'city_conquest_throne' ? (
+                    <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  ) : hud.activePrompt.kind === 'city_conquest_command_table' ? (
+                    <Compass className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  ) : hud.activePrompt.kind === 'city_conquest_treasury' ? (
+                    <Coins className="w-3.5 h-3.5 text-[#4ade80]" />
+                  ) : hud.activePrompt.kind === 'city_conquest_royal_bed' ? (
+                    <Home className="w-3.5 h-3.5 text-[#fde68a]" />
+                  ) : hud.activePrompt.kind === 'city_conquest_exit' ? (
+                    <DoorOpen className="w-3.5 h-3.5 text-[#38bdf8]" />
                   ) : (
                     <DoorOpen className="w-3.5 h-3.5 text-[#d4a359]" />
                   )}
@@ -1414,6 +1664,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {!isMobileMode &&
               !hud.inBossArena &&
               !hud.inSecondBossWorld &&
+              !hud.inCityConquest &&
               hud.kingdomWar &&
               onSetWarGuardOrder && (
               <div className="pointer-events-auto fixed bottom-2.5 right-2.5 z-10 flex items-center gap-1">
@@ -1500,6 +1751,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
 
               {!hud.inBossArena &&
                 !hud.inSecondBossWorld &&
+                !hud.inCityConquest &&
                 hud.kingdomWar &&
                 (hud.kingdomWar.phase === 'countdown' ||
                   hud.kingdomWar.phase === 'attack_active' ||

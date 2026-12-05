@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Ghost, PackageOpen, Shield, Sparkles, Sword, Wind, Zap } from 'lucide-react';
+import { Coins, Compass, Ghost, PackageOpen, Shield, Sparkles, Sword, Wind, Zap } from 'lucide-react';
 import { HudSnapshot } from '../types/game';
 
 interface MobileControlsProps {
@@ -15,6 +15,8 @@ interface MobileControlsProps {
   onInteract: () => void;
   onOpenShadows: () => void;
   onQuickSummonShadow: () => void;
+  onOpenCityConquestCommand?: () => void;
+  onOpenCityConquestEconomy?: () => void;
 }
 
 const MobileControlsInner: React.FC<MobileControlsProps> = ({
@@ -30,6 +32,8 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
   onInteract,
   onOpenShadows,
   onQuickSummonShadow,
+  onOpenCityConquestCommand,
+  onOpenCityConquestEconomy,
 }) => {
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const joyPointerId = useRef<number | null>(null);
@@ -152,12 +156,24 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                   ? 'دخول البوابة'
                   : hud.activePrompt?.kind === 'random_gate_enter'
                     ? 'دخول البوابة'
-                    : hud.activePrompt?.kind === 'arena_exit' ||
-                        hud.activePrompt?.kind === 'second_arena_exit' ||
-                        hud.activePrompt?.kind === 'astral_arena_exit' ||
-                        hud.activePrompt?.kind === 'random_gate_exit'
-                      ? 'خروج'
-                      : 'تفاعل';
+                    : hud.activePrompt?.kind === 'city_conquest_enter'
+                      ? 'دخول الغزو'
+                      : hud.activePrompt?.kind === 'city_conquest_exit'
+                        ? 'RAW CITY'
+                        : hud.activePrompt?.kind === 'city_conquest_throne'
+                          ? 'العرش والقيادة'
+                          : hud.activePrompt?.kind === 'city_conquest_command_table'
+                            ? 'خريطة القيادة'
+                            : hud.activePrompt?.kind === 'city_conquest_treasury'
+                              ? 'خزينة القصر'
+                              : hud.activePrompt?.kind === 'city_conquest_royal_bed'
+                                ? 'استراحة 100%'
+                                : hud.activePrompt?.kind === 'arena_exit' ||
+                                    hud.activePrompt?.kind === 'second_arena_exit' ||
+                                    hud.activePrompt?.kind === 'astral_arena_exit' ||
+                                    hud.activePrompt?.kind === 'random_gate_exit'
+                                  ? 'خروج'
+                                  : 'تفاعل';
   const cdReady = hud.abilityCooldownRemaining <= 0.05;
   const hoodieAbilityActive = hud.isGuardianAnimeComboActive || hud.isGuardianThunderActive;
   const guardianComboReady =
@@ -231,6 +247,31 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
         )}
 
         <div className="flex items-end gap-1.5">
+          {hud.inCityConquest && (onOpenCityConquestCommand || onOpenCityConquestEconomy) && (
+            <div className="flex flex-col gap-1.5 items-center">
+              {onOpenCityConquestCommand && (
+                <button
+                  onClick={onOpenCityConquestCommand}
+                  aria-label="خريطة القيادة"
+                  className="w-11 h-11 rounded-full bg-[#241a0b]/90 active:bg-[#382811] border border-[#fbbf24]/65 text-[#fef3c7] flex flex-col items-center justify-center shadow-md active:scale-95 transition-transform"
+                >
+                  <Compass className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  <span className="text-[7px] font-bold leading-none mt-0.5">القيادة</span>
+                </button>
+              )}
+              {onOpenCityConquestEconomy && (
+                <button
+                  onClick={onOpenCityConquestEconomy}
+                  aria-label="اقتصاد القصر"
+                  className="w-11 h-11 rounded-full bg-[#102418]/90 active:bg-[#173623] border border-[#4ade80]/60 text-[#dcfce7] flex flex-col items-center justify-center shadow-md active:scale-95 transition-transform"
+                >
+                  <Coins className="w-3.5 h-3.5 text-[#4ade80]" />
+                  <span className="text-[7px] font-bold leading-none mt-0.5">الاقتصاد</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Shadow Controls Column */}
           <div className="flex flex-col gap-1.5 items-center">
             <button

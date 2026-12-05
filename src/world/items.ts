@@ -1398,6 +1398,7 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
     SHAWARMA_ID,
     QAMAR_DRINK_ID,
   ],
+  houses: [],
 };
 
 function isStackableResourceCategory(category: GameItem['category']): boolean {

@@ -1,7 +1,17 @@
 import {
+  ActiveHomeId,
+  CityConquestArmyOrder,
+  CityConquestArmyRole,
+  CityConquestArmyUnitState,
+  CityConquestFormation,
+  CityConquestSaveState,
+  CityConquestShadowAssignment,
+  CityConquestStationId,
+  CityConquestTaxRate,
   GameItem,
   GameSettings,
   GuardOrder,
+  HouseId,
   KingdomDefenseSaveState,
   KingdomDefenseWallSide,
   KingdomWarPhase,
@@ -159,6 +169,71 @@ export function createDefaultKingdomDefenseState(): KingdomDefenseSaveState {
   };
 }
 
+export const CITY_CONQUEST_KING_MAX_HP = 50_000_000;
+
+export function createDefaultCityConquestArmyUnits(): CityConquestArmyUnitState[] {
+  const units: CityConquestArmyUnitState[] = [];
+  const roles: Array<{
+    role: CityConquestArmyRole;
+    nameAr: string;
+    count: number;
+    hp: number;
+    station: CityConquestStationId;
+  }> = [
+    { role: 'elite', nameAr: 'حارس نخبة ملكي', count: 4, hp: 3200, station: 'palace' },
+    { role: 'knight', nameAr: 'فارس القصر', count: 5, hp: 2200, station: 'plaza' },
+    { role: 'archer', nameAr: 'رامي الأبراج', count: 6, hp: 1400, station: 'towers' },
+    { role: 'soldier', nameAr: 'جندي الحامية', count: 5, hp: 1650, station: 'main_gate' },
+  ];
+  let seq = 1;
+  for (const grp of roles) {
+    for (let i = 0; i < grp.count; i++) {
+      const spread = (i - (grp.count - 1) * 0.5) * 6.5;
+      const baseZ =
+        grp.station === 'palace'
+          ? -30
+          : grp.station === 'plaza'
+            ? -8
+            : grp.station === 'towers'
+              ? i % 2 === 0
+                ? -56
+                : 56
+              : 48;
+      const baseX = grp.station === 'towers' ? (i < 3 ? -56 : 56) : spread;
+      units.push({
+        id: `cc-army-${grp.role}-${seq++}`,
+        nameAr: `${grp.nameAr} ${i + 1}`,
+        role: grp.role,
+        station: grp.station,
+        x: Number(baseX.toFixed(2)),
+        z: Number(baseZ.toFixed(2)),
+        hp: grp.hp,
+        maxHp: grp.hp,
+      });
+    }
+  }
+  return units;
+}
+
+export function createDefaultCityConquestState(nowMs = Date.now()): CityConquestSaveState {
+  return {
+    conquered: false,
+    kingHp: CITY_CONQUEST_KING_MAX_HP,
+    kingMaxHp: CITY_CONQUEST_KING_MAX_HP,
+    palaceLevel: 1,
+    treasuryGold: 5000,
+    wood: 250,
+    stone: 250,
+    taxRate: 'normal',
+    economyLastTickAt: nowMs,
+    armyFormation: 'line',
+    armyOrder: 'guard_palace',
+    customTarget: null,
+    armyUnits: createDefaultCityConquestArmyUnits(),
+    shadowAssignments: [],
+  };
+}
+
 export function createFreshSave(): SaveData {
   const starters = createCanonicalStarterShadows();
   return {
@@ -220,6 +295,10 @@ export function createFreshSave(): SaveData {
     devCoinsClaimed: false,
     voidSwordShopNotified: false,
     randomGates: createDefaultRandomGateState(),
+    ownedHouses: [],
+    activeHomeId: 'default',
+    masterGateGuardShadowIds: [null, null],
+    cityConquest: createDefaultCityConquestState(),
   };
 }
 
@@ -1021,6 +1100,129 @@ function normalizeKingdomDefenseState(raw: unknown): KingdomDefenseSaveState {
   };
 }
 
+const VALID_CC_ROLES = new Set<CityConquestArmyRole>(['knight', 'archer', 'elite', 'soldier']);
+const VALID_CC_FORMATIONS = new Set<CityConquestFormation>(['line', 'wedge', 'ring', 'patrol']);
+const VALID_CC_ORDERS = new Set<CityConquestArmyOrder>([
+  'guard_palace',
+  'hold_walls',
+  'patrol_streets',
+  'follow_player',
+  'charge_target',
+]);
+const VALID_CC_STATIONS = new Set<CityConquestStationId>([
+  'palace',
+  'north_wall',
+  'south_wall',
+  'east_wall',
+  'west_wall',
+  'towers',
+  'main_gate',
+  'plaza',
+  'follow_player',
+  'attack_mission',
+]);
+const VALID_CC_TAX = new Set<CityConquestTaxRate>(['low', 'normal', 'high']);
+
+export function normalizeCityConquestState(raw: unknown): CityConquestSaveState {
+  const def = createDefaultCityConquestState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const r = raw as Partial<CityConquestSaveState>;
+  const conquered = Boolean(r.conquered);
+  const kingMaxHp = CITY_CONQUEST_KING_MAX_HP;
+  const rawKingHp =
+    typeof r.kingHp === 'number' && Number.isFinite(r.kingHp)
+      ? Math.max(0, Math.min(kingMaxHp, Math.round(r.kingHp)))
+      : conquered
+        ? 0
+        : kingMaxHp;
+  const kingHp = conquered ? 0 : rawKingHp;
+  const palaceLevel: 1 | 2 | 3 = r.palaceLevel === 3 ? 3 : r.palaceLevel === 2 ? 2 : 1;
+
+  const armyUnits: CityConquestArmyUnitState[] =
+    Array.isArray(r.armyUnits) && r.armyUnits.length > 0
+      ? r.armyUnits
+          .filter((u): u is CityConquestArmyUnitState => Boolean(u && typeof u === 'object'))
+          .slice(0, 30)
+          .map((u, idx) => {
+            const role: CityConquestArmyRole = VALID_CC_ROLES.has(u.role) ? u.role : 'soldier';
+            const station: CityConquestStationId = VALID_CC_STATIONS.has(u.station)
+              ? u.station
+              : 'palace';
+            const maxHp = Math.max(100, Math.round(numOr(u.maxHp, 1600)));
+            const hp = Math.max(0, Math.min(maxHp, Math.round(numOr(u.hp, maxHp))));
+            return {
+              id: typeof u.id === 'string' && u.id.length > 0 ? u.id.slice(0, 64) : `cc-army-${idx + 1}`,
+              nameAr: typeof u.nameAr === 'string' && u.nameAr.length > 0 ? u.nameAr.slice(0, 64) : 'مقاتل ملكي',
+              role,
+              station,
+              x: Math.max(-78, Math.min(78, numOr(u.x, 0))),
+              z: Math.max(-78, Math.min(78, numOr(u.z, 0))),
+              hp,
+              maxHp,
+            };
+          })
+      : def.armyUnits;
+
+  const seenShadows = new Set<string>();
+  const shadowAssignments: CityConquestShadowAssignment[] = Array.isArray(r.shadowAssignments)
+    ? r.shadowAssignments
+        .filter((sa): sa is CityConquestShadowAssignment => Boolean(sa && typeof sa === 'object'))
+        .filter((sa) => {
+          if (typeof sa.shadowId !== 'string' || sa.shadowId.length === 0 || seenShadows.has(sa.shadowId)) {
+            return false;
+          }
+          seenShadows.add(sa.shadowId);
+          return true;
+        })
+        .slice(0, 40)
+        .map((sa) => ({
+          shadowId: sa.shadowId.slice(0, 128),
+          station: VALID_CC_STATIONS.has(sa.station) ? sa.station : 'palace',
+          targetX: Math.max(-78, Math.min(78, numOr(sa.targetX, 0))),
+          targetZ: Math.max(-78, Math.min(78, numOr(sa.targetZ, 0))),
+        }))
+    : [];
+
+  const customTarget =
+    r.customTarget &&
+    typeof r.customTarget === 'object' &&
+    typeof r.customTarget.x === 'number' &&
+    typeof r.customTarget.z === 'number' &&
+    Number.isFinite(r.customTarget.x) &&
+    Number.isFinite(r.customTarget.z)
+      ? {
+          x: Math.max(-76, Math.min(76, Number(r.customTarget.x.toFixed(2)))),
+          z: Math.max(-76, Math.min(76, Number(r.customTarget.z.toFixed(2)))),
+        }
+      : null;
+
+  return {
+    conquered,
+    kingHp,
+    kingMaxHp,
+    palaceLevel,
+    treasuryGold: Math.max(0, Math.round(numOr(r.treasuryGold, def.treasuryGold))),
+    wood: Math.max(0, Math.round(numOr(r.wood, def.wood))),
+    stone: Math.max(0, Math.round(numOr(r.stone, def.stone))),
+    taxRate: VALID_CC_TAX.has(r.taxRate as CityConquestTaxRate)
+      ? (r.taxRate as CityConquestTaxRate)
+      : 'normal',
+    economyLastTickAt:
+      typeof r.economyLastTickAt === 'number' && Number.isFinite(r.economyLastTickAt) && r.economyLastTickAt > 0
+        ? Math.floor(r.economyLastTickAt)
+        : Date.now(),
+    armyFormation: VALID_CC_FORMATIONS.has(r.armyFormation as CityConquestFormation)
+      ? (r.armyFormation as CityConquestFormation)
+      : 'line',
+    armyOrder: VALID_CC_ORDERS.has(r.armyOrder as CityConquestArmyOrder)
+      ? (r.armyOrder as CityConquestArmyOrder)
+      : 'guard_palace',
+    customTarget,
+    armyUnits,
+    shadowAssignments,
+  };
+}
+
 const SHADOW_RANK_WEIGHT: Record<ShadowRank, number> = {
   E: 1,
   D: 2,
@@ -1066,6 +1268,8 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     parsed.secondBossDefeated === true ||
     parsed.astralTitanDefeated === true ||
     parsed.astralTitanPortalUnlocked === true ||
+    Array.isArray(parsed.ownedHouses) ||
+    (parsed.cityConquest !== undefined && typeof parsed.cityConquest === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
   );
@@ -1260,6 +1464,38 @@ export function normalizeSaveData(
     devCoinsClaimed: Boolean(parsed.devCoinsClaimed),
     voidSwordShopNotified: Boolean(parsed.voidSwordShopNotified),
     randomGates: normalizeRandomGateState(parsed.randomGates),
+    ownedHouses: Array.isArray(parsed.ownedHouses)
+      ? Array.from(
+          new Set(
+            parsed.ownedHouses.filter(
+              (h): h is HouseId => h === 'medium-house' || h === 'master-house',
+            ),
+          ),
+        )
+      : [],
+    activeHomeId: ((): ActiveHomeId => {
+      const owned = Array.isArray(parsed.ownedHouses)
+        ? parsed.ownedHouses.filter(
+            (h): h is HouseId => h === 'medium-house' || h === 'master-house',
+          )
+        : [];
+      if (
+        (parsed.activeHomeId === 'medium-house' || parsed.activeHomeId === 'master-house') &&
+        owned.includes(parsed.activeHomeId)
+      ) {
+        return parsed.activeHomeId;
+      }
+      if (owned.includes('master-house')) return 'master-house';
+      if (owned.includes('medium-house')) return 'medium-house';
+      return 'default';
+    })(),
+    masterGateGuardShadowIds: ((): [string | null, string | null] => {
+      const raw = parsed.masterGateGuardShadowIds;
+      const g0 = Array.isArray(raw) && typeof raw[0] === 'string' && raw[0].length > 0 ? raw[0] : null;
+      const g1 = Array.isArray(raw) && typeof raw[1] === 'string' && raw[1].length > 0 && raw[1] !== g0 ? raw[1] : null;
+      return [g0, g1];
+    })(),
+    cityConquest: normalizeCityConquestState(parsed.cityConquest),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -1322,6 +1558,11 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     !save.astralTitanRewardClaimed &&
     !save.astralTitanShadowExtracted &&
     !save.astralTitanPortalUnlocked &&
+    (save.ownedHouses?.length ?? 0) === 0 &&
+    !save.cityConquest?.conquered &&
+    (save.cityConquest?.palaceLevel ?? 1) <= 1 &&
+    (save.cityConquest?.kingHp ?? CITY_CONQUEST_KING_MAX_HP) >= CITY_CONQUEST_KING_MAX_HP &&
+    (save.cityConquest?.shadowAssignments?.length ?? 0) === 0 &&
     (save.astralTitanClearCount ?? 0) === 0 &&
     (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
   );
@@ -1379,6 +1620,14 @@ export function computeSaveProgressScore(save: SaveData): number {
     (save.arsenalChestClaimed ? 250 : 0) +
     (save.preBossGiftClaimed ? 400 : 0);
 
+  const cityConquestScore = save.cityConquest
+    ? (save.cityConquest.conquered ? 8000 : 0) +
+      Math.max(0, (save.cityConquest.palaceLevel ?? 1) - 1) * 1500 +
+      Math.round(Math.max(0, CITY_CONQUEST_KING_MAX_HP - (save.cityConquest.kingHp ?? CITY_CONQUEST_KING_MAX_HP)) / 250000) +
+      Math.min(save.cityConquest.treasuryGold ?? 0, 500000) * 0.01 +
+      (save.cityConquest.shadowAssignments?.length ?? 0) * 35
+    : 0;
+
   return (
     Math.max(0, level - 1) * 1000 +
     Math.min(xp, 500000) * 0.25 +
@@ -1391,6 +1640,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     landmarkScore +
     bossScore +
     chestScore +
+    cityConquestScore +
     Math.min(save.playTimeSeconds ?? 0, 360000) * 0.5
   );
 }

@@ -82,7 +82,7 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     z: 34,
     doorX: 19,
     doorZ: 26,
-    npcNameAr: 'السيوف والهودي · الطعام · الظلال · الأزياء',
+    npcNameAr: 'السيوف · الطعام · الظلال · الأزياء · العقارات',
   },
   {
     id: 'bldg-upgrade',
@@ -504,8 +504,8 @@ export class CityBuildingsSystem {
       const { group, building, localToWorld } = createShell({
         id: 'bldg-hoodie',
         nameAr: 'المتجر',
-        subtitleAr: 'السيوف والهودي · الطعام · الظلال · الأزياء',
-        signLatin: 'AL-MATJAR · GRAND EMPORIUM',
+        subtitleAr: 'السيوف والهودي · الطعام · الظلال · الأزياء · بيع البيوت',
+        signLatin: 'AL-MATJAR · GRAND EMPORIUM & REAL ESTATE',
         kind: 'hoodie',
         cx: 19,
         cz: 34,
@@ -697,7 +697,20 @@ export class CityBuildingsSystem {
       addPart(group, 0.12, 2.2, 1.2, 11.46, fy + 1.35, -0.4, materials.brass);
       addPart(group, 0.08, 1.98, 0.98, 11.4, fy + 1.35, -0.4, mirrorMat, false, false);
 
-      // Register all 4 interior shop stations + NPCs
+      // -----------------------------------------------------------------------
+      // SECTION E (Rear-Center): ركن العقارات وبيع البيوت (Real Estate)
+      // -----------------------------------------------------------------------
+      addPart(group, 3.4, 1.02, 0.9, 0, fy + 0.51, -4.4, materials.woodDark);
+      addPart(group, 3.55, 0.1, 1.0, 0, fy + 1.04, -4.4, materials.brass);
+      const reCounterW = localToWorld(0, fy + 0.52, -4.4);
+      physics.addCenteredBox(reCounterW.x, reCounterW.y, reCounterW.z, 3.45, 1.1, 0.95, 'solid', 'wood');
+      addSectionSign('ركن العقارات والبيوت', 'LUXURY HOUSES & VILLAS', '#1e293b', '#fcd34d', 0, fy + 3.25, -7.52, 0);
+      // Miniature architectural house maquette on display desk
+      addPart(group, 0.72, 0.42, 0.56, 0, fy + 1.3, -4.4, materials.travertine);
+      addPart(group, 0.76, 0.12, 0.6, 0, fy + 1.54, -4.4, materials.accentTurquoise);
+      addPart(group, 0.36, 0.24, 0.34, 0, fy + 1.72, -4.4, materials.limestoneTrim);
+
+      // Register all 5 interior shop stations + NPCs
       building.stations = [
         {
           id: 'bldg-hoodie-station-hoodie',
@@ -717,6 +730,16 @@ export class CityBuildingsSystem {
           npcNameAr: 'تاجر الظلال زيد',
           npcPos: localToWorld(6.4, fy, -5.2),
           promptPos: localToWorld(6.4, fy, -1.9),
+          facingYaw: Math.PI,
+        },
+        {
+          id: 'bldg-hoodie-station-houses',
+          shopType: 'houses',
+          sectionTitleAr: 'ركن العقارات والبيوت',
+          npcId: 'npc-keeper-houses',
+          npcNameAr: 'المهندس سامر',
+          npcPos: localToWorld(0, fy, -5.9),
+          promptPos: localToWorld(0, fy, -2.7),
           facingYaw: Math.PI,
         },
         {

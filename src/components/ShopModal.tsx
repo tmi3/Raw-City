@@ -9,7 +9,10 @@ import {
   Ghost,
   Hammer,
   Heart,
+  Home,
+  Lock,
   Minus,
+  Navigation,
   Package,
   Plus,
   Search,
@@ -23,14 +26,17 @@ import {
 } from 'lucide-react';
 import { getItemImageUrl, getShadowImageUrl } from '../systems/itemThumbnails';
 import {
+  ActiveHomeId,
   CityMission,
   EquippedGear,
   GameItem,
+  HouseId,
   ItemCategory,
   ShadowCompanion,
   ShadowRank,
   ShopType,
 } from '../types/game';
+import { HOUSE_CATALOG, HouseSpec } from '../world/houses';
 import {
   getUpgradePreview,
   ITEM_CATALOG,
@@ -53,10 +59,15 @@ interface ShopModalProps {
   equipped: EquippedGear;
   shadows?: ShadowCompanion[];
   missions: CityMission[];
+  ownedHouses?: HouseId[];
+  activeHomeId?: ActiveHomeId;
   infiniteCoins?: boolean;
   isOwner?: boolean;
   onBuyItem: (itemId: string, consumeImmediately?: boolean, quantity?: number) => void;
   onBuyShadow?: (sourceId: string) => { ok: boolean; messageAr: string };
+  onBuyHouse?: (houseId: HouseId) => { ok: boolean; messageAr: string };
+  onSelectActiveHome?: (houseId: ActiveHomeId) => void;
+  onTeleportToHouse?: (houseId: HouseId) => void;
   onToggleEquip: (itemId: string) => void;
   onUpgradeItem: (itemId: string) => void;
   onClaimMission: (missionId: string) => void;
@@ -91,6 +102,7 @@ const UNIFIED_STORE_SECTIONS: Array<{
   { shopType: 'food', labelAr: 'الطعام والمشروبات', keeperNameAr: 'المعلم أبو صبحي' },
   { shopType: 'clothing', labelAr: 'الأزياء والملابس', keeperNameAr: 'السيدة سلمى' },
   { shopType: 'shadows', labelAr: 'ركن الظلال', keeperNameAr: 'تاجر الظلال زيد' },
+  { shopType: 'houses', labelAr: 'العقارات والبيوت', keeperNameAr: 'المهندس سامر' },
 ];
 
 const RARITY_COLOR: Record<string, string> = {
@@ -172,6 +184,8 @@ function getSectionIcon(shopType: ShopType): React.ReactNode {
       return <Shirt className={cls} />;
     case 'shadows':
       return <Ghost className={cls} />;
+    case 'houses':
+      return <Home className={cls} />;
     default:
       return <ShoppingCart className={cls} />;
   }
@@ -233,10 +247,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   equipped,
   shadows = [],
   missions,
+  ownedHouses = [],
+  activeHomeId = 'default',
   infiniteCoins = true,
   isOwner = false,
   onBuyItem,
   onBuyShadow,
+  onBuyHouse,
+  onSelectActiveHome,
+  onTeleportToHouse,
   onToggleEquip,
   onUpgradeItem,
   onClaimMission,
@@ -248,7 +267,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     shopType === 'hoodie' ||
     shopType === 'food' ||
     shopType === 'clothing' ||
-    shopType === 'shadows';
+    shopType === 'shadows' ||
+    shopType === 'houses';
 
   const [activeShopType, setActiveShopType] = useState<ShopType>(shopType);
   const [sidebarFilter, setSidebarFilter] = useState<SidebarFilterId>('all');
@@ -601,8 +621,173 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
         )}
 
-        {/* Main Responsive Three-Zone Body */}
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto overflow-x-hidden lg:overflow-hidden">
+        {/* Main Responsive Body */}
+        {activeShopType === 'houses' ? (
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-[#090710]">
+            <div className="max-w-5xl mx-auto flex flex-col gap-4">
+              <div className="rounded-2xl bg-gradient-to-l from-[#171128] to-[#110d1e] border border-[#7c3aed]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base sm:text-lg font-extrabold text-[#f8f6ff]">
+                    مكتب العقارات والقصور الملكية · المدينة الخام
+                  </h3>
+                  <p className="text-xs text-[#b8b0cc] mt-0.5 leading-relaxed">
+                    كل منزل موجود فعلياً في المدينة لكنه مقفل حتى تشتريه — وعند الشراء يتم رسبونك داخله مباشرة ويصبح مقر إقامتك الرسمي.
+                  </p>
+                </div>
+                <div className="px-3 py-1.5 rounded-xl bg-[#0b0815] border border-[#8b5cf6]/35 text-xs font-bold text-[#e9d5ff] shrink-0">
+                  المملوك: {ownedHouses.length}/{HOUSE_CATALOG.length} منازل
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {HOUSE_CATALOG.map((house: HouseSpec) => {
+                  const isOwned = ownedHouses.includes(house.id);
+                  const isActiveSpawn = activeHomeId === house.id;
+                  const canAfford = hasUnlimitedCoins || coins >= house.price;
+                  const isMaster = house.id === 'master-house';
+                  return (
+                    <div
+                      key={house.id}
+                      data-testid={`house-card-${house.id}`}
+                      className={`rounded-2xl p-5 border flex flex-col justify-between gap-4 transition-all ${
+                        isMaster
+                          ? 'bg-gradient-to-b from-[#171127] to-[#0e0a18] border-[#f59e0b]/45 shadow-[0_0_28px_rgba(245,158,11,0.12)]'
+                          : 'bg-gradient-to-b from-[#121424] to-[#0b0c16] border-[#38bdf8]/40'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${
+                                isMaster
+                                  ? 'bg-[#281b0c] border-[#f59e0b]/60 text-[#fbbf24]'
+                                  : 'bg-[#0e2030] border-[#38bdf8]/55 text-[#38bdf8]'
+                              }`}
+                            >
+                              <Home className="w-6 h-6" />
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-display text-base sm:text-lg font-extrabold text-[#f8f6ff] truncate">
+                                {house.nameAr}
+                              </h4>
+                              <span className="text-[11px] font-bold text-[#a79bc2]">
+                                {house.badgeAr} · {house.districtAr}
+                              </span>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 flex items-center gap-1 ${
+                              isOwned
+                                ? 'bg-[#122a20] border border-[#34d399]/50 text-[#6ee7b7]'
+                                : 'bg-[#211524] border border-[#fb7185]/40 text-[#fda4af]'
+                            }`}
+                          >
+                            {isOwned ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>مملوك</span>
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>مقفل حتى الشراء</span>
+                              </>
+                            )}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-[#d4cae8] leading-relaxed">
+                          {house.subtitleAr}
+                        </p>
+
+                        <div className="rounded-xl bg-[#090710]/90 border border-[#7c3aed]/20 p-3 flex flex-col gap-1.5">
+                          <span className="text-[11px] font-extrabold text-[#e9d5ff] mb-0.5">
+                            مواصفات ومميزات العقار:
+                          </span>
+                          {house.featuresAr.map((feat, i) => (
+                            <div
+                              key={i}
+                              className="text-[11px] text-[#b8b0cc] flex items-start gap-2 leading-snug"
+                            >
+                              <span
+                                className={`mt-1 w-1.5 h-1.5 rounded-full shrink-0 ${
+                                  isMaster ? 'bg-[#fbbf24]' : 'bg-[#38bdf8]'
+                                }`}
+                              />
+                              <span>{feat}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-2">
+                        {!isOwned ? (
+                          <button
+                            type="button"
+                            data-testid={`buy-house-${house.id}`}
+                            disabled={!canAfford || !onBuyHouse}
+                            onClick={() => {
+                              const res = onBuyHouse?.(house.id);
+                              if (res?.ok) {
+                                onClose();
+                              }
+                            }}
+                            className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2.5 transition-all ${
+                              canAfford && onBuyHouse
+                                ? isMaster
+                                  ? 'bg-gradient-to-l from-[#d97706] via-[#f59e0b] to-[#b45309] hover:from-[#f59e0b] hover:to-[#d97706] text-[#140e04] shadow-[0_4px_20px_rgba(245,158,11,0.35)] cursor-pointer'
+                                  : 'bg-gradient-to-l from-[#0284c7] via-[#0ea5e9] to-[#0369a1] hover:from-[#0ea5e9] hover:to-[#0284c7] text-white shadow-[0_4px_20px_rgba(14,165,233,0.35)] cursor-pointer'
+                                : 'bg-[#1a1526] text-[#73698c] border border-[#7c3aed]/15 cursor-not-allowed'
+                            }`}
+                          >
+                            <span>شراء والانتقال لداخل المنزل</span>
+                            <span className="flex items-center gap-1 font-mono-tabular">
+                              <Coins className="w-4 h-4" />
+                              {house.price.toLocaleString('en-US')} د.س
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onTeleportToHouse?.(house.id);
+                                onClose();
+                              }}
+                              className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                            >
+                              <Navigation className="w-4 h-4" />
+                              <span>الدخول للمنزل الآن</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isActiveSpawn}
+                              onClick={() => onSelectActiveHome?.(house.id)}
+                              className={`flex-1 min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                                isActiveSpawn
+                                  ? 'bg-[#122a20] border border-[#34d399]/50 text-[#6ee7b7] cursor-default'
+                                  : 'bg-[#171229] hover:bg-[#221a3d] border border-[#a855f7]/40 text-[#e9d5ff] cursor-pointer'
+                              }`}
+                            >
+                              <Check className="w-4 h-4" />
+                              <span>
+                                {isActiveSpawn ? 'نقطة الرسبون النشطة ✓' : 'تعيين كنقطة الرسبون'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto overflow-x-hidden lg:overflow-hidden">
           {/* Zone 1: Categories Sidebar */}
           <aside className="lg:w-52 shrink-0 bg-[#0d0a17] border-b lg:border-b-0 lg:border-l border-[#7c3aed]/25 p-3 sm:p-4 lg:overflow-y-auto overflow-x-hidden">
             <nav aria-label="تصنيفات المتجر" className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-col gap-1.5">
@@ -1432,6 +1617,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

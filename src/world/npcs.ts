@@ -694,6 +694,14 @@ const SHOPKEEPER_DIALOGUE: Record<ShopType, { roleAr: string; greetingAr: string
       'أنجز مهمات المدينة أو اهزم العمالقة لجمع العملات المطلوبة.',
     ],
   },
+  houses: {
+    roleAr: 'مسؤول ركن العقارات والبيوت في المتجر',
+    greetingAr: 'مرحباً بك في ركن العقارات والبيوت! تصفّح تصاميم البيت المتوسط وبيت الماستر الفاخر.',
+    linesAr: [
+      'عند شراء أي منزل يُفتح قفله فوراً في المدينة ويصبح نقطة رسبونك الجديدة.',
+      'بيت الماستر يضم طابقين، شاشات كاميرات المدينة، مطبخاً وبراداً، مسبحاً وحراس ظل عند البوابة.',
+    ],
+  },
 };
 
 const MICRO_CHAT_PAIRS: Array<[string, string]> = [
@@ -1589,6 +1597,7 @@ export class NpcManager {
       shadows: 0x3b1866,
       upgrade: 0x3b3530,
       market: 0x3a4f66,
+      houses: 0x1e3a5f,
     };
     for (const sk of shopkeepers) {
       const info = SHOPKEEPER_DIALOGUE[sk.shopType];
@@ -2336,6 +2345,10 @@ export class NpcManager {
     for (let i = 0; i < extraAvoidCircles.length; i++) {
       base.push(extraAvoidCircles[i]);
     }
+    // Keep NPCs & city enemies clear of Master House gate & compound grounds
+    base.push({ id: '__master_gate__', x: 81.75, z: 33.5, y: 0.12, radius: 4.4 });
+    base.push({ id: '__master_yard_n__', x: 81.75, z: 42.0, y: 0.12, radius: 9.8 });
+    base.push({ id: '__master_yard_s__', x: 81.75, z: 56.0, y: 0.12, radius: 11.2 });
 
     const withPlayer = this.dynamicAvoidWithPlayerScratch;
     withPlayer.length = 0;
@@ -2352,6 +2365,51 @@ export class NpcManager {
       });
     }
     return { withoutPlayer: base, withPlayer };
+  }
+
+  private onMasterGateRepel: (() => void) | null = null;
+  private masterGateSpeechCooldown = 0;
+
+  public setMasterGateRepelCallback(cb: (() => void) | null): void {
+    this.onMasterGateRepel = cb;
+  }
+
+  private enforceMasterCompoundStrangerExclusion(
+    entity: {
+      position: THREE.Vector3;
+      knockVelX: number;
+      knockVelZ: number;
+      speechText: string | null;
+      speechTimer: number;
+      yaw: number;
+    },
+    isEnemy: boolean,
+  ): void {
+    const x = entity.position.x;
+    const z = entity.position.z;
+    // Gate patrol zone right in front of (81.75, 33.5) and full compound [73.0..90.5, 32.2..66.0]
+    const inGateApproach = Math.abs(x - 81.75) < 4.2 && z > 29.8 && z < 36.0;
+    const insideCompound = x > 72.8 && x < 90.7 && z > 32.2 && z < 66.0;
+    if (!inGateApproach && !insideCompound) return;
+
+    if (z <= 38.0 || inGateApproach) {
+      entity.position.z = 29.6;
+      entity.knockVelZ = -5.8;
+      entity.knockVelX = x < 81.75 ? -1.8 : 1.8;
+      entity.yaw = 0;
+    } else {
+      entity.position.x = x < 81.75 ? 72.1 : 91.4;
+      entity.knockVelX = x < 81.75 ? -5.0 : 5.0;
+    }
+
+    if (this.masterGateSpeechCooldown <= 0) {
+      this.masterGateSpeechCooldown = 2.4;
+      entity.speechText = isEnemy
+        ? 'الحراس الظلال منعوني عند بوابة بيت الماستر!'
+        : 'ممنوع الدخول! حراس الظل يحمون القصر.';
+      entity.speechTimer = 2.4;
+      this.onMasterGateRepel?.();
+    }
   }
 
   private getSteeredNavPoint(
@@ -2501,6 +2559,9 @@ export class NpcManager {
   ): void {
     const dt = Math.min(delta, 0.05);
     this.enemyFrameTick = (this.enemyFrameTick + 1) & 1023;
+    if (this.masterGateSpeechCooldown > 0) {
+      this.masterGateSpeechCooldown = Math.max(0, this.masterGateSpeechCooldown - dt);
+    }
     const avoidSets = this.populateAvoidCircles(
       playerPos.x,
       playerPos.z,
@@ -2879,6 +2940,7 @@ export class NpcManager {
         }
       }
 
+      this.enforceMasterCompoundStrangerExclusion(e, true);
       physics.resolveHorizontal(e.position, 0.42, 1.75);
       const ground = physics.getGroundAt(e.position.x, e.position.z, e.position.y);
       e.position.y = ground.height;
@@ -3382,7 +3444,10 @@ export class NpcManager {
         }
       }
 
-      // Keep NPCs out of walls & grounded cleanly
+      // Keep NPCs out of walls & Master House compound, and grounded cleanly
+      if (!a.isShopkeeper) {
+        this.enforceMasterCompoundStrangerExclusion(a, false);
+      }
       physics.resolveHorizontal(a.position, 0.42, 1.72);
       const ground = physics.getGroundAt(a.position.x, a.position.z, a.position.y);
       a.position.y = ground.height;

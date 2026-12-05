@@ -245,11 +245,15 @@ export class PlayerCharacter {
   private brooksFireEnergyBoost = 1.15;
   private brooksIgniteFired = false;
 
-  // Dodge state
+  // Dodge & home interaction poses
   private isDodging = false;
   private dodgeTimer = 0;
   private readonly dodgeDuration = 0.34;
-  private specialBodyPose: 'carried' | 'healing' | null = null;
+  private specialBodyPose: 'carried' | 'healing' | 'sitting' | null = null;
+  private readonly heldFoodGroup = new THREE.Group();
+  private readonly heldFoodMat: THREE.MeshStandardMaterial;
+  private eatHandTimer = 0;
+  private readonly eatHandDuration = 1.85;
 
   constructor(textures: ProceduralTextureSet, equipMaterials: EquipmentMaterialSet) {
     this.equipMaterials = equipMaterials;
@@ -1804,6 +1808,35 @@ export class PlayerCharacter {
       this.swordModels[sId] = m;
     }
 
+    // Handheld food mesh for realistic hand-to-mouth eating animation
+    this.heldFoodMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd98c46,
+        roughness: 0.62,
+        metalness: 0.02,
+      }),
+    );
+    const heldWrap = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.032, 0.028, 0.13, 12)),
+      this.heldFoodMat,
+    );
+    const heldTopping = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.034, 12, 10)),
+      regMat(new THREE.MeshStandardMaterial({ color: 0xe6cfa4, roughness: 0.7 })),
+    );
+    heldTopping.position.y = 0.062;
+    heldTopping.scale.set(1.0, 0.72, 1.0);
+    const heldGarnish = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.02, 10, 8)),
+      regMat(new THREE.MeshStandardMaterial({ color: 0x4ca64a, roughness: 0.6 })),
+    );
+    heldGarnish.position.set(0.012, 0.075, 0.014);
+    this.heldFoodGroup.add(heldWrap, heldTopping, heldGarnish);
+    this.heldFoodGroup.position.set(0, -0.025, 0.036);
+    this.heldFoodGroup.rotation.set(0.25, 0, 0.15);
+    this.heldFoodGroup.visible = false;
+    this.rightHandSocket.add(this.heldFoodGroup);
+
     // =========================================================================
     // LEGS (Contoured Baggy Cargo Pants + Pockets + Realistic Multi-Part High-Tops)
     // =========================================================================
@@ -2486,8 +2519,21 @@ export class PlayerCharacter {
     return true;
   }
 
-  public setSpecialBodyPose(pose: 'carried' | 'healing' | null): void {
+  public setSpecialBodyPose(pose: 'carried' | 'healing' | 'sitting' | null): void {
     this.specialBodyPose = pose;
+  }
+
+  public isSittingPose(): boolean {
+    return this.specialBodyPose === 'sitting';
+  }
+
+  public triggerHandEat(foodColorHex = 0xd98c46): void {
+    this.eatHandTimer = this.eatHandDuration;
+    this.heldFoodMat.color.setHex(foodColorHex);
+    this.heldFoodGroup.visible = true;
+    for (const model of Object.values(this.swordModels)) {
+      model.visible = false;
+    }
   }
 
   public resetCombatPose(): void {
@@ -3088,6 +3134,74 @@ export class PlayerCharacter {
       j.leftKnee.rotation.x = THREE.MathUtils.damp(j.leftKnee.rotation.x, 0.28, 10, dt);
       j.rightHip.rotation.x = THREE.MathUtils.damp(j.rightHip.rotation.x, 0.14, 10, dt);
       j.rightKnee.rotation.x = THREE.MathUtils.damp(j.rightKnee.rotation.x, 0.24, 10, dt);
+
+      return {
+        footstep: false,
+        hitWindowTriggered: false,
+        attackKind: 'normal',
+        comboStep: 0,
+        specialId: null,
+        guardianStrikeIndex: 0,
+        thunderStrikeTriggered: false,
+      };
+    }
+
+    if (this.eatHandTimer > 0) {
+      this.eatHandTimer = Math.max(0, this.eatHandTimer - dt);
+      this.heldFoodGroup.visible = this.eatHandTimer > 0;
+      const p = 1 - this.eatHandTimer / this.eatHandDuration;
+      this.heldFoodGroup.scale.setScalar(Math.max(0.28, 1 - p * 0.62));
+      if (this.eatHandTimer <= 0) {
+        this.heldFoodGroup.visible = false;
+        this.heldFoodGroup.scale.setScalar(1);
+        for (const [id, model] of Object.entries(this.swordModels)) {
+          model.visible = id === this.swordEquippedId;
+        }
+      }
+    }
+
+    if (this.specialBodyPose === 'sitting') {
+      const breath = Math.sin(this.idleTime * 2.1);
+      this.visualRoot.rotation.y = THREE.MathUtils.damp(this.visualRoot.rotation.y, 0, 14, dt);
+      this.visualRoot.rotation.z = THREE.MathUtils.damp(this.visualRoot.rotation.z, 0, 14, dt);
+      j.chest.scale.set(1 + breath * 0.015, 1, 1 + breath * 0.015);
+
+      j.hips.position.x = THREE.MathUtils.damp(j.hips.position.x, 0, 14, dt);
+      j.hips.position.y = THREE.MathUtils.damp(j.hips.position.y, 0.56, 14, dt);
+      j.hips.rotation.y = THREE.MathUtils.damp(j.hips.rotation.y, 0, 14, dt);
+      j.spine.rotation.x = THREE.MathUtils.damp(j.spine.rotation.x, -0.09 + breath * 0.012, 12, dt);
+      j.chest.rotation.y = THREE.MathUtils.damp(j.chest.rotation.y, 0, 12, dt);
+      j.chest.rotation.z = THREE.MathUtils.damp(j.chest.rotation.z, 0, 12, dt);
+
+      j.leftShoulder.rotation.x = THREE.MathUtils.damp(j.leftShoulder.rotation.x, -0.45, 12, dt);
+      j.leftShoulder.rotation.y = THREE.MathUtils.damp(j.leftShoulder.rotation.y, -0.18, 12, dt);
+      j.leftShoulder.rotation.z = THREE.MathUtils.damp(j.leftShoulder.rotation.z, 0.22, 12, dt);
+      j.leftElbow.rotation.x = THREE.MathUtils.damp(j.leftElbow.rotation.x, -0.82, 12, dt);
+
+      if (this.eatHandTimer > 0) {
+        const eatCycle = Math.sin(((this.eatHandDuration - this.eatHandTimer) / this.eatHandDuration) * Math.PI * 5);
+        const biteWave = 0.5 + 0.5 * eatCycle;
+        j.rightShoulder.rotation.x = THREE.MathUtils.damp(j.rightShoulder.rotation.x, -1.25 - biteWave * 0.28, 16, dt);
+        j.rightShoulder.rotation.y = THREE.MathUtils.damp(j.rightShoulder.rotation.y, 0.42, 16, dt);
+        j.rightShoulder.rotation.z = THREE.MathUtils.damp(j.rightShoulder.rotation.z, 0.15, 16, dt);
+        j.rightElbow.rotation.x = THREE.MathUtils.damp(j.rightElbow.rotation.x, -1.58 - biteWave * 0.25, 16, dt);
+        this.rightHandSocket.rotation.x = THREE.MathUtils.damp(this.rightHandSocket.rotation.x, Math.PI * 0.12, 16, dt);
+        j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, 0.14 + Math.abs(eatCycle) * 0.08, 16, dt);
+        j.head.rotation.y = THREE.MathUtils.damp(j.head.rotation.y, -0.08, 12, dt);
+      } else {
+        j.rightShoulder.rotation.x = THREE.MathUtils.damp(j.rightShoulder.rotation.x, -0.45, 12, dt);
+        j.rightShoulder.rotation.y = THREE.MathUtils.damp(j.rightShoulder.rotation.y, 0.18, 12, dt);
+        j.rightShoulder.rotation.z = THREE.MathUtils.damp(j.rightShoulder.rotation.z, -0.22, 12, dt);
+        j.rightElbow.rotation.x = THREE.MathUtils.damp(j.rightElbow.rotation.x, -0.82, 12, dt);
+        this.rightHandSocket.rotation.x = THREE.MathUtils.damp(this.rightHandSocket.rotation.x, Math.PI * 0.44, 14, dt);
+        j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, -0.02 + breath * 0.015, 8, dt);
+        j.head.rotation.y = THREE.MathUtils.damp(j.head.rotation.y, Math.sin(this.idleTime * 0.5) * 0.12, 8, dt);
+      }
+
+      j.leftHip.rotation.x = THREE.MathUtils.damp(j.leftHip.rotation.x, -1.46, 14, dt);
+      j.leftKnee.rotation.x = THREE.MathUtils.damp(j.leftKnee.rotation.x, 1.48, 14, dt);
+      j.rightHip.rotation.x = THREE.MathUtils.damp(j.rightHip.rotation.x, -1.46, 14, dt);
+      j.rightKnee.rotation.x = THREE.MathUtils.damp(j.rightKnee.rotation.x, 1.48, 14, dt);
 
       return {
         footstep: false,
@@ -4187,6 +4301,19 @@ export class PlayerCharacter {
           this.startComboStep((this.comboStep % maxSteps) + 1);
         }
       }
+    }
+
+    // Natural hand-to-mouth eating overlay while standing or walking
+    if (this.eatHandTimer > 0 && !this.isAttacking) {
+      const eatCycle = Math.sin(((this.eatHandDuration - this.eatHandTimer) / this.eatHandDuration) * Math.PI * 5);
+      const biteWave = 0.5 + 0.5 * eatCycle;
+      j.rightShoulder.rotation.x = THREE.MathUtils.damp(j.rightShoulder.rotation.x, -1.32 - biteWave * 0.3, 18, dt);
+      j.rightShoulder.rotation.y = THREE.MathUtils.damp(j.rightShoulder.rotation.y, 0.44, 18, dt);
+      j.rightShoulder.rotation.z = THREE.MathUtils.damp(j.rightShoulder.rotation.z, 0.16, 18, dt);
+      j.rightElbow.rotation.x = THREE.MathUtils.damp(j.rightElbow.rotation.x, -1.62 - biteWave * 0.25, 18, dt);
+      this.rightHandSocket.rotation.x = THREE.MathUtils.damp(this.rightHandSocket.rotation.x, Math.PI * 0.12, 18, dt);
+      j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, 0.16 + Math.abs(eatCycle) * 0.08, 16, dt);
+      j.head.rotation.y = THREE.MathUtils.damp(j.head.rotation.y, -0.06, 12, dt);
     }
 
     return {

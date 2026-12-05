@@ -1,13 +1,18 @@
 import React from 'react';
-import { MapPin, Navigation, Store, X } from 'lucide-react';
-import { HudSnapshot, LandmarkInfo } from '../types/game';
+import { Crown, Home, Lock, MapPin, Navigation, Store, X } from 'lucide-react';
+import { HouseId, HudSnapshot, LandmarkInfo } from '../types/game';
 import { BUILDING_MAP_MARKERS, BuildingMapMarker } from '../world/buildings';
 import { DISTRICTS, LANDMARKS } from '../world/cityData';
+import { CITY_CONQUEST_SURFACE_PORTAL } from '../world/cityConquestData';
+import { HOUSE_CATALOG } from '../world/houses';
 
 interface CityMapModalProps {
   hud: HudSnapshot;
   onTeleport: (landmark: LandmarkInfo) => void;
   onTeleportBuilding: (building: BuildingMapMarker) => void;
+  onTeleportHouse?: (houseId: HouseId) => void;
+  onEnterCityConquest?: () => void;
+  onExitCityConquest?: () => void;
   onClose: () => void;
 }
 
@@ -15,6 +20,9 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
   hud,
   onTeleport,
   onTeleportBuilding,
+  onTeleportHouse,
+  onEnterCityConquest,
+  onExitCityConquest,
   onClose,
 }) => {
   const toSvgX = (val: number) => val + 88;
@@ -104,6 +112,39 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 </g>
               ))}
 
+              {/* Purchasable Real Estate Houses (Medium & Master) */}
+              {HOUSE_CATALOG.map((house) => {
+                const owned = hud.ownedHouses?.includes(house.id) ?? false;
+                return (
+                  <g
+                    key={house.id}
+                    className="cursor-pointer"
+                    onClick={() => onTeleportHouse?.(house.id)}
+                  >
+                    <rect
+                      x={toSvgX(house.mapX) - 4.4}
+                      y={toSvgY(house.mapZ) - 4.4}
+                      width={8.8}
+                      height={8.8}
+                      rx={2}
+                      fill={owned ? house.accentColor : '#3a3444'}
+                      stroke={owned ? '#ffffff' : '#94a3b8'}
+                      strokeWidth={1.1}
+                    />
+                    <text
+                      x={toSvgX(house.mapX)}
+                      y={toSvgY(house.mapZ) - 6.4}
+                      textAnchor="middle"
+                      fontSize="5"
+                      fill={owned ? '#fde68a' : '#cbd5e1'}
+                      fontWeight="700"
+                    >
+                      {house.id === 'master-house' ? 'بيت الماستر' : 'البيت المتوسط'}
+                    </text>
+                  </g>
+                );
+              })}
+
               {LANDMARKS.map((lm) => {
                 const discovered = hud.discoveredIds.includes(lm.id);
                 const isBossGate = lm.id === 'boss-arena-gate';
@@ -188,6 +229,41 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 );
               })}
 
+              {/* Royal City Conquest Surface Portal Marker */}
+              <g
+                className="cursor-pointer"
+                onClick={() => onEnterCityConquest?.()}
+              >
+                <circle
+                  cx={toSvgX(CITY_CONQUEST_SURFACE_PORTAL.x)}
+                  cy={toSvgY(CITY_CONQUEST_SURFACE_PORTAL.z)}
+                  r={7.5}
+                  fill="#b45309"
+                  fillOpacity={0.28}
+                  stroke="#fbbf24"
+                  strokeWidth={1.1}
+                  strokeDasharray="2.2 1.4"
+                />
+                <circle
+                  cx={toSvgX(CITY_CONQUEST_SURFACE_PORTAL.x)}
+                  cy={toSvgY(CITY_CONQUEST_SURFACE_PORTAL.z)}
+                  r={4.8}
+                  fill={hud.cityConquest?.conquered ? '#15803d' : '#f59e0b'}
+                  stroke="#fffbeb"
+                  strokeWidth={1.2}
+                />
+                <text
+                  x={toSvgX(CITY_CONQUEST_SURFACE_PORTAL.x)}
+                  y={toSvgY(CITY_CONQUEST_SURFACE_PORTAL.z) - 8.5}
+                  textAnchor="middle"
+                  fontSize="5"
+                  fill="#fde68a"
+                  fontWeight="800"
+                >
+                  CITY CONQUEST
+                </text>
+              </g>
+
               <g
                 transform={`translate(${toSvgX(hud.playerX)}, ${toSvgY(hud.playerZ)}) rotate(${hud.headingDeg})`}
               >
@@ -211,6 +287,37 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 max-h-[450px]">
+            {(onEnterCityConquest || onExitCityConquest) && (
+              <button
+                type="button"
+                onClick={() =>
+                  hud.inCityConquest ? onExitCityConquest?.() : onEnterCityConquest?.()
+                }
+                className={`text-right p-3 rounded-lg border transition-colors cursor-pointer flex items-center justify-between gap-2 mb-1 ${
+                  hud.inCityConquest
+                    ? 'bg-[#1a1612] hover:bg-[#262018] border-[#38bdf8]/55'
+                    : 'bg-gradient-to-l from-[#33220a] to-[#1e1508] hover:from-[#452e0d] hover:to-[#291d0b] border-[#fbbf24]/65'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Crown className="w-4 h-4 text-[#fbbf24] shrink-0" />
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs font-extrabold text-[#fef3c7] truncate">
+                      {hud.inCityConquest
+                        ? 'العودة إلى RAW CITY'
+                        : 'دخول مدينة الغزو · CITY CONQUEST'}
+                    </span>
+                    <span className="text-[10px] text-[#fde68a]/80 truncate">
+                      {hud.cityConquest?.conquered
+                        ? 'مملوكة لك · تحكّم بالظلال والجيش'
+                        : 'مدينة ملكية فخمة · زعيم: 50,000,000 HP'}
+                    </span>
+                  </div>
+                </div>
+                <Navigation className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
+              </button>
+            )}
+
             <span className="text-[11px] font-bold text-[#69c6e8] px-1">المتاجر والمنزل</span>
             {BUILDING_MAP_MARKERS.map((bm) => (
               <button
@@ -235,6 +342,36 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 <Navigation className="w-3 h-3 text-[#9e9484] shrink-0" />
               </button>
             ))}
+
+            <span className="text-[11px] font-bold text-[#fbbf24] px-1 pt-2">
+              المنازل والعقارات
+            </span>
+            {HOUSE_CATALOG.map((house) => {
+              const owned = hud.ownedHouses?.includes(house.id) ?? false;
+              const isActive = hud.activeHomeId === house.id;
+              return (
+                <button
+                  key={house.id}
+                  onClick={() => onTeleportHouse?.(house.id)}
+                  className="text-right p-2.5 rounded-lg bg-[#191612] hover:bg-[#241f19] border border-[#f5f0e8]/10 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <span className="text-xs font-semibold text-[#f5f0e8] flex items-center gap-1.5 min-w-0">
+                    {owned ? (
+                      <Home
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: house.accentColor }}
+                      />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-[#94a3b8] shrink-0" />
+                    )}
+                    <span className="truncate">{house.nameAr}</span>
+                  </span>
+                  <span className="text-[10px] font-bold shrink-0 text-[#d4a359]">
+                    {isActive ? 'الرسبون' : owned ? 'مملوك' : 'مقفل'}
+                  </span>
+                </button>
+              );
+            })}
 
             <span className="text-[11px] font-bold text-[#d4a359] px-1 pt-2">المعالم والأحياء</span>
             {LANDMARKS.map((lm) => {

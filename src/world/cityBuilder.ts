@@ -913,8 +913,8 @@ export function buildSyrianCity(
     buildNoriaWheel(65, 4, 4.3, 0.44);
     buildNoriaWheel(59, -10, 3.8, -0.5);
 
-    // East Bank Hama Riverfront Park
-    for (let gz = -60; gz <= 52; gz += 18) {
+    // East Bank Hama Riverfront Park (stops at z<=16 to keep z=32..66 open for Master House Estate)
+    for (let gz = -60; gz <= 16; gz += 18) {
       addMatrix(cypressTreeTransforms, 75, 0, gz, gz * 0.3, 1.0);
       addMatrix(oliveTreeTransforms, 83, 0, gz + 7, gz * 0.6, 1.0);
       addMatrix(streetLampTransforms, 72.5, 0, gz + 4, Math.PI, 1);
