@@ -3,11 +3,15 @@ import {
   ActivePromptInfo,
   CityConquestArmyOrder,
   CityConquestFormation,
+  CityConquestHouseSubtype,
   CityConquestHudSnapshot,
   CityConquestMapMarker,
+  CityConquestPurchasedBuilding,
   CityConquestSaveState,
+  CityConquestShopSubtype,
   CityConquestStationId,
   CityConquestTaxRate,
+  CityConquestWallTier,
   NpcHealthBarSnapshot,
   ShadowCompanion,
 } from '../types/game';
@@ -20,15 +24,24 @@ import {
 import { CityConquestActors } from './cityConquestActors';
 import { CityConquestBuilder } from './cityConquestBuilder';
 import {
+  CITY_ADMIN_BUILDING_SPOT,
+  CITY_CONQUEST_BASE_POPULATION,
   CITY_CONQUEST_BOUNDS,
+  CITY_CONQUEST_BUILDABLE_LIMITS,
   CITY_CONQUEST_ENTRY_SPAWN,
   CITY_CONQUEST_INSIDE_BOUNDS,
   CITY_CONQUEST_MAIN_GATE_WORLD,
   CITY_CONQUEST_RETURN_SPAWN,
   CITY_CONQUEST_STATIONS,
+  CITY_EDITOR_UNLOCK_COST,
+  HOUSE_BUILDING_SPECS,
   PALACE_ROOMS,
   PALACE_UPGRADE_TIERS,
+  SHOP_BUILDING_SPECS,
   TAX_RATE_CONFIG,
+  WALL_TIER_SPECS,
+  findCityConquestAutoSlot,
+  validateCityConquestPlacement,
   worldToLocalCc,
 } from './cityConquestData';
 import { MaterialLibrary } from './materials';
@@ -52,17 +65,40 @@ export interface CityConquestSystemCallbacks {
 
 const _projTmp = new THREE.Vector3();
 
+interface InternalEditorState {
+  active: boolean;
+  selectedBuildingId: string | null;
+  previewX: number;
+  previewZ: number;
+  previewRotationY: number;
+  valid: boolean;
+  invalidReasonAr: string | null;
+}
+
 export class CityConquestSystem {
   public readonly root = new THREE.Group();
   public readonly surfacePortalGroup: THREE.Group;
   private readonly builder: CityConquestBuilder;
   private readonly actors: CityConquestActors;
+  private readonly physics: CollisionWorld;
 
   private state: CityConquestSaveState = createDefaultCityConquestState();
   private inCity = false;
   private economyAccumSec = 0;
+  private repopulationAccumSec = 0;
+
+  private editorState: InternalEditorState = {
+    active: false,
+    selectedBuildingId: null,
+    previewX: 0,
+    previewZ: 0,
+    previewRotationY: 0,
+    valid: true,
+    invalidReasonAr: null,
+  };
 
   constructor(materials: MaterialLibrary, physics: CollisionWorld) {
+    this.physics = physics;
     this.root.name = 'CityConquestRoot';
     this.builder = new CityConquestBuilder(materials, physics);
     this.actors = new CityConquestActors();
@@ -87,8 +123,19 @@ export class CityConquestSystem {
     return this.inCity;
   }
 
+  public isEditorActive(): boolean {
+    return this.editorState.active && this.inCity;
+  }
+
+  public getPurchasedBuildingRoots(): THREE.Object3D[] {
+    return this.builder.getPurchasedBuildingRoots();
+  }
+
   public setZoneVisibility(inCityConquest: boolean, onSurface: boolean): void {
     this.inCity = inCityConquest;
+    if (!inCityConquest && this.editorState.active) {
+      this.cancelCityEditor();
+    }
     this.root.visible = onSurface;
     this.builder.setZoneVisibility(inCityConquest, onSurface);
   }
@@ -105,12 +152,82 @@ export class CityConquestSystem {
     return { ...CITY_CONQUEST_BOUNDS };
   }
 
+  public getMaxPopulation(): number {
+    let bonus = 0;
+    for (const b of this.state.purchasedBuildings) {
+      if (b.kind === 'house') {
+        bonus += HOUSE_BUILDING_SPECS[b.subtype as CityConquestHouseSubtype]?.populationGain ?? 0;
+      }
+    }
+    return CITY_CONQUEST_BASE_POPULATION + bonus;
+  }
+
+  private getEconomyBreakdown(): {
+    palaceIncomePerMin: number;
+    taxesPerMin: number;
+    shopProfitsPerMin: number;
+    incomePerMin: number;
+    expensesPerMin: number;
+    netGoldPerMin: number;
+    woodPerMin: number;
+    stonePerMin: number;
+  } {
+    const tier = PALACE_UPGRADE_TIERS[this.state.palaceLevel];
+    const taxCfg = TAX_RATE_CONFIG[this.state.taxRate];
+    const palaceIncomePerMin = tier.goldPerMinBase;
+
+    let houseTaxBonus = 0;
+    let shopProfitsPerMin = 0;
+    let buildingUpkeep = 0;
+
+    for (const b of this.state.purchasedBuildings) {
+      if (b.kind === 'house') {
+        const hs = HOUSE_BUILDING_SPECS[b.subtype as CityConquestHouseSubtype];
+        if (hs) {
+          houseTaxBonus += hs.taxBonusPerMin * taxCfg.multiplier;
+          buildingUpkeep += hs.upkeepPerMin;
+        }
+      } else {
+        const ss = SHOP_BUILDING_SPECS[b.subtype as CityConquestShopSubtype];
+        if (ss) {
+          shopProfitsPerMin += ss.incomePerMin;
+          buildingUpkeep += ss.upkeepPerMin;
+        }
+      }
+    }
+
+    const taxesPerMin = Math.round(
+      this.state.citizenPopulation * taxCfg.perCitizenPerMin + houseTaxBonus,
+    );
+    const incomePerMin = Math.round(palaceIncomePerMin + taxesPerMin + shopProfitsPerMin);
+    const aliveSoldiers = this.actors.soldiers.filter((s) => s.state.hp > 0).length;
+    const wallUpkeep = WALL_TIER_SPECS[this.state.wallTier]?.upkeepPerMin ?? 0;
+    const expensesPerMin = Math.round(aliveSoldiers * 12 + wallUpkeep + buildingUpkeep);
+    const netGoldPerMin = incomePerMin - expensesPerMin;
+
+    return {
+      palaceIncomePerMin,
+      taxesPerMin,
+      shopProfitsPerMin,
+      incomePerMin,
+      expensesPerMin,
+      netGoldPerMin,
+      woodPerMin: tier.woodPerMin,
+      stonePerMin: tier.stonePerMin,
+    };
+  }
+
   private syncVisualsFromState(ownedShadows: ShadowCompanion[]): void {
     this.builder.setConqueredVisuals(this.state.conquered);
     this.builder.setPalaceLevel(this.state.palaceLevel);
+    this.builder.applyWallTier(this.state.wallTier);
+    this.builder.syncPurchasedBuildings(this.state.purchasedBuildings, this.physics);
     this.actors.syncArmyUnits(this.state.armyUnits, this.state.conquered);
     this.actors.setConqueredState(this.state.conquered, this.state.kingHp);
     this.actors.syncShadowAssignments(this.state.shadowAssignments, ownedShadows);
+    const maxPop = this.getMaxPopulation();
+    this.state.citizenPopulation = Math.max(0, Math.min(maxPop, this.state.citizenPopulation));
+    this.actors.syncCiviliansPopulation(this.state.citizenPopulation, this.state.purchasedBuildings);
   }
 
   public syncOwnedShadows(ownedShadows: ShadowCompanion[]): void {
@@ -127,7 +244,7 @@ export class CityConquestSystem {
     if (!this.state.armyUnits || this.state.armyUnits.length === 0) {
       this.state.armyUnits = createDefaultCityConquestArmyUnits();
     }
-    // Apply modest offline economy accumulation if conquered (capped at 4 hours so balanced)
+    this.cancelCityEditor();
     if (this.state.conquered && this.state.economyLastTickAt > 0) {
       const elapsedSec = Math.min(
         4 * 3600,
@@ -150,31 +267,25 @@ export class CityConquestSystem {
       customTarget: this.state.customTarget ? { ...this.state.customTarget } : null,
       armyUnits: this.state.armyUnits.map((u) => ({ ...u })),
       shadowAssignments: this.state.shadowAssignments.map((sa) => ({ ...sa })),
-    };
-  }
-
-  private getEconomyRatesPerSec(): { gold: number; wood: number; stone: number } {
-    const tier = PALACE_UPGRADE_TIERS[this.state.palaceLevel];
-    const taxMult = TAX_RATE_CONFIG[this.state.taxRate].multiplier;
-    return {
-      gold: (tier.goldPerMinBase * taxMult) / 60,
-      wood: tier.woodPerMin / 60,
-      stone: tier.stonePerMin / 60,
+      ownedWallTiers: [...this.state.ownedWallTiers],
+      purchasedBuildings: this.state.purchasedBuildings.map((b) => ({ ...b })),
     };
   }
 
   private applyEconomyInterval(seconds: number): void {
     if (!this.state.conquered || seconds <= 0) return;
-    const rates = this.getEconomyRatesPerSec();
-    this.state.treasuryGold = Math.round(this.state.treasuryGold + rates.gold * seconds);
-    this.state.wood = Math.round(this.state.wood + rates.wood * seconds);
-    this.state.stone = Math.round(this.state.stone + rates.stone * seconds);
+    const eco = this.getEconomyBreakdown();
+    this.state.treasuryGold = Math.max(
+      0,
+      Math.round(this.state.treasuryGold + (eco.netGoldPerMin / 60) * seconds),
+    );
+    this.state.wood = Math.round(this.state.wood + (eco.woodPerMin / 60) * seconds);
+    this.state.stone = Math.round(this.state.stone + (eco.stonePerMin / 60) * seconds);
   }
 
   public update(delta: number, elapsed: number, cb: CityConquestSystemCallbacks): void {
     this.builder.updateVisuals(elapsed);
 
-    // Continuous economy ticks while conquered (runs whether in RAW CITY or CITY CONQUEST)
     if (this.state.conquered) {
       this.economyAccumSec += delta;
       if (this.economyAccumSec >= 1.0) {
@@ -182,6 +293,23 @@ export class CityConquestSystem {
         this.economyAccumSec -= ticks;
         this.applyEconomyInterval(ticks);
         this.state.economyLastTickAt = Date.now();
+      }
+
+      // Gradual natural repopulation in peaceful conquered city up to maxPopulation
+      const maxPop = this.getMaxPopulation();
+      if (this.state.citizenPopulation < maxPop) {
+        const interval = this.state.taxRate === 'low' ? 12 : this.state.taxRate === 'normal' ? 18 : 25;
+        this.repopulationAccumSec += delta;
+        if (this.repopulationAccumSec >= interval) {
+          this.repopulationAccumSec = 0;
+          this.state.citizenPopulation = Math.min(maxPop, this.state.citizenPopulation + 1);
+          this.actors.syncCiviliansPopulation(
+            this.state.citizenPopulation,
+            this.state.purchasedBuildings,
+          );
+        }
+      } else {
+        this.repopulationAccumSec = 0;
       }
     }
 
@@ -200,6 +328,7 @@ export class CityConquestSystem {
       armyFormation: this.state.armyFormation,
       armyOrder: this.state.armyOrder,
       customTarget: this.state.customTarget,
+      purchasedBuildings: this.state.purchasedBuildings,
       onPlayerDamaged: cb.onPlayerDamaged,
       onFloatingDamage: cb.onFloatingDamage,
       onKingPhaseChanged: (_phase, msgAr) => {
@@ -208,6 +337,12 @@ export class CityConquestSystem {
       },
       onKingDefeated: () => {
         this.handleKingConquered(cb);
+      },
+      onCitizenKilled: (nameAr) => {
+        this.state.citizenPopulation = Math.max(0, this.state.citizenPopulation - 1);
+        this.state.citizenDeaths += 1;
+        cb.onToast(`سقوط مواطن في القتال: ${nameAr} (عدد الوفيات: ${this.state.citizenDeaths})`);
+        cb.onStateDirty();
       },
     });
   }
@@ -230,7 +365,7 @@ export class CityConquestSystem {
     origin: THREE.Vector3,
     maxRange: number,
   ): { kind: 'city_conquest_king' | 'city_conquest_unit'; id?: string; pos: THREE.Vector3; dist: number } | null {
-    if (!this.inCity || this.state.conquered) return null;
+    if (!this.inCity || this.state.conquered || this.editorState.active) return null;
     const hit = this.actors.findNearestHostileTarget(origin, maxRange);
     if (!hit) return null;
     return {
@@ -261,7 +396,7 @@ export class CityConquestSystem {
     labelAr: string,
     cb: CityConquestSystemCallbacks,
   ): { hitApplied: boolean; hitPos: THREE.Vector3 | null } {
-    if (!this.inCity || this.state.conquered) {
+    if (!this.inCity || this.state.conquered || this.editorState.active) {
       return { hitApplied: false, hitPos: null };
     }
     let hitApplied = false;
@@ -274,6 +409,7 @@ export class CityConquestSystem {
       armyFormation: this.state.armyFormation,
       armyOrder: this.state.armyOrder,
       customTarget: this.state.customTarget,
+      purchasedBuildings: this.state.purchasedBuildings,
       onPlayerDamaged: cb.onPlayerDamaged,
       onFloatingDamage: cb.onFloatingDamage,
       onKingPhaseChanged: (_phase: 1 | 2 | 3, msgAr: string) => {
@@ -438,7 +574,6 @@ export class CityConquestSystem {
     this.state.palaceLevel = nextLevel;
     this.builder.setPalaceLevel(nextLevel);
 
-    // Reinforce & buff army units
     const hpBoost = 1 + spec.armyBonusHpPct / 100;
     for (const s of this.actors.soldiers) {
       const baseMax = s.state.role === 'elite' ? 3200 : s.state.role === 'knight' ? 2200 : s.state.role === 'soldier' ? 1650 : 1400;
@@ -450,13 +585,368 @@ export class CityConquestSystem {
     return { ok: true, msgAr: `تمت ترقية القصر إلى ${spec.titleAr}!` };
   }
 
+  // ==================== CITY ADMINISTRATION SHOP ACTIONS ====================
+
+  public buyOrEquipWallTier(
+    tier: CityConquestWallTier,
+    playerCoins: number,
+    bypassCoins: boolean,
+  ): { ok: boolean; cost: number; msgAr: string } {
+    if (tier === 'none') {
+      return { ok: false, cost: 0, msgAr: 'اختر تصميماً دفاعياً للأسوار.' };
+    }
+    const spec = WALL_TIER_SPECS[tier];
+    if (this.state.ownedWallTiers.includes(tier)) {
+      this.state.wallTier = tier;
+      this.builder.applyWallTier(tier);
+      return { ok: true, cost: 0, msgAr: `تم تجهيز ${spec.nameAr} على جميع أسوار المدينة.` };
+    }
+
+    if (!bypassCoins && playerCoins < spec.price) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: `عملاتك غير كافية! تحتاج ${spec.price.toLocaleString('en-US')} عملة لبناء ${spec.nameAr}.`,
+      };
+    }
+
+    this.state.ownedWallTiers.push(tier);
+    this.state.wallTier = tier;
+    this.builder.applyWallTier(tier);
+    return {
+      ok: true,
+      cost: bypassCoins ? 0 : spec.price,
+      msgAr: `تم شراء وتشييد ${spec.nameAr} بنجاح (دفاع +${spec.defenseRating})!`,
+    };
+  }
+
+  public buyHouseBuilding(
+    subtype: CityConquestHouseSubtype,
+    playerCoins: number,
+    bypassCoins: boolean,
+  ): { ok: boolean; cost: number; msgAr: string } {
+    const spec = HOUSE_BUILDING_SPECS[subtype];
+    if (!spec) {
+      return { ok: false, cost: 0, msgAr: 'نوع البيت غير معروف.' };
+    }
+    if (!bypassCoins && playerCoins < spec.price) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: `عملاتك غير كافية لشراء ${spec.nameAr} (${spec.price.toLocaleString('en-US')} عملة).`,
+      };
+    }
+    if (this.state.purchasedBuildings.length >= 48) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: 'وصلت المدينة إلى الحد الأقصى للمباني الإضافية (48 مبنى)!',
+      };
+    }
+
+    // Strict slot check BEFORE spending any coins
+    const slot = findCityConquestAutoSlot(spec.width, spec.depth, this.state.purchasedBuildings);
+    if (!slot) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: 'لا توجد مساحة خالية صالحة لبناء هذا المنزل دون تداخل مع الطرق أو المباني!',
+      };
+    }
+
+    const building: CityConquestPurchasedBuilding = {
+      id: `cc-house-${subtype}-${Date.now()}-${this.state.purchasedBuildings.length}`,
+      kind: 'house',
+      subtype,
+      nameAr: spec.nameAr,
+      x: slot.x,
+      z: slot.z,
+      rotationY: slot.rotationY,
+      width: spec.width,
+      depth: spec.depth,
+      builtAt: Date.now(),
+    };
+    this.state.purchasedBuildings.push(building);
+    this.builder.syncPurchasedBuildings(this.state.purchasedBuildings, this.physics);
+
+    // Welcome immediate wave of new citizens up to updated maxPopulation
+    const maxPop = this.getMaxPopulation();
+    this.state.citizenPopulation = Math.min(
+      maxPop,
+      this.state.citizenPopulation + Math.ceil(spec.populationGain * 0.6),
+    );
+    this.actors.syncCiviliansPopulation(this.state.citizenPopulation, this.state.purchasedBuildings);
+
+    return {
+      ok: true,
+      cost: bypassCoins ? 0 : spec.price,
+      msgAr: `تم بناء ${spec.nameAr} في المدينة وتوسيع السكان (+${spec.populationGain} سعة)!`,
+    };
+  }
+
+  public buyShopBuilding(
+    subtype: CityConquestShopSubtype,
+    playerCoins: number,
+    bypassCoins: boolean,
+  ): { ok: boolean; cost: number; msgAr: string } {
+    const spec = SHOP_BUILDING_SPECS[subtype];
+    if (!spec) {
+      return { ok: false, cost: 0, msgAr: 'نوع المتجر غير معروف.' };
+    }
+    if (!bypassCoins && playerCoins < spec.price) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: `عملاتك غير كافية لشراء ${spec.nameAr} (${spec.price.toLocaleString('en-US')} عملة).`,
+      };
+    }
+    if (this.state.purchasedBuildings.length >= 48) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: 'وصلت المدينة إلى الحد الأقصى للمباني الإضافية (48 مبنى)!',
+      };
+    }
+
+    // Strict slot check BEFORE spending any coins
+    const slot = findCityConquestAutoSlot(spec.width, spec.depth, this.state.purchasedBuildings);
+    if (!slot) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: 'لا توجد مساحة خالية صالحة لبناء هذا المتجر دون تداخل مع الطرق أو المباني!',
+      };
+    }
+
+    const building: CityConquestPurchasedBuilding = {
+      id: `cc-shop-${subtype}-${Date.now()}-${this.state.purchasedBuildings.length}`,
+      kind: 'shop',
+      subtype,
+      nameAr: spec.nameAr,
+      x: slot.x,
+      z: slot.z,
+      rotationY: slot.rotationY,
+      width: spec.width,
+      depth: spec.depth,
+      builtAt: Date.now(),
+    };
+    this.state.purchasedBuildings.push(building);
+    this.builder.syncPurchasedBuildings(this.state.purchasedBuildings, this.physics);
+    this.actors.syncCiviliansPopulation(this.state.citizenPopulation, this.state.purchasedBuildings);
+
+    return {
+      ok: true,
+      cost: bypassCoins ? 0 : spec.price,
+      msgAr: `تم افتتاح ${spec.nameAr} (+${spec.incomePerMin.toLocaleString('en-US')} دخل/دقيقة)!`,
+    };
+  }
+
+  // ==================== CITY COUNCIL & LIVE 3D CITY EDITOR ====================
+
+  public unlockCityEditor(
+    playerCoins: number,
+    bypassCoins: boolean,
+  ): { ok: boolean; cost: number; msgAr: string } {
+    if (this.state.cityEditorUnlocked) {
+      return { ok: true, cost: 0, msgAr: 'محرر المدينة CITY EDITOR مفتوح بالفعل!' };
+    }
+    if (!bypassCoins && playerCoins < CITY_EDITOR_UNLOCK_COST) {
+      return {
+        ok: false,
+        cost: 0,
+        msgAr: `تحتاج ${CITY_EDITOR_UNLOCK_COST.toLocaleString('en-US')} عملة لفتح CITY EDITOR من مجلس المدينة.`,
+      };
+    }
+    this.state.cityEditorUnlocked = true;
+    return {
+      ok: true,
+      cost: bypassCoins ? 0 : CITY_EDITOR_UNLOCK_COST,
+      msgAr: 'تم فتح محرر المدينة CITY EDITOR! يمكنك الآن تحريك وتدوير مبانيك مجاناً.',
+    };
+  }
+
+  private refreshEditorPreview(): void {
+    const id = this.editorState.selectedBuildingId;
+    const b = id ? this.state.purchasedBuildings.find((x) => x.id === id) : undefined;
+    if (!this.editorState.active || !b) {
+      this.builder.setEditorPreview(null);
+      return;
+    }
+    const check = validateCityConquestPlacement(
+      this.editorState.previewX,
+      this.editorState.previewZ,
+      b.width,
+      b.depth,
+      this.editorState.previewRotationY,
+      this.state.purchasedBuildings,
+      b.id,
+    );
+    this.editorState.valid = check.valid;
+    this.editorState.invalidReasonAr = check.reasonAr;
+
+    const bh =
+      b.kind === 'house'
+        ? (HOUSE_BUILDING_SPECS[b.subtype as CityConquestHouseSubtype]?.height ?? 6)
+        : (SHOP_BUILDING_SPECS[b.subtype as CityConquestShopSubtype]?.height ?? 6);
+    this.builder.setEditorPreview({
+      active: true,
+      x: this.editorState.previewX,
+      z: this.editorState.previewZ,
+      width: b.width,
+      depth: b.depth,
+      height: bh,
+      rotationY: this.editorState.previewRotationY,
+      valid: check.valid,
+    });
+  }
+
+  public startCityEditor(buildingId?: string): { ok: boolean; msgAr: string } {
+    if (!this.state.cityEditorUnlocked) {
+      return { ok: false, msgAr: 'يجب فتح CITY EDITOR من مجلس المدينة أولاً (1,000,000 عملة).' };
+    }
+    if (!this.inCity) {
+      return { ok: false, msgAr: 'ادخل إلى CITY CONQUEST لاستخدام محرر المدينة 3D.' };
+    }
+    if (this.state.purchasedBuildings.length === 0) {
+      return { ok: false, msgAr: 'اشترِ بيتاً أو متجراً من متجر إدارة المدينة أولاً لتحريره!' };
+    }
+    const target =
+      (buildingId && this.state.purchasedBuildings.find((b) => b.id === buildingId)) ||
+      this.state.purchasedBuildings[0];
+    this.editorState = {
+      active: true,
+      selectedBuildingId: target.id,
+      previewX: target.x,
+      previewZ: target.z,
+      previewRotationY: target.rotationY,
+      valid: true,
+      invalidReasonAr: null,
+    };
+    this.refreshEditorPreview();
+    return {
+      ok: true,
+      msgAr: `محرر المدينة نشط · حرّك "${target.nameAr}" ثم اضغط تأكيد النقل.`,
+    };
+  }
+
+  public selectEditorBuilding(buildingId: string): boolean {
+    if (!this.editorState.active) return false;
+    const b = this.state.purchasedBuildings.find((x) => x.id === buildingId);
+    if (!b) return false;
+    this.editorState.selectedBuildingId = b.id;
+    this.editorState.previewX = b.x;
+    this.editorState.previewZ = b.z;
+    this.editorState.previewRotationY = b.rotationY;
+    this.refreshEditorPreview();
+    return true;
+  }
+
+  public moveEditorToLocal(lx: number, lz: number): void {
+    if (!this.editorState.active) return;
+    const snappedX = Math.round(lx * 2) / 2;
+    const snappedZ = Math.round(lz * 2) / 2;
+    this.editorState.previewX = Math.max(
+      CITY_CONQUEST_BUILDABLE_LIMITS.minX,
+      Math.min(CITY_CONQUEST_BUILDABLE_LIMITS.maxX, snappedX),
+    );
+    this.editorState.previewZ = Math.max(
+      CITY_CONQUEST_BUILDABLE_LIMITS.minZ,
+      Math.min(CITY_CONQUEST_BUILDABLE_LIMITS.maxZ, snappedZ),
+    );
+    this.refreshEditorPreview();
+  }
+
+  public nudgeEditor(dx: number, dz: number): void {
+    if (!this.editorState.active) return;
+    this.moveEditorToLocal(this.editorState.previewX + dx, this.editorState.previewZ + dz);
+  }
+
+  public rotateEditor(deltaRad = Math.PI * 0.5): void {
+    if (!this.editorState.active) return;
+    this.editorState.previewRotationY =
+      (this.editorState.previewRotationY + deltaRad) % (Math.PI * 2);
+    this.refreshEditorPreview();
+  }
+
+  public confirmCityEditor(): { ok: boolean; msgAr: string } {
+    if (!this.editorState.active || !this.editorState.selectedBuildingId) {
+      return { ok: false, msgAr: 'لا يوجد مبنى محدد في المحرر.' };
+    }
+    const idx = this.state.purchasedBuildings.findIndex(
+      (b) => b.id === this.editorState.selectedBuildingId,
+    );
+    if (idx < 0) {
+      this.cancelCityEditor();
+      return { ok: false, msgAr: 'المبنى غير موجود أو محمي.' };
+    }
+    const b = this.state.purchasedBuildings[idx];
+    const check = validateCityConquestPlacement(
+      this.editorState.previewX,
+      this.editorState.previewZ,
+      b.width,
+      b.depth,
+      this.editorState.previewRotationY,
+      this.state.purchasedBuildings,
+      b.id,
+    );
+    if (!check.valid) {
+      return {
+        ok: false,
+        msgAr: check.reasonAr ?? 'لا يمكن تثبيت المبنى في هذا الموقع!',
+      };
+    }
+
+    // Zero extra cost to relocate player-purchased buildings!
+    b.x = Number(this.editorState.previewX.toFixed(2));
+    b.z = Number(this.editorState.previewZ.toFixed(2));
+    b.rotationY = Number(this.editorState.previewRotationY.toFixed(4));
+
+    this.builder.syncPurchasedBuildings(this.state.purchasedBuildings, this.physics);
+    this.actors.syncCiviliansPopulation(this.state.citizenPopulation, this.state.purchasedBuildings);
+    this.cancelCityEditor();
+    return {
+      ok: true,
+      msgAr: `تم نقل وتثبيت ${b.nameAr} مجاناً بنجاح!`,
+    };
+  }
+
+  public cancelCityEditor(): void {
+    this.editorState = {
+      active: false,
+      selectedBuildingId: null,
+      previewX: 0,
+      previewZ: 0,
+      previewRotationY: 0,
+      valid: true,
+      invalidReasonAr: null,
+    };
+    this.builder.setEditorPreview(null);
+  }
+
+  // ==================== PROMPTS & SNAPSHOTS ====================
+
   public getSurfacePrompt(_playerPos: THREE.Vector3): ActivePromptInfo | null {
     return null;
   }
 
   public getInsidePrompt(playerPos: THREE.Vector3): ActivePromptInfo | null {
-    if (!this.inCity) return null;
+    if (!this.inCity || this.editorState.active) return null;
     const local = worldToLocalCc(playerPos.x, playerPos.z);
+
+    // City Administration Office Pavilion in forecourt (always accessible!)
+    if (
+      Math.hypot(
+        local.x - CITY_ADMIN_BUILDING_SPOT.interactX,
+        local.z - CITY_ADMIN_BUILDING_SPOT.interactZ,
+      ) <= 4.6
+    ) {
+      return {
+        id: 'cc-admin-shop',
+        kind: 'city_conquest_admin_shop',
+        labelAr: 'اضغط F · مبنى إدارة المدينة (المتجر والمشاريع)',
+        sublabelAr: 'شراء الأسوار الدفاعية والبيوت والمتاجر وفتح CITY EDITOR',
+      };
+    }
 
     if (!this.state.conquered) return null;
 
@@ -486,8 +976,8 @@ export class CityConquestSystem {
       return {
         id: 'cc-treasury',
         kind: 'city_conquest_treasury',
-        labelAr: 'اضغط F · خزينة القصر والاقتصاد',
-        sublabelAr: 'تحصيل الضرائب والموارد وتطوير القصر الملكي',
+        labelAr: 'اضغط F · إدارة المدينة والخزينة',
+        sublabelAr: 'متجر إدارة المدينة · الضرائب · الاقتصاد وتطوير القصر',
       };
     }
 
@@ -507,6 +997,14 @@ export class CityConquestSystem {
   public getCurrentRoomNameAr(playerPos: THREE.Vector3): string | null {
     if (!this.inCity) return null;
     const local = worldToLocalCc(playerPos.x, playerPos.z);
+    if (
+      Math.hypot(
+        local.x - CITY_ADMIN_BUILDING_SPOT.x,
+        local.z - CITY_ADMIN_BUILDING_SPOT.z,
+      ) <= 7.0
+    ) {
+      return 'مبنى إدارة المدينة (المتجر والمشاريع)';
+    }
     for (const r of PALACE_ROOMS) {
       if (local.x >= r.minX && local.x <= r.maxX && local.z >= r.minZ && local.z <= r.maxZ) {
         return r.nameAr;
@@ -550,8 +1048,7 @@ export class CityConquestSystem {
     playerPos: THREE.Vector3,
     ownedShadows: ShadowCompanion[],
   ): CityConquestHudSnapshot {
-    const tier = PALACE_UPGRADE_TIERS[this.state.palaceLevel];
-    const taxMult = TAX_RATE_CONFIG[this.state.taxRate].multiplier;
+    const eco = this.getEconomyBreakdown();
     const localPlayer = this.inCity ? worldToLocalCc(playerPos.x, playerPos.z) : { x: 0, z: 60 };
 
     const markers: CityConquestMapMarker[] = [
@@ -613,7 +1110,6 @@ export class CityConquestSystem {
       });
     }
 
-    // Also reflect shadow assignments when outside city
     if (this.actors.stationedShadows.length === 0 && this.state.shadowAssignments.length > 0) {
       bossShadowsCount = this.state.shadowAssignments.filter((sa) =>
         ownedShadows.find((o) => o.id === sa.shadowId)?.isBossShadow,
@@ -621,6 +1117,11 @@ export class CityConquestSystem {
     }
 
     const armyAlive = this.actors.soldiers.filter((s) => s.state.hp > 0).length;
+    const selectedBuilding = this.editorState.selectedBuildingId
+      ? this.state.purchasedBuildings.find((b) => b.id === this.editorState.selectedBuildingId)
+      : undefined;
+
+    const wallSpec = WALL_TIER_SPECS[this.state.wallTier] ?? WALL_TIER_SPECS.none;
 
     return {
       inCityConquest: this.inCity,
@@ -640,10 +1141,33 @@ export class CityConquestSystem {
       wood: Math.round(this.state.wood),
       stone: Math.round(this.state.stone),
       taxRate: this.state.taxRate,
-      goldPerMin: Math.round(tier.goldPerMinBase * taxMult),
-      woodPerMin: tier.woodPerMin,
-      stonePerMin: tier.stonePerMin,
-      population: tier.population,
+      goldPerMin: eco.netGoldPerMin,
+      incomePerMin: eco.incomePerMin,
+      expensesPerMin: eco.expensesPerMin,
+      shopProfitsPerMin: eco.shopProfitsPerMin,
+      taxesPerMin: eco.taxesPerMin,
+      palaceIncomePerMin: eco.palaceIncomePerMin,
+      woodPerMin: eco.woodPerMin,
+      stonePerMin: eco.stonePerMin,
+      population: this.state.citizenPopulation,
+      maxPopulation: this.getMaxPopulation(),
+      citizenDeaths: this.state.citizenDeaths,
+      wallTier: this.state.wallTier,
+      ownedWallTiers: [...this.state.ownedWallTiers],
+      wallDefenseRating: wallSpec.defenseRating,
+      wallDurability: wallSpec.durability,
+      purchasedBuildings: this.state.purchasedBuildings.map((b) => ({ ...b })),
+      cityEditorUnlocked: this.state.cityEditorUnlocked,
+      editor: {
+        active: this.editorState.active,
+        selectedBuildingId: this.editorState.selectedBuildingId,
+        selectedBuildingNameAr: selectedBuilding?.nameAr ?? null,
+        previewX: this.editorState.previewX,
+        previewZ: this.editorState.previewZ,
+        previewRotationY: this.editorState.previewRotationY,
+        isValidPlacement: this.editorState.valid,
+        invalidReasonAr: this.editorState.invalidReasonAr,
+      },
       armyAlive,
       armyTotal: this.actors.soldiers.length,
       armyFormation: this.state.armyFormation,

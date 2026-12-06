@@ -166,8 +166,10 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                             ? 'خريطة القيادة'
                             : hud.activePrompt?.kind === 'city_conquest_treasury'
                               ? 'خزينة القصر'
-                              : hud.activePrompt?.kind === 'city_conquest_royal_bed'
-                                ? 'استراحة 100%'
+                              : hud.activePrompt?.kind === 'city_conquest_admin_shop'
+                                ? 'متجر المدينة'
+                                : hud.activePrompt?.kind === 'city_conquest_royal_bed'
+                                  ? 'استراحة 100%'
                                 : hud.activePrompt?.kind === 'arena_exit' ||
                                     hud.activePrompt?.kind === 'second_arena_exit' ||
                                     hud.activePrompt?.kind === 'astral_arena_exit' ||

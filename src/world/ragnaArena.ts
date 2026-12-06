@@ -105,14 +105,18 @@ export class RagnaUndergroundArena {
       const cap = new THREE.Mesh(regG(new THREE.OctahedronGeometry(0.32, 0)), crimsonGlowMat);
       cap.position.set(0.2, 4.05, side * 1.9);
       this.cityGroup.add(col, cap);
-      physics.addBoxCollider(
-        RAGNA_ENTRANCE_POS.x + 0.2,
-        RAGNA_ENTRANCE_POS.z + side * 1.9,
-        0.72,
-        0.72,
-        0,
-        4.1,
-      );
+      const cx = RAGNA_ENTRANCE_POS.x + 0.2;
+      const cz = RAGNA_ENTRANCE_POS.z + side * 1.9;
+      physics.addBox({
+        minX: cx - 0.36,
+        maxX: cx + 0.36,
+        minY: 0,
+        maxY: 4.1,
+        minZ: cz - 0.36,
+        maxZ: cz + 0.36,
+        kind: 'solid',
+        surface: 'stone',
+      });
     }
 
     // Archway lintel + descending stone stairs visual into underground pit

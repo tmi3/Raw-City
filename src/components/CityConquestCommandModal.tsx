@@ -424,7 +424,7 @@ export const CityConquestCommandModal: React.FC<CityConquestCommandModalProps> =
                     <Lock className="w-7 h-7 text-[#fda4af]" />
                     <h3 className="text-sm font-bold text-[#ffe4e6]">الجيش تحت قيادة الملك أوريليوس حالياً</h3>
                     <p className="text-xs text-[#fecdd3]">
-                      اهزم الملك أوريليوس الأول (50,000,000 HP) داخل CITY CONQUEST لتنتقل قيادة الجيش الملكي الكاملة إليك تلقائياً!
+                      اهزم الملك أوريليوس الأول (200,000,000 HP) داخل CITY CONQUEST لتنتقل قيادة الجيش الملكي الكاملة إليك تلقائياً!
                     </p>
                   </div>
                 ) : (

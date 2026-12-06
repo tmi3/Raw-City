@@ -4,6 +4,7 @@ import {
   CityConquestArmyRole,
   CityConquestArmyUnitState,
   CityConquestFormation,
+  CityConquestPurchasedBuilding,
   CityConquestShadowAssignment,
   CityConquestStationId,
   ShadowCompanion,
@@ -23,6 +24,7 @@ import { CollisionWorld } from './physics';
 interface ArticulatedHumanoidRig {
   root: THREE.Group;
   torso: THREE.Group;
+  headGroup: THREE.Group;
   rightArm: THREE.Group;
   leftArm: THREE.Group;
   rightLeg: THREE.Group;
@@ -72,16 +74,32 @@ export interface StationedShadowRuntime {
   patrolPhase: number;
 }
 
+type CivilianActivity =
+  | 'walking_plaza'
+  | 'visiting_shop'
+  | 'conversing'
+  | 'returning_home'
+  | 'fleeing'
+  | 'bowing';
+
 interface CivilianNpcRuntime {
+  id: string;
+  nameAr: string;
   rig: ArticulatedHumanoidRig;
   position: THREE.Vector3;
   yaw: number;
+  hp: number;
+  maxHp: number;
   homeX: number;
   homeZ: number;
   targetX: number;
   targetZ: number;
+  activity: CivilianActivity;
   waitTimer: number;
   speed: number;
+  phase: number;
+  partnerIndex: number;
+  hurtCooldown: number;
 }
 
 interface GarrisonSentryRuntime {
@@ -99,8 +117,108 @@ interface ArrowProjectile {
   life: number;
 }
 
+interface SharedHumanoidGeos {
+  torsoChest: THREE.BufferGeometry;
+  armorCuirass: THREE.BufferGeometry;
+  belt: THREE.BufferGeometry;
+  neck: THREE.BufferGeometry;
+  cranium: THREE.BufferGeometry;
+  jaw: THREE.BufferGeometry;
+  nose: THREE.BufferGeometry;
+  ear: THREE.BufferGeometry;
+  lip: THREE.BufferGeometry;
+  eyeball: THREE.BufferGeometry;
+  iris: THREE.BufferGeometry;
+  pupil: THREE.BufferGeometry;
+  brow: THREE.BufferGeometry;
+  hairCap: THREE.BufferGeometry;
+  beard: THREE.BufferGeometry;
+  keffiyehCrown: THREE.BufferGeometry;
+  agal: THREE.BufferGeometry;
+  hijabWrap: THREE.BufferGeometry;
+  pauldron: THREE.BufferGeometry;
+  upperArm: THREE.BufferGeometry;
+  forearm: THREE.BufferGeometry;
+  hand: THREE.BufferGeometry;
+  thigh: THREE.BufferGeometry;
+  shin: THREE.BufferGeometry;
+  boot: THREE.BufferGeometry;
+  helmDome: THREE.BufferGeometry;
+  helmCheek: THREE.BufferGeometry;
+  helmCrest: THREE.BufferGeometry;
+  hoodCone: THREE.BufferGeometry;
+  crownBand: THREE.BufferGeometry;
+  crownSpike: THREE.BufferGeometry;
+  shadowHorn: THREE.BufferGeometry;
+  cape: THREE.BufferGeometry;
+  emblem: THREE.BufferGeometry;
+  auraRing: THREE.BufferGeometry;
+  greatswordBlade: THREE.BufferGeometry;
+  shortSwordBlade: THREE.BufferGeometry;
+  swordGuard: THREE.BufferGeometry;
+  swordGrip: THREE.BufferGeometry;
+  shieldPlate: THREE.BufferGeometry;
+  shieldBoss: THREE.BufferGeometry;
+  poleShaft: THREE.BufferGeometry;
+  spearTip: THREE.BufferGeometry;
+  halberdAxe: THREE.BufferGeometry;
+  bowArc: THREE.BufferGeometry;
+}
+
 const _tmpDelta = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
+
+function wrapAngleDiff(target: number, current: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+function buildSculptedLathe(
+  radii: Array<[number, number]>,
+  radialSegs = 16,
+  scaleX = 1,
+  scaleZ = 1,
+): THREE.BufferGeometry {
+  const pts = radii.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y));
+  const geo = new THREE.LatheGeometry(pts, radialSegs);
+  if (scaleX !== 1 || scaleZ !== 1) {
+    geo.scale(scaleX, 1, scaleZ);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const CITIZEN_NAMES_AR = [
+  'أحمد المنصور',
+  'سليم الحجار',
+  'ليلى الشامي',
+  'نور الدين',
+  'فاطمة العلي',
+  'طارق السالم',
+  'مريم الحلبي',
+  'خالد الدمشقي',
+  'ياسمين زيدان',
+  'عمر الكيلاني',
+  'سارة المصري',
+  'حسام البكري',
+  'رنا القاسم',
+  'باسل النوري',
+  'هدى مراد',
+  'وائل العطار',
+  'ديمة خوري',
+  'فادي الصباغ',
+  'منى الحسن',
+  'زياد بركات',
+];
+
+const CITIZEN_SKIN_TONES = [0xe8c0a0, 0xd8a884, 0xc7926b, 0xefd0b4, 0xb87e58];
+const CITIZEN_TUNIC_COLORS = [
+  0x2563eb, 0xd97706, 0x059669, 0x7c3aed, 0xb45309,
+  0x0284c7, 0xbe123c, 0x4d7c0f, 0x4338ca, 0x0f766e,
+];
+const CITIZEN_PANTS_COLORS = [0x1f2937, 0x292524, 0x334155, 0x3f2e21];
 
 export interface ActorsStepCallbacks {
   physics: CollisionWorld;
@@ -110,10 +228,17 @@ export interface ActorsStepCallbacks {
   armyFormation: CityConquestFormation;
   armyOrder: CityConquestArmyOrder;
   customTarget: { x: number; z: number } | null;
+  purchasedBuildings?: readonly CityConquestPurchasedBuilding[];
   onPlayerDamaged: (damage: number, labelAr: string, knockDir: THREE.Vector3) => void;
-  onFloatingDamage: (worldPos: THREE.Vector3, dmg: number, labelAr: string, kind: 'normal' | 'combo' | 'special') => void;
+  onFloatingDamage: (
+    worldPos: THREE.Vector3,
+    dmg: number,
+    labelAr: string,
+    kind: 'normal' | 'combo' | 'special',
+  ) => void;
   onKingDefeated: () => void;
   onKingPhaseChanged: (phase: 1 | 2 | 3, msgAr: string) => void;
+  onCitizenKilled?: (nameAr: string) => void;
 }
 
 export class CityConquestActors {
@@ -121,6 +246,7 @@ export class CityConquestActors {
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
+  private readonly geos!: SharedHumanoidGeos;
 
   public king!: KingBossRuntime;
   public readonly soldiers: RoyalSoldierRuntime[] = [];
@@ -129,8 +255,24 @@ export class CityConquestActors {
   private readonly garrisonSentries: GarrisonSentryRuntime[] = [];
   private readonly arrows: ArrowProjectile[] = [];
 
+  private cachedShopSpots: Array<{ x: number; z: number }> = [];
+  private cachedHouseSpots: Array<{ x: number; z: number }> = [
+    { x: -34, z: -4 },
+    { x: -54, z: -4 },
+    { x: 34, z: -4 },
+    { x: 54, z: -4 },
+    { x: -34, z: 18 },
+    { x: 34, z: 18 },
+    { x: -34, z: 46 },
+    { x: 34, z: 46 },
+  ];
+
   private enemyBannerMat!: THREE.MeshStandardMaterial;
   private allyBannerMat!: THREE.MeshStandardMaterial;
+  private scleraMat!: THREE.MeshStandardMaterial;
+  private pupilMat!: THREE.MeshBasicMaterial;
+  private darkLeatherMat!: THREE.MeshStandardMaterial;
+  private agalMat!: THREE.MeshStandardMaterial;
   private arrowGeo!: THREE.CylinderGeometry;
   private arrowMatHostile!: THREE.MeshStandardMaterial;
   private arrowMatAlly!: THREE.MeshStandardMaterial;
@@ -153,7 +295,18 @@ export class CityConquestActors {
         roughness: 0.3,
       }),
     );
-    this.arrowGeo = this.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 6));
+    this.scleraMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }),
+    );
+    this.pupilMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+    this.darkLeatherMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x2b2119, roughness: 0.78, metalness: 0.12 }),
+    );
+    this.agalMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.72 }),
+    );
+
+    this.arrowGeo = this.trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.95, 6));
     this.arrowGeo.rotateX(Math.PI / 2);
     this.arrowMatHostile = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 1.5 }),
@@ -162,8 +315,9 @@ export class CityConquestActors {
       new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 }),
     );
 
+    this.geos = this.buildSharedHumanGeos();
     this.buildKingBoss();
-    this.buildCivilians();
+    this.syncCiviliansPopulation(16, []);
     this.buildGarrisonSentries();
   }
 
@@ -177,227 +331,590 @@ export class CityConquestActors {
     return m;
   }
 
+  private buildSharedHumanGeos(): SharedHumanoidGeos {
+    const torsoChest = this.trackGeo(
+      buildSculptedLathe(
+        [
+          [0.134, 0.0],
+          [0.128, 0.14],
+          [0.148, 0.29],
+          [0.172, 0.44],
+          [0.152, 0.52],
+          [0.092, 0.56],
+        ],
+        16,
+        1.16,
+        0.78,
+      ),
+    );
+    const armorCuirass = this.trackGeo(
+      buildSculptedLathe(
+        [
+          [0.146, 0.02],
+          [0.144, 0.16],
+          [0.172, 0.34],
+          [0.188, 0.46],
+          [0.142, 0.54],
+        ],
+        16,
+        1.2,
+        0.84,
+      ),
+    );
+    const belt = this.trackGeo(
+      buildSculptedLathe(
+        [
+          [0.138, -0.025],
+          [0.142, 0.025],
+        ],
+        16,
+        1.18,
+        0.82,
+      ),
+    );
+    const neck = this.trackGeo(
+      buildSculptedLathe(
+        [
+          [0.056, 0.0],
+          [0.048, 0.055],
+          [0.045, 0.095],
+        ],
+        12,
+      ),
+    );
+    const cranium = this.trackGeo(new THREE.SphereGeometry(0.108, 16, 14));
+    cranium.scale(0.86, 1.02, 0.94);
+
+    const jaw = this.trackGeo(new THREE.CapsuleGeometry(0.058, 0.044, 6, 10));
+    jaw.scale(1.04, 0.94, 0.9);
+
+    const nose = this.trackGeo(new THREE.CapsuleGeometry(0.011, 0.028, 4, 8));
+    const ear = this.trackGeo(new THREE.SphereGeometry(0.017, 8, 6));
+    ear.scale(0.45, 1.15, 0.78);
+    const lip = this.trackGeo(new THREE.CapsuleGeometry(0.0052, 0.024, 4, 8));
+    lip.rotateZ(Math.PI / 2);
+
+    const eyeball = this.trackGeo(new THREE.SphereGeometry(0.013, 10, 8));
+    const iris = this.trackGeo(new THREE.CircleGeometry(0.007, 10));
+    const pupil = this.trackGeo(new THREE.CircleGeometry(0.0036, 8));
+    const brow = this.trackGeo(new THREE.CapsuleGeometry(0.004, 0.024, 4, 8));
+    brow.rotateZ(Math.PI / 2);
+
+    const hairCap = this.trackGeo(
+      new THREE.SphereGeometry(0.113, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    );
+    hairCap.scale(0.88, 1.02, 0.98);
+
+    const beard = this.trackGeo(new THREE.CapsuleGeometry(0.062, 0.045, 6, 10));
+    beard.scale(1.06, 0.96, 0.92);
+
+    const keffiyehCrown = this.trackGeo(
+      buildSculptedLathe(
+        [
+          [0.144, -0.12],
+          [0.132, -0.02],
+          [0.116, 0.065],
+          [0.095, 0.115],
+          [0.02, 0.132],
+        ],
+        14,
+      ),
+    );
+    const agal = this.trackGeo(new THREE.TorusGeometry(0.104, 0.014, 6, 16));
+    agal.rotateX(Math.PI / 2);
+
+    const hijabWrap = this.trackGeo(
+      buildSculptedLathe(
+        [
+          [0.148, -0.16],
+          [0.136, -0.04],
+          [0.122, 0.055],
+          [0.105, 0.115],
+          [0.02, 0.136],
+        ],
+        14,
+      ),
+    );
+
+    const pauldron = this.trackGeo(
+      new THREE.SphereGeometry(0.088, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    );
+    const upperArm = this.trackGeo(new THREE.CapsuleGeometry(0.046, 0.19, 6, 10));
+    const forearm = this.trackGeo(new THREE.CapsuleGeometry(0.039, 0.18, 6, 10));
+    const hand = this.trackGeo(new THREE.SphereGeometry(0.038, 8, 8));
+    hand.scale(0.86, 1.15, 0.72);
+
+    const thigh = this.trackGeo(new THREE.CapsuleGeometry(0.068, 0.28, 6, 10));
+    const shin = this.trackGeo(new THREE.CapsuleGeometry(0.052, 0.28, 6, 10));
+    const boot = this.trackGeo(new THREE.CapsuleGeometry(0.052, 0.085, 6, 10));
+    boot.rotateX(Math.PI / 2);
+
+    const helmDome = this.trackGeo(
+      new THREE.SphereGeometry(0.125, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    );
+    const helmCheek = this.trackGeo(new THREE.BoxGeometry(0.038, 0.13, 0.095));
+    const helmCrest = this.trackGeo(new THREE.BoxGeometry(0.042, 0.14, 0.24));
+    const hoodCone = this.trackGeo(new THREE.ConeGeometry(0.15, 0.24, 10));
+    const crownBand = this.trackGeo(new THREE.CylinderGeometry(0.118, 0.108, 0.075, 12));
+    const crownSpike = this.trackGeo(new THREE.ConeGeometry(0.022, 0.08, 5));
+    const shadowHorn = this.trackGeo(new THREE.ConeGeometry(0.04, 0.24, 6));
+    const cape = this.trackGeo(new THREE.BoxGeometry(0.46, 0.82, 0.035));
+    const emblem = this.trackGeo(new THREE.OctahedronGeometry(0.085, 0));
+    emblem.scale(1, 1.25, 0.35);
+    const auraRing = this.trackGeo(new THREE.RingGeometry(0.48, 0.72, 20));
+
+    const greatswordBlade = this.trackGeo(new THREE.BoxGeometry(0.085, 1.12, 0.026));
+    const shortSwordBlade = this.trackGeo(new THREE.BoxGeometry(0.062, 0.76, 0.022));
+    const swordGuard = this.trackGeo(new THREE.BoxGeometry(0.24, 0.042, 0.055));
+    const swordGrip = this.trackGeo(new THREE.CylinderGeometry(0.02, 0.022, 0.2, 8));
+    const shieldPlate = this.trackGeo(new THREE.CylinderGeometry(0.28, 0.22, 0.045, 10));
+    shieldPlate.rotateZ(Math.PI / 2);
+    const shieldBoss = this.trackGeo(new THREE.SphereGeometry(0.07, 8, 8));
+    const poleShaft = this.trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 1.72, 8));
+    const spearTip = this.trackGeo(new THREE.ConeGeometry(0.05, 0.24, 6));
+    const halberdAxe = this.trackGeo(new THREE.BoxGeometry(0.025, 0.26, 0.22));
+    const bowArc = this.trackGeo(new THREE.TorusGeometry(0.38, 0.024, 6, 14, Math.PI));
+
+    return {
+      torsoChest,
+      armorCuirass,
+      belt,
+      neck,
+      cranium,
+      jaw,
+      nose,
+      ear,
+      lip,
+      eyeball,
+      iris,
+      pupil,
+      brow,
+      hairCap,
+      beard,
+      keffiyehCrown,
+      agal,
+      hijabWrap,
+      pauldron,
+      upperArm,
+      forearm,
+      hand,
+      thigh,
+      shin,
+      boot,
+      helmDome,
+      helmCheek,
+      helmCrest,
+      hoodCone,
+      crownBand,
+      crownSpike,
+      shadowHorn,
+      cape,
+      emblem,
+      auraRing,
+      greatswordBlade,
+      shortSwordBlade,
+      swordGuard,
+      swordGrip,
+      shieldPlate,
+      shieldBoss,
+      poleShaft,
+      spearTip,
+      halberdAxe,
+      bowArc,
+    };
+  }
+
   private createWarriorRig(opts: {
     scale: number;
     armorColor: number;
+    pantsColor?: number;
     skinColor: number;
     accentColor: number;
     capeColor?: number;
     weaponKind: 'greatsword' | 'sword_shield' | 'halberd' | 'bow' | 'spear' | 'shadow_blade' | 'none';
-    headgear: 'crown' | 'plume_helm' | 'hood' | 'crest_helm' | 'steel_helm' | 'shadow_horns' | 'citizen';
+    headgear:
+      | 'crown'
+      | 'plume_helm'
+      | 'hood'
+      | 'crest_helm'
+      | 'steel_helm'
+      | 'shadow_horns'
+      | 'keffiyeh'
+      | 'hijab'
+      | 'hair';
+    headwearColor?: number;
+    hasBeard?: boolean;
     emissiveHex?: number;
     isShadow?: boolean;
+    isCivilian?: boolean;
   }): ArticulatedHumanoidRig {
     const root = new THREE.Group();
     const s = opts.scale;
 
-    const armorMat = this.trackMat(
+    const primaryMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: opts.armorColor,
-        roughness: opts.isShadow ? 0.35 : 0.42,
-        metalness: opts.isShadow ? 0.45 : 0.65,
+        roughness: opts.isCivilian ? 0.78 : opts.isShadow ? 0.34 : 0.4,
+        metalness: opts.isCivilian ? 0.04 : opts.isShadow ? 0.45 : 0.62,
         emissive: opts.emissiveHex ?? 0x000000,
-        emissiveIntensity: opts.isShadow ? 0.85 : opts.emissiveHex ? 0.45 : 0,
+        emissiveIntensity: opts.isShadow ? 0.85 : opts.emissiveHex ? 0.4 : 0,
+      }),
+    );
+    const pantsMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: opts.pantsColor ?? opts.armorColor,
+        roughness: opts.isCivilian ? 0.84 : 0.46,
+        metalness: opts.isCivilian ? 0.03 : 0.54,
+        emissive: opts.isShadow ? (opts.emissiveHex ?? 0x4c1d95) : 0x000000,
+        emissiveIntensity: opts.isShadow ? 0.45 : 0,
       }),
     );
     const skinMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: opts.skinColor,
-        roughness: 0.7,
+        roughness: 0.68,
         emissive: opts.isShadow ? (opts.emissiveHex ?? 0x6d28d9) : 0x000000,
-        emissiveIntensity: opts.isShadow ? 0.6 : 0,
+        emissiveIntensity: opts.isShadow ? 0.55 : 0,
       }),
     );
     const accentMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: opts.accentColor,
-        metalness: 0.78,
-        roughness: 0.25,
+        metalness: opts.isCivilian ? 0.12 : 0.78,
+        roughness: opts.isCivilian ? 0.62 : 0.24,
         emissive: opts.isShadow ? opts.accentColor : 0x000000,
-        emissiveIntensity: opts.isShadow ? 0.9 : 0,
+        emissiveIntensity: opts.isShadow ? 0.88 : 0,
+      }),
+    );
+    const headwearMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: opts.headwearColor ?? 0x2b241d,
+        roughness: 0.76,
       }),
     );
 
+    const hipHeight = 0.86 * s;
     const torso = new THREE.Group();
-    torso.position.y = 0.9 * s;
+    torso.position.y = hipHeight;
     root.add(torso);
 
+    // Sculpted Torso / Cuirass
     const chest = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.52 * s, 0.62 * s, 0.3 * s)),
-      armorMat,
+      opts.isCivilian ? this.geos.torsoChest : this.geos.armorCuirass,
+      primaryMat,
     );
-    chest.position.y = 0.28 * s;
+    chest.scale.setScalar(s);
     chest.castShadow = true;
+    chest.receiveShadow = true;
     torso.add(chest);
 
-    const emblem = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.24 * s, 0.24 * s, 0.05 * s)),
-      opts.isShadow ? accentMat : this.enemyBannerMat,
-    );
-    emblem.position.set(0, 0.32 * s, 0.16 * s);
-    torso.add(emblem);
+    const belt = new THREE.Mesh(this.geos.belt, this.darkLeatherMat);
+    belt.scale.setScalar(s);
+    belt.position.y = 0.04 * s;
+    torso.add(belt);
 
-    // Head
-    const head = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.3 * s, 0.32 * s, 0.3 * s)),
-      skinMat,
-    );
-    head.position.y = 0.77 * s;
-    head.castShadow = true;
-    torso.add(head);
+    let emblemMesh: THREE.Mesh | undefined;
+    if (!opts.isCivilian) {
+      emblemMesh = new THREE.Mesh(
+        this.geos.emblem,
+        opts.isShadow ? accentMat : this.enemyBannerMat,
+      );
+      emblemMesh.scale.setScalar(s);
+      emblemMesh.position.set(0, 0.35 * s, 0.145 * s);
+      torso.add(emblemMesh);
+    }
 
+    // Neck + Anatomically Sculpted Head
+    const neck = new THREE.Mesh(this.geos.neck, skinMat);
+    neck.scale.setScalar(s);
+    neck.position.y = 0.53 * s;
+    torso.add(neck);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 0.71 * s;
+    torso.add(headGroup);
+
+    const cranium = new THREE.Mesh(this.geos.cranium, skinMat);
+    cranium.scale.setScalar(s);
+    cranium.castShadow = true;
+    headGroup.add(cranium);
+
+    const jaw = new THREE.Mesh(this.geos.jaw, skinMat);
+    jaw.scale.setScalar(s);
+    jaw.position.set(0, -0.056 * s, 0.015 * s);
+    headGroup.add(jaw);
+
+    const nose = new THREE.Mesh(this.geos.nose, skinMat);
+    nose.scale.setScalar(s);
+    nose.position.set(0, -0.012 * s, 0.102 * s);
+    nose.rotation.x = -0.18;
+    headGroup.add(nose);
+
+    const lip = new THREE.Mesh(this.geos.lip, skinMat);
+    lip.scale.setScalar(s);
+    lip.position.set(0, -0.052 * s, 0.095 * s);
+    headGroup.add(lip);
+
+    for (const ex of [-1, 1]) {
+      const ear = new THREE.Mesh(this.geos.ear, skinMat);
+      ear.scale.setScalar(s);
+      ear.position.set(ex * 0.094 * s, -0.005 * s, 0);
+      headGroup.add(ear);
+
+      const eye = new THREE.Mesh(this.geos.eyeball, this.scleraMat);
+      eye.scale.setScalar(s);
+      eye.position.set(ex * 0.035 * s, 0.014 * s, 0.092 * s);
+      headGroup.add(eye);
+
+      const iris = new THREE.Mesh(
+        this.geos.iris,
+        opts.isShadow ? accentMat : this.pupilMat,
+      );
+      iris.scale.setScalar(s);
+      iris.position.set(ex * 0.035 * s, 0.014 * s, 0.1045 * s);
+      headGroup.add(iris);
+
+      const pupil = new THREE.Mesh(this.geos.pupil, this.pupilMat);
+      pupil.scale.setScalar(s);
+      pupil.position.set(ex * 0.035 * s, 0.014 * s, 0.1055 * s);
+      headGroup.add(pupil);
+
+      const brow = new THREE.Mesh(this.geos.brow, headwearMat);
+      brow.scale.setScalar(s);
+      brow.position.set(ex * 0.035 * s, 0.034 * s, 0.098 * s);
+      brow.rotation.z = ex * (opts.isCivilian ? 0.04 : -0.12);
+      headGroup.add(brow);
+    }
+
+    if (opts.hasBeard) {
+      const beard = new THREE.Mesh(this.geos.beard, headwearMat);
+      beard.scale.setScalar(s);
+      beard.position.set(0, -0.062 * s, 0.018 * s);
+      headGroup.add(beard);
+    }
+
+    // Headgear & Hair Styles
     if (opts.headgear === 'crown') {
-      const crownRing = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.19 * s, 0.17 * s, 0.14 * s, 8)),
-        accentMat,
-      );
-      crownRing.position.y = 0.98 * s;
-      torso.add(crownRing);
-    } else if (opts.headgear === 'plume_helm' || opts.headgear === 'crest_helm') {
-      const helm = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.34 * s, 0.34 * s, 0.34 * s)),
-        armorMat,
-      );
-      helm.position.y = 0.78 * s;
-      torso.add(helm);
-      const crest = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.08 * s, 0.2 * s, 0.34 * s)),
-        accentMat,
-      );
-      crest.position.y = 1.02 * s;
-      torso.add(crest);
-    } else if (opts.headgear === 'hood') {
-      const hood = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(0.26 * s, 0.35 * s, 6)),
-        armorMat,
-      );
-      hood.position.y = 0.94 * s;
-      torso.add(hood);
-    } else if (opts.headgear === 'steel_helm') {
-      const cap = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.18 * s, 0.2 * s, 0.18 * s, 8)),
-        armorMat,
-      );
-      cap.position.y = 0.92 * s;
-      torso.add(cap);
-    } else if (opts.headgear === 'shadow_horns') {
-      for (const sx of [-1, 1]) {
-        const horn = new THREE.Mesh(
-          this.trackGeo(new THREE.ConeGeometry(0.06 * s, 0.32 * s, 5)),
-          accentMat,
-        );
-        horn.position.set(sx * 0.14 * s, 1.02 * s, 0);
-        horn.rotation.z = -sx * 0.32;
-        torso.add(horn);
+      const hair = new THREE.Mesh(this.geos.hairCap, headwearMat);
+      hair.scale.setScalar(s);
+      hair.position.y = 0.008 * s;
+      headGroup.add(hair);
+
+      const crown = new THREE.Mesh(this.geos.crownBand, accentMat);
+      crown.scale.setScalar(s);
+      crown.position.y = 0.108 * s;
+      headGroup.add(crown);
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const spike = new THREE.Mesh(this.geos.crownSpike, accentMat);
+        spike.scale.setScalar(s);
+        spike.position.set(Math.sin(ang) * 0.102 * s, 0.165 * s, Math.cos(ang) * 0.102 * s);
+        headGroup.add(spike);
       }
+    } else if (opts.headgear === 'plume_helm' || opts.headgear === 'crest_helm') {
+      const helm = new THREE.Mesh(this.geos.helmDome, primaryMat);
+      helm.scale.setScalar(s);
+      helm.position.y = 0.014 * s;
+      headGroup.add(helm);
+      for (const cx of [-0.092, 0.092]) {
+        const cheek = new THREE.Mesh(this.geos.helmCheek, primaryMat);
+        cheek.scale.setScalar(s);
+        cheek.position.set(cx * s, -0.028 * s, 0.015 * s);
+        headGroup.add(cheek);
+      }
+      const crest = new THREE.Mesh(this.geos.helmCrest, accentMat);
+      crest.scale.setScalar(s);
+      crest.position.set(0, 0.14 * s, -0.01 * s);
+      headGroup.add(crest);
+    } else if (opts.headgear === 'steel_helm') {
+      const helm = new THREE.Mesh(this.geos.helmDome, primaryMat);
+      helm.scale.setScalar(s);
+      helm.position.y = 0.014 * s;
+      headGroup.add(helm);
+    } else if (opts.headgear === 'hood') {
+      const hood = new THREE.Mesh(this.geos.hoodCone, primaryMat);
+      hood.scale.setScalar(s);
+      hood.position.set(0, 0.08 * s, -0.01 * s);
+      hood.rotation.x = -0.14;
+      headGroup.add(hood);
+    } else if (opts.headgear === 'shadow_horns') {
+      const helm = new THREE.Mesh(this.geos.helmDome, primaryMat);
+      helm.scale.setScalar(s);
+      helm.position.y = 0.014 * s;
+      headGroup.add(helm);
+      for (const sx of [-1, 1]) {
+        const horn = new THREE.Mesh(this.geos.shadowHorn, accentMat);
+        horn.scale.setScalar(s);
+        horn.position.set(sx * 0.092 * s, 0.15 * s, 0);
+        horn.rotation.z = -sx * 0.34;
+        headGroup.add(horn);
+      }
+    } else if (opts.headgear === 'keffiyeh') {
+      const kef = new THREE.Mesh(this.geos.keffiyehCrown, headwearMat);
+      kef.scale.setScalar(s);
+      kef.position.set(0, 0.01 * s, -0.012 * s);
+      headGroup.add(kef);
+      const agal = new THREE.Mesh(this.geos.agal, this.agalMat);
+      agal.scale.setScalar(s);
+      agal.position.set(0, 0.088 * s, -0.006 * s);
+      headGroup.add(agal);
+    } else if (opts.headgear === 'hijab') {
+      const hijab = new THREE.Mesh(this.geos.hijabWrap, headwearMat);
+      hijab.scale.setScalar(s);
+      hijab.position.set(0, 0.008 * s, -0.014 * s);
+      headGroup.add(hijab);
+    } else {
+      const hair = new THREE.Mesh(this.geos.hairCap, headwearMat);
+      hair.scale.setScalar(s);
+      hair.position.y = 0.012 * s;
+      headGroup.add(hair);
     }
 
     if (opts.capeColor !== undefined) {
       const capeMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: opts.capeColor,
-          roughness: 0.75,
+          roughness: 0.72,
           side: THREE.DoubleSide,
           emissive: opts.isShadow ? opts.capeColor : 0x000000,
           emissiveIntensity: opts.isShadow ? 0.35 : 0,
         }),
       );
-      const cape = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.54 * s, 0.92 * s, 0.05 * s)),
-        capeMat,
-      );
-      cape.position.set(0, 0.12 * s, -0.2 * s);
+      const cape = new THREE.Mesh(this.geos.cape, capeMat);
+      cape.scale.setScalar(s);
+      cape.position.set(0, 0.14 * s, -0.18 * s);
       cape.rotation.x = 0.12;
       torso.add(cape);
     }
 
-    // Arms
-    const rightArm = new THREE.Group();
-    rightArm.position.set(-0.34 * s, 0.52 * s, 0);
-    torso.add(rightArm);
-    const rArmMesh = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.16 * s, 0.56 * s, 0.16 * s)),
-      armorMat,
-    );
-    rArmMesh.position.y = -0.24 * s;
-    rArmMesh.castShadow = true;
-    rightArm.add(rArmMesh);
+    // Arms (sculpted upper, forearm, palm, optional armored pauldron)
+    const buildArm = (side: -1 | 1): THREE.Group => {
+      const armGrp = new THREE.Group();
+      armGrp.position.set(side * 0.255 * s, 0.48 * s, 0);
+      torso.add(armGrp);
 
-    const leftArm = new THREE.Group();
-    leftArm.position.set(0.34 * s, 0.52 * s, 0);
-    torso.add(leftArm);
-    const lArmMesh = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.16 * s, 0.56 * s, 0.16 * s)),
-      armorMat,
-    );
-    lArmMesh.position.y = -0.24 * s;
-    lArmMesh.castShadow = true;
-    leftArm.add(lArmMesh);
+      if (!opts.isCivilian) {
+        const pauldron = new THREE.Mesh(this.geos.pauldron, accentMat);
+        pauldron.scale.setScalar(s);
+        pauldron.position.set(side * 0.02 * s, 0.01 * s, 0);
+        armGrp.add(pauldron);
+      }
+
+      const up = new THREE.Mesh(this.geos.upperArm, primaryMat);
+      up.scale.setScalar(s);
+      up.position.y = -0.14 * s;
+      up.castShadow = true;
+      armGrp.add(up);
+
+      const fore = new THREE.Mesh(this.geos.forearm, opts.isCivilian ? primaryMat : accentMat);
+      fore.scale.setScalar(s);
+      fore.position.y = -0.35 * s;
+      fore.castShadow = true;
+      armGrp.add(fore);
+
+      const hand = new THREE.Mesh(this.geos.hand, skinMat);
+      hand.scale.setScalar(s);
+      hand.position.y = -0.49 * s;
+      armGrp.add(hand);
+      return armGrp;
+    };
+
+    const rightArm = buildArm(-1);
+    const leftArm = buildArm(1);
 
     // Weapons
     if (opts.weaponKind === 'greatsword' || opts.weaponKind === 'shadow_blade') {
-      const blade = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.11 * s, 1.25 * s, 0.04 * s)),
-        accentMat,
-      );
-      blade.position.set(0, -0.45 * s, 0.55 * s);
-      blade.rotation.x = Math.PI * 0.42;
-      rightArm.add(blade);
+      const wGrp = new THREE.Group();
+      wGrp.position.set(0, -0.48 * s, 0.04 * s);
+      wGrp.rotation.x = Math.PI * 0.44;
+      const grip = new THREE.Mesh(this.geos.swordGrip, this.darkLeatherMat);
+      grip.scale.setScalar(s);
+      const guard = new THREE.Mesh(this.geos.swordGuard, accentMat);
+      guard.scale.setScalar(s);
+      guard.position.y = 0.1 * s;
+      const blade = new THREE.Mesh(this.geos.greatswordBlade, accentMat);
+      blade.scale.setScalar(s);
+      blade.position.y = 0.66 * s;
+      wGrp.add(grip, guard, blade);
+      rightArm.add(wGrp);
     } else if (opts.weaponKind === 'sword_shield') {
-      const blade = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.08 * s, 0.85 * s, 0.04 * s)),
-        accentMat,
-      );
-      blade.position.set(0, -0.42 * s, 0.36 * s);
-      blade.rotation.x = Math.PI * 0.42;
-      rightArm.add(blade);
+      const wGrp = new THREE.Group();
+      wGrp.position.set(0, -0.48 * s, 0.03 * s);
+      wGrp.rotation.x = Math.PI * 0.44;
+      const grip = new THREE.Mesh(this.geos.swordGrip, this.darkLeatherMat);
+      grip.scale.setScalar(s);
+      const guard = new THREE.Mesh(this.geos.swordGuard, accentMat);
+      guard.scale.setScalar(s);
+      guard.position.y = 0.09 * s;
+      const blade = new THREE.Mesh(this.geos.shortSwordBlade, accentMat);
+      blade.scale.setScalar(s);
+      blade.position.y = 0.47 * s;
+      wGrp.add(grip, guard, blade);
+      rightArm.add(wGrp);
 
-      const shield = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.08 * s, 0.58 * s, 0.42 * s)),
-        accentMat,
-      );
-      shield.position.set(0.12 * s, -0.35 * s, 0.1 * s);
+      const shield = new THREE.Mesh(this.geos.shieldPlate, primaryMat);
+      shield.scale.setScalar(s);
+      shield.position.set(0.08 * s, -0.34 * s, 0.09 * s);
       leftArm.add(shield);
+      const boss = new THREE.Mesh(this.geos.shieldBoss, accentMat);
+      boss.scale.setScalar(s);
+      boss.position.set(0.11 * s, -0.34 * s, 0.09 * s);
+      leftArm.add(boss);
     } else if (opts.weaponKind === 'halberd' || opts.weaponKind === 'spear') {
-      const shaft = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 1.75 * s, 6)),
-        accentMat,
-      );
-      shaft.position.set(0, -0.2 * s, 0.32 * s);
-      shaft.rotation.x = Math.PI * 0.25;
-      rightArm.add(shaft);
+      const pGrp = new THREE.Group();
+      pGrp.position.set(0, -0.45 * s, 0.06 * s);
+      pGrp.rotation.x = Math.PI * 0.24;
+      const shaft = new THREE.Mesh(this.geos.poleShaft, this.darkLeatherMat);
+      shaft.scale.setScalar(s);
+      shaft.position.y = 0.38 * s;
+      const tip = new THREE.Mesh(this.geos.spearTip, accentMat);
+      tip.scale.setScalar(s);
+      tip.position.y = 1.32 * s;
+      pGrp.add(shaft, tip);
+      if (opts.weaponKind === 'halberd') {
+        const axe = new THREE.Mesh(this.geos.halberdAxe, accentMat);
+        axe.scale.setScalar(s);
+        axe.position.set(0, 1.12 * s, 0.1 * s);
+        pGrp.add(axe);
+      }
+      rightArm.add(pGrp);
     } else if (opts.weaponKind === 'bow') {
-      const bow = new THREE.Mesh(
-        this.trackGeo(new THREE.TorusGeometry(0.42 * s, 0.03 * s, 6, 12, Math.PI)),
-        accentMat,
-      );
-      bow.position.set(0, -0.35 * s, 0.22 * s);
+      const bow = new THREE.Mesh(this.geos.bowArc, accentMat);
+      bow.scale.setScalar(s);
+      bow.position.set(0, -0.35 * s, 0.18 * s);
       bow.rotation.y = Math.PI / 2;
       leftArm.add(bow);
     }
 
-    // Legs (grounded y = 0)
-    const rightLeg = new THREE.Group();
-    rightLeg.position.set(-0.14 * s, 0.9 * s, 0);
-    root.add(rightLeg);
-    const rLegMesh = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.18 * s, 0.88 * s, 0.18 * s)),
-      armorMat,
-    );
-    rLegMesh.position.y = -0.44 * s;
-    rLegMesh.castShadow = true;
-    rightLeg.add(rLegMesh);
+    // Legs (grounded neatly on boots at y = 0)
+    const buildLeg = (side: -1 | 1): THREE.Group => {
+      const legGrp = new THREE.Group();
+      legGrp.position.set(side * 0.115 * s, hipHeight, 0);
+      root.add(legGrp);
 
-    const leftLeg = new THREE.Group();
-    leftLeg.position.set(0.14 * s, 0.9 * s, 0);
-    root.add(leftLeg);
-    const lLegMesh = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.18 * s, 0.88 * s, 0.18 * s)),
-      armorMat,
-    );
-    lLegMesh.position.y = -0.44 * s;
-    lLegMesh.castShadow = true;
-    leftLeg.add(lLegMesh);
+      const thigh = new THREE.Mesh(this.geos.thigh, pantsMat);
+      thigh.scale.setScalar(s);
+      thigh.position.y = -0.22 * s;
+      thigh.castShadow = true;
+      legGrp.add(thigh);
+
+      const shin = new THREE.Mesh(this.geos.shin, opts.isCivilian ? pantsMat : primaryMat);
+      shin.scale.setScalar(s);
+      shin.position.y = -0.58 * s;
+      shin.castShadow = true;
+      legGrp.add(shin);
+
+      const boot = new THREE.Mesh(this.geos.boot, this.darkLeatherMat);
+      boot.scale.setScalar(s);
+      boot.position.set(0, -0.805 * s, 0.03 * s);
+      boot.castShadow = true;
+      legGrp.add(boot);
+      return legGrp;
+    };
+
+    const rightLeg = buildLeg(-1);
+    const leftLeg = buildLeg(1);
 
     let auraRing: THREE.Mesh | undefined;
     if (opts.isShadow || opts.headgear === 'crown') {
@@ -409,27 +926,38 @@ export class CityConquestActors {
           side: THREE.DoubleSide,
         }),
       );
-      auraRing = new THREE.Mesh(
-        this.trackGeo(new THREE.RingGeometry(0.55 * s, 0.82 * s, 20)),
-        auraMat,
-      );
+      auraRing = new THREE.Mesh(this.geos.auraRing, auraMat);
+      auraRing.scale.setScalar(s);
       auraRing.rotation.x = -Math.PI / 2;
       auraRing.position.y = 0.05;
       root.add(auraRing);
     }
 
-    return { root, torso, rightArm, leftArm, rightLeg, leftLeg, emblemMesh: emblem, auraRing };
+    return {
+      root,
+      torso,
+      headGroup,
+      rightArm,
+      leftArm,
+      rightLeg,
+      leftLeg,
+      emblemMesh,
+      auraRing,
+    };
   }
 
   private buildKingBoss(): void {
     const rig = this.createWarriorRig({
-      scale: 1.48,
-      armorColor: 0x3f2e1e,
-      skinColor: 0xe6be9e,
+      scale: 1.44,
+      armorColor: 0x3b2a1d,
+      pantsColor: 0x291d14,
+      skinColor: 0xe2b693,
       accentColor: 0xfbbf24,
       capeColor: 0x991b1b,
       weaponKind: 'greatsword',
       headgear: 'crown',
+      headwearColor: 0x2e2016,
+      hasBeard: true,
       emissiveHex: 0x78350f,
     });
     const startX = ccWorldX(CITY_CONQUEST_KING_HOME.x);
@@ -486,6 +1014,7 @@ export class CityConquestActors {
         {
           scale: number;
           armor: number;
+          pants: number;
           accent: number;
           cape?: number;
           weapon: 'sword_shield' | 'halberd' | 'bow' | 'spear';
@@ -493,8 +1022,9 @@ export class CityConquestActors {
         }
       > = {
         elite: {
-          scale: 1.15,
+          scale: 1.12,
           armor: 0x312e45,
+          pants: 0x1e1b2e,
           accent: 0xfbbf24,
           cape: 0x7c2d12,
           weapon: 'halberd',
@@ -503,6 +1033,7 @@ export class CityConquestActors {
         knight: {
           scale: 1.04,
           armor: 0x94a3b8,
+          pants: 0x334155,
           accent: 0xd4a359,
           cape: 0x1e3a8a,
           weapon: 'sword_shield',
@@ -511,13 +1042,15 @@ export class CityConquestActors {
         archer: {
           scale: 0.96,
           armor: 0x1e3a2f,
+          pants: 0x1c2822,
           accent: 0xb45309,
           weapon: 'bow',
           head: 'hood',
         },
         soldier: {
-          scale: 0.98,
+          scale: 0.99,
           armor: 0x64748b,
+          pants: 0x334155,
           accent: 0xcbd5e1,
           weapon: 'spear',
           head: 'steel_helm',
@@ -527,11 +1060,13 @@ export class CityConquestActors {
       const rig = this.createWarriorRig({
         scale: c.scale,
         armorColor: c.armor,
-        skinColor: 0xe6be9e,
+        pantsColor: c.pants,
+        skinColor: CITIZEN_SKIN_TONES[idx % CITIZEN_SKIN_TONES.length],
         accentColor: c.accent,
         capeColor: c.cape,
         weaponKind: c.weapon,
         headgear: c.head,
+        hasBeard: idx % 3 === 0,
       });
       if (rig.emblemMesh) {
         rig.emblemMesh.material = conquered ? this.allyBannerMat : this.enemyBannerMat;
@@ -569,8 +1104,9 @@ export class CityConquestActors {
       if (!shadow) return;
       const isBoss = Boolean(shadow.isBossShadow);
       const rig = this.createWarriorRig({
-        scale: isBoss ? 1.55 : 1.05,
+        scale: isBoss ? 1.48 : 1.04,
         armorColor: isBoss ? 0x160a2c : 0x111827,
+        pantsColor: 0x090d16,
         skinColor: isBoss ? 0x2e1065 : 0x1e1b4b,
         accentColor: shadow.accentHex || (isBoss ? 0xc084fc : 0x38bdf8),
         capeColor: isBoss ? 0x4c1d95 : 0x1e1b4b,
@@ -598,43 +1134,171 @@ export class CityConquestActors {
     });
   }
 
-  private buildCivilians(): void {
-    const citizenSpots: Array<[number, number, number]> = [
-      [-14, 18, 0x3b82f6],
-      [14, 18, 0xd97706],
-      [-22, 6, 0x059669],
-      [22, 6, 0x9333ea],
-      [-42, 42, 0xb45309],
-      [42, 42, 0x0284c7],
-      [-20, 42, 0xe11d48],
-      [20, 42, 0x65a30d],
-      [-12, -8, 0xca8a04],
-      [12, -8, 0x4f46e5],
+  public syncCiviliansPopulation(
+    citizenPopulation: number,
+    purchasedBuildings: readonly CityConquestPurchasedBuilding[],
+  ): void {
+    // Refresh interactive destination pools (purchased shops & houses)
+    const shopSpots: Array<{ x: number; z: number }> = [];
+    const houseSpots: Array<{ x: number; z: number }> = [
+      { x: -34, z: -4 },
+      { x: -54, z: -4 },
+      { x: 34, z: -4 },
+      { x: 54, z: -4 },
+      { x: -34, z: 18 },
+      { x: 34, z: 18 },
+      { x: -34, z: 46 },
+      { x: 34, z: 46 },
     ];
-    citizenSpots.forEach(([lx, lz, tunicColor], i) => {
+    for (const b of purchasedBuildings) {
+      const fwdX = Math.sin(b.rotationY) * (b.depth * 0.5 + 2.4);
+      const fwdZ = Math.cos(b.rotationY) * (b.depth * 0.5 + 2.4);
+      const spot = { x: b.x + fwdX, z: b.z + fwdZ };
+      if (b.kind === 'shop') {
+        shopSpots.push(spot);
+      } else {
+        houseSpots.push(spot);
+      }
+    }
+    this.cachedShopSpots = shopSpots;
+    this.cachedHouseSpots = houseSpots;
+
+    const visibleTarget = Math.max(0, Math.min(36, Math.round(citizenPopulation)));
+
+    // Trim surplus civilians cleanly
+    while (this.civilians.length > visibleTarget) {
+      const removed = this.civilians.pop();
+      if (removed) {
+        this.root.remove(removed.rig.root);
+      }
+    }
+
+    // Spawn new realistic sculpted citizens if population expanded
+    while (this.civilians.length < visibleTarget) {
+      const idx = this.civilians.length;
+      const home = this.cachedHouseSpots[idx % this.cachedHouseSpots.length];
+      const spawnOffset = (idx % 5) - 2;
+      const homeX = Math.max(-58, Math.min(58, home.x + spawnOffset * 1.8));
+      const homeZ = Math.max(-24, Math.min(58, home.z + ((idx % 3) - 1) * 1.6));
+
+      const isWoman = idx % 3 === 1;
+      const headwear = isWoman ? 'hijab' : idx % 2 === 0 ? 'keffiyeh' : 'hair';
+      const tunicColor = CITIZEN_TUNIC_COLORS[idx % CITIZEN_TUNIC_COLORS.length];
+      const pantsColor = CITIZEN_PANTS_COLORS[idx % CITIZEN_PANTS_COLORS.length];
+      const skinColor = CITIZEN_SKIN_TONES[idx % CITIZEN_SKIN_TONES.length];
+      const headwearColor =
+        headwear === 'keffiyeh'
+          ? 0xf3ece0
+          : headwear === 'hijab'
+            ? (idx % 2 === 0 ? 0x1e293b : 0x7c2d12)
+            : 0x261c15;
+
       const rig = this.createWarriorRig({
-        scale: 0.92,
+        scale: 0.94 + (idx % 4) * 0.025,
         armorColor: tunicColor,
-        skinColor: 0xe6be9e,
-        accentColor: 0xf5f0e8,
+        pantsColor,
+        skinColor,
+        accentColor: 0xeab308,
         weaponKind: 'none',
-        headgear: 'citizen',
+        headgear: headwear,
+        headwearColor,
+        hasBeard: !isWoman && idx % 2 === 0,
+        isCivilian: true,
       });
-      if (rig.emblemMesh) rig.emblemMesh.visible = false;
-      rig.root.position.set(ccWorldX(lx), 0, ccWorldZ(lz));
+
+      rig.root.position.set(ccWorldX(homeX), 0, ccWorldZ(homeZ));
       this.root.add(rig.root);
+
+      const initialActivity: CivilianActivity =
+        this.cachedShopSpots.length > 0 && idx % 3 === 0 ? 'visiting_shop' : 'walking_plaza';
       this.civilians.push({
+        id: `cc-citizen-${idx}-${Date.now()}`,
+        nameAr: CITIZEN_NAMES_AR[idx % CITIZEN_NAMES_AR.length],
         rig,
         position: rig.root.position,
-        yaw: i * 0.7,
-        homeX: lx,
-        homeZ: lz,
-        targetX: lx,
-        targetZ: lz,
-        waitTimer: 1 + (i % 3),
-        speed: 2.0 + (i % 2) * 0.4,
+        yaw: idx * 0.7,
+        hp: 120,
+        maxHp: 120,
+        homeX,
+        homeZ,
+        targetX: homeX,
+        targetZ: homeZ,
+        activity: initialActivity,
+        waitTimer: 0.6 + (idx % 4) * 0.8,
+        speed: 1.75 + (idx % 3) * 0.28,
+        phase: idx * 1.15,
+        partnerIndex: -1,
+        hurtCooldown: 0,
       });
-    });
+    }
+  }
+
+  private pickCivilianDestination(c: CivilianNpcRuntime, index: number): void {
+    c.partnerIndex = -1;
+    const roll = Math.random();
+    if (this.cachedShopSpots.length > 0 && roll < 0.36) {
+      const shop = this.cachedShopSpots[Math.floor(Math.random() * this.cachedShopSpots.length)];
+      c.activity = 'visiting_shop';
+      c.targetX = shop.x + (Math.random() - 0.5) * 2.2;
+      c.targetZ = shop.z + (Math.random() - 0.5) * 2.2;
+      c.waitTimer = 3.8 + Math.random() * 4.2;
+      return;
+    }
+
+    if (roll < 0.62 && this.civilians.length >= 2) {
+      // Meet up near plaza/avenue with a neighbor citizen to converse
+      const partnerIdx = (index + 1 + Math.floor(Math.random() * Math.max(1, this.civilians.length - 1))) % this.civilians.length;
+      if (partnerIdx !== index) {
+        const angle = (index * 1.7) % (Math.PI * 2);
+        const meetX = Math.cos(angle) * (9.5 + (index % 3) * 2.0);
+        const meetZ = 10 + Math.sin(angle) * (9.5 + (index % 3) * 2.0);
+        c.activity = 'conversing';
+        c.partnerIndex = partnerIdx;
+        c.targetX = meetX;
+        c.targetZ = meetZ;
+        c.waitTimer = 5.0 + Math.random() * 4.5;
+        return;
+      }
+    }
+
+    if (roll < 0.84) {
+      // Stroll plaza or main avenues
+      c.activity = 'walking_plaza';
+      const angle = Math.random() * Math.PI * 2;
+      const r = 8 + Math.random() * 14;
+      c.targetX = Math.cos(angle) * r;
+      c.targetZ = 10 + Math.sin(angle) * r;
+      c.waitTimer = 2.8 + Math.random() * 3.0;
+      return;
+    }
+
+    // Return near assigned residential home
+    c.activity = 'returning_home';
+    c.targetX = c.homeX + (Math.random() - 0.5) * 6;
+    c.targetZ = c.homeZ + (Math.random() - 0.5) * 6;
+    c.waitTimer = 3.5 + Math.random() * 3.5;
+  }
+
+  private damageCiviliansNear(
+    worldPos: THREE.Vector3,
+    radius: number,
+    dmg: number,
+    onCitizenKilled?: (nameAr: string) => void,
+  ): void {
+    for (let i = this.civilians.length - 1; i >= 0; i--) {
+      const c = this.civilians[i];
+      if (c.hurtCooldown > 0) continue;
+      const d = Math.hypot(c.position.x - worldPos.x, c.position.z - worldPos.z);
+      if (d <= radius) {
+        c.hp -= dmg;
+        c.hurtCooldown = 1.4;
+        if (c.hp <= 0) {
+          this.root.remove(c.rig.root);
+          this.civilians.splice(i, 1);
+          onCitizenKilled?.(c.nameAr);
+        }
+      }
+    }
   }
 
   private buildGarrisonSentries(): void {
@@ -649,23 +1313,18 @@ export class CityConquestActors {
       yaw: number;
       role: 'archer' | 'elite' | 'soldier' | 'knight';
     }> = [
-      // Main Gate Exterior Entrance Guards flanking the highway approach
       { lx: -6.2, ly: 0, lz: 75.2, yaw: Math.PI, role: 'elite' },
       { lx: 6.2, ly: 0, lz: 75.2, yaw: Math.PI, role: 'elite' },
-      // Main Gate Interior Entrance Guards flanking right inside the archway
       { lx: -6.0, ly: 0, lz: 67.5, yaw: Math.PI, role: 'knight' },
       { lx: 6.0, ly: 0, lz: 67.5, yaw: Math.PI, role: 'knight' },
-      // Front Wall Battlement Guards & Archers overlooking RAW CITY highway
       { lx: -36, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
       { lx: -24, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'soldier' },
       { lx: -17, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
       { lx: 17, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
       { lx: 24, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'soldier' },
       { lx: 36, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
-      // Twin Main Gate Bastion Tower Captains standing visibly on top
       { lx: -11.5, ly: gateBastionTopY, lz: 72, yaw: Math.PI, role: 'archer' },
       { lx: 11.5, ly: gateBastionTopY, lz: 72, yaw: Math.PI, role: 'archer' },
-      // 4 Grand Corner Watchtower Sentinels (positioned clear of central roof turret)
       { lx: -70.2, ly: cornerTopY, lz: 70.2, yaw: Math.PI, role: 'archer' },
       { lx: 70.2, ly: cornerTopY, lz: 70.2, yaw: Math.PI, role: 'archer' },
       { lx: -70.2, ly: cornerTopY, lz: -70.2, yaw: 0, role: 'archer' },
@@ -674,7 +1333,7 @@ export class CityConquestActors {
 
     specs.forEach((sp, idx) => {
       const rig = this.createWarriorRig({
-        scale: sp.role === 'elite' ? 1.18 : sp.role === 'knight' ? 1.08 : 1.0,
+        scale: sp.role === 'elite' ? 1.14 : sp.role === 'knight' ? 1.06 : 1.0,
         armorColor:
           sp.role === 'elite'
             ? 0x312e45
@@ -683,7 +1342,8 @@ export class CityConquestActors {
               : sp.role === 'archer'
                 ? 0x1e3a2f
                 : 0x64748b,
-        skinColor: 0xe6be9e,
+        pantsColor: 0x1e293b,
+        skinColor: CITIZEN_SKIN_TONES[idx % CITIZEN_SKIN_TONES.length],
         accentColor: sp.role === 'archer' ? 0xf59e0b : 0xd4a359,
         capeColor: sp.role === 'elite' ? 0x7c2d12 : sp.role === 'knight' ? 0x1e3a8a : undefined,
         weaponKind:
@@ -753,9 +1413,11 @@ export class CityConquestActors {
     elapsed: number,
     phaseOffset: number,
     bowing = false,
+    conversing = false,
   ): void {
     if (bowing) {
       rig.torso.rotation.x = 0.42;
+      rig.headGroup.rotation.x = 0.18;
       rig.rightLeg.rotation.x = 0;
       rig.leftLeg.rotation.x = 0;
       rig.rightArm.rotation.x = 0.25;
@@ -763,8 +1425,21 @@ export class CityConquestActors {
       return;
     }
     rig.torso.rotation.x = 0;
-    const walkAmp = moving ? 0.55 : 0.04;
-    const walkFreq = moving ? 8.5 : 1.8;
+    if (conversing) {
+      rig.rightLeg.rotation.x = 0;
+      rig.leftLeg.rotation.x = 0;
+      rig.rightArm.rotation.x = -0.35 + Math.sin(elapsed * 3.4 + phaseOffset) * 0.28;
+      rig.leftArm.rotation.x = -0.22 + Math.cos(elapsed * 2.9 + phaseOffset) * 0.18;
+      rig.headGroup.rotation.y = Math.sin(elapsed * 1.9 + phaseOffset) * 0.16;
+      rig.headGroup.rotation.x = Math.sin(elapsed * 3.1 + phaseOffset) * 0.08;
+      return;
+    }
+
+    rig.headGroup.rotation.x = 0;
+    rig.headGroup.rotation.y = moving ? 0 : Math.sin(elapsed * 1.2 + phaseOffset) * 0.12;
+
+    const walkAmp = moving ? 0.56 : 0.04;
+    const walkFreq = moving ? 8.2 : 1.7;
     const wave = Math.sin(elapsed * walkFreq + phaseOffset);
     rig.rightLeg.rotation.x = wave * walkAmp;
     rig.leftLeg.rotation.x = -wave * walkAmp;
@@ -785,12 +1460,12 @@ export class CityConquestActors {
       this.arrowGeo,
       fromHostile ? this.arrowMatHostile : this.arrowMatAlly,
     );
-    mesh.position.set(origin.x, origin.y + 1.4, origin.z);
+    mesh.position.set(origin.x, origin.y + 1.38, origin.z);
     _tmpDelta.subVectors(targetPos, origin);
     _tmpDelta.y = 0;
     if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
     _tmpDelta.normalize();
-    mesh.lookAt(origin.x + _tmpDelta.x, origin.y + 1.4, origin.z + _tmpDelta.z);
+    mesh.lookAt(origin.x + _tmpDelta.x, origin.y + 1.38, origin.z + _tmpDelta.z);
     this.root.add(mesh);
     this.arrows.push({
       mesh,
@@ -865,7 +1540,6 @@ export class CityConquestActors {
       const r = 5 + (idx % 4) * 3.5;
       return { dx: Math.cos(ang) * r, dz: Math.sin(ang) * r };
     }
-    // line
     const cols = 6;
     const col = idx % cols;
     const row = Math.floor(idx / cols);
@@ -893,7 +1567,6 @@ export class CityConquestActors {
         k.attackCooldown = Math.max(0, k.attackCooldown - delta * (k.phase === 3 ? 1.35 : 1.0));
         k.skillCooldown = Math.max(0, k.skillCooldown - delta * (k.phase >= 2 ? 1.25 : 1.0));
 
-        // Telegraph execution
         if (k.telegraphTimer > 0) {
           k.telegraphTimer = Math.max(0, k.telegraphTimer - delta);
           k.telegraphMesh.visible = true;
@@ -907,15 +1580,17 @@ export class CityConquestActors {
               _tmpDelta.subVectors(playerPos, k.position).setY(0).normalize();
               cb.onPlayerDamaged(k.phase === 3 ? 210 : 145, 'موجة السيف الملكي!', _tmpDelta);
             }
+            // Citizens caught in King's royal shockwave take lethal area damage
+            this.damageCiviliansNear(k.position, 6.4, 95, cb.onCitizenKilled);
             k.telegraphKind = 'none';
           }
         } else {
-          // Move toward player or fight
           const dx = playerPos.x - k.position.x;
           const dz = playerPos.z - k.position.z;
           const dist = Math.hypot(dx, dz);
           if (dist > 0.1) {
-            k.yaw = Math.atan2(dx, dz);
+            const targetYaw = Math.atan2(dx, dz);
+            k.yaw += wrapAngleDiff(targetYaw, k.yaw) * Math.min(1, delta * 9);
             k.rig.root.rotation.y = k.yaw;
           }
           if (dist > 3.2 && dist < 52) {
@@ -931,6 +1606,7 @@ export class CityConquestActors {
             k.swingTimer = 0.36;
             _tmpDelta.set(dx, 0, dz).normalize();
             cb.onPlayerDamaged(k.phase >= 2 ? 120 : 85, 'ضربة سيف الملك أوريليوس', _tmpDelta);
+            this.damageCiviliansNear(k.position, 4.0, 65, cb.onCitizenKilled);
           }
 
           if (k.skillCooldown <= 0 && dist <= 16) {
@@ -946,7 +1622,7 @@ export class CityConquestActors {
 
     this.stepGarrisonIdle(elapsed);
 
-    // 2. Update Royal Army Units
+    // 2. Update Royal Army Units (organized squad patrols & formations)
     const aliveSoldiers = this.soldiers.filter((s) => s.state.hp > 0);
     const totalAlive = aliveSoldiers.length;
     aliveSoldiers.forEach((s, aliveIdx) => {
@@ -958,7 +1634,6 @@ export class CityConquestActors {
       let destZ = s.position.z;
 
       if (!conquered) {
-        // Hostile defense of King & City
         const distPlayer = Math.hypot(playerPos.x - s.position.x, playerPos.z - s.position.z);
         const hostileSpotShadow = this.stationedShadows.find(
           (sh) => Math.hypot(sh.position.x - s.position.x, sh.position.z - s.position.z) < 18,
@@ -971,6 +1646,10 @@ export class CityConquestActors {
           const dz = engageTarget.z - s.position.z;
           const d = Math.hypot(dx, dz);
           const stopDist = s.state.role === 'archer' ? 12.5 : 2.3;
+          const targetYaw = Math.atan2(dx, dz);
+          s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 9);
+          s.rig.root.rotation.y = s.yaw;
+
           if (d > stopDist) {
             const spd = s.state.role === 'knight' ? 5.2 : 4.2;
             s.position.x += (dx / Math.max(0.01, d)) * spd * delta;
@@ -978,24 +1657,20 @@ export class CityConquestActors {
             s.position.x = THREE.MathUtils.clamp(s.position.x, CITY_CONQUEST_BOUNDS.minX + 8, CITY_CONQUEST_BOUNDS.maxX - 8);
             s.position.z = THREE.MathUtils.clamp(s.position.z, 122, CITY_CONQUEST_BOUNDS.maxZ - 8);
             physics.resolveHorizontal(s.position, 0.45, 1.9);
-            s.yaw = Math.atan2(dx, dz);
-          } else {
-            s.yaw = Math.atan2(dx, dz);
-            if (s.attackCooldown <= 0) {
-              s.attackCooldown = s.state.role === 'archer' ? 2.2 : 1.7;
-              s.swingTimer = 0.32;
-              if (engageTarget === playerPos) {
-                if (s.state.role === 'archer') {
-                  this.spawnArrow(s.position, playerPos, 28, true);
-                } else {
-                  _tmpDelta.set(dx, 0, dz).normalize();
-                  const dmg = s.state.role === 'elite' ? 52 : s.state.role === 'knight' ? 38 : 26;
-                  cb.onPlayerDamaged(dmg, s.state.nameAr, _tmpDelta);
-                }
+          } else if (s.attackCooldown <= 0) {
+            s.attackCooldown = s.state.role === 'archer' ? 2.2 : 1.7;
+            s.swingTimer = 0.32;
+            if (engageTarget === playerPos) {
+              if (s.state.role === 'archer') {
+                this.spawnArrow(s.position, playerPos, 28, true);
+              } else {
+                _tmpDelta.set(dx, 0, dz).normalize();
+                const dmg = s.state.role === 'elite' ? 52 : s.state.role === 'knight' ? 38 : 26;
+                cb.onPlayerDamaged(dmg, s.state.nameAr, _tmpDelta);
+                this.damageCiviliansNear(s.position, 2.8, 45, cb.onCitizenKilled);
               }
             }
           }
-          s.rig.root.rotation.y = s.yaw;
           this.animateHumanoid(s.rig, d > stopDist, s.swingTimer, elapsed, s.patrolPhase);
         } else {
           const st = CITY_CONQUEST_STATIONS[s.state.station] ?? CITY_CONQUEST_STATIONS.plaza;
@@ -1008,13 +1683,14 @@ export class CityConquestActors {
           if (md > 0.6) {
             s.position.x += (mdx / md) * 3.4 * delta;
             s.position.z += (mdz / md) * 3.4 * delta;
-            s.yaw = Math.atan2(mdx, mdz);
+            physics.resolveHorizontal(s.position, 0.45, 1.9);
+            const targetYaw = Math.atan2(mdx, mdz);
+            s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 8);
             s.rig.root.rotation.y = s.yaw;
           }
           this.animateHumanoid(s.rig, md > 0.6, s.swingTimer, elapsed, s.patrolPhase);
         }
       } else {
-        // Post-conquest: Obey Player Formations, Orders & Station assignments!
         const order = cb.armyOrder;
         let anchorWorldX = s.position.x;
         let anchorWorldZ = s.position.z;
@@ -1034,13 +1710,18 @@ export class CityConquestActors {
           anchorWorldX = ccWorldX(CITY_CONQUEST_STATIONS[wk].x);
           anchorWorldZ = ccWorldZ(CITY_CONQUEST_STATIONS[wk].z);
         } else if (order === 'patrol_streets') {
-          const pts = CITY_CONQUEST_STATIONS.plaza.patrolPoints;
-          const p = pts[(Math.floor(elapsed * 0.12) + aliveIdx) % pts.length];
+          const pts = [
+            { x: -12, z: 10 },
+            { x: 0, z: 38 },
+            { x: 14, z: 10 },
+            { x: 0, z: -12 },
+          ];
+          const squadId = Math.floor(aliveIdx / 4);
+          const p = pts[(Math.floor(elapsed * 0.14) + squadId) % pts.length];
           anchorWorldX = ccWorldX(p.x);
           anchorWorldZ = ccWorldZ(p.z);
         }
 
-        // Individual unit station override if user manually reassigned this unit on map
         if (s.state.station === 'attack_mission') {
           anchorWorldX = ccWorldX(s.state.x);
           anchorWorldZ = ccWorldZ(s.state.z);
@@ -1054,28 +1735,27 @@ export class CityConquestActors {
         const mdz = destZ - s.position.z;
         const md = Math.hypot(mdx, mdz);
         if (md > 0.75) {
-          const spd = order === 'follow_player' || order === 'charge_target' ? 6.2 : 4.1;
+          const spd = order === 'follow_player' || order === 'charge_target' ? 6.2 : 4.0;
           s.position.x += (mdx / md) * spd * delta;
           s.position.z += (mdz / md) * spd * delta;
           physics.resolveHorizontal(s.position, 0.45, 1.9);
-          s.yaw = Math.atan2(mdx, mdz);
+          const targetYaw = Math.atan2(mdx, mdz);
+          s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 8);
           s.rig.root.rotation.y = s.yaw;
         }
         this.animateHumanoid(s.rig, md > 0.75, s.swingTimer, elapsed, s.patrolPhase);
       }
 
-      // Sync saved relative coords under 180° orientation
       const rel = worldToLocalCc(s.position.x, s.position.z);
       s.state.x = rel.x;
       s.state.z = rel.z;
     });
 
-    // 3. Update SHADOW CITY DEFENSE & COMMAND units (including Boss Shadows!)
+    // 3. Update SHADOW CITY DEFENSE & COMMAND units
     this.stationedShadows.forEach((sh, idx) => {
       if (sh.swingTimer > 0) sh.swingTimer = Math.max(0, sh.swingTimer - delta);
       if (sh.attackCooldown > 0) sh.attackCooldown = Math.max(0, sh.attackCooldown - delta);
 
-      // Find hostile target if pre-conquest battle is active
       let hostilePos: THREE.Vector3 | null = null;
       let hostileKind: 'king' | 'soldier' | null = null;
       let hostileUnitId: string | null = null;
@@ -1133,7 +1813,6 @@ export class CityConquestActors {
         sh.yaw = Math.atan2(dx, dz);
         sh.rig.root.rotation.y = sh.yaw;
       } else {
-        // Patrol or escort station
         let targetX = ccWorldX(sh.assignment.targetX);
         let targetZ = ccWorldZ(sh.assignment.targetZ);
         if (sh.assignment.station === 'follow_player') {
@@ -1164,14 +1843,19 @@ export class CityConquestActors {
       this.animateHumanoid(sh.rig, moving, sh.swingTimer, elapsed, sh.patrolPhase);
     });
 
-    // 4. Update Civilians (flee battle, bow to New King post-conquest)
-    for (const c of this.civilians) {
+    // 4. Update Dynamic Realistic Civilians (strolling, shopping, conversing, returning home, bowing, fleeing, dying in crossfire)
+    for (let i = 0; i < this.civilians.length; i++) {
+      const c = this.civilians[i];
+      if (c.hurtCooldown > 0) c.hurtCooldown = Math.max(0, c.hurtCooldown - delta);
+
       const dPlayer = Math.hypot(playerPos.x - c.position.x, playerPos.z - c.position.z);
-      const battleNear = !conquered && (this.king.engaged || dPlayer < 12);
-      if (conquered && dPlayer < 5.5) {
-        c.yaw = Math.atan2(playerPos.x - c.position.x, playerPos.z - c.position.z);
+      const battleNear = !conquered && (this.king.engaged || dPlayer < 13);
+
+      if (conquered && dPlayer < 5.0) {
+        const targetYaw = Math.atan2(playerPos.x - c.position.x, playerPos.z - c.position.z);
+        c.yaw += wrapAngleDiff(targetYaw, c.yaw) * Math.min(1, delta * 9);
         c.rig.root.rotation.y = c.yaw;
-        this.animateHumanoid(c.rig, false, 0, elapsed, c.homeX, true);
+        this.animateHumanoid(c.rig, false, 0, elapsed, c.phase, true, false);
         continue;
       }
 
@@ -1179,36 +1863,57 @@ export class CityConquestActors {
         const awayX = c.position.x - playerPos.x;
         const awayZ = c.position.z - playerPos.z;
         const len = Math.max(0.01, Math.hypot(awayX, awayZ));
-        c.position.x += (awayX / len) * 4.2 * delta;
-        c.position.z += (awayZ / len) * 4.2 * delta;
-        physics.resolveHorizontal(c.position, 0.4, 1.8);
+        c.position.x += (awayX / len) * 4.3 * delta;
+        c.position.z += (awayZ / len) * 4.3 * delta;
+        c.position.x = THREE.MathUtils.clamp(c.position.x, CITY_CONQUEST_BOUNDS.minX + 12, CITY_CONQUEST_BOUNDS.maxX - 12);
+        c.position.z = THREE.MathUtils.clamp(c.position.z, 128, CITY_CONQUEST_BOUNDS.maxZ - 12);
+        physics.resolveHorizontal(c.position, 0.38, 1.8);
         c.yaw = Math.atan2(awayX, awayZ);
         c.rig.root.rotation.y = c.yaw;
-        this.animateHumanoid(c.rig, true, 0, elapsed, c.homeX);
+        this.animateHumanoid(c.rig, true, 0, elapsed, c.phase);
+        continue;
+      }
+
+      let tx = ccWorldX(c.targetX);
+      let tz = ccWorldZ(c.targetZ);
+      let isConversing = false;
+
+      if (c.activity === 'conversing' && c.partnerIndex >= 0 && c.partnerIndex < this.civilians.length) {
+        const partner = this.civilians[c.partnerIndex];
+        const dPartner = Math.hypot(partner.position.x - c.position.x, partner.position.z - c.position.z);
+        if (dPartner <= 2.1) {
+          isConversing = true;
+          const targetYaw = Math.atan2(partner.position.x - c.position.x, partner.position.z - c.position.z);
+          c.yaw += wrapAngleDiff(targetYaw, c.yaw) * Math.min(1, delta * 8);
+          c.rig.root.rotation.y = c.yaw;
+        } else {
+          tx = partner.position.x + Math.cos(c.phase) * 1.35;
+          tz = partner.position.z + Math.sin(c.phase) * 1.35;
+        }
+      }
+
+      const dx = tx - c.position.x;
+      const dz = tz - c.position.z;
+      const d = Math.hypot(dx, dz);
+
+      if (!isConversing && d > 0.55) {
+        c.position.x += (dx / d) * c.speed * delta;
+        c.position.z += (dz / d) * c.speed * delta;
+        physics.resolveHorizontal(c.position, 0.38, 1.8);
+        const targetYaw = Math.atan2(dx, dz);
+        c.yaw += wrapAngleDiff(targetYaw, c.yaw) * Math.min(1, delta * 8);
+        c.rig.root.rotation.y = c.yaw;
+        this.animateHumanoid(c.rig, true, 0, elapsed, c.phase);
       } else {
         c.waitTimer -= delta;
         if (c.waitTimer <= 0) {
-          c.waitTimer = 3.5 + Math.random() * 4.0;
-          c.targetX = c.homeX + (Math.random() - 0.5) * 14;
-          c.targetZ = c.homeZ + (Math.random() - 0.5) * 14;
+          this.pickCivilianDestination(c, i);
         }
-        const tx = ccWorldX(c.targetX);
-        const tz = ccWorldZ(c.targetZ);
-        const dx = tx - c.position.x;
-        const dz = tz - c.position.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 0.5) {
-          c.position.x += (dx / d) * c.speed * delta;
-          c.position.z += (dz / d) * c.speed * delta;
-          physics.resolveHorizontal(c.position, 0.4, 1.8);
-          c.yaw = Math.atan2(dx, dz);
-          c.rig.root.rotation.y = c.yaw;
-        }
-        this.animateHumanoid(c.rig, d > 0.5, 0, elapsed, c.homeX);
+        this.animateHumanoid(c.rig, false, 0, elapsed, c.phase, false, isConversing);
       }
     }
 
-    // 5. Update Arrow Projectiles
+    // 5. Update Arrow Projectiles (also check crossfire vs citizens)
     for (let i = this.arrows.length - 1; i >= 0; i--) {
       const a = this.arrows[i];
       a.life -= delta;
@@ -1220,6 +1925,21 @@ export class CityConquestActors {
           _tmpTarget.copy(a.vel).setY(0).normalize();
           cb.onPlayerDamaged(a.damage, 'سهم حرس القصر', _tmpTarget);
           remove = true;
+        } else {
+          for (let ci = this.civilians.length - 1; ci >= 0; ci--) {
+            const cit = this.civilians[ci];
+            const dC = Math.hypot(a.pos.x - cit.position.x, a.pos.z - cit.position.z);
+            if (dC < 0.85) {
+              cit.hp -= a.damage * 2.2;
+              remove = true;
+              if (cit.hp <= 0) {
+                this.root.remove(cit.rig.root);
+                this.civilians.splice(ci, 1);
+                cb.onCitizenKilled?.(cit.nameAr);
+              }
+              break;
+            }
+          }
         }
       }
       if (remove) {

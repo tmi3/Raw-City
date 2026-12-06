@@ -578,6 +578,36 @@ export type CityConquestStationId =
   | 'follow_player'
   | 'attack_mission';
 export type CityConquestTaxRate = 'low' | 'normal' | 'high';
+export type CityConquestWallTier = 'none' | 'stone' | 'reinforced' | 'royal_armored' | 'legendary';
+export type CityConquestHouseSubtype =
+  | 'small_house'
+  | 'family_house'
+  | 'large_house'
+  | 'luxury_house';
+export type CityConquestShopSubtype =
+  | 'grocery'
+  | 'bakery'
+  | 'restaurant'
+  | 'clothing_store'
+  | 'weapon_shop'
+  | 'equipment_shop'
+  | 'pharmacy'
+  | 'blacksmith'
+  | 'building_materials'
+  | 'grand_market';
+
+export interface CityConquestPurchasedBuilding {
+  id: string;
+  kind: 'house' | 'shop';
+  subtype: CityConquestHouseSubtype | CityConquestShopSubtype;
+  nameAr: string;
+  x: number;
+  z: number;
+  rotationY: number;
+  width: number;
+  depth: number;
+  builtAt: number;
+}
 
 export interface CityConquestArmyUnitState {
   id: string;
@@ -612,6 +642,12 @@ export interface CityConquestSaveState {
   customTarget: { x: number; z: number } | null;
   armyUnits: CityConquestArmyUnitState[];
   shadowAssignments: CityConquestShadowAssignment[];
+  wallTier: CityConquestWallTier;
+  ownedWallTiers: CityConquestWallTier[];
+  purchasedBuildings: CityConquestPurchasedBuilding[];
+  cityEditorUnlocked: boolean;
+  citizenPopulation: number;
+  citizenDeaths: number;
 }
 
 export interface CityConquestMapMarker {
@@ -625,6 +661,17 @@ export interface CityConquestMapMarker {
   hp?: number;
   maxHp?: number;
   isBossShadow?: boolean;
+}
+
+export interface CityConquestEditorSnapshot {
+  active: boolean;
+  selectedBuildingId: string | null;
+  selectedBuildingNameAr: string | null;
+  previewX: number;
+  previewZ: number;
+  previewRotationY: number;
+  isValidPlacement: boolean;
+  invalidReasonAr: string | null;
 }
 
 export interface CityConquestHudSnapshot {
@@ -646,9 +693,23 @@ export interface CityConquestHudSnapshot {
   stone: number;
   taxRate: CityConquestTaxRate;
   goldPerMin: number;
+  incomePerMin: number;
+  expensesPerMin: number;
+  shopProfitsPerMin: number;
+  taxesPerMin: number;
+  palaceIncomePerMin: number;
   woodPerMin: number;
   stonePerMin: number;
   population: number;
+  maxPopulation: number;
+  citizenDeaths: number;
+  wallTier: CityConquestWallTier;
+  ownedWallTiers: CityConquestWallTier[];
+  wallDefenseRating: number;
+  wallDurability: number;
+  purchasedBuildings: CityConquestPurchasedBuilding[];
+  cityEditorUnlocked: boolean;
+  editor: CityConquestEditorSnapshot;
   armyAlive: number;
   armyTotal: number;
   armyFormation: CityConquestFormation;
@@ -1014,6 +1075,7 @@ export type BuildingInteractionKind =
   | 'city_conquest_command_table'
   | 'city_conquest_treasury'
   | 'city_conquest_royal_bed'
+  | 'city_conquest_admin_shop'
   | 'city_management_office'
   | 'ragna_arena_enter'
   | 'ragna_arena_exit';

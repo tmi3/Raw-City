@@ -488,6 +488,8 @@ export class CombatVfxSystem {
       | 'iron-chain-swing'
       | 'dimension-cutter-rift'
       | 'dimension-combo-hit'
+      | 'ragna-heaven-inversion'
+      | 'sasuke-amaterasu-chidori'
       | null,
   ): void {
     const slot = this.allocArc();

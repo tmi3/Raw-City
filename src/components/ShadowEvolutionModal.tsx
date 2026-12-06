@@ -68,6 +68,7 @@ interface ShadowEvolutionModalProps {
 }
 
 const RANK_STYLE: Record<ShadowRank, string> = {
+  'M+': 'bg-gradient-to-l from-[#3b0764] via-[#4c0519] to-[#78350f] border-[#e879f9] text-[#fae8ff] shadow-[0_0_14px_rgba(232,121,249,0.35)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.3)]',
   SSS: 'bg-gradient-to-l from-[#3a0d2e] via-[#2c124f] to-[#4a2b09] border-[#fbbf24] text-[#fef08a]',
   SS: 'bg-[#3b0d2c] border-[#f43f5e] text-[#ffe4e6]',

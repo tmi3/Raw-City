@@ -190,10 +190,8 @@ export class RagnaBoss {
       warningAr: this.warningAr,
       phaseBannerAr: this.phaseBannerAr,
       entranceBannerActive: false,
-      canExtractShadow: false,
-      bossShadowOwned: false,
-      extractionAttemptsRemaining: 0,
-      extractionSuccessChancePct: 0,
+      gateLocked: false,
+      exitUnlocked: false,
     };
   }
 

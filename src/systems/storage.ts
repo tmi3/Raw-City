@@ -4,10 +4,14 @@ import {
   CityConquestArmyRole,
   CityConquestArmyUnitState,
   CityConquestFormation,
+  CityConquestHouseSubtype,
+  CityConquestPurchasedBuilding,
   CityConquestSaveState,
   CityConquestShadowAssignment,
+  CityConquestShopSubtype,
   CityConquestStationId,
   CityConquestTaxRate,
+  CityConquestWallTier,
   GameItem,
   GameSettings,
   GuardOrder,
@@ -174,7 +178,7 @@ export function createDefaultKingdomDefenseState(): KingdomDefenseSaveState {
   };
 }
 
-export const CITY_CONQUEST_KING_MAX_HP = 50_000_000;
+export const CITY_CONQUEST_KING_MAX_HP = 200_000_000;
 
 export function createDefaultCityConquestArmyUnits(): CityConquestArmyUnitState[] {
   const units: CityConquestArmyUnitState[] = [];
@@ -247,6 +251,12 @@ export function createDefaultCityConquestState(nowMs = Date.now()): CityConquest
     customTarget: null,
     armyUnits: createDefaultCityConquestArmyUnits(),
     shadowAssignments: [],
+    wallTier: 'none',
+    ownedWallTiers: [],
+    purchasedBuildings: [],
+    cityEditorUnlocked: false,
+    citizenPopulation: 16,
+    citizenDeaths: 0,
   };
 }
 
@@ -1159,6 +1169,31 @@ const VALID_CC_STATIONS = new Set<CityConquestStationId>([
   'attack_mission',
 ]);
 const VALID_CC_TAX = new Set<CityConquestTaxRate>(['low', 'normal', 'high']);
+const VALID_CC_WALL_TIERS = new Set<CityConquestWallTier>([
+  'none',
+  'stone',
+  'reinforced',
+  'royal_armored',
+  'legendary',
+]);
+const VALID_CC_HOUSE_SUBTYPES = new Set<CityConquestHouseSubtype>([
+  'small_house',
+  'family_house',
+  'large_house',
+  'luxury_house',
+]);
+const VALID_CC_SHOP_SUBTYPES = new Set<CityConquestShopSubtype>([
+  'grocery',
+  'bakery',
+  'restaurant',
+  'clothing_store',
+  'weapon_shop',
+  'equipment_shop',
+  'pharmacy',
+  'blacksmith',
+  'building_materials',
+  'grand_market',
+]);
 
 export function normalizeCityConquestState(raw: unknown): CityConquestSaveState {
   const def = createDefaultCityConquestState();
@@ -1166,8 +1201,13 @@ export function normalizeCityConquestState(raw: unknown): CityConquestSaveState 
   const r = raw as Partial<CityConquestSaveState>;
   const conquered = Boolean(r.conquered);
   const kingMaxHp = CITY_CONQUEST_KING_MAX_HP;
-  const rawKingHp =
-    typeof r.kingHp === 'number' && Number.isFinite(r.kingHp)
+  const wasLegacyFullHp =
+    !conquered &&
+    r.kingHp === 50_000_000 &&
+    (!r.kingMaxHp || r.kingMaxHp === 50_000_000);
+  const rawKingHp = wasLegacyFullHp
+    ? kingMaxHp
+    : typeof r.kingHp === 'number' && Number.isFinite(r.kingHp)
       ? Math.max(0, Math.min(kingMaxHp, Math.round(r.kingHp)))
       : conquered
         ? 0
@@ -1233,6 +1273,48 @@ export function normalizeCityConquestState(raw: unknown): CityConquestSaveState 
         }
       : null;
 
+  const wallTier: CityConquestWallTier = VALID_CC_WALL_TIERS.has(r.wallTier as CityConquestWallTier)
+    ? (r.wallTier as CityConquestWallTier)
+    : 'none';
+  const ownedWallSet = new Set<CityConquestWallTier>();
+  if (Array.isArray(r.ownedWallTiers)) {
+    for (const wt of r.ownedWallTiers) {
+      if (VALID_CC_WALL_TIERS.has(wt) && wt !== 'none') ownedWallSet.add(wt);
+    }
+  }
+  if (wallTier !== 'none') ownedWallSet.add(wallTier);
+
+  const seenBuildings = new Set<string>();
+  const purchasedBuildings: CityConquestPurchasedBuilding[] = Array.isArray(r.purchasedBuildings)
+    ? r.purchasedBuildings
+        .filter((b): b is CityConquestPurchasedBuilding => Boolean(b && typeof b === 'object'))
+        .filter((b) => {
+          if (typeof b.id !== 'string' || b.id.length === 0 || seenBuildings.has(b.id)) return false;
+          if (b.kind === 'house' && !VALID_CC_HOUSE_SUBTYPES.has(b.subtype as CityConquestHouseSubtype)) {
+            return false;
+          }
+          if (b.kind === 'shop' && !VALID_CC_SHOP_SUBTYPES.has(b.subtype as CityConquestShopSubtype)) {
+            return false;
+          }
+          if (b.kind !== 'house' && b.kind !== 'shop') return false;
+          seenBuildings.add(b.id);
+          return true;
+        })
+        .slice(0, 48)
+        .map((b) => ({
+          id: b.id.slice(0, 64),
+          kind: b.kind,
+          subtype: b.subtype,
+          nameAr: typeof b.nameAr === 'string' && b.nameAr.length > 0 ? b.nameAr.slice(0, 64) : 'مبنى',
+          x: Math.max(-68, Math.min(68, Number(numOr(b.x, 0).toFixed(2)))),
+          z: Math.max(-68, Math.min(68, Number(numOr(b.z, 0).toFixed(2)))),
+          rotationY: Number(numOr(b.rotationY, 0).toFixed(4)),
+          width: Math.max(3, Math.min(18, Number(numOr(b.width, 6).toFixed(2)))),
+          depth: Math.max(3, Math.min(18, Number(numOr(b.depth, 6).toFixed(2)))),
+          builtAt: Math.max(0, Math.floor(numOr(b.builtAt, Date.now()))),
+        }))
+    : [];
+
   return {
     conquered,
     kingHp,
@@ -1257,6 +1339,12 @@ export function normalizeCityConquestState(raw: unknown): CityConquestSaveState 
     customTarget,
     armyUnits,
     shadowAssignments,
+    wallTier,
+    ownedWallTiers: Array.from(ownedWallSet),
+    purchasedBuildings,
+    cityEditorUnlocked: Boolean(r.cityEditorUnlocked),
+    citizenPopulation: Math.max(0, Math.min(2000, Math.round(numOr(r.citizenPopulation, def.citizenPopulation)))),
+    citizenDeaths: Math.max(0, Math.min(1_000_000, Math.round(numOr(r.citizenDeaths, 0)))),
   };
 }
 
@@ -1270,6 +1358,7 @@ const SHADOW_RANK_WEIGHT: Record<ShadowRank, number> = {
   SS: 64,
   SSS: 128,
   K: 260,
+  'M+': 500,
 };
 
 function dedupeStrings(arr: unknown, maxLen: number): string[] {

@@ -1,14 +1,173 @@
 import * as THREE from 'three';
 import {
+  CityConquestPurchasedBuilding,
+  CityConquestWallTier,
+} from '../types/game';
+import {
+  CITY_ADMIN_BUILDING_SPOT,
   CITY_CONQUEST_CENTER,
   CITY_CONQUEST_HALF,
   CITY_CONQUEST_WALL_HEIGHT,
+  HOUSE_BUILDING_SPECS,
   PALACE_ROOMS,
+  SHOP_BUILDING_SPECS,
+  WALL_TIER_SPECS,
   ccWorldX,
   ccWorldZ,
+  getOrientedFootprint,
 } from './cityConquestData';
 import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
+
+/**
+ * Builds a self-contained, grounded 3D wall section model for both in-world wall upgrades
+ * and interactive Shop 3D preview rendering.
+ */
+export function createWallSectionPreviewModel(tier: CityConquestWallTier): {
+  group: THREE.Group;
+  dispose: () => void;
+} {
+  const spec = WALL_TIER_SPECS[tier];
+  const group = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+
+  const trackG = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackM = <T extends THREE.Material>(m: T): T => {
+    mats.push(m);
+    return m;
+  };
+
+  const baseMat = trackM(
+    new THREE.MeshStandardMaterial({
+      color: spec.wallColorHex,
+      roughness: tier === 'legendary' || tier === 'royal_armored' ? 0.38 : 0.78,
+      metalness: tier === 'legendary' ? 0.45 : tier === 'royal_armored' ? 0.55 : tier === 'reinforced' ? 0.3 : 0.06,
+    }),
+  );
+  const trimMat = trackM(
+    new THREE.MeshStandardMaterial({
+      color: spec.trimColorHex,
+      roughness: tier === 'royal_armored' || tier === 'legendary' ? 0.24 : 0.62,
+      metalness: tier === 'royal_armored' || tier === 'legendary' ? 0.82 : 0.16,
+    }),
+  );
+  const accentMat = trackM(
+    new THREE.MeshStandardMaterial({
+      color: spec.accentColorHex,
+      roughness: 0.25,
+      metalness: 0.72,
+      emissive: tier === 'legendary' ? 0x10b981 : tier === 'reinforced' ? 0x0284c7 : 0x000000,
+      emissiveIntensity: tier === 'legendary' ? 1.1 : tier === 'reinforced' ? 0.55 : 0,
+    }),
+  );
+
+  // Main wall core & plinth
+  const plinth = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.6, 0.7, 2.5)), trimMat);
+  plinth.position.set(0, 0.35, 0);
+  group.add(plinth);
+
+  const wallCore = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.2, 4.4, 2.0)), baseMat);
+  wallCore.position.set(0, 2.9, 0);
+  wallCore.castShadow = true;
+  wallCore.receiveShadow = true;
+  group.add(wallCore);
+
+  // Parapet coping
+  const coping = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.6, 0.35, 2.45)), trimMat);
+  coping.position.set(0, 5.25, 0);
+  group.add(coping);
+
+  // Merlons along top
+  for (let mx = -3.3; mx <= 3.31; mx += 1.65) {
+    const merlon = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.95, 0.75, 0.48)), trimMat);
+    merlon.position.set(mx, 5.8, 0.92);
+    group.add(merlon);
+  }
+
+  // Twin flanking buttresses/mini-bastions
+  for (const bx of [-3.6, 3.6]) {
+    const buttress = new THREE.Mesh(trackG(new THREE.BoxGeometry(1.15, 5.4, 2.7)), trimMat);
+    buttress.position.set(bx, 2.7, 0);
+    group.add(buttress);
+  }
+
+  if (tier === 'stone') {
+    // Heavy stone masonry ribs & arched niches
+    for (const rx of [-1.4, 1.4]) {
+      const rib = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.7, 4.6, 2.35)), accentMat);
+      rib.position.set(rx, 2.6, 0);
+      group.add(rib);
+    }
+  } else if (tier === 'reinforced') {
+    // Iron armor belt, spiked iron chevrons & cyan lantern sconces
+    const ironBelt = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.4, 0.55, 2.28)), accentMat);
+    ironBelt.position.set(0, 3.1, 0);
+    group.add(ironBelt);
+    for (let sx = -3.2; sx <= 3.21; sx += 0.8) {
+      const spike = new THREE.Mesh(trackG(new THREE.ConeGeometry(0.14, 0.72, 6)), trimMat);
+      spike.position.set(sx, 2.15, 1.25);
+      spike.rotation.x = Math.PI * 0.34;
+      group.add(spike);
+    }
+    for (const bx of [-3.6, 3.6]) {
+      const cap = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.36, 0)), accentMat);
+      cap.position.set(bx, 5.9, 0);
+      group.add(cap);
+    }
+  } else if (tier === 'royal_armored') {
+    // Gilded armor plates, heraldic shields & golden finials
+    const shieldMat = trackM(
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45, metalness: 0.25 }),
+    );
+    const band = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.45, 0.42, 2.32)), trimMat);
+    band.position.set(0, 3.55, 0);
+    group.add(band);
+    for (const sx of [-1.8, 0, 1.8]) {
+      const plate = new THREE.Mesh(trackG(new THREE.BoxGeometry(1.1, 2.3, 0.2)), trimMat);
+      plate.position.set(sx, 2.8, 1.05);
+      group.add(plate);
+      const crest = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.36, 0.28, 0.16, 6)), shieldMat);
+      crest.rotation.x = Math.PI / 2;
+      crest.position.set(sx, 2.9, 1.18);
+      group.add(crest);
+    }
+    for (const bx of [-3.6, 3.6]) {
+      const dome = new THREE.Mesh(trackG(new THREE.ConeGeometry(0.7, 1.35, 6)), trimMat);
+      dome.position.set(bx, 6.0, 0);
+      group.add(dome);
+    }
+  } else if (tier === 'legendary') {
+    // Obsidian citadel wall, glowing emerald runes, floating crystal pylons & crown spires
+    const runeBand = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.5, 0.34, 2.36)), accentMat);
+    runeBand.position.set(0, 3.4, 0);
+    group.add(runeBand);
+    for (const sx of [-1.8, 0, 1.8]) {
+      const diamond = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.5, 0)), accentMat);
+      diamond.position.set(sx, 3.4, 1.24);
+      group.add(diamond);
+    }
+    for (const bx of [-3.6, 3.6]) {
+      const spire = new THREE.Mesh(trackG(new THREE.ConeGeometry(0.72, 1.9, 6)), trimMat);
+      spire.position.set(bx, 6.3, 0);
+      group.add(spire);
+      const crystal = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.38, 0)), accentMat);
+      crystal.position.set(bx, 7.65, 0);
+      group.add(crystal);
+    }
+  }
+
+  return {
+    group,
+    dispose: () => {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+    },
+  };
+}
 
 export class CityConquestBuilder {
   public readonly root = new THREE.Group();
@@ -20,9 +179,30 @@ export class CityConquestBuilder {
 
   private readonly lv2Group = new THREE.Group();
   private readonly lv3Group = new THREE.Group();
+  private readonly wallUpgradeGroup = new THREE.Group();
+  private wallUpgradeGeos: THREE.BufferGeometry[] = [];
+  private wallUpgradeMats: THREE.Material[] = [];
+
+  private readonly purchasedBuildingsGroup = new THREE.Group();
+  private readonly purchasedBuildingMeshes = new Map<string, THREE.Group>();
+  private readonly purchasedBuildingData = new Map<string, CityConquestPurchasedBuilding>();
+  private readonly registeredBuildingColliderTags = new Set<string>();
+  private purchasedBuildingsGeos: THREE.BufferGeometry[] = [];
+  private purchasedBuildingsMats: THREE.Material[] = [];
+
+  private readonly editorGhostGroup = new THREE.Group();
+  private editorGhostBox!: THREE.Mesh;
+  private editorGhostWire!: THREE.LineSegments;
+  private editorGhostArrow!: THREE.Mesh;
+  private editorGhostMatValid!: THREE.MeshBasicMaterial;
+  private editorGhostMatInvalid!: THREE.MeshBasicMaterial;
+  private editorWireMatValid!: THREE.LineBasicMaterial;
+  private editorWireMatInvalid!: THREE.LineBasicMaterial;
+
   private readonly bannerMeshes: THREE.Mesh[] = [];
   private readonly crystalOrbMeshes: THREE.Mesh[] = [];
   private fountainWaterMesh: THREE.Mesh | null = null;
+  private adminCrystalMesh: THREE.Mesh | null = null;
 
   private bannerMatPre!: THREE.MeshStandardMaterial;
   private bannerMatConquered!: THREE.MeshStandardMaterial;
@@ -37,6 +217,10 @@ export class CityConquestBuilder {
     this.connectingRoadGroup.name = 'CityConquestConnectingRoad';
     this.surfacePortalGroup.name = 'CityConquestSurfacePortal';
     this.surfacePortalGroup.visible = false;
+    this.wallUpgradeGroup.name = 'CityConquestWallUpgrades';
+    this.purchasedBuildingsGroup.name = 'CityConquestPurchasedBuildings';
+    this.editorGhostGroup.name = 'CityConquestEditorGhost';
+    this.editorGhostGroup.visible = false;
 
     this.initMaterials();
     this.buildConnectingHighway(physics);
@@ -44,8 +228,13 @@ export class CityConquestBuilder {
     this.buildPerimeterWallsAndTowers(physics);
     this.buildPlazaAndFountain(physics);
     this.buildResourceYardsAndTownhouses(physics);
+    this.buildCityAdminPavilion(physics);
     this.buildGrandRoyalPalace(physics);
     this.buildInstancedProps();
+    this.buildEditorGhost();
+    this.root.add(this.wallUpgradeGroup);
+    this.root.add(this.purchasedBuildingsGroup);
+    this.root.add(this.editorGhostGroup);
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -833,6 +1022,556 @@ export class CityConquestBuilder {
     this.root.add(trunkInst, crownInst);
   }
 
+  private buildCityAdminPavilion(physics: CollisionWorld): void {
+    const sp = CITY_ADMIN_BUILDING_SPOT;
+    const marbleMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf4ede0, roughness: 0.45, metalness: 0.08 }),
+    );
+    const goldMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.82, roughness: 0.24 }),
+    );
+    const emeraldMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f766e,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
+      }),
+    );
+
+    const plinth = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(sp.width + 0.8, 0.32, sp.depth + 0.8)),
+      goldMat,
+    );
+    plinth.position.set(sp.x, 0.16, sp.z);
+    plinth.receiveShadow = true;
+    this.root.add(plinth);
+
+    this.addBox(sp.x, 2.6, sp.z, sp.width, 4.8, sp.depth, marbleMat, physics, 'cc-admin-pavilion');
+
+    const roof = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(sp.width + 0.9, 0.5, sp.depth + 0.9)),
+      emeraldMat,
+    );
+    roof.position.set(sp.x, 5.2, sp.z);
+    roof.castShadow = true;
+    this.root.add(roof);
+
+    const dome = new THREE.Mesh(
+      this.trackGeo(new THREE.SphereGeometry(1.65, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+      goldMat,
+    );
+    dome.position.set(sp.x, 5.45, sp.z);
+    this.root.add(dome);
+
+    const doorFrame = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(2.3, 3.0, 0.35)),
+      goldMat,
+    );
+    doorFrame.position.set(sp.x, 1.6, sp.z + sp.depth * 0.5 + 0.08);
+    this.root.add(doorFrame);
+
+    const signBoard = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(3.4, 0.8, 0.24)),
+      emeraldMat,
+    );
+    signBoard.position.set(sp.x, 3.7, sp.z + sp.depth * 0.5 + 0.14);
+    this.root.add(signBoard);
+
+    const orb = new THREE.Mesh(
+      this.trackGeo(new THREE.OctahedronGeometry(0.45, 0)),
+      this.palaceGlowMatConquered,
+    );
+    orb.position.set(sp.x, 7.65, sp.z);
+    this.root.add(orb);
+    this.adminCrystalMesh = orb;
+  }
+
+  private buildEditorGhost(): void {
+    this.editorGhostMatValid = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      }),
+    );
+    this.editorGhostMatInvalid = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    );
+    this.editorWireMatValid = this.trackMat(
+      new THREE.LineBasicMaterial({ color: 0x34d399 }),
+    );
+    this.editorWireMatInvalid = this.trackMat(
+      new THREE.LineBasicMaterial({ color: 0xfb7185 }),
+    );
+
+    const unitGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+    this.editorGhostBox = new THREE.Mesh(unitGeo, this.editorGhostMatValid);
+    this.editorGhostBox.position.y = 0.5;
+    this.editorGhostGroup.add(this.editorGhostBox);
+
+    const edges = this.trackGeo(new THREE.EdgesGeometry(unitGeo));
+    this.editorGhostWire = new THREE.LineSegments(edges, this.editorWireMatValid);
+    this.editorGhostWire.position.y = 0.5;
+    this.editorGhostGroup.add(this.editorGhostWire);
+
+    const arrowGeo = this.trackGeo(new THREE.ConeGeometry(0.45, 1.1, 4));
+    arrowGeo.rotateX(Math.PI / 2);
+    this.editorGhostArrow = new THREE.Mesh(arrowGeo, this.editorGhostMatValid);
+    this.editorGhostArrow.position.set(0, 0.65, 0.8);
+    this.editorGhostGroup.add(this.editorGhostArrow);
+  }
+
+  public setEditorPreview(
+    preview: {
+      active: boolean;
+      x: number;
+      z: number;
+      width: number;
+      depth: number;
+      height: number;
+      rotationY: number;
+      valid: boolean;
+    } | null,
+  ): void {
+    if (!preview || !preview.active) {
+      this.editorGhostGroup.visible = false;
+      return;
+    }
+    this.editorGhostGroup.visible = true;
+    this.editorGhostGroup.position.set(preview.x, 0.05, preview.z);
+    this.editorGhostGroup.rotation.y = preview.rotationY;
+    this.editorGhostBox.scale.set(preview.width, preview.height, preview.depth);
+    this.editorGhostBox.position.y = preview.height * 0.5;
+    this.editorGhostWire.scale.set(preview.width + 0.12, preview.height + 0.12, preview.depth + 0.12);
+    this.editorGhostWire.position.y = preview.height * 0.5;
+    this.editorGhostArrow.position.set(0, 0.55, preview.depth * 0.5 + 0.9);
+    this.editorGhostBox.material = preview.valid
+      ? this.editorGhostMatValid
+      : this.editorGhostMatInvalid;
+    this.editorGhostArrow.material = preview.valid
+      ? this.editorGhostMatValid
+      : this.editorGhostMatInvalid;
+    this.editorGhostWire.material = preview.valid
+      ? this.editorWireMatValid
+      : this.editorWireMatInvalid;
+  }
+
+  public applyWallTier(tier: CityConquestWallTier): void {
+    while (this.wallUpgradeGroup.children.length > 0) {
+      this.wallUpgradeGroup.remove(this.wallUpgradeGroup.children[0]);
+    }
+    for (const g of this.wallUpgradeGeos) g.dispose();
+    for (const m of this.wallUpgradeMats) m.dispose();
+    this.wallUpgradeGeos = [];
+    this.wallUpgradeMats = [];
+
+    if (tier === 'none') return;
+
+    const spec = WALL_TIER_SPECS[tier];
+    const trackG = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.wallUpgradeGeos.push(g);
+      return g;
+    };
+    const trackM = <T extends THREE.Material>(m: T): T => {
+      this.wallUpgradeMats.push(m);
+      return m;
+    };
+
+    const armorMat = trackM(
+      new THREE.MeshStandardMaterial({
+        color: spec.wallColorHex,
+        roughness: tier === 'legendary' || tier === 'royal_armored' ? 0.36 : 0.72,
+        metalness: tier === 'legendary' ? 0.5 : tier === 'royal_armored' ? 0.6 : tier === 'reinforced' ? 0.35 : 0.08,
+      }),
+    );
+    const trimMat = trackM(
+      new THREE.MeshStandardMaterial({
+        color: spec.trimColorHex,
+        roughness: tier === 'royal_armored' || tier === 'legendary' ? 0.24 : 0.58,
+        metalness: tier === 'royal_armored' || tier === 'legendary' ? 0.84 : 0.18,
+      }),
+    );
+    const accentMat = trackM(
+      new THREE.MeshStandardMaterial({
+        color: spec.accentColorHex,
+        roughness: 0.25,
+        metalness: 0.74,
+        emissive: tier === 'legendary' ? 0x10b981 : tier === 'reinforced' ? 0x0284c7 : 0x000000,
+        emissiveIntensity: tier === 'legendary' ? 1.15 : tier === 'reinforced' ? 0.65 : 0,
+      }),
+    );
+
+    const wallH = CITY_CONQUEST_WALL_HEIGHT;
+    const addPart = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(trackG(new THREE.BoxGeometry(w, h, d)), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.wallUpgradeGroup.add(m);
+    };
+
+    // Cladding bands & heavy outer buttresses on Front (z=72), Rear (z=-72), West (x=-74), East (x=74)
+    for (const fx of [-41, 41]) {
+      addPart(68.2, wallH + 0.35, 4.35, fx, wallH * 0.5 + 0.1, 72, armorMat);
+      addPart(68.6, 0.75, 4.65, fx, wallH + 0.45, 72, trimMat);
+      if (tier !== 'stone') {
+        addPart(68.4, 0.48, 4.55, fx, 4.4, 72, accentMat);
+      }
+    }
+    for (const rx of [-40, 40]) {
+      addPart(70.2, wallH + 0.35, 4.35, rx, wallH * 0.5 + 0.1, -72, armorMat);
+      addPart(70.6, 0.75, 4.65, rx, wallH + 0.45, -72, trimMat);
+      if (tier !== 'stone') {
+        addPart(70.4, 0.48, 4.55, rx, 4.4, -72, accentMat);
+      }
+    }
+    for (const wx of [-74, 74]) {
+      addPart(4.35, wallH + 0.35, 74.2, wx, wallH * 0.5 + 0.1, -33, armorMat);
+      addPart(4.65, 0.75, 74.6, wx, wallH + 0.45, -33, trimMat);
+      addPart(4.35, wallH + 0.35, 54.2, wx, wallH * 0.5 + 0.1, 43, armorMat);
+      addPart(4.65, 0.75, 54.6, wx, wallH + 0.45, 43, trimMat);
+      if (tier !== 'stone') {
+        addPart(4.55, 0.48, 74.4, wx, 4.4, -33, accentMat);
+        addPart(4.55, 0.48, 54.4, wx, 4.4, 43, accentMat);
+      }
+    }
+
+    // Perimeter buttresses / decorative shields along front & sides
+    for (const bx of [-58, -42, -26, 26, 42, 58]) {
+      addPart(1.6, wallH + 1.1, 5.1, bx, (wallH + 1.1) * 0.5, 72, trimMat);
+      addPart(1.6, wallH + 1.1, 5.1, bx, (wallH + 1.1) * 0.5, -72, trimMat);
+      if (tier === 'reinforced') {
+        const sp = new THREE.Mesh(trackG(new THREE.ConeGeometry(0.28, 1.35, 6)), accentMat);
+        sp.position.set(bx, 4.5, 74.8);
+        sp.rotation.x = Math.PI * 0.35;
+        this.wallUpgradeGroup.add(sp);
+      } else if (tier === 'royal_armored' || tier === 'legendary') {
+        const crown = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.65, 0)), accentMat);
+        crown.position.set(bx, wallH + 1.85, 72);
+        this.wallUpgradeGroup.add(crown);
+      }
+    }
+
+    // Upgrade Corner Watchtowers & Main Gatehouse Crest
+    const corners = [
+      [-72, -72],
+      [72, -72],
+      [-72, 72],
+      [72, 72],
+    ];
+    for (const [cx, cz] of corners) {
+      addPart(8.8, 1.2, 8.8, cx, 16.4, cz, trimMat);
+      if (tier === 'royal_armored' || tier === 'legendary') {
+        const spire = new THREE.Mesh(trackG(new THREE.ConeGeometry(1.75, 4.6, 6)), trimMat);
+        spire.position.set(cx, 20.8, cz);
+        this.wallUpgradeGroup.add(spire);
+        if (tier === 'legendary') {
+          const beaconOrb = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.85, 0)), accentMat);
+          beaconOrb.position.set(cx, 23.9, cz);
+          this.wallUpgradeGroup.add(beaconOrb);
+        }
+      }
+    }
+    addPart(18.0, 0.9, 5.4, 0, 10.4, 72, accentMat);
+  }
+
+  public syncPurchasedBuildings(
+    buildings: readonly CityConquestPurchasedBuilding[],
+    physics: CollisionWorld,
+  ): void {
+    const incomingIds = new Set(buildings.map((b) => b.id));
+
+    // Remove deleted buildings & colliders
+    for (const [id, grp] of this.purchasedBuildingMeshes.entries()) {
+      if (!incomingIds.has(id)) {
+        this.purchasedBuildingsGroup.remove(grp);
+        this.purchasedBuildingMeshes.delete(id);
+        this.purchasedBuildingData.delete(id);
+      }
+    }
+    for (const tag of Array.from(this.registeredBuildingColliderTags)) {
+      const id = tag.replace('cc-purchased-', '');
+      if (!incomingIds.has(id)) {
+        physics.removeBoxesByTag(tag);
+        this.registeredBuildingColliderTags.delete(tag);
+      }
+    }
+
+    for (const b of buildings) {
+      const prev = this.purchasedBuildingData.get(b.id);
+      const changedTransform =
+        !prev ||
+        prev.x !== b.x ||
+        prev.z !== b.z ||
+        prev.rotationY !== b.rotationY;
+      let grp = this.purchasedBuildingMeshes.get(b.id);
+      if (!grp) {
+        grp = this.createPurchasedBuildingGroup(b);
+        this.purchasedBuildingMeshes.set(b.id, grp);
+        this.purchasedBuildingsGroup.add(grp);
+      }
+      if (changedTransform) {
+        grp.position.set(b.x, 0, b.z);
+        grp.rotation.y = b.rotationY;
+        const tag = `cc-purchased-${b.id}`;
+        physics.removeBoxesByTag(tag);
+        const { halfW, halfD } = getOrientedFootprint(b.width, b.depth, b.rotationY);
+        const wx = ccWorldX(b.x);
+        const wz = ccWorldZ(b.z);
+        const bh =
+          b.kind === 'house'
+            ? (HOUSE_BUILDING_SPECS[b.subtype as keyof typeof HOUSE_BUILDING_SPECS]?.height ?? 6)
+            : (SHOP_BUILDING_SPECS[b.subtype as keyof typeof SHOP_BUILDING_SPECS]?.height ?? 6);
+        physics.addBox({
+          tag,
+          minX: wx - halfW,
+          maxX: wx + halfW,
+          minY: 0,
+          maxY: bh,
+          minZ: wz - halfD,
+          maxZ: wz + halfD,
+          kind: 'solid',
+          surface: 'stone',
+        });
+        this.registeredBuildingColliderTags.add(tag);
+        this.purchasedBuildingData.set(b.id, { ...b });
+      }
+    }
+  }
+
+  public getPurchasedBuildingRoots(): THREE.Object3D[] {
+    return Array.from(this.purchasedBuildingMeshes.values());
+  }
+
+  private createPurchasedBuildingGroup(b: CityConquestPurchasedBuilding): THREE.Group {
+    const group = new THREE.Group();
+    group.name = `cc-building-${b.id}`;
+    const trackG = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.purchasedBuildingsGeos.push(g);
+      return g;
+    };
+    const trackM = <T extends THREE.Material>(m: T): T => {
+      this.purchasedBuildingsMats.push(m);
+      return m;
+    };
+
+    const markInteractive = (obj: THREE.Object3D) => {
+      obj.userData.ccPurchasedBuildingId = b.id;
+      return obj;
+    };
+
+    if (b.kind === 'house') {
+      const spec = HOUSE_BUILDING_SPECS[b.subtype as keyof typeof HOUSE_BUILDING_SPECS] ?? HOUSE_BUILDING_SPECS.small_house;
+      const wallHex =
+        spec.subtype === 'luxury_house'
+          ? 0xf5efe4
+          : spec.subtype === 'large_house'
+            ? 0xead8be
+            : spec.subtype === 'family_house'
+              ? 0xe8cfb4
+              : 0xdcc7ab;
+      const roofHex =
+        spec.subtype === 'luxury_house'
+          ? 0xd97706
+          : spec.subtype === 'large_house'
+            ? 0x991b1b
+            : spec.subtype === 'family_house'
+              ? 0x7c2d12
+              : 0x78350f;
+      const wallMat = trackM(new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.72 }));
+      const roofMat = trackM(
+        new THREE.MeshStandardMaterial({
+          color: roofHex,
+          roughness: spec.subtype === 'luxury_house' ? 0.3 : 0.72,
+          metalness: spec.subtype === 'luxury_house' ? 0.75 : 0.08,
+        }),
+      );
+      const trimMat = this.sharedMats.limestoneTrim;
+      const woodMat = this.sharedMats.woodDark;
+      const glowMat = this.sharedMats.lanternGlow;
+
+      // Stone plinth
+      const plinth = new THREE.Mesh(
+        trackG(new THREE.BoxGeometry(spec.width + 0.5, 0.36, spec.depth + 0.5)),
+        trimMat,
+      );
+      plinth.position.y = 0.18;
+      group.add(markInteractive(plinth));
+
+      // Main house body
+      const body = new THREE.Mesh(
+        trackG(new THREE.BoxGeometry(spec.width, spec.height, spec.depth)),
+        wallMat,
+      );
+      body.position.y = spec.height * 0.5 + 0.36;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(markInteractive(body));
+
+      // Timber Door & Porch Awning
+      const door = new THREE.Mesh(trackG(new THREE.BoxGeometry(1.35, 2.35, 0.18)), woodMat);
+      door.position.set(0, 1.54, spec.depth * 0.5 + 0.06);
+      group.add(markInteractive(door));
+
+      const awning = new THREE.Mesh(trackG(new THREE.BoxGeometry(2.6, 0.18, 1.0)), roofMat);
+      awning.position.set(0, 2.95, spec.depth * 0.5 + 0.5);
+      awning.rotation.x = 0.2;
+      group.add(awning);
+
+      // Glowing windows front & back
+      for (const wx of [-spec.width * 0.28, spec.width * 0.28]) {
+        const win = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.95, 1.1, 0.14)), glowMat);
+        win.position.set(wx, 2.5, spec.depth * 0.5 + 0.05);
+        group.add(win);
+        if (spec.height > 6) {
+          const win2 = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.95, 1.1, 0.14)), glowMat);
+          win2.position.set(wx, 5.2, spec.depth * 0.5 + 0.05);
+          group.add(win2);
+        }
+      }
+
+      // Roof & extra tier flourishes
+      const roof = new THREE.Mesh(
+        trackG(new THREE.BoxGeometry(spec.width + 0.7, 0.55, spec.depth + 0.7)),
+        roofMat,
+      );
+      roof.position.y = spec.height + 0.55;
+      roof.castShadow = true;
+      group.add(markInteractive(roof));
+
+      if (spec.subtype === 'large_house' || spec.subtype === 'luxury_house') {
+        const upperPavilion = new THREE.Mesh(
+          trackG(new THREE.BoxGeometry(spec.width * 0.58, 1.8, spec.depth * 0.55)),
+          wallMat,
+        );
+        upperPavilion.position.y = spec.height + 1.65;
+        group.add(markInteractive(upperPavilion));
+      }
+      if (spec.subtype === 'luxury_house') {
+        const dome = new THREE.Mesh(
+          trackG(new THREE.SphereGeometry(2.1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+          roofMat,
+        );
+        dome.position.y = spec.height + 2.55;
+        group.add(markInteractive(dome));
+      }
+      return group;
+    }
+
+    // Commercial Shop (10 distinct architectural builds)
+    const spec = SHOP_BUILDING_SPECS[b.subtype as keyof typeof SHOP_BUILDING_SPECS] ?? SHOP_BUILDING_SPECS.grocery;
+    const wallMat = trackM(new THREE.MeshStandardMaterial({ color: spec.wallColorHex, roughness: 0.7 }));
+    const awningMat = trackM(
+      new THREE.MeshStandardMaterial({ color: spec.awningColorHex, roughness: 0.52, metalness: 0.15 }),
+    );
+    const goldMat = trackM(
+      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.78, roughness: 0.28 }),
+    );
+    const woodMat = this.sharedMats.woodDark;
+    const stoneMat = this.sharedMats.aleppoStone;
+    const glowMat = this.sharedMats.lanternGlow;
+
+    const plinth = new THREE.Mesh(
+      trackG(new THREE.BoxGeometry(spec.width + 0.5, 0.34, spec.depth + 0.5)),
+      stoneMat,
+    );
+    plinth.position.y = 0.17;
+    group.add(markInteractive(plinth));
+
+    const body = new THREE.Mesh(
+      trackG(new THREE.BoxGeometry(spec.width, spec.height, spec.depth)),
+      wallMat,
+    );
+    body.position.y = spec.height * 0.5 + 0.34;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(markInteractive(body));
+
+    // Shopfront Awning & Counter
+    const awning = new THREE.Mesh(
+      trackG(new THREE.BoxGeometry(spec.width * 0.86, 0.22, 1.55)),
+      awningMat,
+    );
+    awning.position.set(0, 3.15, spec.depth * 0.5 + 0.72);
+    awning.rotation.x = 0.24;
+    group.add(markInteractive(awning));
+
+    const sign = new THREE.Mesh(
+      trackG(new THREE.BoxGeometry(spec.width * 0.62, 0.75, 0.22)),
+      awningMat,
+    );
+    sign.position.set(0, 4.05, spec.depth * 0.5 + 0.14);
+    group.add(markInteractive(sign));
+
+    const doorway = new THREE.Mesh(trackG(new THREE.BoxGeometry(1.75, 2.5, 0.18)), woodMat);
+    doorway.position.set(0, 1.55, spec.depth * 0.5 + 0.05);
+    group.add(markInteractive(doorway));
+
+    const counter = new THREE.Mesh(trackG(new THREE.BoxGeometry(2.8, 0.95, 0.8)), woodMat);
+    counter.position.set(-spec.width * 0.22, 0.82, spec.depth * 0.5 + 0.45);
+    group.add(counter);
+
+    const roof = new THREE.Mesh(
+      trackG(new THREE.BoxGeometry(spec.width + 0.6, 0.5, spec.depth + 0.6)),
+      stoneMat,
+    );
+    roof.position.y = spec.height + 0.52;
+    group.add(markInteractive(roof));
+
+    // Distinct Shop Props by Subtype
+    if (spec.subtype === 'bakery') {
+      const chimney = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.45, 0.6, 2.4, 8)), stoneMat);
+      chimney.position.set(spec.width * 0.28, spec.height + 1.4, -spec.depth * 0.2);
+      group.add(chimney);
+    } else if (spec.subtype === 'blacksmith' || spec.subtype === 'weapon_shop') {
+      const forgeGlow = new THREE.Mesh(trackG(new THREE.BoxGeometry(1.2, 0.9, 0.8)), glowMat);
+      forgeGlow.position.set(spec.width * 0.28, 1.0, spec.depth * 0.5 + 0.4);
+      group.add(forgeGlow);
+      const chimney = new THREE.Mesh(trackG(new THREE.BoxGeometry(1.1, 2.6, 1.1)), stoneMat);
+      chimney.position.set(-spec.width * 0.25, spec.height + 1.4, 0);
+      group.add(chimney);
+    } else if (spec.subtype === 'pharmacy') {
+      const crossV = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.28, 0.95, 0.16)), glowMat);
+      const crossH = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.95, 0.28, 0.16)), glowMat);
+      crossV.position.set(0, 4.9, spec.depth * 0.5 + 0.2);
+      crossH.position.set(0, 4.9, spec.depth * 0.5 + 0.2);
+      group.add(crossV, crossH);
+    } else if (spec.subtype === 'grand_market') {
+      const marketDome = new THREE.Mesh(
+        trackG(new THREE.SphereGeometry(2.6, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+        goldMat,
+      );
+      marketDome.position.y = spec.height + 0.72;
+      group.add(markInteractive(marketDome));
+      for (const px of [-spec.width * 0.38, spec.width * 0.38]) {
+        const pillar = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.26, 0.32, 3.6, 10)), goldMat);
+        pillar.position.set(px, 2.0, spec.depth * 0.5 + 1.1);
+        group.add(pillar);
+      }
+    } else if (spec.subtype === 'building_materials') {
+      for (let i = 0; i < 3; i++) {
+        const beam = new THREE.Mesh(trackG(new THREE.BoxGeometry(2.6, 0.35, 0.35)), woodMat);
+        beam.position.set(spec.width * 0.24, 0.52 + i * 0.36, spec.depth * 0.5 + 0.55);
+        group.add(beam);
+      }
+    } else {
+      for (const lx of [-spec.width * 0.35, spec.width * 0.35]) {
+        const lamp = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.26, 0)), glowMat);
+        lamp.position.set(lx, 3.3, spec.depth * 0.5 + 0.45);
+        group.add(lamp);
+      }
+    }
+
+    return group;
+  }
+
   public setConqueredVisuals(conquered: boolean): void {
     const bMat = conquered ? this.bannerMatConquered : this.bannerMatPre;
     for (const m of this.bannerMeshes) {
@@ -863,13 +1602,24 @@ export class CityConquestBuilder {
       for (let i = 0; i < this.crystalOrbMeshes.length; i++) {
         this.crystalOrbMeshes[i].rotation.y = elapsed * 1.1 + i;
       }
+      if (this.adminCrystalMesh) {
+        this.adminCrystalMesh.rotation.y = -elapsed * 1.4;
+      }
     }
   }
 
   public dispose(): void {
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
+    for (const g of this.wallUpgradeGeos) g.dispose();
+    for (const m of this.wallUpgradeMats) m.dispose();
+    for (const g of this.purchasedBuildingsGeos) g.dispose();
+    for (const m of this.purchasedBuildingsMats) m.dispose();
     this.geometries.length = 0;
     this.materials.length = 0;
+    this.wallUpgradeGeos.length = 0;
+    this.wallUpgradeMats.length = 0;
+    this.purchasedBuildingsGeos.length = 0;
+    this.purchasedBuildingsMats.length = 0;
   }
 }

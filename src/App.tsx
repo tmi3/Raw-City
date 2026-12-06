@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimeComboOverlay } from './components/AnimeComboOverlay';
 import { BossRewardModal } from './components/BossRewardModal';
 import { CityConquestCommandModal } from './components/CityConquestCommandModal';
-import { CityConquestEconomyModal } from './components/CityConquestEconomyModal';
+import { CityAdminTab, CityConquestEconomyModal } from './components/CityConquestEconomyModal';
+import { CityEditorOverlay } from './components/CityEditorOverlay';
 import { CityManagementModal } from './components/CityManagementModal';
 import { CityMapModal } from './components/CityMapModal';
 import { DeveloperStudioModal } from './components/DeveloperStudioModal';
@@ -286,6 +287,7 @@ export default function App() {
   const [showWarCommander, setShowWarCommander] = useState(false);
   const [showCityConquestCommand, setShowCityConquestCommand] = useState(false);
   const [showCityConquestEconomy, setShowCityConquestEconomy] = useState(false);
+  const [cityAdminInitialTab, setCityAdminInitialTab] = useState<CityAdminTab>('economy');
   const [showCityManagement, setShowCityManagement] = useState(false);
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
@@ -1109,7 +1111,7 @@ export default function App() {
         setShowCityConquestCommand(true);
         engine.setMode('paused');
       },
-      onOpenCityConquestEconomy: () => {
+      onOpenCityConquestEconomy: (initialTab: CityAdminTab = 'economy') => {
         setShowMap(false);
         setShowInventory(false);
         setShowShadows(false);
@@ -1123,6 +1125,7 @@ export default function App() {
         setShowShadowEvolution(false);
         setShowWarCommander(false);
         setShowCityConquestCommand(false);
+        setCityAdminInitialTab(initialTab);
         setShowCityConquestEconomy(true);
         setShowCityManagement(false);
         engine.setCityManagementDashboardOpen(false);
@@ -2451,11 +2454,12 @@ export default function App() {
     engineRef.current?.setMode('paused');
   }, []);
 
-  const handleOpenCityConquestEconomy = useCallback(() => {
+  const handleOpenCityConquestEconomy = useCallback((initialTab: CityAdminTab = 'economy') => {
     setShowMap(false);
     setShowInventory(false);
     setShowShadows(false);
     setShowCityConquestCommand(false);
+    setCityAdminInitialTab(initialTab);
     setShowCityConquestEconomy(true);
     engineRef.current?.setMode('paused');
   }, []);
@@ -2782,7 +2786,8 @@ export default function App() {
             !showCityConquestEconomy &&
             !showCityManagement &&
             !showPreBossGift &&
-            !bossRewards && (
+            !bossRewards &&
+            !hud.cityConquest?.editor.active && (
               <MobileControls
                 hud={hud}
                 onMove={handleVirtualMove}
@@ -2800,6 +2805,20 @@ export default function App() {
                 onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
               />
             )}
+
+          {!isPaused && hud.inCityConquest && hud.cityConquest?.editor.active && (
+            <CityEditorOverlay
+              conquest={hud.cityConquest}
+              onSelectBuilding={(id) => engineRef.current?.selectCityConquestEditorBuilding(id)}
+              onNudge={(dx, dz) => engineRef.current?.nudgeCityConquestEditor(dx, dz)}
+              onRotate={() => engineRef.current?.rotateCityConquestEditor()}
+              onConfirm={() => {
+                engineRef.current?.confirmCityConquestEditor();
+                performSave(true, true);
+              }}
+              onCancel={() => engineRef.current?.cancelCityConquestEditor()}
+            />
+          )}
         </>
       )}
 
@@ -3274,6 +3293,9 @@ export default function App() {
       {showCityConquestEconomy && hud.cityConquest && (
         <CityConquestEconomyModal
           conquest={hud.cityConquest}
+          playerCoins={hud.coins}
+          isOwner={isVerifiedOwner}
+          initialTab={cityAdminInitialTab}
           onSetTaxRate={(rate) => {
             engineRef.current?.setConquestTaxRate(rate);
             performSave(true, true);
@@ -3285,6 +3307,29 @@ export default function App() {
           onUpgradePalace={() => {
             engineRef.current?.upgradeConquestPalace();
             performSave(true, true);
+          }}
+          onBuyWallTier={(tier) => {
+            engineRef.current?.buyConquestWallTier(tier);
+            performSave(true, true);
+          }}
+          onBuyHouse={(subtype) => {
+            engineRef.current?.buyConquestHouse(subtype);
+            performSave(true, true);
+          }}
+          onBuyShop={(subtype) => {
+            engineRef.current?.buyConquestShop(subtype);
+            performSave(true, true);
+          }}
+          onUnlockCityEditor={() => {
+            engineRef.current?.unlockCityConquestEditor();
+            performSave(true, true);
+          }}
+          onStartCityEditor={(buildingId) => {
+            setShowCityConquestEconomy(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+            engineRef.current?.startCityConquestEditor(buildingId);
           }}
           onClose={() => {
             setShowCityConquestEconomy(false);

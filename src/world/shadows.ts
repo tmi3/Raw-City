@@ -66,6 +66,7 @@ export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   SS: 'رتبة SS · خارق',
   SSS: 'رتبة SSS · أسطوري مطلق',
   K: 'رتبة K · السيادة المطلقة',
+  'M+': 'رتبة M+ · هجين مطلق',
 };
 
 export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
@@ -78,6 +79,7 @@ export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
   SS: 4200,
   SSS: 8500,
   K: 18000,
+  'M+': 50000,
 };
 
 export function getShadowRankIndex(rank: ShadowRank): number {
@@ -136,6 +138,8 @@ export function getRankLabelAr(rank: ShadowRank): string {
       return 'الرتبة SSS · أسطوري';
     case 'K':
       return 'الرتبة K · السيادة المطلقة';
+    case 'M+':
+      return 'الرتبة M+ · هجين مطلق';
   }
 }
 
@@ -167,6 +171,7 @@ export const NEBULA_WING_HEAL_BY_RANK: Record<
   SS: { directHealPct: 0.21, flatMinHeal: 220, cooldownSec: 13 },
   SSS: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
   K: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
+  'M+': { directHealPct: 0.25, flatMinHeal: 450, cooldownSec: 11 },
 };
 
 export function isNebulaWingShadow(

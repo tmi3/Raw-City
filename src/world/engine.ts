@@ -17,8 +17,11 @@ import {
   CityCameraChannelId,
   CityConquestArmyOrder,
   CityConquestFormation,
+  CityConquestHouseSubtype,
+  CityConquestShopSubtype,
   CityConquestStationId,
   CityConquestTaxRate,
+  CityConquestWallTier,
   CityMission,
   EquippedGear,
   FloatingDamageEvent,
@@ -237,6 +240,7 @@ import {
   CITY_CONQUEST_RETURN_SPAWN,
   CITY_CONQUEST_SURFACE_BEACON,
   CITY_CONQUEST_SURFACE_PORTAL,
+  worldToLocalCc,
 } from './cityConquestData';
 import { CityConquestSystem, CityConquestSystemCallbacks } from './cityConquestSystem';
 import { RawCityLifeSystem } from './rawCityLife';
@@ -258,7 +262,7 @@ export interface EngineCallbacks {
   onOpenShadowEvolution: () => void;
   onOpenWarCommander: () => void;
   onOpenCityConquestCommand: () => void;
-  onOpenCityConquestEconomy: () => void;
+  onOpenCityConquestEconomy: (initialTab?: 'economy' | 'shop' | 'council') => void;
   onOpenCityManagement: () => void;
   onOpenNpcDialogue: (dialogue: NpcDialogueData) => void;
   onBossVictory: (rewards: BossVictoryRewards) => void;
@@ -395,6 +399,10 @@ export class RawCityEngine {
   private defense: KingdomDefenseSystem;
   private playerHouses: PlayerHousesSystem;
   private cityConquest: CityConquestSystem;
+  private readonly editorRaycaster = new THREE.Raycaster();
+  private readonly editorNdc = new THREE.Vector2();
+  private readonly editorGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly editorHitVec = new THREE.Vector3();
   private randomGates: RandomGatesSystem;
   private readonly rawCityLife = new RawCityLifeSystem();
   private cityManagementDashboardOpen = false;
@@ -4197,6 +4205,129 @@ export class RawCityEngine {
     return res;
   }
 
+  public buyConquestWallTier(tier: CityConquestWallTier): { ok: boolean; msgAr: string } {
+    const bypassCoins = this.isOwnerAccount;
+    const res = this.cityConquest.buyOrEquipWallTier(tier, this.coins, bypassCoins);
+    if (res.ok) {
+      if (res.cost > 0) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.msgAr);
+    this.emitHud();
+    return { ok: res.ok, msgAr: res.msgAr };
+  }
+
+  public buyConquestHouse(subtype: CityConquestHouseSubtype): { ok: boolean; msgAr: string } {
+    const bypassCoins = this.isOwnerAccount;
+    const res = this.cityConquest.buyHouseBuilding(subtype, this.coins, bypassCoins);
+    if (res.ok) {
+      if (res.cost > 0) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.msgAr);
+    this.emitHud();
+    return { ok: res.ok, msgAr: res.msgAr };
+  }
+
+  public buyConquestShop(subtype: CityConquestShopSubtype): { ok: boolean; msgAr: string } {
+    const bypassCoins = this.isOwnerAccount;
+    const res = this.cityConquest.buyShopBuilding(subtype, this.coins, bypassCoins);
+    if (res.ok) {
+      if (res.cost > 0) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.msgAr);
+    this.emitHud();
+    return { ok: res.ok, msgAr: res.msgAr };
+  }
+
+  public unlockCityConquestEditor(): { ok: boolean; msgAr: string } {
+    const bypassCoins = this.isOwnerAccount;
+    const res = this.cityConquest.unlockCityEditor(this.coins, bypassCoins);
+    if (res.ok) {
+      if (res.cost > 0) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.msgAr);
+    this.emitHud();
+    return { ok: res.ok, msgAr: res.msgAr };
+  }
+
+  public startCityConquestEditor(buildingId?: string): { ok: boolean; msgAr: string } {
+    const res = this.cityConquest.startCityEditor(buildingId);
+    if (res.ok) {
+      try {
+        if (document.pointerLockElement === this.renderer.domElement) {
+          document.exitPointerLock();
+        }
+      } catch {
+        // ignore pointer lock exit failures
+      }
+      this.audio.playNpcGreet();
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.msgAr);
+    this.emitHud();
+    return res;
+  }
+
+  public selectCityConquestEditorBuilding(buildingId: string): void {
+    if (this.cityConquest.selectEditorBuilding(buildingId)) {
+      this.audio.playNpcGreet();
+      this.emitHud();
+    }
+  }
+
+  public nudgeCityConquestEditor(dx: number, dz: number): void {
+    this.cityConquest.nudgeEditor(dx, dz);
+    this.emitHud();
+  }
+
+  public rotateCityConquestEditor(): void {
+    this.cityConquest.rotateEditor(Math.PI * 0.5);
+    this.audio.playNpcGreet();
+    this.emitHud();
+  }
+
+  public confirmCityConquestEditor(): { ok: boolean; msgAr: string } {
+    const res = this.cityConquest.confirmCityEditor();
+    if (res.ok) {
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.msgAr);
+    this.emitHud();
+    return res;
+  }
+
+  public cancelCityConquestEditor(): void {
+    this.cityConquest.cancelCityEditor();
+    this.emitHud();
+  }
+
   public setCityManagementDashboardOpen(open: boolean): void {
     this.cityManagementDashboardOpen = open;
     this.rawCityDashboardHudAccum = 0;
@@ -4858,7 +4989,12 @@ export class RawCityEngine {
     }
     if (prompt.kind === 'city_conquest_treasury') {
       this.audio.playNpcGreet();
-      this.callbacks.onOpenCityConquestEconomy();
+      this.callbacks.onOpenCityConquestEconomy('economy');
+      return;
+    }
+    if (prompt.kind === 'city_conquest_admin_shop') {
+      this.audio.playNpcGreet();
+      this.callbacks.onOpenCityConquestEconomy('shop');
       return;
     }
     if (prompt.kind === 'city_management_office') {
@@ -8498,6 +8634,10 @@ export class RawCityEngine {
     if (e.code === 'Escape') {
       if (e.repeat) return;
       if (this.mode === 'playing') {
+        if (this.cityConquest.isEditorActive()) {
+          this.cancelCityConquestEditor();
+          return;
+        }
         if (this.defense.getHudSnapshot().surveillance.visible) {
           this.dismissSurveillanceAlert();
           return;
@@ -8510,6 +8650,17 @@ export class RawCityEngine {
 
     this.keys.add(e.code);
     if (e.repeat) return;
+
+    if (this.cityConquest.isEditorActive()) {
+      if (e.code === 'KeyR') {
+        this.rotateCityConquestEditor();
+        return;
+      }
+      if (e.code === 'Enter') {
+        this.confirmCityConquestEditor();
+        return;
+      }
+    }
 
     if (e.code === 'Space') {
       this.triggerJump();
@@ -8558,6 +8709,34 @@ export class RawCityEngine {
     if (e.pointerType === 'touch') return; // Mobile look is handled by MobileControls zone
     this.audio.resume();
     if (this.shadows.isFoundingSummonCinematicActive()) return;
+
+    if (this.cityConquest.isEditorActive()) {
+      if (e.button === 0 && e.target === this.renderer.domElement) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        this.editorNdc.set(
+          ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+          -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+        );
+        this.editorRaycaster.setFromCamera(this.editorNdc, this.camera);
+        const hits = this.editorRaycaster.intersectObjects(
+          this.cityConquest.getPurchasedBuildingRoots(),
+          true,
+        );
+        const hitId = hits.find((h) => h.object.userData?.ccPurchasedBuildingId)?.object.userData
+          ?.ccPurchasedBuildingId as string | undefined;
+        if (hitId && hitId !== this.cityConquest.getHudSnapshot(this.playerPos, []).editor.selectedBuildingId) {
+          this.selectCityConquestEditorBuilding(hitId);
+          return;
+        }
+        if (this.editorRaycaster.ray.intersectPlane(this.editorGroundPlane, this.editorHitVec)) {
+          const local = worldToLocalCc(this.editorHitVec.x, this.editorHitVec.z);
+          this.cityConquest.moveEditorToLocal(local.x, local.z);
+          this.emitHud();
+        }
+      }
+      return;
+    }
+
     if (e.button === 0 || e.button === 2) {
       this.requestPointerLock();
     }
@@ -8589,6 +8768,14 @@ export class RawCityEngine {
     // Avoid moving camera while cursor is over interactive HUD buttons/panels
     if (e.target !== this.renderer.domElement) {
       this.hasLastPointer = false;
+      return;
+    }
+
+    // While live CITY EDITOR is active, hold right mouse button to orbit camera so left-click placement stays steady
+    if (this.cityConquest.isEditorActive() && (e.buttons & 2) === 0) {
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+      this.hasLastPointer = true;
       return;
     }
 

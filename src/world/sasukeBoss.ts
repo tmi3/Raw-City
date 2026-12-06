@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { BossHudSnapshot, BossPhase, BossStatus, GameItem } from '../types/game';
-import { createSwordModelById, SASUKE_DEVELOPED_SWORD_ID, SASUKE_SWORD_ID } from './items';
+import {
+  createEquipmentMaterials,
+  createSwordModelById,
+  SASUKE_DEVELOPED_SWORD_ID,
+  SASUKE_SWORD_ID,
+} from './items';
 import { CollisionWorld } from './physics';
 import { createSasukeRig, createSharinganTexture, SasukeRig } from './sasukeModel';
 
@@ -1094,10 +1099,16 @@ export class SasukeBoss {
       holder.position.set(basePos.x, basePos.y + 0.58, basePos.z);
 
       if (isSword) {
-        const swordGroup = createSwordModelById(item.id);
+        const equipMats = createEquipmentMaterials(4);
+        const swordGroup = createSwordModelById(item.id, equipMats, geos);
         swordGroup.scale.setScalar(0.95);
         swordGroup.rotation.set(0.35, 0, Math.PI * 0.22);
         holder.add(swordGroup);
+        const prevDispose = batchGroup.userData.onDispose as (() => void) | undefined;
+        batchGroup.userData.onDispose = () => {
+          prevDispose?.();
+          equipMats.dispose();
+        };
       } else {
         const orbGeo = new THREE.OctahedronGeometry(0.24, 1);
         const orbMat = new THREE.MeshStandardMaterial({
@@ -1166,6 +1177,9 @@ export class SasukeBoss {
     });
     for (const g of batch.geos) g.dispose();
     for (const m of batch.mats) m.dispose();
+    if (typeof batch.group.userData?.onDispose === 'function') {
+      batch.group.userData.onDispose();
+    }
   }
 
   private updateGroundDrops(dt: number, playerPos: THREE.Vector3): void {

@@ -650,6 +650,9 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                           الجيش {hud.cityConquest.armyAlive}/{hud.cityConquest.armyTotal}
                         </span>
                       </span>
+                      <span className="font-mono-tabular text-[#7dd3fc]">
+                        السكان {hud.cityConquest.population}/{hud.cityConquest.maxPopulation}
+                      </span>
                       <span className="font-mono-tabular text-[#c4b5fd]">
                         الظلال {hud.cityConquest.assignedShadowsCount}
                       </span>
@@ -1535,6 +1538,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                                           hud.activePrompt.kind === 'city_conquest_throne' ||
                                           hud.activePrompt.kind === 'city_conquest_command_table' ||
                                           hud.activePrompt.kind === 'city_conquest_treasury' ||
+                                          hud.activePrompt.kind === 'city_conquest_admin_shop' ||
                                           hud.activePrompt.kind === 'city_conquest_royal_bed'
                                         ? 'bg-[#21170a]/95 hover:bg-[#31220e] border border-[#fbbf24]/75 text-[#fef3c7]'
                                         : hud.activePrompt.kind === 'city_conquest_exit'
@@ -1585,6 +1589,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <Compass className="w-3.5 h-3.5 text-[#fbbf24]" />
                   ) : hud.activePrompt.kind === 'city_conquest_treasury' ? (
                     <Coins className="w-3.5 h-3.5 text-[#4ade80]" />
+                  ) : hud.activePrompt.kind === 'city_conquest_admin_shop' ? (
+                    <Store className="w-3.5 h-3.5 text-[#34d399]" />
                   ) : hud.activePrompt.kind === 'city_conquest_royal_bed' ? (
                     <Home className="w-3.5 h-3.5 text-[#fde68a]" />
                   ) : hud.activePrompt.kind === 'city_conquest_exit' ? (

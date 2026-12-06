@@ -860,7 +860,9 @@ export class AudioEngine {
       | 'darkness-abyss-rend'
       | 'infinity-ten-slash'
       | 'iron-chain-tempest'
-      | 'dimension-cutter-rift',
+      | 'dimension-cutter-rift'
+      | 'ragna-heaven-inversion'
+      | 'sasuke-amaterasu-chidori',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;

@@ -315,6 +315,8 @@ function boundCityConquest(raw: CityConquestSaveState | undefined): Record<strin
     ...base,
     armyUnits: (base.armyUnits ?? []).slice(0, 30),
     shadowAssignments: (base.shadowAssignments ?? []).slice(0, 40),
+    ownedWallTiers: (base.ownedWallTiers ?? []).slice(0, 8),
+    purchasedBuildings: (base.purchasedBuildings ?? []).slice(0, 48),
   };
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
 }
