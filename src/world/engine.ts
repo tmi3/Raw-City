@@ -226,13 +226,13 @@ import {
 } from './houses';
 import { PlayerHousesSystem } from './playerHouses';
 import {
-  CITY_CONQUEST_BOUNDS,
   CITY_CONQUEST_ENTRY_SPAWN,
   CITY_CONQUEST_RETURN_SPAWN,
   CITY_CONQUEST_SURFACE_BEACON,
   CITY_CONQUEST_SURFACE_PORTAL,
 } from './cityConquestData';
 import { CityConquestSystem, CityConquestSystemCallbacks } from './cityConquestSystem';
+import { RawCityLifeSystem } from './rawCityLife';
 
 export interface EngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -252,6 +252,7 @@ export interface EngineCallbacks {
   onOpenWarCommander: () => void;
   onOpenCityConquestCommand: () => void;
   onOpenCityConquestEconomy: () => void;
+  onOpenCityManagement: () => void;
   onOpenNpcDialogue: (dialogue: NpcDialogueData) => void;
   onBossVictory: (rewards: BossVictoryRewards) => void;
   onProgressChanged: (immediateCloud?: boolean) => void;
@@ -388,6 +389,10 @@ export class RawCityEngine {
   private playerHouses: PlayerHousesSystem;
   private cityConquest: CityConquestSystem;
   private randomGates: RandomGatesSystem;
+  private readonly rawCityLife = new RawCityLifeSystem();
+  private cityManagementDashboardOpen = false;
+  private rawCityDashboardHudAccum = 0;
+  private rawCityLastEmergencyState = false;
   private devCoinsClaimed = false;
   private voidSwordShopNotified = false;
   private voidSwordBannerTimer = 0;
@@ -493,13 +498,13 @@ export class RawCityEngine {
   private rescueFlightWaypoints: THREE.Vector3[] = [];
   private rescueReturnWaypoints: THREE.Vector3[] = [];
   private rescuePreHealHp = 0;
+  private rescueTargetHp = 0;
+  private rescueHealPctLabel = '6%';
   private rescueFlapAudioTick = 0;
   private rescueTrailTick = 0;
   private rescueHealVfxTick = 0;
-  // Single-instance continuous Nebula Wing heal state (prevents duplicate/stacked healing)
-  private nebulaHealAccum = 0;
-  private nebulaHealFeedbackTimer = 0;
-  private nebulaHealVfxTimer = 0;
+  // Cooldown for Nebula Wing direct heal (max 25% direct heal at SSS)
+  private nebulaDirectHealCooldown = 0;
 
   private abilityCooldownRemaining = 0;
   private abilityCooldownTotal = 0;
@@ -746,6 +751,15 @@ export class RawCityEngine {
     this.scene.add(this.cityConquest.surfacePortalGroup);
 
     this.physics.buildNavGrid(this.brazierAvoidCircles);
+    this.npcs.syncPopulationDirectives(
+      this.rawCityLife.update(0, Date.now(), {
+        isEmergency: false,
+        emergencyReasonAr: null,
+        paused: true,
+        citizenPositions: this.npcs.getCitizenPositionsMap(),
+      }),
+      this.physics,
+    );
 
     this.firstGuardian = new FirstGuardianBoss();
     this.scene.add(this.firstGuardian.root);
@@ -1441,8 +1455,7 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
-      !this.inAstralDimension &&
-      !this.inCityConquest;
+      !this.inAstralDimension;
     if (this.city?.root) this.city.root.visible = onSurface;
     if (this.buildings?.root) this.buildings.root.visible = onSurface;
     if (this.playerHouses?.root) this.playerHouses.root.visible = onSurface;
@@ -1852,10 +1865,7 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     }
-    if (this.inCityConquest) {
-      this.inCityConquest = false;
-      this.physics.resetCityBounds();
-    }
+    this.inCityConquest = false;
     if (this.inSecondBossWorld) {
       this.inSecondBossWorld = false;
       this.secondBossGate.setArenaVisible(false);
@@ -1921,6 +1931,7 @@ export class RawCityEngine {
         : rawPos.y;
     this.playerPos.set(clampedX, loadedY, clampedZ);
     this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+    this.inCityConquest = this.cityConquest.isPointInsideCity(this.playerPos);
     this.playerVel.set(0, 0, 0);
     this.playerRotY = save.playerRotationY;
     this.cameraYaw = save.cameraYaw;
@@ -2135,24 +2146,27 @@ export class RawCityEngine {
     this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
     this.playerHouses.syncFridgeInventory(this.inventory);
 
+    const onSurfaceAfterLoad =
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inAstralDimension;
     this.randomGates.loadState(save.randomGates);
-    this.randomGates.setZoneVisibility(
-      !this.inBossArena &&
-        !this.inSecondBossWorld &&
-        !this.inRandomGateWorld &&
-        !this.inAstralDimension &&
-        !this.inCityConquest,
-      this.inRandomGateWorld,
-    );
+    this.randomGates.setZoneVisibility(onSurfaceAfterLoad, this.inRandomGateWorld);
     this.cityConquest.loadState(save.cityConquest, this.shadows.getOwnedShadows());
-    this.cityConquest.setZoneVisibility(
-      this.inCityConquest,
-      !this.inBossArena &&
-        !this.inSecondBossWorld &&
-        !this.inRandomGateWorld &&
-        !this.inAstralDimension &&
-        !this.inCityConquest,
+    this.inCityConquest = this.cityConquest.isPointInsideCity(this.playerPos);
+    this.rawCityLife.loadState(save.rawCityLife);
+    this.rawCityLastEmergencyState = false;
+    this.npcs.syncPopulationDirectives(
+      this.rawCityLife.update(0, Date.now(), {
+        isEmergency: false,
+        emergencyReasonAr: null,
+        paused: true,
+        citizenPositions: this.npcs.getCitizenPositionsMap(),
+      }),
+      this.physics,
     );
+    this.syncZoneVisibility();
     this.syncDerivedAchievements();
     this.currentBossRunIsFirstClear = false;
     this.varkonShadowRemnantSpawnedForRun = false;
@@ -2215,9 +2229,7 @@ export class RawCityEngine {
           ? ASTRAL_CITY_RETURN_SPAWN
           : this.inRandomGateWorld
             ? this.randomGateReturnPos
-            : this.inCityConquest
-              ? this.cityConquestReturnPos
-              : this.playerPos;
+            : this.playerPos;
     const district = findDistrictAt(savePos.x, savePos.z);
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();
@@ -2281,6 +2293,7 @@ export class RawCityEngine {
       masterGateGuardShadowIds: [...this.masterGateGuardShadowIds],
       randomGates: this.randomGates.exportState(),
       cityConquest: this.cityConquest.exportState(),
+      rawCityLife: this.rawCityLife.exportState(),
       settings: { ...this.settings },
     };
   }
@@ -2438,75 +2451,59 @@ export class RawCityEngine {
     this.rescueReturnWaypoints = [];
     this.character.setSpecialBodyPose(null);
     this.shadows.setRescueControlOverride(null);
-    this.nebulaHealAccum = 0;
-    this.nebulaHealFeedbackTimer = 0;
-    this.nebulaHealVfxTimer = 0;
   }
 
   /**
-   * Single-source continuous player healing while Nebula Wing (جناح السديم) is summoned.
-   * Works during active combat and while taking damage, scales with rank up to SSS,
-   * and never duplicates or stacks across multiple effects or rescue lerp healing.
+   * Direct burst heal from summoned Nebula Wing (جناح السديم) on cooldown.
+   * Weakened from continuous per-second regen to a single direct heal burst
+   * scaling up to exact 25% max HP at its strongest evolution (SSS).
    */
   private stepNebulaWingContinuousHeal(dt: number): void {
+    if (dt > 0 && this.nebulaDirectHealCooldown > 0) {
+      this.nebulaDirectHealCooldown = Math.max(0, this.nebulaDirectHealCooldown - Math.min(dt, 0.25));
+    }
+
     if (
       this.mode !== 'playing' ||
       this.hp <= 0 ||
       this.rescuePhase === 'healing' ||
       dt <= 0
     ) {
-      this.nebulaHealAccum = 0;
-      this.nebulaHealFeedbackTimer = 0;
-      this.nebulaHealVfxTimer = 0;
       return;
     }
 
     const activeNebula = this.shadows.getActiveNebulaWingShadow();
     if (!activeNebula) {
-      this.nebulaHealAccum = 0;
-      this.nebulaHealFeedbackTimer = 0;
-      this.nebulaHealVfxTimer = 0;
       return;
     }
 
-    if (this.hp >= this.maxHp) {
-      this.nebulaHealAccum = 0;
-      this.nebulaHealFeedbackTimer = 0;
-      this.nebulaHealVfxTimer = 0;
+    if (this.hp >= this.maxHp || this.nebulaDirectHealCooldown > 0) {
       return;
     }
 
-    const safeDt = Math.min(dt, 0.1);
-    const { healPerSec } = getNebulaWingHealStats(
+    const stats = getNebulaWingHealStats(
       activeNebula.rank,
       activeNebula.level,
       this.maxHp,
     );
     const prevHp = this.hp;
-    this.hp = Math.min(this.maxHp, this.hp + healPerSec * safeDt);
-    const gained = this.hp - prevHp;
+    const directAmount = Math.min(stats.directHealAmount, Math.max(0, this.maxHp - prevHp));
+    if (directAmount < 1) return;
+
+    this.hp = Math.min(this.maxHp, prevHp + directAmount);
+    const gained = Math.round(this.hp - prevHp);
     if (gained <= 0) return;
 
-    this.nebulaHealAccum += gained;
-    this.nebulaHealFeedbackTimer += safeDt;
-    this.nebulaHealVfxTimer += safeDt;
-
-    if (this.nebulaHealVfxTimer >= 1.15) {
-      this.nebulaHealVfxTimer = 0;
-      this.combatVfx.spawnHitSparks(this.playerPos, 'normal', 0x34d399);
-    }
-
-    if (this.nebulaHealFeedbackTimer >= 1.15 && this.nebulaHealAccum >= 1) {
-      const shown = Math.round(this.nebulaHealAccum);
-      this.nebulaHealAccum -= shown;
-      this.nebulaHealFeedbackTimer = 0;
-      this.emitProjectedDamage(
-        this.playerPos,
-        shown,
-        `+${shown} علاج السديم (${activeNebula.rank})`,
-        'special',
-      );
-    }
+    this.nebulaDirectHealCooldown = stats.cooldownSec;
+    this.combatVfx.spawnShadowHealingAura(this.playerPos);
+    this.combatVfx.spawnHitSparks(this.playerPos, 'normal', 0x34d399);
+    this.audio.playHeal();
+    this.emitProjectedDamage(
+      this.playerPos,
+      gained,
+      `+${gained} شفاء مباشر (${stats.pctLabel})`,
+      'special',
+    );
   }
 
   private beginAutomaticRescue(forcedIntroRescue = false): void {
@@ -2595,6 +2592,17 @@ export class RawCityEngine {
     this.rescueTrailTick = 0;
     this.rescueHealVfxTick = 0;
     this.rescuePreHealHp = this.hp;
+    const nebulaOwned =
+      this.shadows.getActiveNebulaWingShadow() ??
+      this.shadows.getOwnedShadows().find((s) => isNebulaWingShadow(s)) ??
+      null;
+    const rescueStats = getNebulaWingHealStats(
+      nebulaOwned?.rank ?? 'E',
+      nebulaOwned?.level ?? 1,
+      this.maxHp,
+    );
+    this.rescueHealPctLabel = rescueStats.pctLabel;
+    this.rescueTargetHp = Math.min(this.maxHp, this.hp + rescueStats.directHealAmount);
 
     this.audio.playRescueTransformCry();
     this.triggerImpactFrame('shadow-summon', 'تفعيل الإنقاذ الآلي · جناح السديم!', 0.22);
@@ -2610,11 +2618,11 @@ export class RawCityEngine {
       case 'flying_to_gate':
         return 'إخلاء جوي داخل القلعة · نحو المنصة الحجرية المرتفعة';
       case 'healing':
-        return 'المنصة الحجرية المقدسة · استعادة الصحة الكاملة 100% أثناء استمرار القتال!';
+        return `المنصة الحجرية · شفاء مباشر +${this.rescueHealPctLabel} من جناح السديم!`;
       case 'pickup_return':
       case 'flying_to_battle':
       case 'landing':
-        return 'العودة إلى ساحة القتال بصحة كاملة · الظلال تواصل المواجهة!';
+        return `العودة إلى ساحة القتال بعد شفاء +${this.rescueHealPctLabel} · الظلال تواصل المواجهة!`;
       default:
         return null;
     }
@@ -2840,8 +2848,8 @@ export class RawCityEngine {
         flapSpeed: 0.92,
       });
 
-      // Restore HEALTH (HP) to 100% maxHp (do NOT modify stamina/energy!)
-      this.hp = Math.min(this.maxHp, THREE.MathUtils.lerp(this.rescuePreHealHp, this.maxHp, healCurve));
+      // Apply direct heal capped at Nebula Wing rank % (up to 25% at SSS)
+      this.hp = Math.min(this.maxHp, THREE.MathUtils.lerp(this.rescuePreHealHp, this.rescueTargetHp, healCurve));
 
       this.rescueHealVfxTick += delta;
       if (this.rescueHealVfxTick >= 0.16) {
@@ -2850,12 +2858,12 @@ export class RawCityEngine {
       }
 
       if (this.rescueTimer >= dur) {
-        this.hp = this.maxHp;
+        this.hp = Math.min(this.maxHp, this.rescueTargetHp);
         this.rescuePhase = 'pickup_return';
         this.rescueTimer = 0;
         this.character.setSpecialBodyPose('carried');
         this.audio.playRescueTransformCry();
-        this.callbacks.onToast('تمت استعادة صحتك بالكامل 100%! العودة إلى القتال!');
+        this.callbacks.onToast(`تم تطبيق الشفاء المباشر (+${this.rescueHealPctLabel})! العودة إلى القتال!`);
         this.emitHud();
       }
     } else if (this.rescuePhase === 'pickup_return') {
@@ -2993,9 +3001,9 @@ export class RawCityEngine {
           if (wasIntroRescue) {
             this.rescueUsedForCurrentBoss = false;
           }
-          this.callbacks.onToast('عدت بوضع القتال بكامل صحتك! واجه ملك الظلام!');
+          this.callbacks.onToast(`عدت إلى القتال بعد شفاء +${this.rescueHealPctLabel}! واجه ملك الظلام!`);
         } else {
-          this.callbacks.onToast('عدت إلى المعركة بكامل صحتك! استكمل قتال العملاق المؤسس!');
+          this.callbacks.onToast(`عدت إلى المعركة بعد شفاء +${this.rescueHealPctLabel}! استكمل قتال العملاق المؤسس!`);
         }
         this.emitHud();
       }
@@ -4002,11 +4010,10 @@ export class RawCityEngine {
     this.impactFrame = null;
     this.impactFrameTimer = 0;
 
-    this.physics.setBounds(CITY_CONQUEST_BOUNDS, 0.45, 0);
     this.playerPos.copy(CITY_CONQUEST_ENTRY_SPAWN);
     this.playerVel.set(0, 0, 0);
-    this.playerRotY = Math.PI;
-    this.cameraYaw = 0;
+    this.playerRotY = 0; // Face South (+Z) toward Fountain Plaza and Royal Palace
+    this.cameraYaw = Math.PI;
     this.cameraPitch = 0.22;
     this.isGrounded = true;
     this.character.root.position.copy(this.playerPos);
@@ -4017,9 +4024,9 @@ export class RawCityEngine {
     this.currentCamPos.set(
       this.playerPos.x,
       this.playerPos.y + 1.85 + Math.sin(0.22) * 4.6,
-      this.playerPos.z + Math.cos(0.22) * 4.6,
+      this.playerPos.z - Math.cos(0.22) * 4.6,
     );
-    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.5, this.playerPos.z - 8);
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.5, this.playerPos.z + 8);
     this.camera.position.copy(this.currentCamPos);
     this.camera.lookAt(this.currentLookAt);
 
@@ -4034,6 +4041,9 @@ export class RawCityEngine {
     this.audio.resume();
     this.inCityConquest = false;
     this.syncZoneVisibility();
+    if (reason === 'teleport') {
+      return;
+    }
 
     this.character.resetCombatPose();
     this.dodgeTimer = 0;
@@ -4051,16 +4061,17 @@ export class RawCityEngine {
     this.impactFrame = null;
     this.impactFrameTimer = 0;
 
-    this.physics.resetCityBounds();
     const bounds = this.physics.getPlayBounds();
-    const safeX = THREE.MathUtils.clamp(this.cityConquestReturnPos.x, bounds.minX + 2, bounds.maxX - 2);
-    const safeZ = THREE.MathUtils.clamp(this.cityConquestReturnPos.z, bounds.minZ + 2, bounds.maxZ - 2);
+    const returnTarget =
+      reason === 'defeated' ? CITY_CONQUEST_RETURN_SPAWN : this.cityConquestReturnPos;
+    const safeX = THREE.MathUtils.clamp(returnTarget.x, bounds.minX + 2, bounds.maxX - 2);
+    const safeZ = THREE.MathUtils.clamp(returnTarget.z, bounds.minZ + 2, bounds.maxZ - 2);
     const groundY = this.physics.getGroundAt(safeX, safeZ, 3).height;
     this.playerPos.set(safeX, groundY, safeZ);
     this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
     this.playerVel.set(0, 0, 0);
-    this.playerRotY = this.cityConquestReturnRotY;
-    this.cameraYaw = this.cityConquestReturnRotY + Math.PI;
+    this.playerRotY = Math.PI; // Face North (-Z) back toward RAW CITY
+    this.cameraYaw = 0;
     this.cameraPitch = 0.24;
     this.isGrounded = true;
     this.character.root.position.copy(this.playerPos);
@@ -4070,7 +4081,7 @@ export class RawCityEngine {
     this.audio.playDoorOpen();
     if (reason === 'defeated') {
       this.callbacks.onToast('سقطت أمام حرس القصر · تمت إعادتك إلى RAW CITY واستعادة صحتك');
-    } else if (reason === 'manual') {
+    } else {
       this.callbacks.onToast('عدت عبر البوابة الملكية إلى RAW CITY');
     }
     this.emitHud();
@@ -4177,6 +4188,118 @@ export class RawCityEngine {
     this.callbacks.onToast(res.msgAr);
     this.emitHud();
     return res;
+  }
+
+  public setCityManagementDashboardOpen(open: boolean): void {
+    this.cityManagementDashboardOpen = open;
+    this.rawCityDashboardHudAccum = 0;
+  }
+
+  public collectRawCityTreasury(): { collected: number } {
+    const res = this.rawCityLife.collectTreasury(Date.now());
+    if (res.collected > 0) {
+      this.coins += res.collected;
+      this.audio.playCoin();
+      this.callbacks.onToast(
+        `تم تحصيل ${res.collected.toLocaleString('en-US')} د.س من خزينة RAW CITY إلى حسابك!`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.callbacks.onToast('خزينة RAW CITY فارغة حالياً');
+    }
+    return res;
+  }
+
+  public buildRawCityExtraHouse(): { ok: boolean; cost: number; houseNameAr?: string; reasonAr?: string } {
+    const res = this.rawCityLife.buildExtraHouse(this.coins, this.hasInfiniteCoins(), Date.now());
+    if (res.ok) {
+      if (!this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(
+        `تم بناء ${res.houseNameAr}! ستنتقل إليها عائلة جديدة تلقائياً.`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.reasonAr || 'تعذّر بناء وحدة سكنية إضافية');
+      this.emitHud();
+    }
+    return res;
+  }
+
+  private computeRawCityEmergency(): { isEmergency: boolean; reasonAr: string | null } {
+    const warPhase = this.war.getPhase();
+    if (warPhase === 'attack_active' || warPhase === 'occupied') {
+      return {
+        isEmergency: true,
+        reasonAr:
+          warPhase === 'occupied'
+            ? 'احتلال عسكري في أحياء RAW CITY — السكان يحتمون داخل البيوت'
+            : 'هجوم المملكة نشط — المدنيون يهرعون إلى منازلهم',
+      };
+    }
+
+    const defenseSnap = this.defense.getHudSnapshot();
+    if (defenseSnap.surveillance.threatLevel === 'critical') {
+      return {
+        isEmergency: true,
+        reasonAr: `تهديد حرج على أسوار RAW CITY (${defenseSnap.surveillance.directionAr.split('—')[0].trim()})`,
+      };
+    }
+
+    if (this.npcs.hasAnyStreetEnemyFighting()) {
+      return {
+        isEmergency: true,
+        reasonAr: 'اشتباك مع أعداء في شوارع RAW CITY — المدنيون يبتعدون عن القتال',
+      };
+    }
+
+    if (
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inAstralDimension &&
+      !this.inRandomGateWorld &&
+      !this.inCityConquest
+    ) {
+      if (this.astralTitan.isFightable(false) && this.astralTitan.status === 'fighting') {
+        return {
+          isEmergency: true,
+          reasonAr: 'قتال ASTRAL TITAN داخل RAW CITY — المدنيون في الملاجئ',
+        };
+      }
+      if (this.sasukeBoss.isFightable() && this.sasukeBoss.getStatus() === 'fighting') {
+        return {
+          isEmergency: true,
+          reasonAr: 'معركة ساسكي داخل RAW CITY — المدنيون يحتمون في البيوت',
+        };
+      }
+    }
+
+    return { isEmergency: false, reasonAr: null };
+  }
+
+  private stepRawCityLife(delta: number): void {
+    const emergency = this.computeRawCityEmergency();
+    if (emergency.isEmergency !== this.rawCityLastEmergencyState) {
+      this.rawCityLastEmergencyState = emergency.isEmergency;
+      if (emergency.isEmergency) {
+        this.callbacks.onToast('حالة طوارئ في RAW CITY: المدنيون يهرعون إلى منازلهم للاحتماء!');
+      } else {
+        this.callbacks.onToast('انتهى الخطر في RAW CITY: السكان يعودون تدريجياً إلى أعمالهم.');
+      }
+    }
+
+    const directives = this.rawCityLife.update(delta, Date.now(), {
+      isEmergency: emergency.isEmergency,
+      emergencyReasonAr: emergency.reasonAr,
+      paused: false,
+      citizenPositions: this.npcs.getCitizenPositionsMap(),
+    });
+    this.npcs.syncPopulationDirectives(directives, this.physics);
   }
 
   public extractNearestShadow(): boolean {
@@ -4399,9 +4522,7 @@ export class RawCityEngine {
     if (res.ok && res.coinsEarned > 0) {
       this.coins += res.coinsEarned;
       if (res.soldShadow && isNebulaWingShadow(res.soldShadow)) {
-        this.nebulaHealAccum = 0;
-        this.nebulaHealFeedbackTimer = 0;
-        this.nebulaHealVfxTimer = 0;
+        this.nebulaDirectHealCooldown = 0;
         if (this.rescuePhase !== 'idle') {
           this.resetRescueSequenceState();
         }
@@ -4731,6 +4852,11 @@ export class RawCityEngine {
     if (prompt.kind === 'city_conquest_treasury') {
       this.audio.playNpcGreet();
       this.callbacks.onOpenCityConquestEconomy();
+      return;
+    }
+    if (prompt.kind === 'city_management_office') {
+      this.audio.playNpcGreet();
+      this.callbacks.onOpenCityManagement();
       return;
     }
     if (prompt.kind === 'city_conquest_royal_bed') {
@@ -8083,9 +8209,9 @@ export class RawCityEngine {
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
     if (landmark.id === 'astral-titan-esplanade') {
-      this.playerPos.set(0, 0.12, 74);
-      this.playerRotY = 0; // Face South (+Z) toward ASTRAL TITAN & dimensional portal
-      this.cameraYaw = Math.PI;
+      this.playerPos.copy(ASTRAL_CITY_RETURN_SPAWN);
+      this.playerRotY = Math.PI; // Face North (-Z) toward ASTRAL TITAN & dimensional portal
+      this.cameraYaw = 0;
       this.cameraPitch = 0.2;
       this.playerVel.set(0, 0, 0);
       this.isGrounded = true;
@@ -8566,6 +8692,14 @@ export class RawCityEngine {
 
     if (this.mode === 'paused') {
       this.atmosphere.update(this.playerPos, elapsed);
+      if (this.cityManagementDashboardOpen) {
+        this.stepRawCityLife(delta);
+        this.rawCityDashboardHudAccum += delta;
+        if (this.rawCityLife.consumeHudDirty() || this.rawCityDashboardHudAccum >= 0.45) {
+          this.rawCityDashboardHudAccum = 0;
+          this.emitHud();
+        }
+      }
       return;
     }
 
@@ -9394,6 +9528,9 @@ export class RawCityEngine {
       activeSpec.id === 'guardian-execution' ||
       activeSpec.id === 'brooks-fire-combo';
 
+    // Autonomous RAW CITY life & economy runs continuously even when the player is far away or in another zone
+    this.stepRawCityLife(delta);
+
     if (this.inBossArena) {
       if (this.firstGuardian.status === 'dormant' && this.bossArena.hasEnteredCombatZone(this.playerPos)) {
         this.rescueUsedForCurrentBoss = false;
@@ -9572,9 +9709,6 @@ export class RawCityEngine {
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
       this.character.root.position.copy(this.playerPos);
-    } else if (this.inCityConquest) {
-      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
-      this.character.root.position.copy(this.playerPos);
     } else {
       this.bossArena.update(
         delta,
@@ -9591,7 +9725,7 @@ export class RawCityEngine {
         this.playerPos,
         this.currentLightDistanceScale,
       );
-      insideBldg = this.buildings.getInsideBuilding(this.playerPos);
+      insideBldg = this.inCityConquest ? null : this.buildings.getInsideBuilding(this.playerPos);
       _npcPlayerCtx.pos.copy(this.playerPos);
       _npcPlayerCtx.vel.copy(this.playerVel);
       _npcPlayerCtx.speed = horizSpeed;
@@ -9607,7 +9741,7 @@ export class RawCityEngine {
         delta,
         elapsed,
         this.playerPos,
-        Boolean(insideBldg),
+        Boolean(insideBldg) || this.inCityConquest,
         this.physics,
         (dmg, label) => this.applyPlayerDamage(dmg, label),
         this.brazierAvoidCircles,
@@ -9643,7 +9777,7 @@ export class RawCityEngine {
       this.sasukeBoss.update(
         delta,
         this.playerPos,
-        this.mode === 'playing' && this.hp > 0,
+        this.mode === 'playing' && this.hp > 0 && !this.inCityConquest,
         firstShadowPos,
         this.sasukeCallbacks,
       );
@@ -9663,7 +9797,7 @@ export class RawCityEngine {
       this.astralTitan.update(
         delta,
         this.playerPos,
-        this.mode === 'playing' && this.hp > 0 && !rescueActive,
+        this.mode === 'playing' && this.hp > 0 && !rescueActive && !this.inCityConquest,
         firstShadowPos,
         false,
         {
@@ -9705,6 +9839,18 @@ export class RawCityEngine {
       }
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.character.root.position.copy(this.playerPos);
+
+      const nowInCc = this.cityConquest.isPointInsideCity(this.playerPos);
+      if (nowInCc !== this.inCityConquest) {
+        this.inCityConquest = nowInCc;
+        this.cityConquest.syncOwnedShadows(this.shadows.getOwnedShadows());
+        this.syncZoneVisibility();
+        this.callbacks.onToast(
+          nowInCc
+            ? 'دخلت مدينة الغزو الملكية (CITY CONQUEST)!'
+            : 'غادرت أسوار مدينة الغزو باتجاه RAW CITY',
+        );
+      }
     }
 
     if (
@@ -10623,7 +10769,12 @@ export class RawCityEngine {
                     this.firstGuardian.phase === 2 ? 'عرين العملاق المؤسس' : 'عرين العملاق المهاجم',
                   subtitle: 'الساحة السرية تحت الأرض',
                 }
-              : findDistrictAt(this.playerPos.x, this.playerPos.z);
+              : this.playerPos.z >= 68
+                ? {
+                    arabicName: 'الطريق الملكي · نحو CITY CONQUEST',
+                    subtitle: 'الممر المباشر بين RAW CITY ومدينة الغزو الملكية',
+                  }
+                : findDistrictAt(this.playerPos.x, this.playerPos.z);
     const headingRad = ((-this.cameraYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     const headingDeg = Math.round(THREE.MathUtils.radToDeg(headingRad));
     const equippedSword = this.getEquippedSword();
@@ -11163,6 +11314,7 @@ export class RawCityEngine {
       isSitting: this.isSittingOnSofa,
       sittingFloor: this.sittingFloor,
       activeTvCameraId: this.activeTvCameraId,
+      rawCityLife: this.rawCityLife.getHudSnapshot(),
     });
   }
 

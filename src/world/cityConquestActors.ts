@@ -10,11 +10,13 @@ import {
 } from '../types/game';
 import { CITY_CONQUEST_KING_MAX_HP } from '../systems/storage';
 import {
-  CITY_CONQUEST_CENTER,
+  CITY_CONQUEST_BOUNDS,
   CITY_CONQUEST_KING_HOME,
   CITY_CONQUEST_STATIONS,
+  CITY_CONQUEST_WALL_HEIGHT,
   ccWorldX,
   ccWorldZ,
+  worldToLocalCc,
 } from './cityConquestData';
 import { CollisionWorld } from './physics';
 
@@ -82,6 +84,12 @@ interface CivilianNpcRuntime {
   speed: number;
 }
 
+interface GarrisonSentryRuntime {
+  rig: ArticulatedHumanoidRig;
+  phase: number;
+  baseYaw: number;
+}
+
 interface ArrowProjectile {
   mesh: THREE.Mesh;
   pos: THREE.Vector3;
@@ -118,6 +126,7 @@ export class CityConquestActors {
   public readonly soldiers: RoyalSoldierRuntime[] = [];
   public readonly stationedShadows: StationedShadowRuntime[] = [];
   private readonly civilians: CivilianNpcRuntime[] = [];
+  private readonly garrisonSentries: GarrisonSentryRuntime[] = [];
   private readonly arrows: ArrowProjectile[] = [];
 
   private enemyBannerMat!: THREE.MeshStandardMaterial;
@@ -155,6 +164,7 @@ export class CityConquestActors {
 
     this.buildKingBoss();
     this.buildCivilians();
+    this.buildGarrisonSentries();
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -627,6 +637,90 @@ export class CityConquestActors {
     });
   }
 
+  private buildGarrisonSentries(): void {
+    const wallTopY = CITY_CONQUEST_WALL_HEIGHT + 0.24;
+    const gateBastionTopY = 15.9;
+    const cornerTopY = 17.2;
+
+    const specs: Array<{
+      lx: number;
+      ly: number;
+      lz: number;
+      yaw: number;
+      role: 'archer' | 'elite' | 'soldier' | 'knight';
+    }> = [
+      // Main Gate Exterior Entrance Guards flanking the highway approach
+      { lx: -6.2, ly: 0, lz: 75.2, yaw: Math.PI, role: 'elite' },
+      { lx: 6.2, ly: 0, lz: 75.2, yaw: Math.PI, role: 'elite' },
+      // Main Gate Interior Entrance Guards flanking right inside the archway
+      { lx: -6.0, ly: 0, lz: 67.5, yaw: Math.PI, role: 'knight' },
+      { lx: 6.0, ly: 0, lz: 67.5, yaw: Math.PI, role: 'knight' },
+      // Front Wall Battlement Guards & Archers overlooking RAW CITY highway
+      { lx: -36, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
+      { lx: -24, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'soldier' },
+      { lx: -17, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
+      { lx: 17, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
+      { lx: 24, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'soldier' },
+      { lx: 36, ly: wallTopY, lz: 72, yaw: Math.PI, role: 'archer' },
+      // Twin Main Gate Bastion Tower Captains standing visibly on top
+      { lx: -11.5, ly: gateBastionTopY, lz: 72, yaw: Math.PI, role: 'archer' },
+      { lx: 11.5, ly: gateBastionTopY, lz: 72, yaw: Math.PI, role: 'archer' },
+      // 4 Grand Corner Watchtower Sentinels (positioned clear of central roof turret)
+      { lx: -70.2, ly: cornerTopY, lz: 70.2, yaw: Math.PI, role: 'archer' },
+      { lx: 70.2, ly: cornerTopY, lz: 70.2, yaw: Math.PI, role: 'archer' },
+      { lx: -70.2, ly: cornerTopY, lz: -70.2, yaw: 0, role: 'archer' },
+      { lx: 70.2, ly: cornerTopY, lz: -70.2, yaw: 0, role: 'archer' },
+    ];
+
+    specs.forEach((sp, idx) => {
+      const rig = this.createWarriorRig({
+        scale: sp.role === 'elite' ? 1.18 : sp.role === 'knight' ? 1.08 : 1.0,
+        armorColor:
+          sp.role === 'elite'
+            ? 0x312e45
+            : sp.role === 'knight'
+              ? 0x94a3b8
+              : sp.role === 'archer'
+                ? 0x1e3a2f
+                : 0x64748b,
+        skinColor: 0xe6be9e,
+        accentColor: sp.role === 'archer' ? 0xf59e0b : 0xd4a359,
+        capeColor: sp.role === 'elite' ? 0x7c2d12 : sp.role === 'knight' ? 0x1e3a8a : undefined,
+        weaponKind:
+          sp.role === 'elite'
+            ? 'halberd'
+            : sp.role === 'knight'
+              ? 'sword_shield'
+              : sp.role === 'archer'
+                ? 'bow'
+                : 'spear',
+        headgear:
+          sp.role === 'elite'
+            ? 'crest_helm'
+            : sp.role === 'knight'
+              ? 'plume_helm'
+              : sp.role === 'archer'
+                ? 'hood'
+                : 'steel_helm',
+      });
+      rig.root.position.set(ccWorldX(sp.lx), sp.ly, ccWorldZ(sp.lz));
+      rig.root.rotation.y = sp.yaw;
+      this.root.add(rig.root);
+      this.garrisonSentries.push({
+        rig,
+        phase: idx * 0.75,
+        baseYaw: sp.yaw,
+      });
+    });
+  }
+
+  public stepGarrisonIdle(elapsed: number): void {
+    for (const gs of this.garrisonSentries) {
+      this.animateHumanoid(gs.rig, false, 0, elapsed, gs.phase);
+      gs.rig.root.rotation.y = gs.baseYaw + Math.sin(elapsed * 0.65 + gs.phase) * 0.16;
+    }
+  }
+
   public setConqueredState(conquered: boolean, kingHp: number): void {
     this.king.defeated = conquered || kingHp <= 0;
     this.king.hp = this.king.defeated ? 0 : Math.max(1, Math.min(this.king.maxHp, kingHp));
@@ -643,6 +737,11 @@ export class CityConquestActors {
       if (conquered) {
         s.state.hp = s.state.maxHp;
         s.rig.root.visible = true;
+      }
+    }
+    for (const gs of this.garrisonSentries) {
+      if (gs.rig.emblemMesh) {
+        gs.rig.emblemMesh.material = mat;
       }
     }
   }
@@ -823,6 +922,8 @@ export class CityConquestActors {
             const spd = k.phase === 3 ? 7.2 : 5.4;
             k.position.x += (dx / dist) * spd * delta;
             k.position.z += (dz / dist) * spd * delta;
+            k.position.x = THREE.MathUtils.clamp(k.position.x, CITY_CONQUEST_BOUNDS.minX + 10, CITY_CONQUEST_BOUNDS.maxX - 10);
+            k.position.z = THREE.MathUtils.clamp(k.position.z, 128, CITY_CONQUEST_BOUNDS.maxZ - 12);
             physics.resolveHorizontal(k.position, 0.85, 2.8);
             kingMoving = true;
           } else if (dist <= 3.6 && k.attackCooldown <= 0) {
@@ -842,6 +943,8 @@ export class CityConquestActors {
       }
       this.animateHumanoid(k.rig, kingMoving, k.swingTimer, elapsed, 0);
     }
+
+    this.stepGarrisonIdle(elapsed);
 
     // 2. Update Royal Army Units
     const aliveSoldiers = this.soldiers.filter((s) => s.state.hp > 0);
@@ -872,6 +975,8 @@ export class CityConquestActors {
             const spd = s.state.role === 'knight' ? 5.2 : 4.2;
             s.position.x += (dx / Math.max(0.01, d)) * spd * delta;
             s.position.z += (dz / Math.max(0.01, d)) * spd * delta;
+            s.position.x = THREE.MathUtils.clamp(s.position.x, CITY_CONQUEST_BOUNDS.minX + 8, CITY_CONQUEST_BOUNDS.maxX - 8);
+            s.position.z = THREE.MathUtils.clamp(s.position.z, 122, CITY_CONQUEST_BOUNDS.maxZ - 8);
             physics.resolveHorizontal(s.position, 0.45, 1.9);
             s.yaw = Math.atan2(dx, dz);
           } else {
@@ -959,9 +1064,10 @@ export class CityConquestActors {
         this.animateHumanoid(s.rig, md > 0.75, s.swingTimer, elapsed, s.patrolPhase);
       }
 
-      // Sync saved relative coords
-      s.state.x = Number((s.position.x - CITY_CONQUEST_CENTER.x).toFixed(2));
-      s.state.z = Number((s.position.z - CITY_CONQUEST_CENTER.z).toFixed(2));
+      // Sync saved relative coords under 180° orientation
+      const rel = worldToLocalCc(s.position.x, s.position.z);
+      s.state.x = rel.x;
+      s.state.z = rel.z;
     });
 
     // 3. Update SHADOW CITY DEFENSE & COMMAND units (including Boss Shadows!)

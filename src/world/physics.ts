@@ -13,7 +13,7 @@ export class CollisionWorld {
   private grid = new Map<string, StampedColliderBox[]>();
   private allBoxes: StampedColliderBox[] = [];
   private ramps: RampSurface[] = [];
-  private playBounds = { minX: -124, maxX: 128, minZ: -124, maxZ: 114 };
+  private playBounds = { minX: -124, maxX: 128, minZ: -124, maxZ: 288 };
   private minCameraY = 0.45;
   private floorDefaultY = 0;
   private queryStamp = 0;
@@ -38,7 +38,7 @@ export class CollisionWorld {
   }
 
   public resetCityBounds(): void {
-    this.playBounds = { minX: -124, maxX: 128, minZ: -124, maxZ: 114 };
+    this.playBounds = { minX: -124, maxX: 128, minZ: -124, maxZ: 288 };
     this.minCameraY = 0.45;
     this.floorDefaultY = 0;
   }
@@ -143,7 +143,7 @@ export class CollisionWorld {
     currentY: number,
   ): { height: number; surface: SurfaceMaterial } {
     let bestHeight = this.floorDefaultY;
-    let bestSurface: SurfaceMaterial = x > 68 ? 'grass' : 'stone';
+    let bestSurface: SurfaceMaterial = x > 68 && z <= 69 ? 'grass' : 'stone';
 
     // Sidewalks / Modern district asphalt
     if (z < -15 && x < 56) {

@@ -12,6 +12,7 @@ import {
   Hammer,
   Heart,
   Home,
+  Landmark,
   Lock,
   Map,
   Menu,
@@ -42,7 +43,7 @@ import {
   HudSnapshot,
   LandmarkInfo,
 } from '../types/game';
-import { BASIC_HOODIE_ITEM, BASIC_SWORD_ITEM } from '../world/items';
+import { BASIC_HOODIE_ITEM, BASIC_SWORD_ITEM, VOID_DESTROYER_SWORD_PRICE } from '../world/items';
 
 export interface ItemCollectionNotice {
   id: number;
@@ -718,6 +719,34 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </button>
               )}
 
+              {/* RAW CITY Autonomous Life Clock, Population & Emergency Strip */}
+              {!hud.inBossArena &&
+                !hud.inSecondBossWorld &&
+                !hud.inRandomGateWorld &&
+                !hud.inAstralDimension &&
+                !hud.inCityConquest &&
+                hud.rawCityLife && (
+                  <div
+                    className={`px-2 py-1 rounded-md border flex items-center justify-between gap-2 w-[172px] sm:w-[205px] text-[10px] ${
+                      hud.rawCityLife.isEmergency
+                        ? 'bg-[#2a1216]/92 border-[#ef4444]/65 text-[#fecaca]'
+                        : 'bg-[#12100d]/82 border-[#38bdf8]/40 text-[#e0f2fe]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1 min-w-0 truncate font-bold">
+                      <Clock className="w-3 h-3 shrink-0 text-[#38bdf8]" />
+                      <span className="truncate">
+                        {hud.rawCityLife.isEmergency
+                          ? 'طوارئ: السكان في البيوت'
+                          : `${hud.rawCityLife.dailyPhaseAr} · ${hud.rawCityLife.populationCount} نسمة`}
+                      </span>
+                    </span>
+                    <span className="font-mono-tabular text-[9px] text-[#bae6fd] shrink-0">
+                      {hud.rawCityLife.clockLabel}
+                    </span>
+                  </div>
+                )}
+
               {/* Active Combat Shadow Compact Micro-Bar */}
               {hud.activeCombatShadow && (
                 <div className="px-2 py-1 rounded-md bg-[#150d24]/82 border border-[#f43f5e]/45 flex flex-col gap-0.5 w-[150px] sm:w-[176px]">
@@ -1351,7 +1380,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   <Zap className="w-4 h-4 text-[#c084fc] shrink-0" />
                 </div>
                 <div className="text-[10px] font-semibold text-[#d8b4fe]">
-                  سيف مدمّر الفراغ الأسطوري متاح الآن في السوق · 200,000 د.س
+                  سيف مدمّر الفراغ الأسطوري متاح الآن في السوق · {VOID_DESTROYER_SWORD_PRICE.toLocaleString('en-US')} د.س
                 </div>
               </div>
             )}
@@ -1510,7 +1539,9 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                                         ? 'bg-[#21170a]/95 hover:bg-[#31220e] border border-[#fbbf24]/75 text-[#fef3c7]'
                                         : hud.activePrompt.kind === 'city_conquest_exit'
                                           ? 'bg-[#131d2b]/95 hover:bg-[#1a283c] border border-[#38bdf8]/75 text-[#e0f2fe]'
-                                          : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
+                                          : hud.activePrompt.kind === 'city_management_office'
+                                            ? 'bg-[#0d2229]/95 hover:bg-[#13323d] border border-[#38bdf8]/80 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.32)]'
+                                            : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
                   }`}
                 >
                   {hud.activePrompt.kind === 'shop' ? (
@@ -1558,6 +1589,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <Home className="w-3.5 h-3.5 text-[#fde68a]" />
                   ) : hud.activePrompt.kind === 'city_conquest_exit' ? (
                     <DoorOpen className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  ) : hud.activePrompt.kind === 'city_management_office' ? (
+                    <Landmark className="w-3.5 h-3.5 text-[#38bdf8]" />
                   ) : (
                     <DoorOpen className="w-3.5 h-3.5 text-[#d4a359]" />
                   )}

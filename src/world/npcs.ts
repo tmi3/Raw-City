@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { NpcDialogueData, ShopType, TimeOfDay } from '../types/game';
+import { NpcDialogueData, RawCityCitizenStatus, ShopType, TimeOfDay } from '../types/game';
 import { CollisionWorld } from './physics';
 import { ProceduralTextureSet } from './textures';
+import type { RawCityCitizenDirective } from './rawCityLife';
 
 type NpcAiState = 'walk' | 'idle' | 'sit' | 'chat' | 'react' | 'defeated';
 export type EnemyAiState =
@@ -46,6 +47,7 @@ interface NpcAppearance {
   irisHex?: number;
   hasBeard?: boolean;
   isFemale?: boolean;
+  isChild?: boolean;
 }
 
 interface NpcWaypoint {
@@ -126,6 +128,19 @@ export interface NpcActor {
   dialogueLines: string[];
   shirtMat: THREE.MeshStandardMaterial;
   aiSkipAccum?: number;
+  isChild?: boolean;
+  familyId?: string;
+  houseId?: string;
+  houseNameAr?: string;
+  lifeStatus?: RawCityCitizenStatus;
+  hiddenIndoors?: boolean;
+  isEmergency?: boolean;
+  lifeTargetX?: number;
+  lifeTargetZ?: number;
+  lifeHomeX?: number;
+  lifeHomeZ?: number;
+  lifeSpeed?: number;
+  lifeAmbientLine?: string | null;
 }
 
 export interface EnemyActor {
@@ -915,6 +930,20 @@ export class NpcManager {
   private globalProximitySpeechCooldown = 0;
   private npcFrameTick = 0;
   private enemyFrameTick = 0;
+  private spawnDynamicCitizen?: (opts: {
+    id: string;
+    nameAr: string;
+    roleAr: string;
+    districtAr: string;
+    isShopkeeper: boolean;
+    shopType?: ShopType;
+    spawnPos: THREE.Vector3;
+    yaw: number;
+    appearance: NpcAppearance;
+    speed: number;
+    waypoints: NpcWaypoint[];
+    dialogueLines: string[];
+  }) => NpcActor;
 
   constructor(
     shopkeepers: NpcShopkeeperSpec[],
@@ -1318,6 +1347,9 @@ export class NpcManager {
       const root = new THREE.Group();
       root.position.copy(opts.spawnPos);
       root.rotation.y = opts.yaw;
+      if (opts.appearance.isChild) {
+        root.scale.setScalar(0.68);
+      }
       this.root.add(root);
 
       const bodyPivot = new THREE.Group();
@@ -1475,7 +1507,7 @@ export class NpcManager {
         head,
         skinMat,
         opts.appearance.irisHex ?? 0x382618,
-        Boolean(opts.appearance.hasBeard),
+        Boolean(opts.appearance.hasBeard) && !opts.appearance.isChild,
         opts.appearance.headwear === 'hair' ? headwearMat : browHairMat,
       );
 
@@ -1584,10 +1616,15 @@ export class NpcManager {
         speechTimer: 0,
         dialogueLines: opts.dialogueLines,
         shirtMat,
+        isChild: Boolean(opts.appearance.isChild),
+        hiddenIndoors: false,
+        isEmergency: false,
       };
       this.actors.push(actor);
       return actor;
     };
+
+    this.spawnDynamicCitizen = spawnActor;
 
     // 1. Protected Shopkeepers inside shops
     const keeperColors: Record<ShopType, number> = {
@@ -1887,11 +1924,132 @@ export class NpcManager {
     const res: THREE.Vector3[] = [];
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
-      if (a.state !== 'defeated' && !a.isShopkeeper) {
+      if (a.state !== 'defeated' && !a.isShopkeeper && !a.hiddenIndoors) {
         res.push(a.position);
       }
     }
     return res;
+  }
+
+  public getCitizenPositionsMap(): Map<string, { x: number; z: number }> {
+    const map = new Map<string, { x: number; z: number }>();
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      if (!a.isShopkeeper) {
+        map.set(a.id, { x: a.position.x, z: a.position.z });
+      }
+    }
+    return map;
+  }
+
+  public hasAnyStreetEnemyFighting(): boolean {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.state === 'defeated') continue;
+      if (e.state === 'chase' || e.state === 'attack' || e.state === 'windup') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public syncPopulationDirectives(
+    directives: RawCityCitizenDirective[],
+    physics: CollisionWorld,
+  ): void {
+    const byId = new Map<string, NpcActor>();
+    for (let i = 0; i < this.actors.length; i++) {
+      byId.set(this.actors[i].id, this.actors[i]);
+    }
+
+    for (let i = 0; i < directives.length; i++) {
+      const d = directives[i];
+      let actor = byId.get(d.id);
+      if (!actor && this.spawnDynamicCitizen) {
+        const spawnX = d.hiddenIndoors ? d.homeDoorX : d.targetX;
+        const spawnZ = d.hiddenIndoors ? d.homeDoorZ : d.targetZ;
+        const spawnY = physics.getGroundAt(spawnX, spawnZ, 12).height;
+        const dialogueLines = d.isChild
+          ? [
+              `أهلاً! أنا ${d.nameAr} وأسكن مع عائلتي في ${d.houseNameAr}.`,
+              'أحب اللعب في الساحة مع أصدقائي والعودة للبيت مساءً!',
+            ]
+          : [
+              `أهلاً بك في ${d.districtAr}، أنا ${d.nameAr} (${d.roleAr}).`,
+              `أعيش مع عائلتي في ${d.houseNameAr} وأعمل لازدهار RAW CITY.`,
+            ];
+        actor = this.spawnDynamicCitizen({
+          id: d.id,
+          nameAr: d.nameAr,
+          roleAr: d.roleAr,
+          districtAr: d.districtAr,
+          isShopkeeper: false,
+          spawnPos: new THREE.Vector3(spawnX, spawnY, spawnZ),
+          yaw: Math.random() * Math.PI * 2,
+          appearance: {
+            ...d.appearance,
+            isChild: d.isChild,
+          },
+          speed: d.speed,
+          waypoints: [
+            { x: d.targetX, z: d.targetZ, action: 'walk' },
+            { x: d.homeDoorX, z: d.homeDoorZ, action: 'idle' },
+          ],
+          dialogueLines,
+        });
+        actor.state = 'walk';
+        byId.set(d.id, actor);
+      }
+      if (!actor || actor.isShopkeeper) continue;
+
+      const wasHidden = Boolean(actor.hiddenIndoors);
+      const wasEmergency = Boolean(actor.isEmergency);
+      actor.isChild = d.isChild;
+      actor.familyId = d.familyId;
+      actor.houseId = d.houseId;
+      actor.houseNameAr = d.houseNameAr;
+      actor.lifeStatus = d.status;
+      actor.isEmergency = d.isEmergency;
+      actor.lifeTargetX = d.targetX;
+      actor.lifeTargetZ = d.targetZ;
+      actor.lifeHomeX = d.homeDoorX;
+      actor.lifeHomeZ = d.homeDoorZ;
+      actor.lifeSpeed = d.speed;
+      actor.lifeAmbientLine = d.ambientLineAr;
+
+      if (d.hiddenIndoors) {
+        actor.hiddenIndoors = true;
+        actor.root.visible = false;
+        actor.speechText = null;
+        actor.speechTimer = 0;
+        actor.position.x = d.homeDoorX;
+        actor.position.z = d.homeDoorZ;
+      } else {
+        actor.hiddenIndoors = false;
+        if (wasHidden && actor.state !== 'defeated') {
+          actor.position.x = d.homeDoorX;
+          actor.position.z = d.homeDoorZ;
+          actor.position.y = physics.getGroundAt(d.homeDoorX, d.homeDoorZ, 6).height;
+          actor.root.position.copy(actor.position);
+          actor.root.visible = true;
+          actor.state = 'walk';
+          actor.navPath = [];
+          actor.navIndex = 0;
+          actor.navTimer = 0;
+        }
+        if (d.isEmergency && !wasEmergency && actor.state !== 'defeated') {
+          actor.state = 'walk';
+          actor.chatPartnerId = null;
+          actor.navPath = [];
+          actor.navTimer = 0;
+          actor.browMood = 'alert';
+          if (d.ambientLineAr) {
+            actor.speechText = d.ambientLineAr;
+            actor.speechTimer = 3.2;
+          }
+        }
+      }
+    }
   }
 
   public getNearestCombatTarget(pos: THREE.Vector3, maxDist: number): EnemyActor | null {
@@ -1914,7 +2072,7 @@ export class NpcManager {
     let bestDist = 2.9;
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
-      if (a.isShopkeeper || a.state === 'defeated') continue;
+      if (a.isShopkeeper || a.state === 'defeated' || a.hiddenIndoors) continue;
       if (Math.abs(playerPos.y - a.position.y) >= 2.2) continue;
       const d = Math.hypot(playerPos.x - a.position.x, playerPos.z - a.position.z);
       if (d < bestDist) {
@@ -1993,7 +2151,7 @@ export class NpcManager {
     // 1. Civilians & Shopkeepers
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
-      if (a.state === 'defeated') continue;
+      if (a.state === 'defeated' || a.hiddenIndoors) continue;
       if (Math.abs(playerPos.y - a.position.y) > 1.55) continue;
 
       const dx = playerPos.x - a.position.x;
@@ -2186,7 +2344,7 @@ export class NpcManager {
     onCivilianDefeatedByPlayer: (npc: NpcActor) => void,
     onDefeatVfx: (pos: THREE.Vector3) => void,
   ): { hitApplied: boolean; defeatedNow: boolean } {
-    if (actor.state === 'defeated') {
+    if (actor.state === 'defeated' || actor.hiddenIndoors) {
       return { hitApplied: false, defeatedNow: false };
     }
 
@@ -2322,7 +2480,7 @@ export class NpcManager {
 
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
-      if (a.state === 'defeated') continue;
+      if (a.state === 'defeated' || a.hiddenIndoors) continue;
       base.push({
         id: a.id,
         x: a.position.x,
@@ -3000,14 +3158,14 @@ export class NpcManager {
     // 1. Pairwise NPC chat triggers (only when near the player, height-checked & suppressed right beside player)
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
-      if (a.isShopkeeper || a.state === 'defeated') continue;
+      if (a.isShopkeeper || a.state === 'defeated' || a.hiddenIndoors || a.isEmergency) continue;
       if (a.chatCooldown > 0) a.chatCooldown = Math.max(0, a.chatCooldown - dt);
       if ((a.state === 'walk' || a.state === 'idle') && a.chatCooldown <= 0) {
         const dpA = Math.hypot(a.position.x - playerPos.x, a.position.z - playerPos.z);
         if (dpA < 3.4 || dpA > 35) continue;
         for (let j = i + 1; j < this.actors.length; j++) {
           const b = this.actors[j];
-          if (b.isShopkeeper || b.state === 'defeated') continue;
+          if (b.isShopkeeper || b.state === 'defeated' || b.hiddenIndoors || b.isEmergency) continue;
           if ((b.state !== 'walk' && b.state !== 'idle') || b.chatCooldown > 0) continue;
           if (Math.abs(a.position.y - b.position.y) >= 1.5) continue;
           const dpB = Math.hypot(b.position.x - playerPos.x, b.position.z - playerPos.z);
@@ -3071,7 +3229,7 @@ export class NpcManager {
           a.stuckTimer = 0;
           a.lastProgressX = a.position.x;
           a.lastProgressZ = a.position.z;
-          a.root.visible = true;
+          a.root.visible = !a.hiddenIndoors;
           a.bodyPivot.position.y = 0;
           a.bodyPivot.position.z = 0;
           a.knockVelX = 0;
@@ -3080,6 +3238,11 @@ export class NpcManager {
           a.bumpTiltZ = 0;
           a.browMood = 'neutral';
         }
+        continue;
+      }
+
+      if (a.hiddenIndoors) {
+        if (a.root.visible) a.root.visible = false;
         continue;
       }
 
@@ -3367,44 +3530,84 @@ export class NpcManager {
           a.browMood = 'neutral';
           a.navTimer = 0;
         }
-      } else if (a.state === 'walk' && a.waypoints.length > 0) {
-        const target = a.waypoints[a.wpIndex];
-        const dx = target.x - a.position.x;
-        const dz = target.z - a.position.z;
-        const dist = Math.hypot(dx, dz);
+      } else if (a.state === 'walk' && (a.lifeTargetX !== undefined || a.waypoints.length > 0)) {
+        const useLifeTarget =
+          a.isEmergency ||
+          a.lifeStatus === 'shopping' ||
+          a.lifeStatus === 'playing' ||
+          a.lifeStatus === 'returning_home' ||
+          a.lifeStatus === 'commuting' ||
+          (a.lifeTargetX !== undefined && a.waypoints.length === 0);
 
-        if (dist < 0.8) {
-          a.wpIndex = (a.wpIndex + 1) % a.waypoints.length;
-          a.navTimer = 0;
-          a.stuckTimer = 0;
-          if (target.action === 'sit') {
-            a.state = 'sit';
-            a.stateTimer = 5.5 + Math.random() * 4;
-            if (target.sitYaw !== undefined) a.yaw = target.sitYaw;
-          } else if (target.action === 'idle') {
-            a.state = 'idle';
-            a.stateTimer = 2.6 + Math.random() * 2.5;
+        if (useLifeTarget && a.lifeTargetX !== undefined && a.lifeTargetZ !== undefined) {
+          const tx = a.isEmergency && a.lifeHomeX !== undefined ? a.lifeHomeX : a.lifeTargetX;
+          const tz = a.isEmergency && a.lifeHomeZ !== undefined ? a.lifeHomeZ : a.lifeTargetZ;
+          const distGoal = Math.hypot(tx - a.position.x, tz - a.position.z);
+          if (distGoal < 1.35) {
+            if (!a.isEmergency) {
+              a.state = 'idle';
+              a.stateTimer = a.isChild ? 1.8 + Math.random() * 2.2 : 3.2 + Math.random() * 3.5;
+            }
+          } else {
+            const targetY = physics.getGroundAt(tx, tz, a.position.y + 4).height;
+            const navPt = this.getSteeredNavPoint(a, tx, tz, targetY, physics, stepDt, 1.4);
+            const res = this.stepBotMotion(
+              a,
+              navPt.x,
+              navPt.z,
+              a.lifeSpeed ?? a.speed,
+              a.isEmergency ? 10 : 7,
+              stepDt,
+              physics,
+              avoidAll,
+              0.64,
+            );
+            moveSpeed = res.movedSpeed;
+            a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
+            if (a.stuckTimer > 2.4) {
+              a.navTimer = 0;
+              a.stuckTimer = 0;
+            }
           }
-        } else {
-          const targetY = physics.getGroundAt(target.x, target.z, a.position.y + 4).height;
-          const navPt = this.getSteeredNavPoint(a, target.x, target.z, targetY, physics, stepDt, 1.8);
-          const res = this.stepBotMotion(
-            a,
-            navPt.x,
-            navPt.z,
-            a.speed,
-            7,
-            stepDt,
-            physics,
-            avoidAll,
-            0.64,
-          );
-          moveSpeed = res.movedSpeed;
-          a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
-          if (a.stuckTimer > 2.6) {
+        } else if (a.waypoints.length > 0) {
+          const target = a.waypoints[a.wpIndex];
+          const dx = target.x - a.position.x;
+          const dz = target.z - a.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist < 0.8) {
             a.wpIndex = (a.wpIndex + 1) % a.waypoints.length;
             a.navTimer = 0;
             a.stuckTimer = 0;
+            if (target.action === 'sit') {
+              a.state = 'sit';
+              a.stateTimer = 5.5 + Math.random() * 4;
+              if (target.sitYaw !== undefined) a.yaw = target.sitYaw;
+            } else if (target.action === 'idle') {
+              a.state = 'idle';
+              a.stateTimer = 2.6 + Math.random() * 2.5;
+            }
+          } else {
+            const targetY = physics.getGroundAt(target.x, target.z, a.position.y + 4).height;
+            const navPt = this.getSteeredNavPoint(a, target.x, target.z, targetY, physics, stepDt, 1.8);
+            const res = this.stepBotMotion(
+              a,
+              navPt.x,
+              navPt.z,
+              a.lifeSpeed ?? a.speed,
+              7,
+              stepDt,
+              physics,
+              avoidAll,
+              0.64,
+            );
+            moveSpeed = res.movedSpeed;
+            a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
+            if (a.stuckTimer > 2.6) {
+              a.wpIndex = (a.wpIndex + 1) % a.waypoints.length;
+              a.navTimer = 0;
+              a.stuckTimer = 0;
+            }
           }
         }
       }

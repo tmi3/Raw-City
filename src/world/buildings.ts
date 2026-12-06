@@ -15,7 +15,12 @@ import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
 import { createSignTexture } from './textures';
 
-export type EnterableBuildingKind = ShopType | 'home' | 'shadow_evolution' | 'war_commander';
+export type EnterableBuildingKind =
+  | ShopType
+  | 'home'
+  | 'shadow_evolution'
+  | 'war_commander'
+  | 'city_management_office';
 export type BuildingFacing = 'N' | 'S' | 'E' | 'W';
 
 export interface BuildingMapMarker {
@@ -67,6 +72,7 @@ interface InternalBuilding {
   storagePos?: THREE.Vector3;
   altarPos?: THREE.Vector3;
   guardianPos?: THREE.Vector3;
+  officePos?: THREE.Vector3;
   interiorMinX: number;
   interiorMaxX: number;
   interiorMinZ: number;
@@ -132,6 +138,16 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     doorX: 0,
     doorZ: 30.5,
     npcNameAr: 'مذبح استدعاء قائد الجيش',
+  },
+  {
+    id: 'bldg-city-management',
+    nameAr: 'مكتب إدارة المدينة',
+    kind: 'city_management_office',
+    x: -16,
+    z: 35,
+    doorX: -16,
+    doorZ: 30.5,
+    npcNameAr: 'السجل المدني واقتصاد RAW CITY',
   },
 ];
 
@@ -1153,6 +1169,99 @@ export class CityBuildingsSystem {
       physics.addCenteredBox(aw.x, aw.y, aw.z, 2.3, 1.25, 1.6, 'solid', 'stone');
       building.altarPos = localToWorld(0, fy, -0.5);
     }
+
+    // =========================================================================
+    // 9. RAW CITY MANAGEMENT OFFICE (-16, 35, facing North toward Yasmin Plaza)
+    // =========================================================================
+    {
+      const { group, building, localToWorld } = createShell({
+        id: 'bldg-city-management',
+        nameAr: 'مكتب إدارة المدينة',
+        subtitleAr: 'السجل المدني · السكان والبيوت · الضرائب والأرباح',
+        signLatin: 'CITY MANAGEMENT OFFICE',
+        kind: 'city_management_office',
+        cx: -16,
+        cz: 35,
+        w: 10,
+        d: 9,
+        floorY: 0.18,
+        facing: 'N',
+        wallMat: materials.ablaq,
+        accentBg: '#12222b',
+        accentFg: '#f5cb75',
+        npcId: 'city-management-desk',
+        npcNameAr: 'منصة إدارة RAW CITY',
+      });
+      const fy = building.floorY;
+
+      const tealGlowMat = regMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 1.35,
+          roughness: 0.25,
+        }),
+      );
+      const darkWalnutMat = regMat(
+        new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.68, metalness: 0.08 }),
+      );
+      const ledgerPaperMat = regMat(
+        new THREE.MeshStandardMaterial({ color: 0xf4ebd9, roughness: 0.85 }),
+      );
+
+      // Exterior rooftop civic dome & golden lantern beacon
+      const roofDome = new THREE.Mesh(
+        regGeo(new THREE.SphereGeometry(1.05, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55)),
+        materials.copperPatina,
+      );
+      roofDome.position.set(0, fy + 4.45, 0);
+      roofDome.castShadow = true;
+      group.add(roofDome);
+
+      const roofSpire = new THREE.Mesh(regGeo(new THREE.OctahedronGeometry(0.36, 0)), materials.brass);
+      roofSpire.position.set(0, fy + 5.75, 0);
+      group.add(roofSpire);
+
+      // Interior civic carpet
+      addPart(group, 5.4, 0.03, 5.0, 0, fy + 0.016, -0.3, rugMat, false, true);
+      addPart(group, 5.7, 0.02, 5.3, 0, fy + 0.01, -0.3, rugBorderMat, false, true);
+
+      // Archive ledger bookshelves along East and West walls
+      for (const sx of [-4.05, 4.05]) {
+        addPart(group, 0.72, 2.5, 3.6, sx, fy + 1.25, -0.4, darkWalnutMat);
+        for (const ly of [0.65, 1.35, 2.05]) {
+          addPart(group, 0.48, 0.22, 3.1, sx * 0.96, fy + ly, -0.4, ledgerPaperMat);
+        }
+        const sw = localToWorld(sx, fy + 1.25, -0.4);
+        physics.addCenteredBox(sw.x, sw.y, sw.z, 0.85, 2.5, 3.6, 'solid', 'wood');
+      }
+
+      // Waiting bench near West-front corner
+      addPart(group, 2.2, 0.45, 0.65, -2.5, fy + 0.23, 2.4, darkWalnutMat);
+      const benchW = localToWorld(-2.5, fy + 0.35, 2.4);
+      physics.addCenteredBox(benchW.x, benchW.y, benchW.z, 2.2, 0.7, 0.7, 'solid', 'wood');
+
+      // Back wall City Seal Panel
+      addPart(group, 2.8, 1.45, 0.14, 0, fy + 2.25, -3.95, darkWalnutMat);
+      addPart(group, 2.55, 1.2, 0.08, 0, fy + 2.25, -3.86, tealGlowMat, false, false);
+
+      // Central City Management Ledger Desk & Glowing Civic Terminal
+      addPart(group, 2.8, 0.94, 1.35, 0, fy + 0.47, -0.65, darkWalnutMat);
+      addPart(group, 2.95, 0.09, 1.5, 0, fy + 0.98, -0.65, materials.brass);
+      addPart(group, 0.85, 0.06, 0.6, -0.55, fy + 1.04, -0.65, ledgerPaperMat);
+
+      const dashboardScreen = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(1.1, 0.68, 0.08)),
+        tealGlowMat,
+      );
+      dashboardScreen.position.set(0.42, fy + 1.44, -0.78);
+      dashboardScreen.rotation.x = -0.22;
+      group.add(dashboardScreen);
+
+      const deskW = localToWorld(0, fy + 0.55, -0.65);
+      physics.addCenteredBox(deskW.x, deskW.y, deskW.z, 2.95, 1.25, 1.5, 'solid', 'wood');
+      building.officePos = localToWorld(0, fy, -0.65);
+    }
   }
 
   public getEvolutionGuardianTarget(): {
@@ -1209,6 +1318,7 @@ export class CityBuildingsSystem {
         b.kind === 'home' ||
         b.kind === 'shadow_evolution' ||
         b.kind === 'war_commander' ||
+        b.kind === 'city_management_office' ||
         !b.npcId ||
         !b.npcPos ||
         !b.npcNameAr
@@ -1356,6 +1466,19 @@ export class CityBuildingsSystem {
             kind: 'war_commander',
             labelAr: 'اضغط F · فتح غرفة قيادة الجيش واستدعاء القائد',
             sublabelAr: 'الأوامر العسكرية · القائد الأسطوري · الإعمار',
+            buildingId: inside.id,
+          };
+        }
+      } else if (inside.kind === 'city_management_office') {
+        const dDesk = inside.officePos
+          ? Math.hypot(playerPos.x - inside.officePos.x, playerPos.z - inside.officePos.z)
+          : 99;
+        if (dDesk < 4.6) {
+          return {
+            id: `${inside.id}-dashboard`,
+            kind: 'city_management_office',
+            labelAr: 'اضغط F · فتح لوحة مكتب إدارة المدينة',
+            sublabelAr: 'السكان والبيوت · الضرائب والأرباح · السجل المالي',
             buildingId: inside.id,
           };
         }

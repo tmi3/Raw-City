@@ -26,6 +26,7 @@ import {
   DARKNESS_KING_SOURCE_ID,
   evaluateShadowSellEligibility,
   EVOLVE_TO_K_SHARD_COST,
+  getMergedShadowPower,
   getNebulaWingNextRankUpgrade,
   getNextMergeRank,
   getProjectedRankKStats,
@@ -458,8 +459,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   {UPGRADE_TO_S_SHARD_COST} شظايا ظلال
                 </strong>
                 . كما يمكنك تطوير <strong className="text-[#7dd3fc]">ظل جناح السديم</strong> مباشرة
-                حتى رتبة <strong className="text-[#fef08a]">SSS</strong> لرفع قوة العلاج التلقائي
-                المستمر أثناء القتال.
+                حتى رتبة <strong className="text-[#fef08a]">SSS</strong> للوصول إلى{' '}
+                <strong className="text-[#6ee7b7]">25% شفاء مباشر</strong>.
               </div>
 
               {nebulaWingShadow && onUpgradeNebulaWing && (() => {
@@ -471,10 +472,10 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                       <div className="flex flex-col">
                         <span className="text-sm font-extrabold text-[#e0f2fe] flex items-center gap-1.5">
                           <Heart className="w-4 h-4 text-[#34d399]" />
-                          تطوير ظل جناح السديم (علاج تلقائي مستمر حتى SSS)
+                          تطوير ظل جناح السديم (شفاء مباشر حتى 25% عند SSS)
                         </span>
                         <span className="text-[11px] text-[#bae6fd]">
-                          يعالجك تلقائياً باستمرار أثناء القتال وتلقي الضرر طالما الظل مستدعى (دون تكديس).
+                          يمنح شفاءً مباشراً دورياً أثناء القتال وعند الإنقاذ (بحد أقصى 25% في أقوى تطويرة SSS).
                         </span>
                       </div>
                       <span
@@ -650,7 +651,7 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   <strong className="text-[#38d9ff] font-mono-tabular">
                     {MERGE_SHADOW_SHARD_COST} شظية ظلال
                   </strong>{' '}
-                  لإنتاج ظل واحد بالرتبة التالية وبـ<strong className="text-[#fde047]">ضعف القوة</strong>{' '}
+                  لإنتاج ظل واحد بالرتبة التالية وبـ<strong className="text-[#fde047]">ضعف القوة (بحد أدنى 1,000)</strong>{' '}
                   حتى <strong className="text-[#fef08a]">SSS</strong> (لتطوير ملك الظلام إلى{' '}
                   <strong className="text-[#facc15]">K</strong> استخدم تبويب تطوير رتبة K).
                 </div>
@@ -805,9 +806,12 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                       <span>
                         القوة الجديدة:{' '}
                         <strong className="text-[#fde047]">
-                          {Math.max(selectedPrimary.attackPower, selectedSecondary.attackPower) * 2}
+                          {getMergedShadowPower(
+                            selectedPrimary.attackPower,
+                            selectedSecondary.attackPower,
+                          ).toLocaleString('en-US')}
                         </strong>{' '}
-                        (الضعف)
+                        (الحد الأدنى 1,000)
                       </span>
                       <span>
                         التكلفة: <strong className="text-[#38d9ff]">{MERGE_SHADOW_SHARD_COST} شظية</strong>

@@ -31,7 +31,7 @@ import {
   getNebulaWingHealStats,
   getNebulaWingNextRankUpgrade,
   getShadowRankIndex,
-  isWarBossShadowSource,
+  getShadowUpgradeCoinCost,
   MAX_ACTIVE_SHADOWS,
   SASUKE_BOSS_SOURCE_ID,
   SASUKE_SHADOW_BASE_ATTACK,
@@ -460,9 +460,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isGiantShadow =
                   shadow.id === 'shadow-giant-main' || shadow.id === 'shadow-giant-small';
                 const rankBadge = RANK_STYLE[shadow.rank] ?? RANK_STYLE.E;
-                const upgradeCost = isWarBossShadowSource(shadow.sourceEnemyId)
-                  ? 1500 * Math.max(1, shadow.level)
-                  : 120 * Math.max(1, shadow.level);
+                const upgradeCost = getShadowUpgradeCoinCost(shadow);
                 const isMaxLevel = shadow.level >= 10;
                 const canAffordUpgrade = isOwner || infiniteCoins || coins >= upgradeCost;
                 const nebulaHeal = isRescueSupport
@@ -577,12 +575,10 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     {isRescueSupport && nebulaHeal && (
                       <div className="px-2.5 py-1.5 rounded bg-[#0c233a] border border-[#38bdf8]/45 text-[11px] text-[#bae6fd] flex flex-col gap-0.5">
                         <span className="text-[#6ee7b7] font-bold">
-                          علاج تلقائي مستمر أثناء القتال:{' '}
-                          {(nebulaHeal.effectivePctPerSec * 100).toFixed(1).replace(/\.0$/, '')}%/ث
-                          {' '}(حد أدنى +{Math.round(nebulaHeal.flatPerSec * nebulaHeal.levelMult)}/ث)
+                          شفاء مباشر أثناء القتال: {nebulaHeal.pctLabel} كل {nebulaHeal.cooldownSec}ث (حد أدنى +{nebulaHeal.flatMinHeal})
                         </span>
                         <span className="text-[10px] text-[#bae6fd]/90">
-                          إنقاذ تلقائي تحت 28% صحة · قابل للتطوير حتى رتبة SSS
+                          أقوى تطويرة (SSS): 25% شفاء مباشر · إنقاذ تحت 28% صحة
                         </span>
                       </div>
                     )}

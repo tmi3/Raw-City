@@ -3,6 +3,7 @@ import { AnimeComboOverlay } from './components/AnimeComboOverlay';
 import { BossRewardModal } from './components/BossRewardModal';
 import { CityConquestCommandModal } from './components/CityConquestCommandModal';
 import { CityConquestEconomyModal } from './components/CityConquestEconomyModal';
+import { CityManagementModal } from './components/CityManagementModal';
 import { CityMapModal } from './components/CityMapModal';
 import { DeveloperStudioModal } from './components/DeveloperStudioModal';
 import { FpsCounter } from './components/FpsCounter';
@@ -215,6 +216,7 @@ const INITIAL_HUD: HudSnapshot = {
   isSitting: false,
   sittingFloor: null,
   activeTvCameraId: 'master-gate',
+  rawCityLife: null,
 };
 
 type ActiveWorldSession =
@@ -284,6 +286,7 @@ export default function App() {
   const [showWarCommander, setShowWarCommander] = useState(false);
   const [showCityConquestCommand, setShowCityConquestCommand] = useState(false);
   const [showCityConquestEconomy, setShowCityConquestEconomy] = useState(false);
+  const [showCityManagement, setShowCityManagement] = useState(false);
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -1121,6 +1124,27 @@ export default function App() {
         setShowWarCommander(false);
         setShowCityConquestCommand(false);
         setShowCityConquestEconomy(true);
+        setShowCityManagement(false);
+        engine.setCityManagementDashboardOpen(false);
+        engine.setMode('paused');
+      },
+      onOpenCityManagement: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowCityConquestCommand(false);
+        setShowCityConquestEconomy(false);
+        setShowCityManagement(true);
+        engine.setCityManagementDashboardOpen(true);
         engine.setMode('paused');
       },
       onOpenNpcDialogue: (dialogue) => {
@@ -1292,6 +1316,7 @@ export default function App() {
           showWarCommander ||
           showCityConquestCommand ||
           showCityConquestEconomy ||
+          showCityManagement ||
           showPreBossGift ||
           showSettings ||
           showPrivateMapModal ||
@@ -1363,6 +1388,10 @@ export default function App() {
         } else if (showCityConquestEconomy) {
           setShowCityConquestEconomy(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showCityManagement) {
+          setShowCityManagement(false);
+          engineRef.current?.setCityManagementDashboardOpen(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showHomeModal) {
           setShowHomeModal(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
@@ -1401,6 +1430,7 @@ export default function App() {
     showWarCommander,
     showCityConquestCommand,
     showCityConquestEconomy,
+    showCityManagement,
     showPreBossGift,
     bossRewards,
   ]);
@@ -2705,6 +2735,7 @@ export default function App() {
             !showWarCommander &&
             !showCityConquestCommand &&
             !showCityConquestEconomy &&
+            !showCityManagement &&
             !showSettings &&
             !showPrivateMapModal &&
             !showDeveloperStudio &&
@@ -2749,6 +2780,7 @@ export default function App() {
             !showWarCommander &&
             !showCityConquestCommand &&
             !showCityConquestEconomy &&
+            !showCityManagement &&
             !showPreBossGift &&
             !bossRewards && (
               <MobileControls
@@ -3255,6 +3287,29 @@ export default function App() {
           }}
           onClose={() => {
             setShowCityConquestEconomy(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showCityManagement && hud.rawCityLife && (
+        <CityManagementModal
+          life={hud.rawCityLife}
+          playerCoins={hud.coins}
+          infiniteCoins={hud.infiniteCoins}
+          onCollectTreasury={() => {
+            engineRef.current?.collectRawCityTreasury();
+            performSave(true, true);
+          }}
+          onBuildExtraHouse={() => {
+            engineRef.current?.buildRawCityExtraHouse();
+            performSave(true, true);
+          }}
+          onClose={() => {
+            setShowCityManagement(false);
+            engineRef.current?.setCityManagementDashboardOpen(false);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
             }

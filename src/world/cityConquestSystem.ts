@@ -21,16 +21,14 @@ import { CityConquestActors } from './cityConquestActors';
 import { CityConquestBuilder } from './cityConquestBuilder';
 import {
   CITY_CONQUEST_BOUNDS,
-  CITY_CONQUEST_CENTER,
   CITY_CONQUEST_ENTRY_SPAWN,
+  CITY_CONQUEST_INSIDE_BOUNDS,
+  CITY_CONQUEST_MAIN_GATE_WORLD,
   CITY_CONQUEST_RETURN_SPAWN,
   CITY_CONQUEST_STATIONS,
-  CITY_CONQUEST_SURFACE_PORTAL,
   PALACE_ROOMS,
   PALACE_UPGRADE_TIERS,
   TAX_RATE_CONFIG,
-  ccWorldX,
-  ccWorldZ,
   worldToLocalCc,
 } from './cityConquestData';
 import { MaterialLibrary } from './materials';
@@ -70,9 +68,19 @@ export class CityConquestSystem {
     this.actors = new CityConquestActors();
     this.surfacePortalGroup = this.builder.surfacePortalGroup;
 
+    this.root.add(this.builder.connectingRoadGroup);
     this.root.add(this.builder.root);
     this.root.add(this.actors.root);
     this.syncVisualsFromState([]);
+  }
+
+  public isPointInsideCity(pos: THREE.Vector3): boolean {
+    return (
+      pos.x >= CITY_CONQUEST_INSIDE_BOUNDS.minX &&
+      pos.x <= CITY_CONQUEST_INSIDE_BOUNDS.maxX &&
+      pos.z >= CITY_CONQUEST_INSIDE_BOUNDS.minZ &&
+      pos.z <= CITY_CONQUEST_INSIDE_BOUNDS.maxZ
+    );
   }
 
   public isInsideCity(): boolean {
@@ -81,7 +89,7 @@ export class CityConquestSystem {
 
   public setZoneVisibility(inCityConquest: boolean, onSurface: boolean): void {
     this.inCity = inCityConquest;
-    this.root.visible = inCityConquest;
+    this.root.visible = onSurface;
     this.builder.setZoneVisibility(inCityConquest, onSurface);
   }
 
@@ -177,7 +185,12 @@ export class CityConquestSystem {
       }
     }
 
-    if (!this.inCity) return;
+    if (!this.inCity) {
+      if (this.root.visible) {
+        this.actors.stepGarrisonIdle(elapsed);
+      }
+      return;
+    }
 
     this.actors.step(delta, elapsed, {
       physics: cb.physics,
@@ -437,37 +450,13 @@ export class CityConquestSystem {
     return { ok: true, msgAr: `تمت ترقية القصر إلى ${spec.titleAr}!` };
   }
 
-  public getSurfacePrompt(playerPos: THREE.Vector3): ActivePromptInfo | null {
-    const d = Math.hypot(
-      playerPos.x - CITY_CONQUEST_SURFACE_PORTAL.x,
-      playerPos.z - CITY_CONQUEST_SURFACE_PORTAL.z,
-    );
-    if (d <= 4.6) {
-      return {
-        id: 'city-conquest-enter',
-        kind: 'city_conquest_enter',
-        labelAr: 'اضغط F · دخول مدينة الغزو الملكية (CITY CONQUEST)',
-        sublabelAr: this.state.conquered
-          ? 'مملكتك الخاصة · إدارة الجيش والظلال والاقتصاد'
-          : 'تحدَّ الملك (50,000,000 HP) وجيشه لاحتلال المدينة',
-      };
-    }
+  public getSurfacePrompt(_playerPos: THREE.Vector3): ActivePromptInfo | null {
     return null;
   }
 
   public getInsidePrompt(playerPos: THREE.Vector3): ActivePromptInfo | null {
     if (!this.inCity) return null;
     const local = worldToLocalCc(playerPos.x, playerPos.z);
-
-    // South Gate Exit Portal (lx=0, lz=68)
-    if (Math.hypot(local.x - 0, local.z - 68) <= 4.6) {
-      return {
-        id: 'city-conquest-exit',
-        kind: 'city_conquest_exit',
-        labelAr: 'اضغط F · العودة إلى RAW CITY',
-        sublabelAr: 'خروج عبر البوابة الملكية إلى المدينة الخام',
-      };
-    }
 
     if (!this.state.conquered) return null;
 
@@ -525,7 +514,7 @@ export class CityConquestSystem {
     }
     if (local.z <= -22 && Math.abs(local.x) <= 28) return 'ساحة القصر الملكي';
     if (Math.hypot(local.x, local.z - 10) <= 18) return 'ساحة النصر والنافورة الملكية';
-    if (local.z >= 52) return 'البوابة الجنوبية وسور المدينة';
+    if (local.z >= 52) return 'البوابة الرئيسية وأسوار مدينة الغزو';
     return 'أحياء مدينة الغزو (CITY CONQUEST)';
   }
 
@@ -671,9 +660,9 @@ export class CityConquestSystem {
 
   public getPortalWorldPos(): { x: number; y: number; z: number } {
     return {
-      x: ccWorldX(0),
-      y: CITY_CONQUEST_CENTER.y,
-      z: ccWorldZ(68),
+      x: CITY_CONQUEST_MAIN_GATE_WORLD.x,
+      y: CITY_CONQUEST_MAIN_GATE_WORLD.y,
+      z: CITY_CONQUEST_MAIN_GATE_WORLD.z,
     };
   }
 

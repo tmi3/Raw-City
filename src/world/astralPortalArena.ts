@@ -3,17 +3,17 @@ import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
 // ============================================================================
-// ASTRAL TITAN — CITY PLACEMENT (South Gate Grand Outer Esplanade)
-// Clear flat 66m x 32m stone plaza right outside the South City Gate (z = 69).
-// Zero overlap with any existing Syrian building, shop, or boss gate.
+// ASTRAL TITAN — CITY PLACEMENT (North-East Hama Esplanade inside RAW CITY)
+// Clear flat stone combat arena inside North-East RAW CITY walls (x: 69..90, z: -76..-36),
+// connected to North Hama Bridge via paved stone path.
 // ============================================================================
-export const ASTRAL_CITY_CENTER = new THREE.Vector3(0, 0, 88);
-export const ASTRAL_CITY_RADIUS = 15.0;
-export const ASTRAL_CITY_FLOOR_Y = 0.08;
-export const ASTRAL_CITY_PORTAL_POS = new THREE.Vector3(0, 0, 99.2);
-export const ASTRAL_CITY_PORTAL_YAW = Math.PI; // Portal +Z front faces North (-Z) toward city gate & player
-export const ASTRAL_CITY_RETURN_SPAWN = new THREE.Vector3(0, 0.12, 75.5);
-export const ASTRAL_CITY_BEACON_WORLD = new THREE.Vector3(0, 24, 96);
+export const ASTRAL_CITY_CENTER = new THREE.Vector3(79.5, 0, -56);
+export const ASTRAL_CITY_RADIUS = 9.8;
+export const ASTRAL_CITY_FLOOR_Y = 0.16;
+export const ASTRAL_CITY_PORTAL_POS = new THREE.Vector3(79.5, 0, -64.2);
+export const ASTRAL_CITY_PORTAL_YAW = 0; // Portal +Z front faces South (+Z) toward approaching player
+export const ASTRAL_CITY_RETURN_SPAWN = new THREE.Vector3(79.5, 0.16, -42.5);
+export const ASTRAL_CITY_BEACON_WORLD = new THREE.Vector3(79.5, 24, -56);
 
 // ============================================================================
 // SEPARATE 3D ASTRAL DIMENSION ARENA (completely isolated cosmic void)
@@ -804,12 +804,12 @@ export class AstralPortalArenaSystem {
   }
 
   private buildCityEsplanade(physics: CollisionWorld): void {
-    // 1. Wide flat dark runic circular platform at South Gate Outer Esplanade (0, 0, 88)
+    // 1. Flat dark runic circular platform inside North-East RAW CITY (79.5, 0, -56)
     const pad = new THREE.Mesh(
       this.regG(
         new THREE.CylinderGeometry(
           ASTRAL_CITY_RADIUS,
-          ASTRAL_CITY_RADIUS + 0.9,
+          ASTRAL_CITY_RADIUS + 0.65,
           ASTRAL_CITY_FLOOR_Y,
           48,
         ),
@@ -820,9 +820,21 @@ export class AstralPortalArenaSystem {
     pad.receiveShadow = true;
     this.cityGroup.add(pad);
 
+    physics.addCenteredBox(
+      ASTRAL_CITY_CENTER.x,
+      ASTRAL_CITY_FLOOR_Y * 0.5,
+      ASTRAL_CITY_CENTER.z,
+      ASTRAL_CITY_RADIUS * 1.78,
+      ASTRAL_CITY_FLOOR_Y,
+      ASTRAL_CITY_RADIUS * 1.78,
+      'platform',
+      'stone',
+      'astral-city-pad',
+    );
+
     // Centered rotating Astral Eye floor emblem beneath the boss
     this.citySealMesh = new THREE.Mesh(
-      this.regG(new THREE.CircleGeometry(4.6, 48)),
+      this.regG(new THREE.CircleGeometry(3.8, 48)),
       this.citySealMat,
     );
     this.citySealMesh.rotation.x = -Math.PI / 2;
@@ -835,7 +847,7 @@ export class AstralPortalArenaSystem {
 
     // Outer obsidian low border ring
     const borderRing = new THREE.Mesh(
-      this.regG(new THREE.RingGeometry(ASTRAL_CITY_RADIUS - 0.55, ASTRAL_CITY_RADIUS + 0.1, 48)),
+      this.regG(new THREE.RingGeometry(ASTRAL_CITY_RADIUS - 0.5, ASTRAL_CITY_RADIUS + 0.1, 48)),
       this.violetGlowMat,
     );
     borderRing.rotation.x = -Math.PI / 2;
@@ -849,60 +861,60 @@ export class AstralPortalArenaSystem {
     // 4 Flanking Cosmic Obelisk Spires around Esplanade edges (open 360 walk-in)
     const spireAngles = [Math.PI * 0.22, Math.PI * 0.78, -Math.PI * 0.22, -Math.PI * 0.78];
     for (const ang of spireAngles) {
-      const sx = ASTRAL_CITY_CENTER.x + Math.cos(ang) * (ASTRAL_CITY_RADIUS - 0.6);
-      const sz = ASTRAL_CITY_CENTER.z + Math.sin(ang) * (ASTRAL_CITY_RADIUS - 0.6);
-      const ob = new THREE.Mesh(this.regG(new THREE.ConeGeometry(0.92, 6.4, 5)), this.obsidianMat);
-      ob.position.set(sx, 3.2, sz);
+      const sx = ASTRAL_CITY_CENTER.x + Math.cos(ang) * (ASTRAL_CITY_RADIUS - 0.55);
+      const sz = ASTRAL_CITY_CENTER.z + Math.sin(ang) * (ASTRAL_CITY_RADIUS - 0.55);
+      const ob = new THREE.Mesh(this.regG(new THREE.ConeGeometry(0.78, 5.8, 5)), this.obsidianMat);
+      ob.position.set(sx, 2.9, sz);
       ob.castShadow = true;
       this.cityGroup.add(ob);
 
       const crystal = new THREE.Mesh(
-        this.regG(new THREE.OctahedronGeometry(0.45, 0)),
+        this.regG(new THREE.OctahedronGeometry(0.4, 0)),
         this.violetGlowMat,
       );
-      crystal.position.set(sx, 6.95, sz);
+      crystal.position.set(sx, 6.2, sz);
       this.cityGroup.add(crystal);
 
-      physics.addCenteredBox(sx, 3.2, sz, 1.5, 6.4, 1.5, 'solid', 'stone', 'astral-city-spire');
+      physics.addCenteredBox(sx, 2.9, sz, 1.3, 5.8, 1.3, 'solid', 'stone', 'astral-city-spire');
     }
 
-    // 2. Monumental Astral Dimensional Portal anchored at south edge of esplanade (facing North)
+    // 2. Monumental Astral Dimensional Portal anchored at north edge of esplanade (facing South)
     // Dormant until Astral Titan reaches 5,000,000 HP — then erupts into blazing swirling vortex!
-    this.cityPortal = this.buildPortalMonument(0.88, 0.0);
+    this.cityPortal = this.buildPortalMonument(0.72, 0.0);
     this.cityPortal.group.position.copy(ASTRAL_CITY_PORTAL_POS);
     this.cityPortal.group.rotation.y = ASTRAL_CITY_PORTAL_YAW;
     this.cityGroup.add(this.cityPortal.group);
 
     // Solid colliders only on left & right portal buttress towers (center remains passable when open)
     physics.addCenteredBox(
-      ASTRAL_CITY_PORTAL_POS.x - 5.6,
-      5.0,
+      ASTRAL_CITY_PORTAL_POS.x - 4.57,
+      4.5,
       ASTRAL_CITY_PORTAL_POS.z,
-      2.7,
-      10.0,
-      3.5,
+      2.1,
+      9.0,
+      2.8,
       'solid',
       'stone',
       'astral-portal-pillar',
     );
     physics.addCenteredBox(
-      ASTRAL_CITY_PORTAL_POS.x + 5.6,
-      5.0,
+      ASTRAL_CITY_PORTAL_POS.x + 4.57,
+      4.5,
       ASTRAL_CITY_PORTAL_POS.z,
-      2.7,
-      10.0,
-      3.5,
+      2.1,
+      9.0,
+      2.8,
       'solid',
       'stone',
       'astral-portal-pillar',
     );
     physics.addCenteredBox(
       ASTRAL_CITY_PORTAL_POS.x,
-      4.5,
-      ASTRAL_CITY_PORTAL_POS.z + 2.2,
-      8.8,
-      9.0,
-      1.2,
+      4.1,
+      ASTRAL_CITY_PORTAL_POS.z - 1.6,
+      6.8,
+      8.2,
+      1.1,
       'solid',
       'stone',
       'astral-portal-back',
@@ -1215,8 +1227,8 @@ export class AstralPortalArenaSystem {
   public getCityPortalPrompt(playerPos: THREE.Vector3, portalUnlocked: boolean): ActivePromptInfo | null {
     if (!portalUnlocked) return null;
     const dx = playerPos.x - ASTRAL_CITY_PORTAL_POS.x;
-    const dz = playerPos.z - (ASTRAL_CITY_PORTAL_POS.z - 3.6);
-    if (dx * dx + dz * dz <= 5.8 * 5.8) {
+    const dz = playerPos.z - (ASTRAL_CITY_PORTAL_POS.z + 3.2);
+    if (dx * dx + dz * dz <= 5.2 * 5.2) {
       return {
         id: 'astral-portal-enter',
         kind: 'astral_arena_enter',

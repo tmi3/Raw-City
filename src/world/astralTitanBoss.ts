@@ -128,7 +128,7 @@ interface SlashWavePoolItem {
 const PORTAL_TRANSITION_DURATION = 3.2;
 const CITY_BOSS_SCALE = 1.05;
 const DIMENSION_BOSS_SCALE = 1.28;
-const CITY_AGGRO_RADIUS = 24;
+const CITY_AGGRO_RADIUS = 13.0;
 
 // Pre-allocated scratch vectors (zero per-frame GC allocations)
 const _toTarget = new THREE.Vector3();
@@ -176,9 +176,9 @@ export class AstralTitanBoss {
   public readonly position = new THREE.Vector3(
     ASTRAL_CITY_CENTER.x,
     ASTRAL_CITY_FLOOR_Y,
-    ASTRAL_CITY_CENTER.z + 3.2,
+    ASTRAL_CITY_CENTER.z + 2.0,
   );
-  public yaw = Math.PI; // Facing North (-Z) toward city gate
+  public yaw = 0; // Facing South (+Z) toward North Hama Bridge approach
 
   private elapsed = 0;
   private hitFlash = 0;
@@ -536,9 +536,9 @@ export class AstralTitanBoss {
       this.finalPhaseTriggered = false;
       this.defeated = false;
     }
-    this.position.set(ASTRAL_CITY_CENTER.x, ASTRAL_CITY_FLOOR_Y, ASTRAL_CITY_CENTER.z + 2.8);
+    this.position.set(ASTRAL_CITY_CENTER.x, ASTRAL_CITY_FLOOR_Y, ASTRAL_CITY_CENTER.z + 2.0);
     this.baseAnchor.copy(ASTRAL_CITY_CENTER);
-    this.yaw = Math.PI;
+    this.yaw = 0;
     this.hoverOffset = 0;
     this.hitFlash = 0;
     this.deathTimer = 0;
@@ -826,7 +826,7 @@ export class AstralTitanBoss {
 
       // Levitate boss grandly toward the city portal, spreading wings and flaring ASTRAL EYE
       const targetX = ASTRAL_CITY_PORTAL_POS.x;
-      const targetZ = ASTRAL_CITY_PORTAL_POS.z - 5.2;
+      const targetZ = ASTRAL_CITY_PORTAL_POS.z + 4.4;
       this.position.x = THREE.MathUtils.lerp(this.position.x, targetX, safeDt * 2.2);
       this.position.z = THREE.MathUtils.lerp(this.position.z, targetZ, safeDt * 2.2);
       this.hoverOffset = Math.sin(p * Math.PI * 0.85) * 3.2;
@@ -885,7 +885,7 @@ export class AstralTitanBoss {
     }
 
     // If player died or ran very far away on surface, softly idle
-    if (!playerAlive || (!this.inDimension && distToPlayer > 54)) {
+    if (!playerAlive || (!this.inDimension && distToPlayer > 28)) {
       this.attackKind = 'none';
       this.warningAr = null;
       this.rig.setPhaseVisuals(this.phase, this.elapsed);

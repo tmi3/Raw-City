@@ -913,8 +913,10 @@ export function buildSyrianCity(
     buildNoriaWheel(65, 4, 4.3, 0.44);
     buildNoriaWheel(59, -10, 3.8, -0.5);
 
-    // East Bank Hama Riverfront Park (stops at z<=16 to keep z=32..66 open for Master House Estate)
+    // East Bank Hama Riverfront Park (stops at z<=16 to keep z=32..66 open for Master House Estate;
+    // skips gz <= -38 to keep North-East park open for ASTRAL TITAN Esplanade)
     for (let gz = -60; gz <= 16; gz += 18) {
+      if (gz <= -38) continue;
       addMatrix(cypressTreeTransforms, 75, 0, gz, gz * 0.3, 1.0);
       addMatrix(oliveTreeTransforms, 83, 0, gz + 7, gz * 0.6, 1.0);
       addMatrix(streetLampTransforms, 72.5, 0, gz + 4, Math.PI, 1);
@@ -922,6 +924,9 @@ export function buildSyrianCity(
       physics.addCenteredBox(75, 1.8, gz, 1.0, 3.6, 1.0, 'solid', 'wood');
       physics.addCenteredBox(83, 1.5, gz + 7, 1.0, 3.0, 1.0, 'solid', 'wood');
     }
+    // Paved travertine connecting walkway from North Hama Bridge (z=-28) to ASTRAL TITAN Esplanade
+    addWalkableSlab(74, -31.5, 7, 7, 0.14, materials.travertine);
+    addWalkableSlab(79.5, -39, 10, 17, 0.14, materials.travertine);
 
     // Riverside Stone Tea Terrace Pavilion at (79, 0, 8)
     addWalkableSlab(79, 8, 9.5, 11, 0.25, materials.travertine);

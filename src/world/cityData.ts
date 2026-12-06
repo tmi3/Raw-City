@@ -166,10 +166,10 @@ export const LANDMARKS: LandmarkInfo[] = [
     id: 'astral-titan-esplanade',
     name: 'ساحة العملاق النجمي — ASTRAL TITAN',
     arabicName: 'ساحة العملاق النجمي',
-    districtId: 'south-gate',
-    description: 'الساحة الجنوبية الخارجية المفتوحة حيث يقف الزعيم الأسطوري ASTRAL TITAN (10,000,000 HP) أمام بوابتة البُعدية الكونية.',
-    position: { x: 0, y: 0, z: 88 },
-    radius: 16,
+    districtId: 'hama-riverfront',
+    description: 'ساحة قتال مفتوحة في شمال شرق ضفاف العاصي داخل RAW CITY حيث يقف الزعيم الأسطوري ASTRAL TITAN (10,000,000 HP) أمام بوابتة البُعدية الكونية.',
+    position: { x: 79.5, y: 0, z: -56 },
+    radius: 13,
   },
 ];
 

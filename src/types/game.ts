@@ -538,6 +538,7 @@ export interface SaveData {
   activeHomeId?: ActiveHomeId;
   masterGateGuardShadowIds?: [string | null, string | null];
   cityConquest?: CityConquestSaveState;
+  rawCityLife?: RawCityLifeSaveState;
   settings?: GameSettings;
   saveRevision?: number;
   playerId?: string;
@@ -647,6 +648,198 @@ export interface CityConquestHudSnapshot {
   shadowAssignments: CityConquestShadowAssignment[];
   mapMarkers: CityConquestMapMarker[];
   currentRoomAr: string | null;
+}
+
+export type RawCityDailyPhase = 'morning' | 'afternoon' | 'evening' | 'night';
+
+export type RawCityCitizenStatus =
+  | 'awake_home'
+  | 'commuting'
+  | 'working'
+  | 'shopping'
+  | 'playing'
+  | 'socializing'
+  | 'returning_home'
+  | 'sleeping'
+  | 'fleeing'
+  | 'sheltered';
+
+export type RawCityProfessionId =
+  | 'craftsman'
+  | 'florist'
+  | 'textile_merchant'
+  | 'fashion_designer'
+  | 'scholar'
+  | 'baker'
+  | 'historian'
+  | 'engineer'
+  | 'painter'
+  | 'professor'
+  | 'journalist'
+  | 'tour_guide'
+  | 'apothecary'
+  | 'librarian'
+  | 'artisan'
+  | 'child';
+
+export type RawCityLedgerCategory =
+  | 'tax'
+  | 'shop_profit'
+  | 'wage'
+  | 'trade'
+  | 'growth'
+  | 'treasury_collect'
+  | 'investment';
+
+export interface RawCityHouseState {
+  id: string;
+  nameAr: string;
+  districtAr: string;
+  doorX: number;
+  doorZ: number;
+  capacity: number;
+  occupied: boolean;
+  familyId: string | null;
+  residentIds: string[];
+  monthlyRentCoins: number;
+  builtByPlayer?: boolean;
+}
+
+export interface RawCityFamilyState {
+  id: string;
+  surnameAr: string;
+  houseId: string;
+  headIds: string[];
+  memberIds: string[];
+  childIds: string[];
+  sharedSavings: number;
+  taxesPaidTotal: number;
+}
+
+export interface RawCityCitizenState {
+  id: string;
+  nameAr: string;
+  roleAr: string;
+  districtAr: string;
+  profession: RawCityProfessionId;
+  familyId: string;
+  houseId: string;
+  isChild: boolean;
+  isFemale?: boolean;
+  spouseId: string | null;
+  walletCoins: number;
+  lifetimeEarned: number;
+  taxesPaid: number;
+  spentAtShops: number;
+  status: RawCityCitizenStatus;
+  activeShopId: string | null;
+  targetX: number;
+  targetZ: number;
+  appearance: {
+    skinHex: number;
+    shirtHex: number;
+    pantsHex: number;
+    headwear: 'hair' | 'keffiyeh' | 'hijab' | 'cap';
+    headwearHex: number;
+    irisHex?: number;
+    hasBeard?: boolean;
+    isFemale?: boolean;
+  };
+}
+
+export interface RawCityShopEconomyState {
+  id: string;
+  nameAr: string;
+  shopType: ShopType;
+  districtAr: string;
+  x: number;
+  z: number;
+  totalRevenue: number;
+  totalProfit: number;
+  taxPaidTotal: number;
+  resourceUnits: number;
+  transactionsCount: number;
+  lastBuyerNameAr: string | null;
+}
+
+export interface RawCityLedgerEntry {
+  id: string;
+  seq: number;
+  timestampMs: number;
+  dayNumber: number;
+  clockLabel: string;
+  category: RawCityLedgerCategory;
+  titleAr: string;
+  amount: number;
+  sourceAr: string;
+}
+
+export interface RawCityLifeSaveState {
+  cityDay: number;
+  cityClockHour: number;
+  dailyPhase: RawCityDailyPhase;
+  citizensTotalMoneyCollected: number;
+  totalTaxesCollected: number;
+  totalShopProfits: number;
+  totalShopRevenue: number;
+  totalCityIncome: number;
+  treasuryAvailable: number;
+  treasuryCollectedByPlayer: number;
+  commercialResources: number;
+  baselinePopulation: number;
+  baselineIncomePerCycle: number;
+  lastCycleIncome: number;
+  populationGrowthPct: number;
+  incomeGrowthPct: number;
+  lastTaxCollectionDay: number;
+  nextGrowthCheckAtMs: number;
+  extraBuiltHouses: number;
+  ledgerSeq: number;
+  houses: RawCityHouseState[];
+  families: RawCityFamilyState[];
+  citizens: RawCityCitizenState[];
+  shops: RawCityShopEconomyState[];
+  ledger: RawCityLedgerEntry[];
+}
+
+export interface RawCityLifeHudSnapshot {
+  cityDay: number;
+  cityClockHour: number;
+  clockLabel: string;
+  dailyPhase: RawCityDailyPhase;
+  dailyPhaseAr: string;
+  isEmergency: boolean;
+  emergencyReasonAr: string | null;
+  populationCount: number;
+  adultsCount: number;
+  childrenCount: number;
+  familiesCount: number;
+  workingCount: number;
+  shoppingCount: number;
+  playingCount: number;
+  sleepingCount: number;
+  fleeingOrShelteredCount: number;
+  totalHouses: number;
+  occupiedHouses: number;
+  vacantHouses: number;
+  citizensTotalMoneyCollected: number;
+  totalTaxesCollected: number;
+  totalShopProfits: number;
+  totalShopRevenue: number;
+  totalCityIncome: number;
+  treasuryAvailable: number;
+  treasuryCollectedByPlayer: number;
+  commercialResources: number;
+  populationGrowthPct: number;
+  incomeGrowthPct: number;
+  lastCycleIncome: number;
+  nextBuildHouseCost: number;
+  canBuildExtraHouse: boolean;
+  houses: RawCityHouseState[];
+  families: RawCityFamilyState[];
+  citizens: RawCityCitizenState[];
+  shops: RawCityShopEconomyState[];
+  ledger: RawCityLedgerEntry[];
 }
 
 export type HouseId = 'medium-house' | 'master-house';
@@ -808,7 +1001,8 @@ export type BuildingInteractionKind =
   | 'city_conquest_throne'
   | 'city_conquest_command_table'
   | 'city_conquest_treasury'
-  | 'city_conquest_royal_bed';
+  | 'city_conquest_royal_bed'
+  | 'city_management_office';
 
 export interface ActivePromptInfo {
   id: string;
@@ -1064,4 +1258,5 @@ export interface HudSnapshot {
   inCityConquest?: boolean;
   cityConquest?: CityConquestHudSnapshot | null;
   cityConquestBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  rawCityLife?: RawCityLifeHudSnapshot | null;
 }

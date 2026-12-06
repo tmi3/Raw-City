@@ -25,7 +25,7 @@ export const BROOKS_SWORD_ID = 'brooks-sword';
 export const PRO_HOODIE_ID = 'pro-hoodie';
 export const BROOKS_SWORD_DAMAGE_BY_LEVEL = [500, 750, 1100] as const;
 export const PRO_HOODIE_SECOND_UPGRADE_CONFIG = {
-  cost: 3000,
+  cost: 4500,
   defenseDelta: 0,
   bonusHpDelta: 0,
   speedBonusPctDelta: 0,
@@ -52,15 +52,15 @@ export const ODO_SWORD_BASE_DAMAGE = 4000;
 export const ODO_SWORD_MAX_DAMAGE = 12000;
 export const ODO_SWORD_DAMAGE_BY_LEVEL = [4000, 6000, 8000, 10000, 12000] as const;
 export const ODO_SWORD_UPGRADE_REQUIREMENTS = [
-  { targetLevel: 1, coins: 15000, shards: 10 },
-  { targetLevel: 2, coins: 25000, shards: 15 },
-  { targetLevel: 3, coins: 40000, shards: 25 },
-  { targetLevel: 4, coins: 60000, shards: 40 },
+  { targetLevel: 1, coins: 22500, shards: 10 },
+  { targetLevel: 2, coins: 37500, shards: 15 },
+  { targetLevel: 3, coins: 60000, shards: 25 },
+  { targetLevel: 4, coins: 90000, shards: 40 },
 ] as const;
 
-// Legendary Shop Weapon: Void Destroyer Sword (200,000 coins | 20,000 base -> 35,000 max | +30% speed | +20% max HP | 2 unique combos)
+// Legendary Shop Weapon: Void Destroyer Sword (300,000 coins | 20,000 base -> 35,000 max | +30% speed | +20% max HP | 2 unique combos)
 export const VOID_DESTROYER_SWORD_ID = 'void-destroyer-sword';
-export const VOID_DESTROYER_SWORD_PRICE = 200000;
+export const VOID_DESTROYER_SWORD_PRICE = 300000;
 export const VOID_DESTROYER_SWORD_BASE_DAMAGE = 20000;
 export const VOID_DESTROYER_SWORD_MAX_DAMAGE = 35000;
 export const VOID_DESTROYER_SWORD_SPEED_BONUS_PCT = 30;
@@ -72,11 +72,11 @@ export const VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL = [
   20000, 23000, 26000, 29000, 32000, 35000,
 ] as const;
 export const VOID_DESTROYER_SWORD_UPGRADE_REQUIREMENTS = [
-  { targetLevel: 1, coins: 25000, shards: 15 },
-  { targetLevel: 2, coins: 40000, shards: 25 },
-  { targetLevel: 3, coins: 60000, shards: 35 },
-  { targetLevel: 4, coins: 85000, shards: 50 },
-  { targetLevel: 5, coins: 120000, shards: 70 },
+  { targetLevel: 1, coins: 37500, shards: 15 },
+  { targetLevel: 2, coins: 60000, shards: 25 },
+  { targetLevel: 3, coins: 90000, shards: 35 },
+  { targetLevel: 4, coins: 127500, shards: 50 },
+  { targetLevel: 5, coins: 180000, shards: 70 },
 ] as const;
 
 // Clothing Store: Shirts
@@ -124,7 +124,7 @@ export const BASIC_HOODIE_ITEM: GameItem = {
     weightKg: 0.6,
   },
   specialAbility: null,
-  buyPrice: 35,
+  buyPrice: 53,
   sellPrice: 18,
   quantity: 1,
   upgradeLevel: 0,
@@ -146,7 +146,7 @@ export const ALEPPO_HOODIE_ITEM: GameItem = {
     weightKg: 0.8,
   },
   specialAbility: null,
-  buyPrice: 95,
+  buyPrice: 143,
   sellPrice: 65,
   quantity: 1,
   upgradeLevel: 0,
@@ -169,7 +169,7 @@ export const DAMASCUS_ROYAL_HOODIE_ITEM: GameItem = {
     weightKg: 0.7,
   },
   specialAbility: null,
-  buyPrice: 145,
+  buyPrice: 218,
   sellPrice: 75,
   quantity: 1,
   upgradeLevel: 0,
@@ -192,7 +192,7 @@ export const CITADEL_WARDEN_HOODIE_ITEM: GameItem = {
     weightKg: 0.9,
   },
   specialAbility: null,
-  buyPrice: 240,
+  buyPrice: 360,
   sellPrice: 120,
   quantity: 1,
   upgradeLevel: 0,
@@ -245,7 +245,7 @@ export const PRO_HOODIE_ITEM: GameItem = {
     weightKg: 0.8,
   },
   specialAbility: null,
-  buyPrice: 2500,
+  buyPrice: 3750,
   sellPrice: 1250,
   quantity: 1,
   upgradeLevel: 0,
@@ -606,7 +606,7 @@ export const LINEN_SHIRT_ITEM: GameItem = {
     weightKg: 0.3,
   },
   specialAbility: null,
-  buyPrice: 28,
+  buyPrice: 42,
   sellPrice: 14,
   quantity: 1,
 };
@@ -626,7 +626,7 @@ export const INDIGO_SHIRT_ITEM: GameItem = {
     weightKg: 0.35,
   },
   specialAbility: null,
-  buyPrice: 55,
+  buyPrice: 83,
   sellPrice: 28,
   quantity: 1,
 };
@@ -646,7 +646,7 @@ export const SILK_TUNIC_ITEM: GameItem = {
     weightKg: 0.25,
   },
   specialAbility: null,
-  buyPrice: 95,
+  buyPrice: 143,
   sellPrice: 48,
   quantity: 1,
 };
@@ -668,7 +668,7 @@ export const COTTON_PANTS_ITEM: GameItem = {
     weightKg: 0.5,
   },
   specialAbility: null,
-  buyPrice: 32,
+  buyPrice: 48,
   sellPrice: 16,
   quantity: 1,
 };
@@ -688,7 +688,7 @@ export const OLIVE_PANTS_ITEM: GameItem = {
     weightKg: 0.55,
   },
   specialAbility: null,
-  buyPrice: 60,
+  buyPrice: 90,
   sellPrice: 30,
   quantity: 1,
 };
@@ -708,7 +708,7 @@ export const OBSIDIAN_PANTS_ITEM: GameItem = {
     weightKg: 0.65,
   },
   specialAbility: null,
-  buyPrice: 105,
+  buyPrice: 158,
   sellPrice: 52,
   quantity: 1,
 };
@@ -731,7 +731,7 @@ export const LEATHER_BOOTS_ID_ITEM: GameItem = {
     weightKg: 0.6,
   },
   specialAbility: null,
-  buyPrice: 30,
+  buyPrice: 45,
   sellPrice: 15,
   quantity: 1,
 };
@@ -751,7 +751,7 @@ export const SWIFT_SHOES_ITEM: GameItem = {
     weightKg: 0.4,
   },
   specialAbility: null,
-  buyPrice: 68,
+  buyPrice: 102,
   sellPrice: 34,
   quantity: 1,
 };
@@ -771,7 +771,7 @@ export const CITADEL_GREAVES_ITEM: GameItem = {
     weightKg: 0.85,
   },
   specialAbility: null,
-  buyPrice: 115,
+  buyPrice: 173,
   sellPrice: 58,
   quantity: 1,
 };
@@ -793,7 +793,7 @@ export const FALAFEL_ITEM: GameItem = {
     weightKg: 0.35,
   },
   specialAbility: null,
-  buyPrice: 12,
+  buyPrice: 18,
   sellPrice: 6,
   quantity: 1,
 };
@@ -812,7 +812,7 @@ export const JASMINE_TEA_ITEM: GameItem = {
     weightKg: 0.2,
   },
   specialAbility: null,
-  buyPrice: 10,
+  buyPrice: 15,
   sellPrice: 5,
   quantity: 1,
 };
@@ -831,7 +831,7 @@ export const QAMAR_DRINK_ITEM: GameItem = {
     weightKg: 0.3,
   },
   specialAbility: null,
-  buyPrice: 14,
+  buyPrice: 21,
   sellPrice: 7,
   quantity: 1,
 };
@@ -850,7 +850,7 @@ export const SHAWARMA_ITEM: GameItem = {
     weightKg: 0.4,
   },
   specialAbility: null,
-  buyPrice: 18,
+  buyPrice: 27,
   sellPrice: 9,
   quantity: 1,
 };
@@ -869,7 +869,7 @@ export const KUNAFA_ITEM: GameItem = {
     weightKg: 0.35,
   },
   specialAbility: null,
-  buyPrice: 24,
+  buyPrice: 36,
   sellPrice: 12,
   quantity: 1,
 };
@@ -888,7 +888,7 @@ export const KEBAB_ITEM: GameItem = {
     weightKg: 0.6,
   },
   specialAbility: null,
-  buyPrice: 32,
+  buyPrice: 48,
   sellPrice: 16,
   quantity: 1,
 };
@@ -918,7 +918,7 @@ export const BASIC_SWORD_ITEM: GameItem = {
     cooldownSec: 6,
     damageMultiplier: 2.35,
   },
-  buyPrice: 45,
+  buyPrice: 68,
   sellPrice: 25,
   quantity: 1,
   upgradeLevel: 0,
@@ -947,7 +947,7 @@ export const DAMASCUS_SWORD_ITEM: GameItem = {
     cooldownSec: 7,
     damageMultiplier: 2.2,
   },
-  buyPrice: 160,
+  buyPrice: 240,
   sellPrice: 95,
   quantity: 1,
   upgradeLevel: 0,
@@ -976,7 +976,7 @@ export const CITADEL_SABRE_ITEM: GameItem = {
     cooldownSec: 10,
     damageMultiplier: 2.8,
   },
-  buyPrice: 280,
+  buyPrice: 420,
   sellPrice: 170,
   quantity: 1,
   upgradeLevel: 0,
@@ -1007,7 +1007,7 @@ export const BROOKS_SWORD_ITEM: GameItem = {
     cooldownSec: 8,
     damageMultiplier: 1.5,
   },
-  buyPrice: 5000,
+  buyPrice: 7500,
   sellPrice: 2500,
   quantity: 1,
   upgradeLevel: 0,
@@ -1214,7 +1214,7 @@ export const ALEPPO_WHETSTONE_ITEM: GameItem = {
     weightKg: 0.4,
   },
   specialAbility: null,
-  buyPrice: 28,
+  buyPrice: 42,
   sellPrice: 15,
   quantity: 2,
 };
@@ -1234,7 +1234,7 @@ export const DAMASCUS_SILK_ITEM: GameItem = {
     weightKg: 0.2,
   },
   specialAbility: null,
-  buyPrice: 48,
+  buyPrice: 72,
   sellPrice: 28,
   quantity: 2,
 };
@@ -1255,7 +1255,7 @@ export const JASMINE_TONIC_ITEM: GameItem = {
     weightKg: 0.3,
   },
   specialAbility: null,
-  buyPrice: 32,
+  buyPrice: 48,
   sellPrice: 20,
   quantity: 3,
 };
@@ -1671,7 +1671,7 @@ export function getUpgradePreview(item: GameItem): {
         ? BROOKS_SWORD_DAMAGE_BY_LEVEL[level + 1]
         : currentStat;
     const bonusPerLevel = nextStat - currentStat;
-    const cost = level === 0 ? 1500 : level === 1 ? 2500 : 0;
+    const cost = level === 0 ? 2250 : level === 1 ? 3750 : 0;
     return {
       canUpgrade: level < maxLevel,
       level,
@@ -1691,7 +1691,7 @@ export function getUpgradePreview(item: GameItem): {
     const bonusPerLevel =
       level === 0 ? 5 : level === 1 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.defenseDelta : 0;
     const cost =
-      level === 0 ? 95 : level === 1 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.cost : 0;
+      level === 0 ? 143 : level === 1 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.cost : 0;
     return {
       canUpgrade: level < maxLevel,
       level,
@@ -1713,7 +1713,7 @@ export function getUpgradePreview(item: GameItem): {
       canUpgrade: level < maxLevel,
       level,
       maxLevel,
-      cost: level < maxLevel ? 5000 : 0,
+      cost: level < maxLevel ? 7500 : 0,
       statLabelAr: 'قوة الضرر',
       currentStat,
       nextStat: currentStat + bonusPerLevel,
@@ -1730,7 +1730,7 @@ export function getUpgradePreview(item: GameItem): {
       canUpgrade: level < maxLevel,
       level,
       maxLevel,
-      cost: level < maxLevel ? 5000 : 0,
+      cost: level < maxLevel ? 7500 : 0,
       statLabelAr: 'الدفاع',
       currentStat,
       nextStat: currentStat + bonusPerLevel,
@@ -1747,7 +1747,7 @@ export function getUpgradePreview(item: GameItem): {
       canUpgrade: level < maxLevel,
       level,
       maxLevel,
-      cost: level < maxLevel ? 10000 : 0,
+      cost: level < maxLevel ? 15000 : 0,
       statLabelAr: 'قوة الضرر',
       currentStat,
       nextStat: currentStat + bonusPerLevel,
@@ -1764,7 +1764,7 @@ export function getUpgradePreview(item: GameItem): {
       canUpgrade: level < maxLevel,
       level,
       maxLevel,
-      cost: level < maxLevel ? 10000 : 0,
+      cost: level < maxLevel ? 15000 : 0,
       statLabelAr: 'الدفاع',
       currentStat,
       nextStat: currentStat + bonusPerLevel,
@@ -1777,7 +1777,7 @@ export function getUpgradePreview(item: GameItem): {
   if (item.category === 'sword') {
     const current = item.stats.damage ?? 8;
     const bonus = item.rarity === 'Legendary' ? 6 : item.rarity === 'Epic' ? 5 : item.rarity === 'Rare' ? 4 : 3;
-    const cost = Math.round((item.rarity === 'Legendary' ? 110 : item.rarity === 'Epic' ? 85 : item.rarity === 'Rare' ? 60 : 40) * (1 + level * 0.55));
+    const cost = Math.round((item.rarity === 'Legendary' ? 165 : item.rarity === 'Epic' ? 128 : item.rarity === 'Rare' ? 90 : 60) * (1 + level * 0.55));
     return {
       canUpgrade: level < maxLevel,
       level,
@@ -1791,7 +1791,7 @@ export function getUpgradePreview(item: GameItem): {
   }
   const current = item.stats.defense ?? 2;
   const bonus = item.rarity === 'Legendary' ? 5 : item.rarity === 'Epic' ? 4 : item.rarity === 'Rare' ? 3 : 2;
-  const cost = Math.round((item.rarity === 'Legendary' ? 95 : item.rarity === 'Epic' ? 75 : item.rarity === 'Rare' ? 52 : 35) * (1 + level * 0.5));
+  const cost = Math.round((item.rarity === 'Legendary' ? 143 : item.rarity === 'Epic' ? 113 : item.rarity === 'Rare' ? 78 : 53) * (1 + level * 0.5));
   return {
     canUpgrade: level < maxLevel,
     level,

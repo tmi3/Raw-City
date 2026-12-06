@@ -19,6 +19,7 @@ import type {
   KingdomDefenseSaveState,
   KingdomWarSaveState,
   RandomGateSaveState,
+  RawCityLifeSaveState,
   SaveData,
 } from '../types/game';
 import {
@@ -54,6 +55,10 @@ import {
   saveSettings,
 } from './storage';
 import { createDefaultRandomGateState } from '../world/randomGates';
+import {
+  createDefaultRawCityLifeState,
+  normalizeRawCityLifeState,
+} from '../world/rawCityLifeData';
 import {
   getAllCatalogItems,
   syncOwnerCatalogInventory,
@@ -314,9 +319,23 @@ function boundCityConquest(raw: CityConquestSaveState | undefined): Record<strin
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
 }
 
+function boundRawCityLife(raw: RawCityLifeSaveState | undefined): Record<string, unknown> {
+  const base = raw ? normalizeRawCityLifeState(raw) : createDefaultRawCityLifeState();
+  const bounded: RawCityLifeSaveState = {
+    ...base,
+    houses: (base.houses ?? []).slice(0, 20),
+    families: (base.families ?? []).slice(0, 24),
+    citizens: (base.citizens ?? []).slice(0, 40),
+    shops: (base.shops ?? []).slice(0, 12),
+    ledger: (base.ledger ?? []).slice(0, 45),
+  };
+  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+}
+
 function boundRandomGates(
   raw: RandomGateSaveState | undefined,
   cityConquest?: CityConquestSaveState,
+  rawCityLife?: RawCityLifeSaveState,
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -331,6 +350,7 @@ function boundRandomGates(
   };
   const out = stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
   out.__cityConquest = boundCityConquest(cityConquest);
+  out.__rawCityLife = boundRawCityLife(rawCityLife);
   return out;
 }
 
@@ -519,7 +539,11 @@ export function buildMutableCloudSavePayload(
     ),
     kingdomWar: boundKingdomWar(normalized.kingdomWar),
     kingdomDefense: boundKingdomDefense(normalized.kingdomDefense),
-    randomGates: boundRandomGates(normalized.randomGates, normalized.cityConquest),
+    randomGates: boundRandomGates(
+      normalized.randomGates,
+      normalized.cityConquest,
+      normalized.rawCityLife,
+    ),
   };
 }
 
@@ -532,8 +556,26 @@ export function computeSaveContentFingerprint(save: SaveData): string {
   const normalized = normalizeSaveData(save);
   if (!normalized) return 'invalid';
   const payload = buildMutableCloudSavePayload(normalized, 1, 'autosave', 0 as unknown as FieldValue);
+  const rg = payload.randomGates ? { ...payload.randomGates } : {};
+  if (rg.__rawCityLife && typeof rg.__rawCityLife === 'object') {
+    const rcl = { ...(rg.__rawCityLife as Record<string, unknown>) };
+    // Avoid spamming cloud writes every second solely from clock hour tick or citizen walk coordinates
+    rcl.cityClockHour = Math.floor(typeof rcl.cityClockHour === 'number' ? rcl.cityClockHour : 9);
+    rcl.nextGrowthCheckAtMs = 0;
+    if (Array.isArray(rcl.citizens)) {
+      rcl.citizens = (rcl.citizens as Array<Record<string, unknown>>).map((c) => ({
+        id: c.id,
+        walletCoins: Math.floor(Number(c.walletCoins) || 0),
+        taxesPaid: Math.floor(Number(c.taxesPaid) || 0),
+        houseId: c.houseId,
+        familyId: c.familyId,
+      }));
+    }
+    rg.__rawCityLife = rcl;
+  }
   const stable = {
     ...payload,
+    randomGates: rg,
     lastSavedAt: 0,
     saveRevision: 0,
     lastWriteKind: 'autosave',
@@ -720,6 +762,7 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       if (!rawDoc.randomGates || typeof rawDoc.randomGates !== 'object') return undefined;
       const clone = { ...(rawDoc.randomGates as Record<string, unknown>) };
       delete clone.__cityConquest;
+      delete clone.__rawCityLife;
       return clone as unknown as RandomGateSaveState;
     })(),
     cityConquest: (() => {
@@ -729,6 +772,16 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
       if (rg && rg.__cityConquest && typeof rg.__cityConquest === 'object') {
         return rg.__cityConquest as CityConquestSaveState;
+      }
+      return undefined;
+    })(),
+    rawCityLife: (() => {
+      if (rawDoc.rawCityLife && typeof rawDoc.rawCityLife === 'object') {
+        return rawDoc.rawCityLife as RawCityLifeSaveState;
+      }
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg && rg.__rawCityLife && typeof rg.__rawCityLife === 'object') {
+        return rg.__rawCityLife as RawCityLifeSaveState;
       }
       return undefined;
     })(),

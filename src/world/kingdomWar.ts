@@ -37,7 +37,7 @@ import {
 } from '../systems/storage';
 import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 
-export const COMMANDER_SUMMON_COST = 8000;
+export const COMMANDER_SUMMON_COST = 12000;
 export const WAR_BOSS_MAX_HP = 6000; // Strictly 2x Founding Titan HP (3000 * 2)
 export const WAR_ENEMY_COMMANDER_ID = 'war-enemy-commander';
 export const WAR_ENEMY_COMMANDER_MAX_HP = 9000;
@@ -1106,7 +1106,7 @@ export class KingdomWarSystem {
   }
 
   public getCommanderUpgradeCoinCost(): number {
-    return 1200 * Math.max(1, this.state.commanderLevel);
+    return 1800 * Math.max(1, this.state.commanderLevel);
   }
 
   public getCommanderNextRankShardCost(): { nextRank: ShadowRank | null; shardCost: number } {

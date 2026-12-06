@@ -36,9 +36,14 @@ export const MAX_ACTIVE_SHADOWS = 16;
 export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 50;
 export const UPGRADE_TO_S_SHARD_COST = 10;
 export const MERGE_SHADOW_SHARD_COST = 20;
+export const MIN_MERGED_SHADOW_POWER = 1000;
 export const EVOLVE_TO_K_SHARD_COST = 120;
 export const FOUNDER_GIANT_SHARD_REWARD = 40;
 export const DARKNESS_KING_SHARD_REWARD = 100;
+
+export function getMergedShadowPower(primaryAttack: number, secondaryAttack: number): number {
+  return Math.max(MIN_MERGED_SHADOW_POWER, Math.max(primaryAttack, secondaryAttack) * 2);
+}
 
 export const SHADOW_RANK_ORDER: readonly ShadowRank[] = [
   'E',
@@ -147,19 +152,21 @@ export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
   );
 }
 
+export const NEBULA_WING_MAX_DIRECT_HEAL_PCT = 0.25;
+
 export const NEBULA_WING_HEAL_BY_RANK: Record<
   ShadowRank,
-  { pctPerSec: number; flatPerSec: number }
+  { directHealPct: number; flatMinHeal: number; cooldownSec: number }
 > = {
-  E: { pctPerSec: 0.012, flatPerSec: 12 },
-  D: { pctPerSec: 0.018, flatPerSec: 22 },
-  C: { pctPerSec: 0.025, flatPerSec: 38 },
-  B: { pctPerSec: 0.034, flatPerSec: 60 },
-  A: { pctPerSec: 0.046, flatPerSec: 90 },
-  S: { pctPerSec: 0.065, flatPerSec: 140 },
-  SS: { pctPerSec: 0.095, flatPerSec: 240 },
-  SSS: { pctPerSec: 0.14, flatPerSec: 420 },
-  K: { pctPerSec: 0.16, flatPerSec: 520 },
+  E: { directHealPct: 0.06, flatMinHeal: 15, cooldownSec: 16 },
+  D: { directHealPct: 0.08, flatMinHeal: 25, cooldownSec: 15.5 },
+  C: { directHealPct: 0.1, flatMinHeal: 40, cooldownSec: 15 },
+  B: { directHealPct: 0.12, flatMinHeal: 60, cooldownSec: 14.5 },
+  A: { directHealPct: 0.15, flatMinHeal: 90, cooldownSec: 14 },
+  S: { directHealPct: 0.18, flatMinHeal: 140, cooldownSec: 13.5 },
+  SS: { directHealPct: 0.21, flatMinHeal: 220, cooldownSec: 13 },
+  SSS: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
+  K: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
 };
 
 export function isNebulaWingShadow(
@@ -177,38 +184,38 @@ export function getNebulaWingHealStats(
   level = 1,
   playerMaxHp = 100,
 ): {
-  pctPerSec: number;
-  flatPerSec: number;
-  levelMult: number;
-  effectivePctPerSec: number;
-  healPerSec: number;
+  directHealPct: number;
+  flatMinHeal: number;
+  cooldownSec: number;
+  directHealAmount: number;
+  pctLabel: string;
 } {
   const table = NEBULA_WING_HEAL_BY_RANK[rank] ?? NEBULA_WING_HEAL_BY_RANK.E;
   const safeLevel = Math.max(1, Math.min(10, Math.floor(level || 1)));
-  const levelMult = 1 + (safeLevel - 1) * 0.05;
-  const effectivePctPerSec = table.pctPerSec * levelMult;
+  // Level slightly reduces direct-heal cooldown while keeping the rank's direct heal % capped at 25% at SSS
+  const directHealPct = Math.min(NEBULA_WING_MAX_DIRECT_HEAL_PCT, table.directHealPct);
+  const cooldownSec = Number(Math.max(9.5, table.cooldownSec - (safeLevel - 1) * 0.2).toFixed(1));
   const safeMaxHp = Math.max(1, playerMaxHp || 100);
-  const healPerSec = Math.max(
-    table.flatPerSec * levelMult,
-    safeMaxHp * effectivePctPerSec,
+  const directHealAmount = Math.max(
+    table.flatMinHeal,
+    Math.round(safeMaxHp * directHealPct),
   );
+  const pctLabel = `${(directHealPct * 100).toFixed(1).replace(/\.0$/, '')}%`;
   return {
-    pctPerSec: table.pctPerSec,
-    flatPerSec: table.flatPerSec,
-    levelMult,
-    effectivePctPerSec,
-    healPerSec,
+    directHealPct,
+    flatMinHeal: table.flatMinHeal,
+    cooldownSec,
+    directHealAmount,
+    pctLabel,
   };
 }
 
 export function getNebulaWingAbilities(rank: ShadowRank, level = 1): string[] {
   const stats = getNebulaWingHealStats(rank, level, 100);
-  const pctLabel = (stats.effectivePctPerSec * 100).toFixed(1).replace(/\.0$/, '');
-  const flatLabel = Math.round(stats.flatPerSec * stats.levelMult);
   return [
-    `علاج تلقائي مستمر أثناء القتال: ${pctLabel}% صحة/ث (حد أدنى +${flatLabel}/ث)`,
-    'يتطور حتى رتبة SSS لرفع قوة العلاج باستمرار (دون تكديس مكرر)',
-    'إنقاذ تلقائي ذكي عند انخفاض الصحة تحت 28% داخل ساحات الزعماء',
+    `شفاء مباشر: ${stats.pctLabel} صحة كل ${stats.cooldownSec}ث (حد أدنى +${stats.flatMinHeal})`,
+    'أقوى تطويرة (SSS) تمنح شفاءً مباشراً بنسبة 25% دون علاج مستمر بالثانية',
+    'إنقاذ تلقائي داخل ساحات الزعماء يمنح شفاءً مباشراً محدوداً حسب الرتبة',
   ];
 }
 
@@ -222,7 +229,7 @@ export function getNebulaWingNextRankUpgrade(shadow: ShadowCompanion): {
   nextPctLabel: string | null;
 } {
   const curStats = getNebulaWingHealStats(shadow.rank, shadow.level, 100);
-  const currentPctLabel = `${(curStats.effectivePctPerSec * 100).toFixed(1).replace(/\.0$/, '')}%/ث`;
+  const currentPctLabel = `${curStats.pctLabel} شفاء مباشر`;
   if (!isNebulaWingShadow(shadow)) {
     return {
       canUpgrade: false,
@@ -273,7 +280,7 @@ export function getNebulaWingNextRankUpgrade(shadow: ShadowCompanion): {
   }
 
   const nextStats = getNebulaWingHealStats(nextRank, shadow.level, 100);
-  const nextPctLabel = `${(nextStats.effectivePctPerSec * 100).toFixed(1).replace(/\.0$/, '')}%/ث`;
+  const nextPctLabel = `${nextStats.pctLabel} شفاء مباشر`;
   return {
     canUpgrade: true,
     nextRank,
@@ -285,7 +292,7 @@ export function getNebulaWingNextRankUpgrade(shadow: ShadowCompanion): {
   };
 }
 
-/** Non-exploitable coin valuation matching game economy (upgrade costs 120 * level). */
+/** Non-exploitable coin valuation matching game economy (upgrade costs 180 * level). */
 export function getShadowSellValue(shadow: ShadowCompanion): number {
   const base = SHADOW_SELL_VALUES_BY_RANK[shadow.rank] ?? SHADOW_SELL_VALUES_BY_RANK.E;
   const isBoss =
@@ -453,7 +460,7 @@ export function createCanonicalStarterShadows(): [ShadowCompanion, ShadowCompani
     sourceEnemyId: STARTER_SUPPORT_SHADOW_ID,
     nameEn: 'UMBRA WING — SKY SAVIOR',
     nameAr: 'جناح السديم — ظل الإنقاذ',
-    roleAr: 'ظل دعم وإنقاذ · علاج تلقائي مستمر حتى رتبة SSS',
+    roleAr: 'ظل دعم وإنقاذ · شفاء مباشر يصل إلى 25% عند رتبة SSS',
     rank: 'E',
     rankAr: 'رتبة عادية · دعم',
     kind: 'rescue-support',
@@ -703,7 +710,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-bab-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-bab-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-bab-1'].maxHp,
-    buyPrice: 250,
+    buyPrice: 375,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-bab-1'].accentHex,
@@ -720,7 +727,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-hama-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-hama-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-hama-1'].maxHp,
-    buyPrice: 450,
+    buyPrice: 675,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-hama-1'].accentHex,
@@ -737,7 +744,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-modern-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-modern-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-modern-1'].maxHp,
-    buyPrice: 750,
+    buyPrice: 1125,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-modern-1'].accentHex,
@@ -754,7 +761,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-citadel-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-citadel-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-citadel-1'].maxHp,
-    buyPrice: 1200,
+    buyPrice: 1800,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-citadel-1'].accentHex,
@@ -771,7 +778,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].maxHp,
-    buyPrice: 1800,
+    buyPrice: 2700,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].accentHex,
@@ -788,7 +795,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].maxHp,
-    buyPrice: 3500,
+    buyPrice: 5250,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].accentHex,
@@ -805,7 +812,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].maxHp,
-    buyPrice: 12000,
+    buyPrice: 18000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].accentHex,
@@ -822,7 +829,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['war-boss-destruction'].rankAr,
     attackPower: SHADOW_TEMPLATES['war-boss-destruction'].attackPower,
     maxHp: SHADOW_TEMPLATES['war-boss-destruction'].maxHp,
-    buyPrice: 18000,
+    buyPrice: 27000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['war-boss-destruction'].accentHex,
@@ -839,7 +846,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['war-boss-hunter'].rankAr,
     attackPower: SHADOW_TEMPLATES['war-boss-hunter'].attackPower,
     maxHp: SHADOW_TEMPLATES['war-boss-hunter'].maxHp,
-    buyPrice: 18000,
+    buyPrice: 27000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['war-boss-hunter'].accentHex,
@@ -856,7 +863,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['war-boss-darkness'].rankAr,
     attackPower: SHADOW_TEMPLATES['war-boss-darkness'].attackPower,
     maxHp: SHADOW_TEMPLATES['war-boss-darkness'].maxHp,
-    buyPrice: 20000,
+    buyPrice: 30000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['war-boss-darkness'].accentHex,
@@ -873,7 +880,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].maxHp,
-    buyPrice: 35000,
+    buyPrice: 52500,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].accentHex,
@@ -890,7 +897,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: 'الرتبة K · السيادة المطلقة',
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
     maxHp: 65000,
-    buyPrice: 85000,
+    buyPrice: 127500,
     isBossShadow: false,
     uniqueOwned: true,
     accentHex: 0x38bdf8,
@@ -910,7 +917,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].maxHp,
-    buyPrice: 120000,
+    buyPrice: 180000,
     isBossShadow: true,
     uniqueOwned: true,
     accentHex: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].accentHex,
@@ -936,6 +943,16 @@ export function isWarBossShadowSource(sourceEnemyId: string | undefined): boolea
     sourceEnemyId === 'war-boss-hunter' ||
     sourceEnemyId === 'war-boss-darkness'
   );
+}
+
+export function getShadowUpgradeCoinCost(
+  shadow: Pick<ShadowCompanion, 'sourceEnemyId' | 'level'>,
+): number {
+  const lvl = Math.max(1, shadow.level || 1);
+  if (isWarBossShadowSource(shadow.sourceEnemyId)) {
+    return 2250 * lvl;
+  }
+  return 180 * lvl;
 }
 
 export function getWarBossShadowComboDamage(level: number): number {
@@ -1589,7 +1606,7 @@ export class ShadowSystem {
           id: STARTER_SUPPORT_SHADOW_ID,
           rank: preservedRank,
           rankAr: s.rankAr || getRankLabelAr(preservedRank),
-          roleAr: 'ظل دعم وإنقاذ · علاج تلقائي مستمر حتى رتبة SSS',
+          roleAr: 'ظل دعم وإنقاذ · شفاء مباشر يصل إلى 25% عند رتبة SSS',
           kind: 'rescue-support',
           permanentStarter: true,
           level: preservedLevel,
@@ -1889,10 +1906,7 @@ export class ShadowSystem {
   }
 
   public getUpgradeCost(shadow: ShadowCompanion): number {
-    if (isWarBossShadowSource(shadow.sourceEnemyId)) {
-      return 1500 * Math.max(1, shadow.level);
-    }
-    return 120 * Math.max(1, shadow.level);
+    return getShadowUpgradeCoinCost(shadow);
   }
 
   public getActiveShadowTargetPositions(): Array<{ id: string; pos: THREE.Vector3 }> {
@@ -2044,7 +2058,7 @@ export class ShadowSystem {
       ok: true,
       shardsSpent: plan.shardCost,
       updated: { ...owned },
-      messageAr: `ارتقى ${owned.nameAr} إلى ${owned.rankAr}! العلاج التلقائي الآن ${plan.nextPctLabel}`,
+      messageAr: `ارتقى ${owned.nameAr} إلى ${owned.rankAr}! الشفاء المباشر الآن ${plan.nextPctLabel}`,
     };
   }
 
@@ -2136,15 +2150,15 @@ export class ShadowSystem {
       };
     }
 
-    // Create merged shadow preserving primary shadow's identity & doubling power strictly
-    const doubledPower = Math.max(primary.attackPower, secondary.attackPower) * 2;
+    // Enforce minimum merged shadow attack power (1,000) while doubling stronger parents
+    const mergedPower = getMergedShadowPower(primary.attackPower, secondary.attackPower);
     const mergedMaxHp = Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.85);
     const mergedLevel = Math.max(primary.level, secondary.level);
     const mergedCompanion: ShadowCompanion = {
       ...primary,
       rank: nextRank,
       rankAr: getRankLabelAr(nextRank),
-      attackPower: doubledPower,
+      attackPower: mergedPower,
       maxHp: mergedMaxHp,
       hp: mergedMaxHp,
       level: mergedLevel,
@@ -2175,7 +2189,7 @@ export class ShadowSystem {
       ok: true,
       shardsSpent: MERGE_SHADOW_SHARD_COST,
       merged: { ...mergedCompanion },
-      messageAr: `نجح الدمج! تطور ${mergedCompanion.nameAr} إلى ${mergedCompanion.rankAr} بقوة مضاعفة (${mergedCompanion.attackPower})`,
+      messageAr: `نجح الدمج! تطور ${mergedCompanion.nameAr} إلى ${mergedCompanion.rankAr} بقوة ${mergedCompanion.attackPower.toLocaleString('en-US')}`,
     };
   }
 

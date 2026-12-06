@@ -60,6 +60,10 @@ import {
   VARKON_BOSS_SOURCE_ID,
   VARKON_SHADOW_ID,
 } from '../world/shadows';
+import {
+  createDefaultRawCityLifeState,
+  normalizeRawCityLifeState,
+} from '../world/rawCityLifeData';
 
 export const CURRENT_SAVE_SCHEMA_VERSION = 5;
 
@@ -197,9 +201,20 @@ export function createDefaultCityConquestArmyUnits(): CityConquestArmyUnitState[
             : grp.station === 'towers'
               ? i % 2 === 0
                 ? -56
-                : 56
-              : 48;
-      const baseX = grp.station === 'towers' ? (i < 3 ? -56 : 56) : spread;
+                : 62
+              : 65;
+      const baseX =
+        grp.station === 'towers'
+          ? i % 2 === 0
+            ? i < 3
+              ? -56
+              : 56
+            : i < 3
+              ? -18
+              : 18
+          : grp.station === 'main_gate'
+            ? (i - (grp.count - 1) * 0.5) * 4.2
+            : spread;
       units.push({
         id: `cc-army-${grp.role}-${seq++}`,
         nameAr: `${grp.nameAr} ${i + 1}`,
@@ -299,6 +314,7 @@ export function createFreshSave(): SaveData {
     activeHomeId: 'default',
     masterGateGuardShadowIds: [null, null],
     cityConquest: createDefaultCityConquestState(),
+    rawCityLife: createDefaultRawCityLifeState(),
   };
 }
 
@@ -1270,6 +1286,7 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     parsed.astralTitanPortalUnlocked === true ||
     Array.isArray(parsed.ownedHouses) ||
     (parsed.cityConquest !== undefined && typeof parsed.cityConquest === 'object') ||
+    (parsed.rawCityLife !== undefined && typeof parsed.rawCityLife === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
   );
@@ -1496,6 +1513,7 @@ export function normalizeSaveData(
       return [g0, g1];
     })(),
     cityConquest: normalizeCityConquestState(parsed.cityConquest),
+    rawCityLife: normalizeRawCityLifeState(parsed.rawCityLife),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -1563,6 +1581,11 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.cityConquest?.palaceLevel ?? 1) <= 1 &&
     (save.cityConquest?.kingHp ?? CITY_CONQUEST_KING_MAX_HP) >= CITY_CONQUEST_KING_MAX_HP &&
     (save.cityConquest?.shadowAssignments?.length ?? 0) === 0 &&
+    (!save.rawCityLife ||
+      ((save.rawCityLife.totalTaxesCollected ?? 0) <= 0 &&
+        (save.rawCityLife.totalShopProfits ?? 0) <= 0 &&
+        (save.rawCityLife.treasuryCollectedByPlayer ?? 0) <= 0 &&
+        (save.rawCityLife.extraBuiltHouses ?? 0) <= 0)) &&
     (save.astralTitanClearCount ?? 0) === 0 &&
     (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
   );
@@ -1628,6 +1651,13 @@ export function computeSaveProgressScore(save: SaveData): number {
       (save.cityConquest.shadowAssignments?.length ?? 0) * 35
     : 0;
 
+  const rawCityLifeScore = save.rawCityLife
+    ? Math.min(save.rawCityLife.totalTaxesCollected ?? 0, 500_000) * 0.02 +
+      Math.min(save.rawCityLife.totalShopProfits ?? 0, 500_000) * 0.02 +
+      (save.rawCityLife.extraBuiltHouses ?? 0) * 350 +
+      Math.max(0, (save.rawCityLife.citizens?.length ?? 24) - 24) * 60
+    : 0;
+
   return (
     Math.max(0, level - 1) * 1000 +
     Math.min(xp, 500000) * 0.25 +
@@ -1641,6 +1671,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     bossScore +
     chestScore +
     cityConquestScore +
+    rawCityLifeScore +
     Math.min(save.playTimeSeconds ?? 0, 360000) * 0.5
   );
 }

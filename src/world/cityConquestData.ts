@@ -6,8 +6,9 @@ import {
   CityConquestTaxRate,
 } from '../types/game';
 
-export const CITY_CONQUEST_CENTER = { x: 1400, y: 0, z: 0 } as const;
+export const CITY_CONQUEST_CENTER = { x: 0, y: 0, z: 196 } as const;
 export const CITY_CONQUEST_HALF = 84;
+export const CITY_CONQUEST_WALL_HEIGHT = 8.4;
 export const CITY_CONQUEST_BOUNDS = {
   minX: CITY_CONQUEST_CENTER.x - CITY_CONQUEST_HALF,
   maxX: CITY_CONQUEST_CENTER.x + CITY_CONQUEST_HALF,
@@ -15,37 +16,43 @@ export const CITY_CONQUEST_BOUNDS = {
   maxZ: CITY_CONQUEST_CENTER.z + CITY_CONQUEST_HALF,
 } as const;
 
-// Portal placed in open promenade south of Old Damascus in RAW CITY (clear of Astral City at x=0,z=88)
-export const CITY_CONQUEST_SURFACE_PORTAL = new THREE.Vector3(-38, 0, 76);
-export const CITY_CONQUEST_SURFACE_BEACON = new THREE.Vector3(-38, 19, 76);
-export const CITY_CONQUEST_RETURN_SPAWN = new THREE.Vector3(-38, 0.14, 70.5);
+// Actual city interior perimeter + main gate forecourt threshold (z: 118..272, x: -76..76)
+export const CITY_CONQUEST_INSIDE_BOUNDS = {
+  minX: -76,
+  maxX: 76,
+  minZ: 118,
+  maxZ: 272,
+} as const;
 
-// Inside CITY CONQUEST right inside the grand South Gatehouse plaza
-export const CITY_CONQUEST_ENTRY_SPAWN = new THREE.Vector3(
-  CITY_CONQUEST_CENTER.x,
-  0.14,
-  CITY_CONQUEST_CENTER.z + 60,
-);
+// Main Gate directly faces RAW CITY South Gate (z = 69) across a 55m connecting Royal Highway
+export const CITY_CONQUEST_MAIN_GATE_WORLD = new THREE.Vector3(0, 0, 124);
+export const CITY_CONQUEST_SURFACE_PORTAL = new THREE.Vector3(0, 0, 124);
+export const CITY_CONQUEST_SURFACE_BEACON = new THREE.Vector3(0, 22, 124);
+export const CITY_CONQUEST_RETURN_SPAWN = new THREE.Vector3(0, 0.14, 62);
+
+// Fast-travel / entry spawn just inside CITY CONQUEST Main Gate facing South toward the Palace
+export const CITY_CONQUEST_ENTRY_SPAWN = new THREE.Vector3(0, 0.14, 134);
 
 // King's Sovereign Arena / Great Hall front
 export const CITY_CONQUEST_KING_HOME = { x: 0, z: -20 } as const;
 
+// CITY CONQUEST root is rotated 180° around Y so local +Z (Main Gate) faces world -Z (North toward RAW CITY)
 export function ccWorldX(lx: number): number {
-  return CITY_CONQUEST_CENTER.x + lx;
+  return CITY_CONQUEST_CENTER.x - lx;
 }
 
 export function ccWorldZ(lz: number): number {
-  return CITY_CONQUEST_CENTER.z + lz;
+  return CITY_CONQUEST_CENTER.z - lz;
 }
 
 export function ccWorldPos(lx: number, ly: number, lz: number, target = new THREE.Vector3()): THREE.Vector3 {
-  return target.set(CITY_CONQUEST_CENTER.x + lx, CITY_CONQUEST_CENTER.y + ly, CITY_CONQUEST_CENTER.z + lz);
+  return target.set(ccWorldX(lx), CITY_CONQUEST_CENTER.y + ly, ccWorldZ(lz));
 }
 
 export function worldToLocalCc(wx: number, wz: number): { x: number; z: number } {
   return {
-    x: Number((wx - CITY_CONQUEST_CENTER.x).toFixed(2)),
-    z: Number((wz - CITY_CONQUEST_CENTER.z).toFixed(2)),
+    x: Number((CITY_CONQUEST_CENTER.x - wx).toFixed(2)),
+    z: Number((CITY_CONQUEST_CENTER.z - wz).toFixed(2)),
   };
 }
 
@@ -74,7 +81,7 @@ export const CITY_CONQUEST_STATIONS: Record<CityConquestStationId, CityConquestS
   },
   north_wall: {
     id: 'north_wall',
-    nameAr: 'حماية السور الشمالي',
+    nameAr: 'حماية السور الخلفي',
     x: 0,
     z: -68,
     radius: 18,
@@ -86,7 +93,7 @@ export const CITY_CONQUEST_STATIONS: Record<CityConquestStationId, CityConquestS
   },
   south_wall: {
     id: 'south_wall',
-    nameAr: 'حماية السور الجنوبي',
+    nameAr: 'حماية السور الأمامي',
     x: 0,
     z: 66,
     radius: 18,
@@ -136,14 +143,14 @@ export const CITY_CONQUEST_STATIONS: Record<CityConquestStationId, CityConquestS
   },
   main_gate: {
     id: 'main_gate',
-    nameAr: 'حماية البوابة والمداخل',
+    nameAr: 'حماية البوابة والمدخل الرئيسي',
     x: 0,
-    z: 58,
+    z: 64,
     radius: 12,
     patrolPoints: [
-      { x: -8, z: 58 },
-      { x: 8, z: 58 },
-      { x: 0, z: 48 },
+      { x: -6, z: 67 },
+      { x: 6, z: 67 },
+      { x: 0, z: 58 },
     ],
   },
   plaza: {
@@ -215,7 +222,7 @@ export const PALACE_UPGRADE_TIERS: Record<1 | 2 | 3, PalaceUpgradeTierSpec> = {
     level: 2,
     titleAr: 'القصر الملكي المُعظّم · المستوى 2',
     subtitleAr: 'توسعة الأجنحة الجانبية ورفع القبة المذهّبة وتعزيز الجيش',
-    goldCost: 12_000,
+    goldCost: 18_000,
     woodCost: 400,
     stoneCost: 400,
     population: 2600,
@@ -233,7 +240,7 @@ export const PALACE_UPGRADE_TIERS: Record<1 | 2 | 3, PalaceUpgradeTierSpec> = {
     level: 3,
     titleAr: 'القصر الإمبراطوري الخالد · المستوى 3',
     subtitleAr: 'قمة المجد الملكي: مسلات ذهبية، تاج سماوي، وأقصى عائد اقتصادي',
-    goldCost: 30_000,
+    goldCost: 45_000,
     woodCost: 900,
     stoneCost: 900,
     population: 5000,

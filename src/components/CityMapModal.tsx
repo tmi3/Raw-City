@@ -25,29 +25,42 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
   onExitCityConquest,
   onClose,
 }) => {
-  const toSvgX = (val: number) => val + 88;
-  const toSvgY = (val: number) => val + 78;
+  const toSvgX = (val: number) => val + 90;
+  const toSvgY = (val: number) => val + 82;
 
   return (
     <div
       dir="rtl"
       className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#0b0a08]/88"
     >
-      <div className="w-full max-w-4xl bg-[#161310] border border-[#f5f0e8]/15 rounded-xl shadow-2xl overflow-hidden flex flex-col md:flex-row max-h-[92vh]">
+      <div className="w-full max-w-4xl bg-[#161310] border border-[#f5f0e8]/15 rounded-xl shadow-2xl overflow-y-auto md:overflow-hidden flex flex-col md:flex-row max-h-[92vh]">
         {/* Map SVG */}
-        <div className="p-6 flex-1 flex flex-col gap-3 border-b md:border-b-0 md:border-l border-[#f5f0e8]/10">
+        <div className="p-4 md:p-6 flex-1 flex flex-col gap-3 border-b md:border-b-0 md:border-l border-[#f5f0e8]/10">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#f5f0e8]">خريطة المدينة الخام</h2>
-              <p className="text-xs text-[#9e9484]">انقر على أي معلم أو متجر للانتقال إليه مباشرة</p>
+              <h2 className="font-display text-lg font-bold text-[#f5f0e8]">خريطة العالم المفتوح · RAW CITY و CITY CONQUEST</h2>
+              <p className="text-xs text-[#9e9484]">المدينتان متصلتان بطريق ملكي مباشر · انقر للانتقال السريع</p>
             </div>
             <span className="text-xs font-mono-tabular text-[#d4a359]">
               {hud.discoveredCount}/{hud.totalLandmarks} مكتشف
             </span>
           </div>
 
-          <div className="relative aspect-[180/184] w-full max-w-[420px] mx-auto bg-[#1e1a15] rounded-lg border border-[#f5f0e8]/10 overflow-hidden">
-            <svg viewBox="0 0 180 184" className="w-full h-full">
+          <div className="relative aspect-[184/366] w-full max-w-[195px] md:max-w-[265px] max-h-[40vh] md:max-h-[66vh] mx-auto bg-[#1e1a15] rounded-lg border border-[#f5f0e8]/10 overflow-hidden">
+            <svg viewBox="0 0 184 366" className="w-full h-full">
+              {/* RAW CITY Perimeter */}
+              <rect
+                x={toSvgX(-78)}
+                y={toSvgY(-76)}
+                width={168}
+                height={145}
+                fill="#201b16"
+                fillOpacity={0.35}
+                stroke="#f5f0e8"
+                strokeOpacity={0.18}
+                strokeWidth={0.8}
+              />
+
               {DISTRICTS.map((d) => (
                 <rect
                   key={d.id}
@@ -63,14 +76,79 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 />
               ))}
 
-              {/* Hama River Channel (x = 56..68) & Bridges (z = -28, +26) */}
-              <rect x={toSvgX(56)} y={0} width={12} height={184} fill="#255d6e" fillOpacity={0.85} />
+              {/* Hama River Channel (x = 56..68, z = -76..69) & Bridges (z = -28, +26) */}
+              <rect x={toSvgX(56)} y={toSvgY(-76)} width={12} height={145} fill="#255d6e" fillOpacity={0.85} />
               <rect x={toSvgX(54)} y={toSvgY(-31)} width={16} height={6} fill="#cbb999" />
               <rect x={toSvgX(54)} y={toSvgY(23)} width={16} height={6} fill="#cbb999" />
 
-              {/* Main Roads */}
-              <line x1={toSvgX(0)} y1={toSvgY(-72)} x2={toSvgX(0)} y2={toSvgY(86)} stroke="#49453e" strokeWidth={8} />
+              {/* Main RAW CITY Roads */}
+              <line x1={toSvgX(0)} y1={toSvgY(-72)} x2={toSvgX(0)} y2={toSvgY(69)} stroke="#49453e" strokeWidth={8} />
               <line x1={toSvgX(-34)} y1={toSvgY(-28)} x2={toSvgX(54)} y2={toSvgY(-28)} stroke="#49453e" strokeWidth={7} />
+
+              {/* Connecting Royal Highway between RAW CITY South Gate (z=69) and CITY CONQUEST Main Gate (z=124) */}
+              <rect x={toSvgX(-7)} y={toSvgY(69)} width={14} height={56} fill="#5e5446" />
+              <rect x={toSvgX(-1.6)} y={toSvgY(69)} width={3.2} height={56} fill="#991b1b" fillOpacity={0.9} />
+              <line x1={toSvgX(-7)} y1={toSvgY(69)} x2={toSvgX(-7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
+              <line x1={toSvgX(7)} y1={toSvgY(69)} x2={toSvgX(7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
+
+              {/* CITY CONQUEST Neighboring Walled Kingdom (x: -74..74, z: 124..268) */}
+              <rect
+                x={toSvgX(-74)}
+                y={toSvgY(124)}
+                width={148}
+                height={144}
+                rx={3}
+                fill={hud.cityConquest?.conquered ? '#0d2619' : '#261a10'}
+                fillOpacity={0.86}
+                stroke={hud.cityConquest?.conquered ? '#10b981' : '#f59e0b'}
+                strokeWidth={2.2}
+              />
+              {/* CITY CONQUEST Internal Boulevards */}
+              <rect x={toSvgX(-6)} y={toSvgY(124)} width={12} height={106} fill="#78350f" fillOpacity={0.75} />
+              <rect x={toSvgX(-64)} y={toSvgY(190)} width={128} height={12} fill="#78350f" fillOpacity={0.6} />
+              {/* Central Fountain Plaza */}
+              <circle cx={toSvgX(0)} cy={toSvgY(196)} r={10} fill="#0ea5e9" fillOpacity={0.35} stroke="#fbbf24" strokeWidth={0.9} />
+              {/* Royal Palace */}
+              <rect
+                x={toSvgX(-24)}
+                y={toSvgY(222)}
+                width={48}
+                height={34}
+                rx={2}
+                fill="#451a03"
+                stroke="#fbbf24"
+                strokeWidth={1.1}
+              />
+              <text
+                x={toSvgX(0)}
+                y={toSvgY(241)}
+                textAnchor="middle"
+                fontSize="5.2"
+                fill="#fde68a"
+                fontWeight="800"
+              >
+                القصر الملكي
+              </text>
+              {/* Fortress Corner & Gate Towers */}
+              {[
+                { x: -72, z: 126 },
+                { x: 72, z: 126 },
+                { x: -72, z: 266 },
+                { x: 72, z: 266 },
+                { x: -13, z: 124 },
+                { x: 13, z: 124 },
+              ].map((tw, idx) => (
+                <rect
+                  key={`cc-tower-${idx}`}
+                  x={toSvgX(tw.x) - 3.2}
+                  y={toSvgY(tw.z) - 3.2}
+                  width={6.4}
+                  height={6.4}
+                  fill="#fbbf24"
+                  stroke="#1c140b"
+                  strokeWidth={0.8}
+                />
+              ))}
 
               {/* Aleppo Citadel Plateau */}
               <rect
@@ -84,7 +162,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 strokeWidth={1.1}
               />
 
-              {/* Enterable Shops & Home */}
+              {/* Enterable Shops, Home & City Management Office */}
               {BUILDING_MAP_MARKERS.map((bm) => (
                 <g
                   key={bm.id}
@@ -92,10 +170,10 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                   onClick={() => onTeleportBuilding(bm)}
                 >
                   <rect
-                    x={toSvgX(bm.x) - 3.6}
-                    y={toSvgY(bm.z) - 3.6}
-                    width={7.2}
-                    height={7.2}
+                    x={toSvgX(bm.x) - (bm.kind === 'city_management_office' ? 4.4 : 3.6)}
+                    y={toSvgY(bm.z) - (bm.kind === 'city_management_office' ? 4.4 : 3.6)}
+                    width={bm.kind === 'city_management_office' ? 8.8 : 7.2}
+                    height={bm.kind === 'city_management_office' ? 8.8 : 7.2}
                     rx={1.5}
                     fill={
                       bm.kind === 'home'
@@ -104,11 +182,25 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                           ? '#a855f7'
                           : bm.kind === 'war_commander'
                             ? '#facc15'
-                            : '#69c6e8'
+                            : bm.kind === 'city_management_office'
+                              ? '#38bdf8'
+                              : '#69c6e8'
                     }
                     stroke="#161310"
                     strokeWidth={0.9}
                   />
+                  {bm.kind === 'city_management_office' && (
+                    <text
+                      x={toSvgX(bm.x)}
+                      y={toSvgY(bm.z) - 6.5}
+                      textAnchor="middle"
+                      fontSize="5"
+                      fill="#bae6fd"
+                      fontWeight="700"
+                    >
+                      إدارة المدينة
+                    </text>
+                  )}
                 </g>
               ))}
 
@@ -206,7 +298,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                       />
                     )}
                     <text
-                      x={toSvgX(lm.position.x)}
+                      x={isAstralEsplanade ? toSvgX(lm.position.x) - 8 : toSvgX(lm.position.x)}
                       y={toSvgY(lm.position.z) - (isAstralEsplanade ? 9.5 : 6.5)}
                       textAnchor="middle"
                       fontSize="5.2"
@@ -229,7 +321,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 );
               })}
 
-              {/* Royal City Conquest Surface Portal Marker */}
+              {/* Neighboring CITY CONQUEST Main Gate Marker */}
               <g
                 className="cursor-pointer"
                 onClick={() => onEnterCityConquest?.()}
@@ -254,9 +346,9 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 />
                 <text
                   x={toSvgX(CITY_CONQUEST_SURFACE_PORTAL.x)}
-                  y={toSvgY(CITY_CONQUEST_SURFACE_PORTAL.z) - 8.5}
+                  y={toSvgY(CITY_CONQUEST_SURFACE_PORTAL.z) + 12.5}
                   textAnchor="middle"
-                  fontSize="5"
+                  fontSize="5.4"
                   fill="#fde68a"
                   fontWeight="800"
                 >
@@ -274,8 +366,8 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
         </div>
 
         {/* Landmarks & Shops Directory */}
-        <div className="w-full md:w-80 flex flex-col">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[#f5f0e8]/10">
+        <div className="w-full md:w-80 flex flex-col min-h-0">
+          <div className="flex items-center justify-between px-5 py-3 md:py-4 border-b border-[#f5f0e8]/10 shrink-0">
             <span className="text-xs font-bold text-[#b8ae9e]">المتاجر والمعالم</span>
             <button
               onClick={onClose}
@@ -286,7 +378,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 max-h-[450px]">
+          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 max-h-[38vh] md:max-h-[540px]">
             {(onEnterCityConquest || onExitCityConquest) && (
               <button
                 type="button"
@@ -304,13 +396,13 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                   <div className="flex flex-col min-w-0">
                     <span className="text-xs font-extrabold text-[#fef3c7] truncate">
                       {hud.inCityConquest
-                        ? 'العودة إلى RAW CITY'
-                        : 'دخول مدينة الغزو · CITY CONQUEST'}
+                        ? 'انتقال سريع إلى RAW CITY'
+                        : 'انتقال سريع إلى CITY CONQUEST'}
                     </span>
                     <span className="text-[10px] text-[#fde68a]/80 truncate">
                       {hud.cityConquest?.conquered
                         ? 'مملوكة لك · تحكّم بالظلال والجيش'
-                        : 'مدينة ملكية فخمة · زعيم: 50,000,000 HP'}
+                        : 'مدينة مجاورة مسوّرة · زعيم: 50,000,000 HP'}
                     </span>
                   </div>
                 </div>
@@ -334,7 +426,9 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                           ? 'text-[#c084fc]'
                           : bm.kind === 'war_commander'
                             ? 'text-[#facc15]'
-                            : 'text-[#69c6e8]'
+                            : bm.kind === 'city_management_office'
+                              ? 'text-[#38bdf8]'
+                              : 'text-[#69c6e8]'
                     }`}
                   />
                   {bm.nameAr}
