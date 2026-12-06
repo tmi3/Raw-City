@@ -12,10 +12,14 @@ import {
   createSwordModelById,
   DAMASCUS_ROYAL_HOODIE_ID,
   DAMASCUS_SWORD_ID,
+  DARKNESS_HOODIE_ID,
+  DARKNESS_SWORD_ID,
   ASTRAL_TITAN_HOODIE_ID,
   ASTRAL_TITAN_SWORD_ID,
   DARKNESS_KING_HOODIE_ID,
   DARKNESS_KING_SWORD_ID,
+  DIMENSION_CUTTER_HOODIE_ID,
+  DIMENSION_CUTTER_SWORD_ID,
   EquipmentMaterialSet,
   GUARDIAN_CROWN_ID,
   GUARDIAN_HOODIE_ID,
@@ -23,13 +27,23 @@ import {
   GUARDIAN_SLAYER_SWORD_ID,
   GUARDIAN_SWORD_ID,
   INDIGO_SHIRT_ID,
+  INFINITY_HOODIE_ID,
+  INFINITY_SWORD_ID,
+  IRON_CHAIN_HOODIE_ID,
+  IRON_CHAIN_SWORD_ID,
+  KATANA_HOODIE_ID,
+  KATANA_SWORD_ID,
   LEATHER_BOOTS_ID,
   LINEN_SHIRT_ID,
   OBSIDIAN_PANTS_ID,
   ODO_SWORD_ID,
   OLIVE_PANTS_ID,
   PRO_HOODIE_ID,
+  RAGNA_SWORD_ID,
+  SASUKE_DEVELOPED_SWORD_ID,
   SASUKE_SWORD_ID,
+  SHADOW_HOODIE_ID,
+  SHADOW_SWORD_ID,
   SILK_TUNIC_ID,
   SWIFT_SHOES_ID,
   VOID_DESTROYER_SWORD_ID,
@@ -66,7 +80,15 @@ export type SwordSpecialAnimId =
   | 'abyssal-void-cleave'
   | 'darkness-king-combo'
   | 'odo-sovereign-slash'
-  | 'void-destroyer-cataclysm';
+  | 'void-destroyer-cataclysm'
+  | 'katana-iaido-slash'
+  | 'shadow-phantom-strike'
+  | 'darkness-abyss-rend'
+  | 'infinity-ten-slash'
+  | 'iron-chain-tempest'
+  | 'dimension-cutter-rift'
+  | 'sasuke-amaterasu-chidori'
+  | 'ragna-heaven-inversion';
 
 export interface CharacterAnimResult {
   footstep: boolean;
@@ -75,6 +97,7 @@ export interface CharacterAnimResult {
   comboStep: number;
   specialId: SwordSpecialAnimId | null;
   guardianStrikeIndex: 0 | 1 | 2 | 3 | 4;
+  specialMultiStrikeIndex: number;
   thunderStrikeTriggered: boolean;
 }
 
@@ -228,6 +251,7 @@ export class PlayerCharacter {
   private bufferedAttack = false;
   private hitCheckedThisSwing = false;
   private activeSpecial: SwordSpecialAnimId | null = null;
+  private infinityStrikeFired = [false, false, false, false, false, false, false, false, false, false];
 
   // Guardian Anime Combo state machine (4 synchronized strike hit windows)
   private isGuardianComboActive = false;
@@ -1800,7 +1824,15 @@ export class PlayerCharacter {
       ASTRAL_TITAN_SWORD_ID,
       ODO_SWORD_ID,
       VOID_DESTROYER_SWORD_ID,
+      KATANA_SWORD_ID,
+      SHADOW_SWORD_ID,
+      DARKNESS_SWORD_ID,
+      INFINITY_SWORD_ID,
+      IRON_CHAIN_SWORD_ID,
+      DIMENSION_CUTTER_SWORD_ID,
       SASUKE_SWORD_ID,
+      SASUKE_DEVELOPED_SWORD_ID,
+      RAGNA_SWORD_ID,
     ]) {
       const m = createSwordModelById(sId, equipMaterials, this.geometriesToDispose);
       m.visible = false;
@@ -2149,6 +2181,24 @@ export class PlayerCharacter {
     } else if (isGuardianHunterHoodie) {
       fabricMat = this.equipMaterials.guardianHunterFabric;
       ribMat = this.equipMaterials.guardianHunterRib;
+    } else if (hoodieId === KATANA_HOODIE_ID) {
+      fabricMat = this.equipMaterials.katanaHoodieFabric;
+      ribMat = this.equipMaterials.katanaHoodieRib;
+    } else if (hoodieId === SHADOW_HOODIE_ID) {
+      fabricMat = this.equipMaterials.shadowHoodieFabric;
+      ribMat = this.equipMaterials.shadowHoodieRib;
+    } else if (hoodieId === DARKNESS_HOODIE_ID) {
+      fabricMat = this.equipMaterials.darknessGatedHoodieFabric;
+      ribMat = this.equipMaterials.darknessGatedHoodieRib;
+    } else if (hoodieId === INFINITY_HOODIE_ID) {
+      fabricMat = this.equipMaterials.infinityHoodieFabric;
+      ribMat = this.equipMaterials.infinityHoodieRib;
+    } else if (hoodieId === IRON_CHAIN_HOODIE_ID) {
+      fabricMat = this.equipMaterials.ironChainHoodieFabric;
+      ribMat = this.equipMaterials.ironChainHoodieRib;
+    } else if (hoodieId === DIMENSION_CUTTER_HOODIE_ID) {
+      fabricMat = this.equipMaterials.dimensionHoodieFabric;
+      ribMat = this.equipMaterials.dimensionHoodieRib;
     } else if (shirtId === INDIGO_SHIRT_ID) {
       this.defaultHoodieMat.color.setHex(0x28394f);
       this.defaultRibMat.color.setHex(0x1b2636);
@@ -2195,6 +2245,34 @@ export class PlayerCharacter {
       this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xe879f9);
       this.auraGroundMat.color.setHex(0xa855f7);
       this.auraParticleMat.color.setHex(0xd8b4fe);
+    } else if (hoodieId === DIMENSION_CUTTER_HOODIE_ID) {
+      this.guardianAuraLight.color.setHex(0x22d3ee);
+      this.guardianAuraLight.intensity = 0.68;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0x22d3ee);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xf472b6);
+      this.auraGroundMat.color.setHex(0xe879f9);
+      this.auraParticleMat.color.setHex(0x67e8f9);
+    } else if (hoodieId === INFINITY_HOODIE_ID) {
+      this.guardianAuraLight.color.setHex(0x22d3ee);
+      this.guardianAuraLight.intensity = 0.58;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0x06b6d4);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xa5f3fc);
+      this.auraGroundMat.color.setHex(0x22d3ee);
+      this.auraParticleMat.color.setHex(0x67e8f9);
+    } else if (hoodieId === DARKNESS_HOODIE_ID) {
+      this.guardianAuraLight.color.setHex(0xe11d48);
+      this.guardianAuraLight.intensity = 0.56;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0xbe123c);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xfb7185);
+      this.auraGroundMat.color.setHex(0xe11d48);
+      this.auraParticleMat.color.setHex(0xfda4af);
+    } else if (hoodieId === SHADOW_HOODIE_ID) {
+      this.guardianAuraLight.color.setHex(0xa855f7);
+      this.guardianAuraLight.intensity = 0.5;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0x7e22ce);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xd8b4fe);
+      this.auraGroundMat.color.setHex(0xa855f7);
+      this.auraParticleMat.color.setHex(0xc084fc);
     } else if (isProHoodie) {
       this.guardianAuraLight.color.setHex(0xff5a18);
       this.guardianAuraLight.intensity = 0.56;
@@ -2270,7 +2348,13 @@ export class PlayerCharacter {
   }
 
   public getMaxComboSteps(): number {
-    return this.swordEquippedId === VOID_DESTROYER_SWORD_ID ? 2 : 3;
+    if (this.swordEquippedId === INFINITY_SWORD_ID) return 10;
+    if (this.swordEquippedId === IRON_CHAIN_SWORD_ID) return 4;
+    if (this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID) return 4;
+    if (this.swordEquippedId === RAGNA_SWORD_ID) return 4;
+    if (this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID) return 4;
+    if (this.swordEquippedId === VOID_DESTROYER_SWORD_ID) return 2;
+    return 3;
   }
 
   public triggerAttack(): { started: boolean; comboStep: number } {
@@ -2297,20 +2381,45 @@ export class PlayerCharacter {
 
   private startComboStep(step: number): void {
     const isVoid = this.swordEquippedId === VOID_DESTROYER_SWORD_ID;
+    const isInfinity = this.swordEquippedId === INFINITY_SWORD_ID;
+    const isIronChain = this.swordEquippedId === IRON_CHAIN_SWORD_ID;
+    const isDimensionCutter = this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID;
+    const isRagna = this.swordEquippedId === RAGNA_SWORD_ID;
+    const isSasukeDev = this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID;
     this.comboStep = step;
     this.isAttacking = true;
     this.activeSpecial = null;
     this.attackTimer = 0;
-    this.attackDuration = isVoid
-      ? step === 2
-        ? 0.48
-        : 0.38
-      : step === 3
-        ? 0.5
-        : 0.36;
+    this.attackDuration = isInfinity
+      ? step === 10
+        ? 0.38
+        : 0.26
+      : isRagna
+        ? step === 4
+          ? 0.42
+          : 0.29
+        : isSasukeDev
+          ? step === 4
+            ? 0.44
+            : 0.31
+          : isIronChain
+            ? step === 4
+              ? 0.56
+              : 0.42
+            : isDimensionCutter
+              ? step === 4
+                ? 0.5
+                : 0.38
+              : isVoid
+                ? step === 2
+                  ? 0.48
+                  : 0.38
+                : step === 3
+                  ? 0.5
+                  : 0.36;
     this.hitCheckedThisSwing = false;
     this.bufferedAttack = false;
-    this.comboResetTimer = 1.05;
+    this.comboResetTimer = isInfinity ? 1.45 : isIronChain || isDimensionCutter || isRagna || isSasukeDev ? 1.25 : 1.05;
   }
 
   public triggerSpecialAttack(abilityId: SwordSpecialAnimId): boolean {
@@ -2326,27 +2435,38 @@ export class PlayerCharacter {
     this.activeSpecial = abilityId;
     this.attackTimer = 0;
     this.attackDuration =
-      abilityId === 'brooks-fire-combo'
-        ? 1.55
-        : abilityId === 'darkness-king-combo'
-          ? 1.25
-          : abilityId === 'void-destroyer-cataclysm'
-            ? 1.2
-            : abilityId === 'odo-sovereign-slash'
-              ? 1.15
-              : abilityId === 'guardian-execution'
-            ? 1.05
-            : abilityId === 'jump-combo'
-              ? 0.95
-              : abilityId === 'seismic-lava-smash' || abilityId === 'abyssal-void-cleave'
-                ? 0.72
-                : abilityId === 'whirlwind'
-                  ? 0.62
-                  : abilityId === 'crimson-blood-slash' || abilityId === 'crescent-wave'
-                    ? 0.48
-                    : 0.4;
+      abilityId === 'infinity-ten-slash'
+        ? 1.65
+        : abilityId === 'brooks-fire-combo'
+          ? 1.55
+          : abilityId === 'darkness-king-combo'
+            ? 1.25
+            : abilityId === 'void-destroyer-cataclysm'
+              ? 1.2
+              : abilityId === 'odo-sovereign-slash' ||
+                  abilityId === 'iron-chain-tempest' ||
+                  abilityId === 'dimension-cutter-rift' ||
+                  abilityId === 'ragna-heaven-inversion'
+                ? 1.15
+                : abilityId === 'guardian-execution'
+                  ? 1.05
+                  : abilityId === 'jump-combo'
+                    ? 0.95
+                    : abilityId === 'darkness-abyss-rend' ||
+                        abilityId === 'sasuke-amaterasu-chidori'
+                      ? 0.78
+                      : abilityId === 'seismic-lava-smash' || abilityId === 'abyssal-void-cleave'
+                        ? 0.72
+                        : abilityId === 'whirlwind' || abilityId === 'shadow-phantom-strike'
+                          ? 0.62
+                          : abilityId === 'crimson-blood-slash' ||
+                              abilityId === 'crescent-wave' ||
+                              abilityId === 'katana-iaido-slash'
+                            ? 0.48
+                            : 0.4;
     this.hitCheckedThisSwing = false;
     this.brooksIgniteFired = false;
+    this.infinityStrikeFired.fill(false);
     this.bufferedAttack = false;
     this.comboStep = 0;
     return true;
@@ -2542,6 +2662,7 @@ export class PlayerCharacter {
     this.bufferedAttack = false;
     this.hitCheckedThisSwing = false;
     this.brooksIgniteFired = false;
+    this.infinityStrikeFired.fill(false);
     this.attackTimer = 0;
     this.comboStep = 0;
     this.comboResetTimer = 0;
@@ -2589,6 +2710,7 @@ export class PlayerCharacter {
     let triggeredComboStep = this.comboStep;
     let triggeredSpecialId = this.activeSpecial;
     let guardianStrikeIndex: 0 | 1 | 2 | 3 | 4 = 0;
+    let specialMultiStrikeIndex = 0;
     let thunderStrikeTriggered = false;
 
     this.idleTime += dt;
@@ -2903,21 +3025,31 @@ export class PlayerCharacter {
       }
     }
 
-    // Live Brooks Fire Sword, Darkness King Sword, ODO Sovereign Blade & Void Destroyer Sword animation
+    // Live Brooks Fire Sword, Darkness King Sword, ODO Sovereign Blade, Void Destroyer, Infinity, Shadow & Dimension Cutter animation
     const brooksSword = this.swordModels[BROOKS_SWORD_ID];
     const darknessSword = this.swordModels[DARKNESS_KING_SWORD_ID];
     const odoSword = this.swordModels[ODO_SWORD_ID];
     const voidSword = this.swordModels[VOID_DESTROYER_SWORD_ID];
+    const shadowSword = this.swordModels[SHADOW_SWORD_ID];
+    const infinitySword = this.swordModels[INFINITY_SWORD_ID];
+    const dimensionSword = this.swordModels[DIMENSION_CUTTER_SWORD_ID];
+    const ironChainSword = this.swordModels[IRON_CHAIN_SWORD_ID];
     const activeFlameSword =
-      voidSword && voidSword.visible
-        ? voidSword
-        : odoSword && odoSword.visible
-          ? odoSword
-          : darknessSword && darknessSword.visible
-            ? darknessSword
-            : brooksSword && brooksSword.visible
-              ? brooksSword
-              : null;
+      dimensionSword && dimensionSword.visible
+        ? dimensionSword
+        : infinitySword && infinitySword.visible
+          ? infinitySword
+          : shadowSword && shadowSword.visible
+            ? shadowSword
+            : voidSword && voidSword.visible
+              ? voidSword
+              : odoSword && odoSword.visible
+                ? odoSword
+                : darknessSword && darknessSword.visible
+                  ? darknessSword
+                  : brooksSword && brooksSword.visible
+                    ? brooksSword
+                    : null;
     if (activeFlameSword) {
       const odoHalo = activeFlameSword.userData.odoHaloRing as THREE.Mesh | undefined;
       if (odoHalo) {
@@ -3023,6 +3155,45 @@ export class PlayerCharacter {
       }
     }
 
+    // Dynamic articulated Iron Chain links & spiked iron flail head physics
+    if (ironChainSword && ironChainSword.visible) {
+      const chainJoints = ironChainSword.userData.chainJoints as THREE.Group[] | undefined;
+      const ironHead = ironChainSword.userData.ironHead as THREE.Group | undefined;
+      if (chainJoints && chainJoints.length > 0) {
+        const atkRatio = this.isAttacking
+          ? Math.min(1, this.attackTimer / Math.max(0.01, this.attackDuration))
+          : 0;
+        const whipForce = this.isAttacking ? Math.sin(atkRatio * Math.PI) : 0;
+        for (let ci = 0; ci < chainJoints.length; ci++) {
+          const joint = chainJoints[ci];
+          const normIdx = ci / chainJoints.length;
+          if (this.isAttacking) {
+            const wavePhase = atkRatio * Math.PI * 3.5 - normIdx * 1.4;
+            const bendX =
+              this.activeSpecial === 'iron-chain-tempest'
+                ? Math.cos(wavePhase) * 0.14 * whipForce
+                : (this.comboStep === 4 ? 0.18 : 0.08) * Math.sin(wavePhase) * whipForce;
+            const bendZ =
+              this.activeSpecial === 'iron-chain-tempest'
+                ? 0.08 * whipForce
+                : (this.comboStep % 2 === 0 ? -0.14 : 0.14) * Math.cos(wavePhase) * whipForce;
+            joint.rotation.x = THREE.MathUtils.damp(joint.rotation.x, bendX, 18, dt);
+            joint.rotation.z = THREE.MathUtils.damp(joint.rotation.z, bendZ, 18, dt);
+          } else {
+            const moveLag = THREE.MathUtils.clamp(horizontalSpeed * 0.04, 0, 0.24);
+            const swayX = (0.11 + moveLag * 0.45) * (1 - normIdx * 0.35) + Math.sin(this.idleTime * 2.4 - normIdx * 0.9) * 0.04;
+            const swayZ = Math.cos(this.idleTime * 1.9 - normIdx * 0.8) * 0.045;
+            joint.rotation.x = THREE.MathUtils.damp(joint.rotation.x, swayX, 10, dt);
+            joint.rotation.z = THREE.MathUtils.damp(joint.rotation.z, swayZ, 10, dt);
+          }
+        }
+        if (ironHead) {
+          ironHead.rotation.y += dt * (this.isAttacking ? 12.0 : 1.2);
+          ironHead.rotation.x = this.isAttacking ? Math.sin(this.idleTime * 18) * 0.25 : 0;
+        }
+      }
+    }
+
     if (!this.isAttacking && this.comboResetTimer > 0) {
       this.comboResetTimer -= dt;
       if (this.comboResetTimer <= 0) this.comboStep = 0;
@@ -3100,6 +3271,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex: 0,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered: false,
       };
     }
@@ -3142,6 +3314,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex: 0,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered: false,
       };
     }
@@ -3210,6 +3383,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex: 0,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered: false,
       };
     }
@@ -3301,6 +3475,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex: 0,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered: false,
       };
     }
@@ -3429,6 +3604,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered: false,
       };
     }
@@ -3500,6 +3676,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex: 0,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered,
       };
     }
@@ -3542,6 +3719,7 @@ export class PlayerCharacter {
         comboStep: 0,
         specialId: null,
         guardianStrikeIndex: 0,
+        specialMultiStrikeIndex: 0,
         thunderStrikeTriggered: false,
       };
     }
@@ -3829,7 +4007,9 @@ export class PlayerCharacter {
         this.activeSpecial !== 'brooks-fire-combo' &&
         this.activeSpecial !== 'darkness-king-combo' &&
         this.activeSpecial !== 'odo-sovereign-slash' &&
-        this.activeSpecial !== 'void-destroyer-cataclysm')
+        this.activeSpecial !== 'void-destroyer-cataclysm' &&
+        this.activeSpecial !== 'dimension-cutter-rift' &&
+        this.activeSpecial !== 'iron-chain-tempest')
     ) {
       this.rightHandSocket.rotation.x = THREE.MathUtils.damp(
         this.rightHandSocket.rotation.x,
@@ -3844,31 +4024,51 @@ export class PlayerCharacter {
       this.attackTimer += dt;
       const t = Math.min(1, this.attackTimer / this.attackDuration);
       const isVoidSword = this.swordEquippedId === VOID_DESTROYER_SWORD_ID;
-      const hitThreshold =
-        this.activeSpecial === 'brooks-fire-combo'
-          ? 0.72
-          : this.activeSpecial === 'darkness-king-combo' ||
-              this.activeSpecial === 'odo-sovereign-slash' ||
-              this.activeSpecial === 'void-destroyer-cataclysm'
-            ? 0.66
-            : this.activeSpecial === 'guardian-execution' ||
-                this.activeSpecial === 'jump-combo' ||
-                this.activeSpecial === 'seismic-lava-smash'
-              ? 0.62
-              : isVoidSword && this.comboStep === 2
-                ? 0.46
-                : 0.34;
+      const isInfinitySword = this.swordEquippedId === INFINITY_SWORD_ID;
+      const isIronChainSword = this.swordEquippedId === IRON_CHAIN_SWORD_ID;
+      const isDimensionCutterSword = this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID;
 
-      if (t >= hitThreshold && !this.hitCheckedThisSwing) {
-        this.hitCheckedThisSwing = true;
-        hitWindowTriggered = true;
-        triggeredComboStep = this.comboStep;
-        triggeredSpecialId = this.activeSpecial;
-        attackKind = this.activeSpecial
-          ? 'special'
-          : this.comboStep === this.getMaxComboSteps()
-            ? 'combo'
-            : 'normal';
+      if (this.activeSpecial === 'infinity-ten-slash') {
+        const thresholds = [0.08, 0.17, 0.26, 0.35, 0.44, 0.53, 0.62, 0.71, 0.80, 0.90];
+        for (let sIdx = 0; sIdx < thresholds.length; sIdx++) {
+          if (t >= thresholds[sIdx] && !this.infinityStrikeFired[sIdx]) {
+            this.infinityStrikeFired[sIdx] = true;
+            specialMultiStrikeIndex = sIdx + 1;
+            triggeredSpecialId = 'infinity-ten-slash';
+            attackKind = 'special';
+            break;
+          }
+        }
+      } else {
+        const hitThreshold =
+          this.activeSpecial === 'brooks-fire-combo'
+            ? 0.72
+            : this.activeSpecial === 'darkness-king-combo' ||
+                this.activeSpecial === 'odo-sovereign-slash' ||
+                this.activeSpecial === 'void-destroyer-cataclysm' ||
+                this.activeSpecial === 'dimension-cutter-rift' ||
+                this.activeSpecial === 'iron-chain-tempest'
+              ? 0.66
+              : this.activeSpecial === 'guardian-execution' ||
+                  this.activeSpecial === 'jump-combo' ||
+                  this.activeSpecial === 'seismic-lava-smash' ||
+                  this.activeSpecial === 'darkness-abyss-rend'
+                ? 0.62
+                : isVoidSword && this.comboStep === 2
+                  ? 0.46
+                  : 0.34;
+
+        if (t >= hitThreshold && !this.hitCheckedThisSwing) {
+          this.hitCheckedThisSwing = true;
+          hitWindowTriggered = true;
+          triggeredComboStep = this.comboStep;
+          triggeredSpecialId = this.activeSpecial;
+          attackKind = this.activeSpecial
+            ? 'special'
+            : this.comboStep === this.getMaxComboSteps()
+              ? 'combo'
+              : 'normal';
+        }
       }
 
       if (
@@ -4136,15 +4336,95 @@ export class PlayerCharacter {
         j.leftShoulder.rotation.set(-0.4, 0, 0.85);
         j.chest.rotation.y = 0.45;
         j.spine.rotation.x = 0.22;
+      } else if (this.activeSpecial === 'infinity-ten-slash') {
+        const beat = Math.min(9, Math.floor(t * 10));
+        const sub = (t * 10) % 1;
+        const dir = beat % 2 === 0 ? 1 : -1;
+        if (beat === 9) {
+          this.visualRoot.rotation.y = Math.min(1, sub * 1.4) * Math.PI * 2;
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.5, -0.2, sub), 0.25, 0.15);
+          j.rightElbow.rotation.x = -0.25;
+          j.spine.rotation.x = 0.35;
+        } else {
+          this.visualRoot.rotation.y = (beat % 3 === 2 ? 0.25 : -0.18) * dir;
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.8, -0.35, sub),
+            THREE.MathUtils.lerp(-0.9 * dir, 1.05 * dir, sub),
+            THREE.MathUtils.lerp(-0.7 * dir, 0.5 * dir, sub),
+          );
+          j.rightElbow.rotation.x = -0.32;
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.5 * dir, 0.6 * dir, sub);
+          j.spine.rotation.x = 0.22;
+        }
+      } else if (this.activeSpecial === 'iron-chain-tempest') {
+        const spin = Math.min(1, t / 0.68);
+        if (t < 0.68) {
+          this.visualRoot.rotation.y = spin * Math.PI * 4;
+          j.rightShoulder.rotation.set(-1.15, 0.4, -1.35);
+          j.rightElbow.rotation.x = -0.08;
+          this.rightHandSocket.rotation.x = Math.PI * 0.72;
+          j.leftShoulder.rotation.set(-0.55, 0, 0.9);
+          j.chest.rotation.y = 0.45;
+          j.spine.rotation.x = 0.2;
+        } else {
+          const p = (t - 0.68) / 0.32;
+          const slam = 1 - Math.pow(1 - Math.min(1, p * 1.5), 3);
+          this.visualRoot.rotation.y = 0;
+          j.spine.rotation.x = THREE.MathUtils.lerp(-0.18, 0.46, slam);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.4, -0.15, slam), 0.18, -0.12);
+          j.rightElbow.rotation.x = -0.1;
+          this.rightHandSocket.rotation.x = Math.PI * 0.92;
+        }
+      } else if (this.activeSpecial === 'dimension-cutter-rift') {
+        if (t < 0.28) {
+          const p = t / 0.28;
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 0.79, p);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.04, 0.28, p);
+          j.chest.rotation.y = THREE.MathUtils.lerp(0, -0.68, p);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.28, -1.35, p), -0.85 * p, -0.55);
+          j.rightElbow.rotation.x = -0.95;
+          this.rightHandSocket.rotation.x = Math.PI * 0.78;
+        } else if (t < 0.72) {
+          const p = (t - 0.28) / 0.44;
+          const ease = 1 - Math.pow(1 - p, 3);
+          this.visualRoot.rotation.y = THREE.MathUtils.lerp(0, Math.PI * 2, ease);
+          j.hips.position.y = THREE.MathUtils.lerp(0.79, 1.02, Math.sin(p * Math.PI));
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.68, 0.95, ease);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.35, -0.62, ease),
+            THREE.MathUtils.lerp(-0.85, 1.32, ease),
+            THREE.MathUtils.lerp(-0.55, 0.65, ease),
+          );
+          j.rightElbow.rotation.x = -0.12;
+          this.rightHandSocket.rotation.x = Math.PI * 0.95;
+          j.spine.rotation.x = 0.24;
+        } else {
+          const r = (t - 0.72) / 0.28;
+          this.visualRoot.rotation.y = 0;
+          j.hips.position.y = THREE.MathUtils.lerp(0.86, 0.93, r);
+          j.chest.rotation.y = THREE.MathUtils.lerp(0.95, 0, r);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.62, -0.28, r), 0, -0.18);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.12, -0.62, r);
+          this.rightHandSocket.rotation.x = THREE.MathUtils.lerp(Math.PI * 0.95, Math.PI * 0.44, r);
+        }
       } else if (
         this.activeSpecial === 'crescent-wave' ||
         this.activeSpecial === 'seismic-lava-smash' ||
         this.activeSpecial === 'crimson-blood-slash' ||
-        this.activeSpecial === 'abyssal-void-cleave'
+        this.activeSpecial === 'abyssal-void-cleave' ||
+        this.activeSpecial === 'katana-iaido-slash' ||
+        this.activeSpecial === 'shadow-phantom-strike' ||
+        this.activeSpecial === 'darkness-abyss-rend' ||
+        this.activeSpecial === 'sasuke-amaterasu-chidori' ||
+        this.activeSpecial === 'ragna-heaven-inversion'
       ) {
         if (t < 0.28) {
           const w = t / 0.28;
-          j.rightShoulder.rotation.set(-1.3 - (this.activeSpecial === 'seismic-lava-smash' ? 0.9 : 0) * w, -1.1 * w, -0.9 * w);
+          j.rightShoulder.rotation.set(
+            -1.3 - (this.activeSpecial === 'seismic-lava-smash' || this.activeSpecial === 'darkness-abyss-rend' ? 0.9 : 0) * w,
+            -1.1 * w,
+            -0.9 * w,
+          );
           j.rightElbow.rotation.x = -0.45;
           j.chest.rotation.y = -0.6 * w;
         } else {
@@ -4165,6 +4445,106 @@ export class PlayerCharacter {
         j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.65, -0.05, p);
         j.spine.rotation.x = 0.28 * p;
         j.chest.rotation.y = -0.25 * p;
+      } else if (isInfinitySword) {
+        // Infinity Sword 10-hit consecutive combo choreography
+        const step = this.comboStep;
+        const dir = step % 2 === 0 ? -1 : 1;
+        if (step === 10) {
+          this.visualRoot.rotation.y = Math.min(1, t * 1.3) * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 1.05, Math.sin(t * Math.PI));
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.5, -0.15, t), 0.2 * t, 0.14 * t);
+          j.rightElbow.rotation.x = -0.18;
+          j.spine.rotation.x = THREE.MathUtils.lerp(-0.15, 0.36, t);
+        } else if (step === 5 || step === 8) {
+          // Rapid forward piercing thrust
+          const p = Math.sin(t * Math.PI);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.35, -1.55, p), 0.08 * dir, -0.12);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.65, -0.06, p);
+          j.chest.rotation.y = -0.32 * p * dir;
+          j.spine.rotation.x = 0.24 * p;
+        } else {
+          // High-speed alternating diagonal/horizontal slashes
+          const tilt = ((step % 3) - 1) * 0.34;
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.45), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.75 + tilt, -0.38 - tilt, ease),
+            THREE.MathUtils.lerp(-0.75 * dir, 0.98 * dir, ease),
+            THREE.MathUtils.lerp(-0.65 * dir, 0.48 * dir, ease),
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.85, -0.16, ease);
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.42 * dir, 0.56 * dir, ease);
+          j.spine.rotation.x = 0.16;
+        }
+      } else if (isIronChainSword) {
+        // Iron Chain 4-step varied combat style & linked whip combos
+        const step = this.comboStep;
+        if (step === 1) {
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.4), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.65, -0.45, ease),
+            THREE.MathUtils.lerp(-0.8, 0.95, ease),
+            THREE.MathUtils.lerp(-0.7, 0.45, ease),
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.7, -0.08, ease);
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.45, 0.65, ease);
+        } else if (step === 2) {
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.4), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.1, -0.8, ease),
+            THREE.MathUtils.lerp(0.95, -1.05, ease),
+            THREE.MathUtils.lerp(0.45, -0.85, ease),
+          );
+          j.rightElbow.rotation.x = -0.1;
+          j.chest.rotation.y = THREE.MathUtils.lerp(0.65, -0.72, ease);
+        } else if (step === 3) {
+          // Rising hooked chain uppercut pull
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.35), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(0.25, -2.15, ease),
+            THREE.MathUtils.lerp(-0.3, 0.4, ease),
+            -0.24,
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.3, -0.55, ease);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.28, -0.18, ease);
+        } else {
+          // Step 4: Overhead Iron Head Crusher Slam
+          if (t < 0.36) {
+            const w = t / 0.36;
+            j.hips.position.y = THREE.MathUtils.lerp(0.93, 1.12, w);
+            j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.4, -2.75, w), 0, -0.2);
+            j.rightElbow.rotation.x = -0.35;
+            j.spine.rotation.x = -0.2 * w;
+          } else {
+            const s = (t - 0.36) / 0.64;
+            const slam = 1 - Math.pow(1 - Math.min(1, s * 1.5), 3);
+            j.hips.position.y = THREE.MathUtils.lerp(1.12, 0.82, slam);
+            j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.75, -0.1, slam), 0.16 * slam, 0.12 * slam);
+            j.rightElbow.rotation.x = -0.08;
+            j.spine.rotation.x = THREE.MathUtils.lerp(-0.2, 0.44, slam);
+          }
+        }
+      } else if (isDimensionCutterSword) {
+        // Dimension Cutter 4-step spatial cleave combo
+        const step = this.comboStep;
+        const dir = step % 2 === 0 ? -1 : 1;
+        if (step === 4) {
+          const spin = Math.min(1, t / 0.72);
+          this.visualRoot.rotation.y = spin * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 1.04, Math.sin(t * Math.PI));
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.65, -0.22, t), 0.35 * t, 0.25 * t);
+          j.rightElbow.rotation.x = -0.12;
+          j.spine.rotation.x = THREE.MathUtils.lerp(-0.18, 0.38, t);
+        } else {
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.4), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.68, -0.36, ease),
+            THREE.MathUtils.lerp(-0.82 * dir, 1.08 * dir, ease),
+            THREE.MathUtils.lerp(-0.68 * dir, 0.52 * dir, ease),
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.78, -0.14, ease);
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.46 * dir, 0.64 * dir, ease);
+          j.spine.rotation.x = 0.18;
+        }
       } else if (isVoidSword && this.comboStep === 1) {
         // Void Destroyer Unique Combo 1: Low-stance inverted Void Rift Cross-Slash
         if (t < 0.26) {
@@ -4291,7 +4671,14 @@ export class PlayerCharacter {
       }
 
       if ((!this.activeSpecial && this.bufferedAttack && t >= 0.88) || t >= 1) {
-        if (this.activeSpecial === 'whirlwind') {
+        if (
+          this.activeSpecial === 'whirlwind' ||
+          this.activeSpecial === 'infinity-ten-slash' ||
+          this.activeSpecial === 'iron-chain-tempest' ||
+          this.activeSpecial === 'dimension-cutter-rift' ||
+          this.swordEquippedId === INFINITY_SWORD_ID ||
+          this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID
+        ) {
           this.visualRoot.rotation.y = 0;
         }
         this.isAttacking = false;
@@ -4323,6 +4710,7 @@ export class PlayerCharacter {
       comboStep: triggeredComboStep,
       specialId: triggeredSpecialId,
       guardianStrikeIndex,
+      specialMultiStrikeIndex,
       thunderStrikeTriggered,
     };
   }

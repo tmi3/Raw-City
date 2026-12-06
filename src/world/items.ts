@@ -79,6 +79,136 @@ export const VOID_DESTROYER_SWORD_UPGRADE_REQUIREMENTS = [
   { targetLevel: 5, coins: 180000, shards: 70 },
 ] as const;
 
+// Level-Gated Progression Shop Swords
+export const KATANA_SWORD_ID = 'katana-sword';
+export const SHADOW_SWORD_ID = 'shadow-sword';
+export const DARKNESS_SWORD_ID = 'darkness-sword';
+export const INFINITY_SWORD_ID = 'infinity-sword';
+export const IRON_CHAIN_SWORD_ID = 'iron-chain-sword';
+export const DIMENSION_CUTTER_SWORD_ID = 'dimension-cutter-sword';
+
+export interface LevelGatedSwordUpgradeSpec {
+  requiredLevel: number;
+  buyPrice: number;
+  damageByLevel: readonly number[];
+  upgradeCoinCosts: readonly number[];
+}
+
+export const LEVEL_GATED_SWORD_SPECS: Record<string, LevelGatedSwordUpgradeSpec> = {
+  [KATANA_SWORD_ID]: {
+    requiredLevel: 10,
+    buyPrice: 20_000,
+    damageByLevel: [8_000, 9_500, 11_200, 13_000, 15_000, 17_500],
+    upgradeCoinCosts: [6_000, 10_000, 16_000, 24_000, 35_000],
+  },
+  [SHADOW_SWORD_ID]: {
+    requiredLevel: 15,
+    buyPrice: 150_000,
+    damageByLevel: [25_000, 29_000, 33_500, 38_500, 44_000, 50_000],
+    upgradeCoinCosts: [22_000, 36_000, 54_000, 78_000, 110_000],
+  },
+  [DARKNESS_SWORD_ID]: {
+    requiredLevel: 18,
+    buyPrice: 500_000,
+    damageByLevel: [40_000, 46_500, 54_000, 62_000, 71_000, 81_000],
+    upgradeCoinCosts: [45_000, 75_000, 115_000, 165_000, 230_000],
+  },
+  [INFINITY_SWORD_ID]: {
+    requiredLevel: 20,
+    buyPrice: 1_500_000,
+    damageByLevel: [70_000, 82_000, 95_000, 110_000, 126_000, 145_000],
+    upgradeCoinCosts: [90_000, 145_000, 220_000, 320_000, 450_000],
+  },
+  [IRON_CHAIN_SWORD_ID]: {
+    requiredLevel: 25,
+    buyPrice: 2_000_000,
+    damageByLevel: [150_000, 175_000, 202_000, 232_000, 265_000, 300_000],
+    upgradeCoinCosts: [140_000, 225_000, 340_000, 480_000, 650_000],
+  },
+  [DIMENSION_CUTTER_SWORD_ID]: {
+    requiredLevel: 30,
+    buyPrice: 5_000_000,
+    damageByLevel: [300_000, 345_000, 395_000, 450_000, 515_000, 590_000],
+    upgradeCoinCosts: [260_000, 420_000, 620_000, 880_000, 1_200_000],
+  },
+};
+
+export function getLevelGatedSwordSpec(id: string): LevelGatedSwordUpgradeSpec | undefined {
+  return LEVEL_GATED_SWORD_SPECS[id];
+}
+
+// Level-Gated Progression Shop Hoodies
+export const KATANA_HOODIE_ID = 'katana-hoodie';
+export const SHADOW_HOODIE_ID = 'shadow-hoodie';
+export const DARKNESS_HOODIE_ID = 'darkness-hoodie';
+export const INFINITY_HOODIE_ID = 'infinity-hoodie';
+export const IRON_CHAIN_HOODIE_ID = 'iron-chain-hoodie';
+export const DIMENSION_CUTTER_HOODIE_ID = 'dimension-cutter-hoodie';
+
+export interface LevelGatedHoodieSpec {
+  requiredLevel: number;
+  buyPrice: number;
+  bonusHp: number;
+  baseDefense: number;
+  defensePerLevel: number;
+  upgradeCoinCosts: readonly number[];
+}
+
+export const LEVEL_GATED_HOODIE_SPECS: Record<string, LevelGatedHoodieSpec> = {
+  [KATANA_HOODIE_ID]: {
+    requiredLevel: 10,
+    buyPrice: 10_000,
+    bonusHp: 200,
+    baseDefense: 22,
+    defensePerLevel: 5,
+    upgradeCoinCosts: [4_000, 7_500, 12_000, 18_000, 26_000],
+  },
+  [SHADOW_HOODIE_ID]: {
+    requiredLevel: 15,
+    buyPrice: 50_000,
+    bonusHp: 1_000,
+    baseDefense: 34,
+    defensePerLevel: 8,
+    upgradeCoinCosts: [14_000, 24_000, 38_000, 56_000, 80_000],
+  },
+  [DARKNESS_HOODIE_ID]: {
+    requiredLevel: 18,
+    buyPrice: 250_000,
+    bonusHp: 2_000,
+    baseDefense: 52,
+    defensePerLevel: 12,
+    upgradeCoinCosts: [32_000, 55_000, 85_000, 125_000, 175_000],
+  },
+  [INFINITY_HOODIE_ID]: {
+    requiredLevel: 20,
+    buyPrice: 350_000,
+    bonusHp: 3_250,
+    baseDefense: 74,
+    defensePerLevel: 16,
+    upgradeCoinCosts: [60_000, 100_000, 155_000, 225_000, 315_000],
+  },
+  [IRON_CHAIN_HOODIE_ID]: {
+    requiredLevel: 25,
+    buyPrice: 500_000,
+    bonusHp: 4_000,
+    baseDefense: 98,
+    defensePerLevel: 20,
+    upgradeCoinCosts: [95_000, 160_000, 240_000, 345_000, 480_000],
+  },
+  [DIMENSION_CUTTER_HOODIE_ID]: {
+    requiredLevel: 30,
+    buyPrice: 1_000_000,
+    bonusHp: 6_800,
+    baseDefense: 135,
+    defensePerLevel: 28,
+    upgradeCoinCosts: [175_000, 285_000, 420_000, 600_000, 840_000],
+  },
+};
+
+export function getLevelGatedHoodieSpec(id: string): LevelGatedHoodieSpec | undefined {
+  return LEVEL_GATED_HOODIE_SPECS[id];
+}
+
 // Clothing Store: Shirts
 export const LINEN_SHIRT_ID = 'linen-damascus-shirt';
 export const INDIGO_SHIRT_ID = 'indigo-artisan-shirt';
@@ -102,9 +232,45 @@ export const QAMAR_DRINK_ID = 'qamar-al-din';
 export const JASMINE_TEA_ID = 'jasmine-tea';
 export const KUNAFA_ID = 'kunafa-nabulsia';
 
-// Sasuke Boss Drop Items
+// Sasuke Boss Drop & Shop Items
 export const SASUKE_SWORD_ID = 'sasuke-sword';
+export const SASUKE_DEVELOPED_SWORD_ID = 'sasuke-developed-sword';
 export const SHARINGAN_EYE_ID = 'sharingan-eye';
+export const RINNEGAN_EYE_ID = 'rinnegan-eye';
+
+export const SASUKE_SWORD_DAMAGE_BY_LEVEL = [1500, 2200, 3100, 4200] as const;
+export const SASUKE_SWORD_UPGRADE_COSTS = [100_000, 200_000, 350_000] as const;
+export const SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL = [95_000, 125_000, 160_000, 200_000] as const;
+export const SASUKE_DEVELOPED_SWORD_UPGRADE_COSTS = [500_000, 750_000, 1_100_000] as const;
+
+// RAGNA Boss Legendary Drops
+export const RAGNA_SWORD_ID = 'ragna-sword';
+export const RAGNA_TOKEN_ID = 'ragna-token';
+export const RAGNA_SWORD_DAMAGE_BY_LEVEL = [
+  600_000,
+  750_000,
+  920_000,
+  1_120_000,
+  1_350_000,
+  1_650_000,
+] as const;
+export const RAGNA_SWORD_UPGRADE_COSTS = [
+  500_000,
+  750_000,
+  1_000_000,
+  1_500_000,
+  2_000_000,
+] as const;
+
+export function getEffectiveSwordDamage(item: GameItem | null | undefined): number {
+  if (!item) return 0;
+  const base = Math.max(0, item.stats?.damage ?? 0);
+  const mult =
+    typeof item.powerMultiplier === 'number' && Number.isFinite(item.powerMultiplier)
+      ? Math.max(1, item.powerMultiplier)
+      : 1;
+  return Math.round(base * mult);
+}
 
 // =========================================================================
 // HOODIES
@@ -340,6 +506,11 @@ export const ASTRAL_TITAN_HOODIE_ITEM: GameItem = {
  * level, upgraded defense, speed bonus, quantity, and sell value.
  */
 export function normalizeSavedItem(item: GameItem): GameItem {
+  const mult =
+    typeof item.powerMultiplier === 'number' && Number.isFinite(item.powerMultiplier) && item.powerMultiplier > 1
+      ? item.powerMultiplier
+      : undefined;
+
   if (item.id === VOID_DESTROYER_SWORD_ID) {
     const clampedLevel = Math.max(
       0,
@@ -370,6 +541,7 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       quantity: 1,
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL.length - 1,
+      powerMultiplier: mult,
     };
   }
   if (item.id === ODO_SWORD_ID) {
@@ -396,10 +568,137 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: ODO_SWORD_DAMAGE_BY_LEVEL.length - 1,
+      powerMultiplier: mult,
+    };
+  }
+  if (item.id === SASUKE_SWORD_ID) {
+    const maxLevel = SASUKE_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...SASUKE_SWORD_ITEM,
+      ...item,
+      name: SASUKE_SWORD_ITEM.name,
+      nameAr: SASUKE_SWORD_ITEM.nameAr,
+      description: SASUKE_SWORD_ITEM.description,
+      descriptionAr: SASUKE_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...SASUKE_SWORD_ITEM.stats,
+        damage: SASUKE_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? SASUKE_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: SASUKE_SWORD_ITEM.specialAbility
+        ? { ...SASUKE_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      powerMultiplier: mult,
+    };
+  }
+  if (item.id === SASUKE_DEVELOPED_SWORD_ID) {
+    const maxLevel = SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...SASUKE_DEVELOPED_SWORD_ITEM,
+      ...item,
+      name: SASUKE_DEVELOPED_SWORD_ITEM.name,
+      nameAr: SASUKE_DEVELOPED_SWORD_ITEM.nameAr,
+      description: SASUKE_DEVELOPED_SWORD_ITEM.description,
+      descriptionAr: SASUKE_DEVELOPED_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...SASUKE_DEVELOPED_SWORD_ITEM.stats,
+        damage:
+          SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ??
+          SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: SASUKE_DEVELOPED_SWORD_ITEM.specialAbility
+        ? { ...SASUKE_DEVELOPED_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      powerMultiplier: mult,
+    };
+  }
+  if (item.id === RAGNA_SWORD_ID) {
+    const maxLevel = RAGNA_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...RAGNA_SWORD_ITEM,
+      ...item,
+      name: RAGNA_SWORD_ITEM.name,
+      nameAr: RAGNA_SWORD_ITEM.nameAr,
+      description: RAGNA_SWORD_ITEM.description,
+      descriptionAr: RAGNA_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...RAGNA_SWORD_ITEM.stats,
+        damage: RAGNA_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? RAGNA_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: RAGNA_SWORD_ITEM.specialAbility
+        ? { ...RAGNA_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      powerMultiplier: mult,
+    };
+  }
+  const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
+  const gatedCatalog = ITEM_CATALOG[item.id];
+  if (gatedSpec && gatedCatalog) {
+    const maxLevel = gatedSpec.damageByLevel.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...gatedCatalog,
+      ...item,
+      name: gatedCatalog.name,
+      nameAr: gatedCatalog.nameAr,
+      rarity: gatedCatalog.rarity,
+      rarityAr: gatedCatalog.rarityAr,
+      description: gatedCatalog.description,
+      descriptionAr: gatedCatalog.descriptionAr,
+      stats: {
+        ...gatedCatalog.stats,
+        damage: gatedSpec.damageByLevel[clampedLevel] ?? gatedSpec.damageByLevel[0],
+      },
+      specialAbility: gatedCatalog.specialAbility
+        ? { ...gatedCatalog.specialAbility }
+        : null,
+      buyPrice: gatedSpec.buyPrice,
+      requiredLevel: gatedSpec.requiredLevel,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      powerMultiplier: mult,
+    };
+  }
+  const gatedHoodieSpec = LEVEL_GATED_HOODIE_SPECS[item.id];
+  if (gatedHoodieSpec && gatedCatalog) {
+    const maxLevel = gatedHoodieSpec.upgradeCoinCosts.length;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...gatedCatalog,
+      ...item,
+      name: gatedCatalog.name,
+      nameAr: gatedCatalog.nameAr,
+      rarity: gatedCatalog.rarity,
+      rarityAr: gatedCatalog.rarityAr,
+      description: gatedCatalog.description,
+      descriptionAr: gatedCatalog.descriptionAr,
+      stats: {
+        ...gatedCatalog.stats,
+        bonusHp: gatedHoodieSpec.bonusHp,
+        defense: gatedHoodieSpec.baseDefense + clampedLevel * gatedHoodieSpec.defensePerLevel,
+      },
+      specialAbility: null,
+      buyPrice: gatedHoodieSpec.buyPrice,
+      requiredLevel: gatedHoodieSpec.requiredLevel,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
     };
   }
   if (item.id !== DARKNESS_KING_HOODIE_ID) {
-    return { ...item };
+    return { ...item, ...(mult ? { powerMultiplier: mult } : {}) };
   }
   const upgradeLevel = Math.max(0, Math.floor(item.upgradeLevel ?? 0));
   const preservedDefense =
@@ -1199,6 +1498,199 @@ export const VOID_DESTROYER_SWORD_ITEM: GameItem = {
   maxUpgradeLevel: VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL.length - 1,
 };
 
+export const KATANA_SWORD_ITEM: GameItem = {
+  id: KATANA_SWORD_ID,
+  name: 'KATANA',
+  nameAr: 'سيف الكاتانا (KATANA)',
+  rarity: 'Rare',
+  rarityAr: 'نادر · مستوى 10',
+  category: 'sword',
+  description:
+    'Razor-balanced Damascus-tempered steel katana forged for agile dualists. Unlocks at Level 10 with 8,000 base damage and an Iaido dash slash.',
+  descriptionAr:
+    'سيف كاتانا حاد ومتوازن بتقنية الطيّ الفولاذي، يفتح عند المستوى 10 بضرر أساسي 8,000 وضربة إيايدو سريعة وقابلة للتطوير.',
+  stats: {
+    damage: 8_000,
+    attackSpeed: 1.38,
+    speedBonusPct: 6,
+    weightKg: 1.05,
+  },
+  specialAbility: {
+    id: 'katana-iaido-slash',
+    nameAr: 'قاطعة الإيايدو الخاطفة',
+    descriptionAr: 'سحب سريع للنصل متبوع بقطع مزدوج يخترق الخصوم بدقة عالية.',
+    cooldownSec: 6,
+    damageMultiplier: 1.65,
+  },
+  buyPrice: 20_000,
+  sellPrice: 7_500,
+  requiredLevel: 10,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const SHADOW_SWORD_ITEM: GameItem = {
+  id: SHADOW_SWORD_ID,
+  name: 'SHADOW SWORD',
+  nameAr: 'سيف الظل (SHADOW SWORD)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مستوى 15',
+  category: 'sword',
+  description:
+    'Phantom black-violet shadow blade tempered in umbral smoke. Unlocks at Level 15 with 25,000 base damage and a shadowy phantom strike.',
+  descriptionAr:
+    'نصل الظل الأسود المشبع بدخان الأطياف والبرق البنفسجي، يفتح عند المستوى 15 بضرر أساسي 25,000 وهجوم طيفي سريع.',
+  stats: {
+    damage: 25_000,
+    attackSpeed: 1.44,
+    speedBonusPct: 10,
+    weightKg: 1.15,
+  },
+  specialAbility: {
+    id: 'shadow-phantom-strike',
+    nameAr: 'وثبة الظل الشبحية',
+    descriptionAr: 'اندفاع ظلامي صامت يطلق قاطعة شبحية تضاعف الضرر حول الهدف.',
+    cooldownSec: 7,
+    damageMultiplier: 1.8,
+  },
+  buyPrice: 150_000,
+  sellPrice: 55_000,
+  requiredLevel: 15,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const DARKNESS_SWORD_ITEM: GameItem = {
+  id: DARKNESS_SWORD_ID,
+  name: 'DARKNESS SWORD',
+  nameAr: 'سيف الظلام (DARKNESS SWORD)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مستوى 18',
+  category: 'sword',
+  description:
+    'Obsidian abyssal greatsword pulsing with dark crimson-violet energy. Unlocks at Level 18 with 40,000 base damage and Abyssal Rend.',
+  descriptionAr:
+    'سيف الظلام الثقيل المصقول من حجر الأوبسيديان بطاقة قرمزية وبنفسجية متفجرة، يفتح عند المستوى 18 بضرر أساسي 40,000.',
+  stats: {
+    damage: 40_000,
+    attackSpeed: 1.36,
+    swordDamagePct: 10,
+    weightKg: 1.35,
+  },
+  specialAbility: {
+    id: 'darkness-abyss-rend',
+    nameAr: 'تمزيق الهاوية المظلم',
+    descriptionAr: 'شقّ ظلامي عميق يطلق موجة صدمة بنفسجية قرمزية تكتسح الأعداء.',
+    cooldownSec: 7.5,
+    damageMultiplier: 1.9,
+  },
+  buyPrice: 500_000,
+  sellPrice: 185_000,
+  requiredLevel: 18,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const INFINITY_SWORD_ITEM: GameItem = {
+  id: INFINITY_SWORD_ID,
+  name: 'INFINITY SWORD',
+  nameAr: 'سيف اللانهاية (INFINITY SWORD)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مستوى 20',
+  category: 'sword',
+  description:
+    'Celestial prism blade harnessing endless energy. Unlocks at Level 20 with 70,000 base damage and an unbroken 10-hit consecutive combo.',
+  descriptionAr:
+    'سيف اللانهاية السماوي المضاء بحلقات الطاقة الأبدية، يفتح عند المستوى 20 بضرر أساسي 70,000 وكومبو متواصل من 10 ضربات متتالية.',
+  stats: {
+    damage: 70_000,
+    attackSpeed: 1.56,
+    speedBonusPct: 16,
+    weightKg: 1.25,
+  },
+  specialAbility: {
+    id: 'infinity-ten-slash',
+    nameAr: 'سلسلة اللانهاية (10 ضربات)',
+    descriptionAr: 'يُطلق 10 ضربات متتالية خاطفة دون توقف تُنهي الخصوم بموجة طاقة لا متناهية.',
+    cooldownSec: 8,
+    damageMultiplier: 0.45,
+  },
+  buyPrice: 1_500_000,
+  sellPrice: 550_000,
+  requiredLevel: 20,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const IRON_CHAIN_SWORD_ITEM: GameItem = {
+  id: IRON_CHAIN_SWORD_ID,
+  name: 'IRON CHAIN',
+  nameAr: 'السلسلة الحديدية (IRON CHAIN)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مستوى 25',
+  category: 'sword',
+  description:
+    'Heavy articulated iron war-chain tipped with a spiked iron flail head. Unlocks at Level 25 with 150,000 base damage and extended sweeping chain combos.',
+  descriptionAr:
+    'سلسلة حديدية طويلة مفصلية تنتهي برأس حديدي مسنن، تفتح عند المستوى 25 بضرر أساسي 150,000 وأسلوب قتال واسع المدى بكومبو مترابط من 4 حركات.',
+  stats: {
+    damage: 150_000,
+    attackSpeed: 1.38,
+    speedBonusPct: 14,
+    weightKg: 1.75,
+  },
+  specialAbility: {
+    id: 'iron-chain-tempest',
+    nameAr: 'إعصار السلسلة الحديدية',
+    descriptionAr: 'تدوير السلسلة الحديدية بزاوية 360 درجة متبوعاً بسحق أرضي واسع المدى.',
+    cooldownSec: 8.5,
+    damageMultiplier: 2.2,
+  },
+  buyPrice: 2_000_000,
+  sellPrice: 750_000,
+  requiredLevel: 25,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const DIMENSION_CUTTER_SWORD_ITEM: GameItem = {
+  id: DIMENSION_CUTTER_SWORD_ID,
+  name: 'DIMENSION CUTTER',
+  nameAr: 'قاطع الأبعاد (DIMENSION CUTTER)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · مستوى 30',
+  category: 'sword',
+  description:
+    'Mythic spatial-rift blade forged beyond reality. Unlocks at Level 30 with 300,000 base damage and a spatial-splitting combo without harming the wielder.',
+  descriptionAr:
+    'نصل قاطع الأبعاد الأسطوري، يفتح عند المستوى 30 بضرر أساسي 300,000 وكومبو خاص يشق الفضاء ويقسم الهدف مكانياً دون أي ضرر على اللاعب.',
+  stats: {
+    damage: 300_000,
+    attackSpeed: 1.54,
+    speedBonusPct: 24,
+    swordDamagePct: 18,
+    weightKg: 1.4,
+  },
+  specialAbility: {
+    id: 'dimension-cutter-rift',
+    nameAr: 'انشطار الأبعاد المكاني',
+    descriptionAr: 'ضربة فضائية تفتح صدعاً مكانياً يقسم الهدف بصرياً إلى شقين مع موجة طاقة قاطعة.',
+    cooldownSec: 10,
+    damageMultiplier: 2.5,
+  },
+  buyPrice: 5_000_000,
+  sellPrice: 1_850_000,
+  requiredLevel: 30,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
 export const ALEPPO_WHETSTONE_ITEM: GameItem = {
   id: ALEPPO_WHETSTONE_ID,
   name: 'Aleppo Whetstone',
@@ -1260,17 +1752,173 @@ export const JASMINE_TONIC_ITEM: GameItem = {
   quantity: 3,
 };
 
+export const KATANA_HOODIE_ITEM: GameItem = {
+  id: KATANA_HOODIE_ID,
+  name: 'KATANA HOODIE',
+  nameAr: 'هودي الكاتانا (KATANA HOODIE)',
+  rarity: 'Rare',
+  rarityAr: 'نادر · مستوى 10',
+  category: 'hoodie',
+  description:
+    'Reinforced Damascus steel-weave hoodie. Unlocks at Level 10 and grants +200 Max HP.',
+  descriptionAr:
+    'سترة الكاتانا المنسوجة بخيوط فولاذية، تفتح عند المستوى 10 وتمنح +200 صحة قصوى إضافية.',
+  stats: {
+    defense: 22,
+    bonusHp: 200,
+    speedBonusPct: 8,
+    weightKg: 0.78,
+  },
+  specialAbility: null,
+  buyPrice: 10_000,
+  sellPrice: 3_500,
+  requiredLevel: 10,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const SHADOW_HOODIE_ITEM: GameItem = {
+  id: SHADOW_HOODIE_ID,
+  name: 'SHADOW HOODIE',
+  nameAr: 'هودي الظل (SHADOW HOODIE)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مستوى 15',
+  category: 'hoodie',
+  description:
+    'Violet-trimmed phantom hoodie woven from shadow mist. Unlocks at Level 15 and grants +1,000 Max HP.',
+  descriptionAr:
+    'هودي الظل الأرجواني المنسوج من طاقة الظلال، يفتح عند المستوى 15 ويمنح +1,000 صحة قصوى إضافية.',
+  stats: {
+    defense: 34,
+    bonusHp: 1_000,
+    speedBonusPct: 12,
+    weightKg: 0.76,
+  },
+  specialAbility: null,
+  buyPrice: 50_000,
+  sellPrice: 18_000,
+  requiredLevel: 15,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const DARKNESS_HOODIE_ITEM: GameItem = {
+  id: DARKNESS_HOODIE_ID,
+  name: 'DARKNESS HOODIE',
+  nameAr: 'هودي الظلام (DARKNESS HOODIE)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مستوى 18',
+  category: 'hoodie',
+  description:
+    'Obsidian-crimson abyssal hoodie crackling with dark energy. Unlocks at Level 18 and grants +2,000 Max HP.',
+  descriptionAr:
+    'هودي الظلام الأسود القرمزي المشحون بطاقة الهاوية، يفتح عند المستوى 18 ويمنح +2,000 صحة قصوى إضافية.',
+  stats: {
+    defense: 52,
+    bonusHp: 2_000,
+    speedBonusPct: 15,
+    weightKg: 0.78,
+  },
+  specialAbility: null,
+  buyPrice: 250_000,
+  sellPrice: 85_000,
+  requiredLevel: 18,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const INFINITY_HOODIE_ITEM: GameItem = {
+  id: INFINITY_HOODIE_ID,
+  name: 'INFINITY HOODIE',
+  nameAr: 'هودي اللانهاية (INFINITY HOODIE)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مستوى 20',
+  category: 'hoodie',
+  description:
+    'Celestial cyan prism hoodie infused with endless vitality. Unlocks at Level 20 and grants +3,250 Max HP.',
+  descriptionAr:
+    'هودي اللانهاية السماوي الفاخر، يفتح عند المستوى 20 ويمنح +3,250 صحة قصوى إضافية.',
+  stats: {
+    defense: 74,
+    bonusHp: 3_250,
+    speedBonusPct: 18,
+    weightKg: 0.74,
+  },
+  specialAbility: null,
+  buyPrice: 350_000,
+  sellPrice: 125_000,
+  requiredLevel: 20,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const IRON_CHAIN_HOODIE_ITEM: GameItem = {
+  id: IRON_CHAIN_HOODIE_ID,
+  name: 'IRON CHAIN HOODIE',
+  nameAr: 'هودي السلسلة الحديدية (IRON CHAIN HOODIE)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مستوى 25',
+  category: 'hoodie',
+  description:
+    'Heavy iron-plated battle hoodie reinforced with forged chainmail. Unlocks at Level 25 and grants +4,000 Max HP.',
+  descriptionAr:
+    'هودي السلسلة الحديدية المدرّع بصفائح الحديد المترابطة، يفتح عند المستوى 25 ويمنح +4,000 صحة قصوى إضافية.',
+  stats: {
+    defense: 98,
+    bonusHp: 4_000,
+    speedBonusPct: 20,
+    weightKg: 0.92,
+  },
+  specialAbility: null,
+  buyPrice: 500_000,
+  sellPrice: 185_000,
+  requiredLevel: 25,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const DIMENSION_CUTTER_HOODIE_ITEM: GameItem = {
+  id: DIMENSION_CUTTER_HOODIE_ID,
+  name: 'DIMENSION CUTTER HOODIE',
+  nameAr: 'هودي قاطع الأبعاد (DIMENSION CUTTER HOODIE)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · مستوى 30',
+  category: 'hoodie',
+  description:
+    'Mythic spatial-rift battle hoodie pulsing with cyan-magenta aura. Unlocks at Level 30 and grants +6,800 Max HP.',
+  descriptionAr:
+    'هودي قاطع الأبعاد الأسطوري بهالة الفضاء المتشعبة، يفتح عند المستوى 30 ويمنح +6,800 صحة قصوى إضافية.',
+  stats: {
+    defense: 135,
+    bonusHp: 6_800,
+    speedBonusPct: 26,
+    weightKg: 0.7,
+  },
+  specialAbility: null,
+  buyPrice: 1_000_000,
+  sellPrice: 375_000,
+  requiredLevel: 30,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
 export const SASUKE_SWORD_ITEM: GameItem = {
   id: SASUKE_SWORD_ID,
-  name: "Sasuke's Kusanagi Sword",
-  nameAr: 'سيف ساسكي',
+  name: 'SASUKE SWORD',
+  nameAr: 'سيف ساسكي (SASUKE SWORD)',
   rarity: 'Legendary',
   rarityAr: 'أسطوري · زعيم ساسكي',
   category: 'sword',
   description:
-    'Straight obsidian-hilted Kusanagi katana dropped by Sasuke (7% drop rate). Required along with 3 Sharingan Eyes to unlock Sasuke Shadow K+.',
+    'Straight obsidian-hilted Kusanagi katana dropped by Sasuke (10% drop rate). Base merge/upgrade cost without upgrades: 100,000 coins.',
   descriptionAr:
-    'سيف كوساناغي المستقيم ذو المقبض والغمد الأسود الخاص بساسكي (نسبة سقوط 7%). يُستخدم مع 3 عيون شارينغان لفتح Sasuke Shadow K+ من متجر الظلال، كما يمنح ضرراً قوياً وسرعة قتال فائقة.',
+    'سيف كوساناغي المستقيم الخاص بساسكي (نسبة سقوط 10%). تكلفة الدمج/التطوير الأساسية بدون تطوير: 100,000 عملة، ويُستخدم مع 3 عيون شارينغان لفتح Sasuke Shadow K+.',
   stats: {
     damage: 1500,
     attackSpeed: 1.45,
@@ -1285,6 +1933,37 @@ export const SASUKE_SWORD_ITEM: GameItem = {
     damageMultiplier: 1.85,
   },
   sellPrice: 5000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 3,
+};
+
+export const SASUKE_DEVELOPED_SWORD_ITEM: GameItem = {
+  id: SASUKE_DEVELOPED_SWORD_ID,
+  name: 'SASUKE DEVELOPED SWORD',
+  nameAr: 'سيف ساسكي المتطور (SASUKE DEVELOPED SWORD)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · سقوط 3% من ساسكي',
+  category: 'sword',
+  description:
+    'Awakened crimson-violet Amaterasu & Chidori Kusanagi blade dropped independently by Sasuke (3% drop rate). Base damage 95,000; base upgrade/merge cost 500,000 coins.',
+  descriptionAr:
+    'سيف ساسكي المتطور بنصل أماتيراسُ القرمزي وبرق تشيدوري (نسبة سقوط مستقلة 3% ويمكن سقوطه مع السيف العادي). الضرر الأساسي 95,000 وتكلفة الدمج/التطوير الأساسية 500,000 عملة.',
+  stats: {
+    damage: 95_000,
+    attackSpeed: 1.56,
+    speedBonusPct: 18,
+    swordDamagePct: 14,
+    weightKg: 1.25,
+  },
+  specialAbility: {
+    id: 'sasuke-amaterasu-chidori',
+    nameAr: 'وميض أماتيراسُ وتشيدوري',
+    descriptionAr: 'اندفاع خاطف يطلق موجة برق أسود وقرمزي تضاعف الضرر عبر الحلبة.',
+    cooldownSec: 7.5,
+    damageMultiplier: 2.35,
+  },
+  sellPrice: 85_000,
   quantity: 1,
   upgradeLevel: 0,
   maxUpgradeLevel: 3,
@@ -1309,12 +1988,88 @@ export const SHARINGAN_EYE_ITEM: GameItem = {
   quantity: 1,
 };
 
+export const RINNEGAN_EYE_ITEM: GameItem = {
+  id: RINNEGAN_EYE_ID,
+  name: 'RINNEGAN EYE',
+  nameAr: 'عين الرينغان (RINNEGAN EYE)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · المتجر',
+  category: 'material',
+  description:
+    'Six-ringed violet Rinnegan Eye orb sold exclusively in the shop for 50,000 coins.',
+  descriptionAr:
+    'عين الرينغان الأسطورية بالحلقات البنفسجية المتداخلة. متوفرة حصرياً في المتجر بسعر 50,000 عملة.',
+  stats: {
+    weightKg: 0.1,
+  },
+  specialAbility: null,
+  buyPrice: 50_000,
+  sellPrice: 15_000,
+  quantity: 1,
+};
+
+export const RAGNA_SWORD_ITEM: GameItem = {
+  id: RAGNA_SWORD_ID,
+  name: 'RAGNA SWORD',
+  nameAr: 'سيف راغنا (RAGNA SWORD)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · الزعيم راغنا',
+  category: 'sword',
+  description:
+    'Twin-forked cursed spear-blade wielded by RAGNA with trailing dark chains. Base damage: 600,000; base upgrade/merge cost without upgrades: 500,000 coins.',
+  descriptionAr:
+    'نصل السماء المقلوب ذو الحدين والسلاسل الحديدية، سلاح الزعيم راغنا الحقيقي. الضرر الأساسي 600,000، تكلفة الدمج/التطوير الأساسية بدون تطوير 500,000 عملة، وقابل للتطوير عبر النظام الحالي.',
+  stats: {
+    damage: 600_000,
+    attackSpeed: 1.62,
+    speedBonusPct: 24,
+    swordDamagePct: 22,
+    weightKg: 1.45,
+  },
+  specialAbility: {
+    id: 'ragna-heaven-inversion',
+    nameAr: 'انقلاب السماء الملعون',
+    descriptionAr: 'ضربة سريعة قاطعة بالسيف والسلسلة تخترق الدفاع وتطلق موجة صدمة قرمزية سوداء.',
+    cooldownSec: 8,
+    damageMultiplier: 2.6,
+  },
+  sellPrice: 250_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const RAGNA_TOKEN_ITEM: GameItem = {
+  id: RAGNA_TOKEN_ID,
+  name: 'RAGNA TOKEN',
+  nameAr: 'رمز راغنا (RAGNA TOKEN)',
+  rarity: 'Legendary',
+  rarityAr: 'نادر جداً 5% · مضاعف ×2',
+  category: 'other',
+  description:
+    'Rare 5% drop from defeating RAGNA. Use from Inventory to permanently double (×2) the power of ONE owned sword or ONE owned shadow, then consumed.',
+  descriptionAr:
+    'عملة راغنا النادرة (نسبة سقوط 5% عند هزيمة RAGNA). تُستخدم من الحقيبة لمضاعفة قوة سيف واحد أو ظل واحد (×2) وتُستهلك بعد الاستخدام الناجح.',
+  stats: {
+    weightKg: 0.1,
+  },
+  specialAbility: null,
+  sellPrice: 120_000,
+  quantity: 1,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
   [DAMASCUS_ROYAL_HOODIE_ID]: DAMASCUS_ROYAL_HOODIE_ITEM,
   [CITADEL_WARDEN_HOODIE_ID]: CITADEL_WARDEN_HOODIE_ITEM,
   [PRO_HOODIE_ID]: PRO_HOODIE_ITEM,
+  [KATANA_HOODIE_ID]: KATANA_HOODIE_ITEM,
+  [SHADOW_HOODIE_ID]: SHADOW_HOODIE_ITEM,
+  [DARKNESS_HOODIE_ID]: DARKNESS_HOODIE_ITEM,
+  [INFINITY_HOODIE_ID]: INFINITY_HOODIE_ITEM,
+  [IRON_CHAIN_HOODIE_ID]: IRON_CHAIN_HOODIE_ITEM,
+  [DIMENSION_CUTTER_HOODIE_ID]: DIMENSION_CUTTER_HOODIE_ITEM,
   [GUARDIAN_HOODIE_ID]: GUARDIAN_HOODIE_ITEM,
   [GUARDIAN_SWORD_ID]: GUARDIAN_SWORD_ITEM,
   [GUARDIAN_CROWN_ID]: GUARDIAN_CROWN_ITEM,
@@ -1324,8 +2079,8 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [INDIGO_SHIRT_ID]: INDIGO_SHIRT_ITEM,
   [SILK_TUNIC_ID]: SILK_TUNIC_ITEM,
   [COTTON_PANTS_ID]: COTTON_PANTS_ITEM,
-  [OLIVE_PANTS_ID]: OLIVE_PANTS_ITEM,
-  [OBSIDIAN_PANTS_ID]: OBSIDIAN_PANTS_ITEM,
+  [OLIVE_PANTS_ID]: OLIVE_PANTS_ID,
+  [OBSIDIAN_PANTS_ID]: OBSIDIAN_PANTS_ID,
   [LEATHER_BOOTS_ID]: LEATHER_BOOTS_ID_ITEM,
   [SWIFT_SHOES_ID]: SWIFT_SHOES_ITEM,
   [CITADEL_GREAVES_ID]: CITADEL_GREAVES_ITEM,
@@ -1348,8 +2103,18 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [ASTRAL_TITAN_HOODIE_ID]: ASTRAL_TITAN_HOODIE_ITEM,
   [ODO_SWORD_ID]: ODO_SWORD_ITEM,
   [VOID_DESTROYER_SWORD_ID]: VOID_DESTROYER_SWORD_ITEM,
+  [KATANA_SWORD_ID]: KATANA_SWORD_ITEM,
+  [SHADOW_SWORD_ID]: SHADOW_SWORD_ITEM,
+  [DARKNESS_SWORD_ID]: DARKNESS_SWORD_ITEM,
+  [INFINITY_SWORD_ID]: INFINITY_SWORD_ITEM,
+  [IRON_CHAIN_SWORD_ID]: IRON_CHAIN_SWORD_ITEM,
+  [DIMENSION_CUTTER_SWORD_ID]: DIMENSION_CUTTER_SWORD_ITEM,
   [SASUKE_SWORD_ID]: SASUKE_SWORD_ITEM,
+  [SASUKE_DEVELOPED_SWORD_ID]: SASUKE_DEVELOPED_SWORD_ITEM,
   [SHARINGAN_EYE_ID]: SHARINGAN_EYE_ITEM,
+  [RINNEGAN_EYE_ID]: RINNEGAN_EYE_ITEM,
+  [RAGNA_SWORD_ID]: RAGNA_SWORD_ITEM,
+  [RAGNA_TOKEN_ID]: RAGNA_TOKEN_ITEM,
   [ALEPPO_WHETSTONE_ID]: ALEPPO_WHETSTONE_ITEM,
   [DAMASCUS_SILK_ID]: DAMASCUS_SILK_ITEM,
   [JASMINE_TONIC_ID]: JASMINE_TONIC_ITEM,
@@ -1370,11 +2135,24 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
     CITADEL_SABRE_ID,
     BROOKS_SWORD_ID,
     VOID_DESTROYER_SWORD_ID,
+    KATANA_SWORD_ID,
+    SHADOW_SWORD_ID,
+    DARKNESS_SWORD_ID,
+    INFINITY_SWORD_ID,
+    IRON_CHAIN_SWORD_ID,
+    DIMENSION_CUTTER_SWORD_ID,
     BASIC_HOODIE_ID,
     ALEPPO_HOODIE_ID,
     DAMASCUS_ROYAL_HOODIE_ID,
     CITADEL_WARDEN_HOODIE_ID,
     PRO_HOODIE_ID,
+    KATANA_HOODIE_ID,
+    SHADOW_HOODIE_ID,
+    DARKNESS_HOODIE_ID,
+    INFINITY_HOODIE_ID,
+    IRON_CHAIN_HOODIE_ID,
+    DIMENSION_CUTTER_HOODIE_ID,
+    RINNEGAN_EYE_ID,
   ],
   clothing: [
     LINEN_SHIRT_ID,
@@ -1392,6 +2170,7 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
   market: [
     VOID_DESTROYER_SWORD_ID,
     BROOKS_SWORD_ID,
+    RINNEGAN_EYE_ID,
     JASMINE_TONIC_ID,
     ALEPPO_WHETSTONE_ID,
     DAMASCUS_SILK_ID,
@@ -1425,7 +2204,13 @@ export function getAllCatalogSwordsAndHoodies(): GameItem[] {
 
   const register = (item: GameItem | undefined) => {
     if (!item || seen.has(item.id)) return;
-    if (item.id === SASUKE_SWORD_ID) return;
+    if (
+      item.id === SASUKE_SWORD_ID ||
+      item.id === SASUKE_DEVELOPED_SWORD_ID ||
+      item.id === RAGNA_SWORD_ID
+    ) {
+      return;
+    }
     if (item.category !== 'sword' && item.category !== 'hoodie') return;
     seen.add(item.id);
     collected.push(item);
@@ -1570,6 +2355,13 @@ export function syncShopCatalogInventory(existingInventory: GameItem[]): {
   let updatedStackQty = false;
 
   for (const template of shopItems) {
+    if (
+      (template.requiredLevel ?? 0) > 0 ||
+      template.id === RINNEGAN_EYE_ID ||
+      template.id === RAGNA_TOKEN_ID
+    ) {
+      continue;
+    }
     const existing = ownedById.get(template.id);
     if (existing) {
       if (isStackableResourceCategory(existing.category) && (existing.quantity ?? 1) < 10) {
@@ -1772,6 +2564,105 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  if (item.id === SASUKE_SWORD_ID) {
+    const maxLevel = SASUKE_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = SASUKE_SWORD_DAMAGE_BY_LEVEL[level] ?? SASUKE_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? SASUKE_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? SASUKE_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  if (item.id === SASUKE_DEVELOPED_SWORD_ID) {
+    const maxLevel = SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL[level] ??
+      SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? SASUKE_DEVELOPED_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  if (item.id === RAGNA_SWORD_ID) {
+    const maxLevel = RAGNA_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = RAGNA_SWORD_DAMAGE_BY_LEVEL[level] ?? RAGNA_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? RAGNA_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? RAGNA_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
+  if (gatedSpec) {
+    const maxLevel = gatedSpec.damageByLevel.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = gatedSpec.damageByLevel[level] ?? gatedSpec.damageByLevel[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? gatedSpec.damageByLevel[level + 1] : currentStat;
+    const cost = canUpgrade ? gatedSpec.upgradeCoinCosts[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  const gatedHoodieSpec = LEVEL_GATED_HOODIE_SPECS[item.id];
+  if (gatedHoodieSpec) {
+    const maxLevel = gatedHoodieSpec.upgradeCoinCosts.length;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = gatedHoodieSpec.baseDefense + level * gatedHoodieSpec.defensePerLevel;
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? currentStat + gatedHoodieSpec.defensePerLevel : currentStat;
+    const cost = canUpgrade ? gatedHoodieSpec.upgradeCoinCosts[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'الدفاع',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const level = item.upgradeLevel ?? 0;
   const maxLevel = item.maxUpgradeLevel ?? 5;
   if (item.category === 'sword') {
@@ -1849,6 +2740,23 @@ export interface EquipmentMaterialSet {
   sasukeBladeSteel: THREE.MeshStandardMaterial;
   sasukeObsidianMat: THREE.MeshStandardMaterial;
   sasukeChidoriGlow: THREE.MeshStandardMaterial;
+  katanaEdgeSteel: THREE.MeshStandardMaterial;
+  infinityCyanGlow: THREE.MeshStandardMaterial;
+  dimensionRiftCyan: THREE.MeshStandardMaterial;
+  dimensionRiftMagenta: THREE.MeshStandardMaterial;
+  ironChainSteel: THREE.MeshStandardMaterial;
+  katanaHoodieFabric: THREE.MeshStandardMaterial;
+  katanaHoodieRib: THREE.MeshStandardMaterial;
+  shadowHoodieFabric: THREE.MeshStandardMaterial;
+  shadowHoodieRib: THREE.MeshStandardMaterial;
+  darknessGatedHoodieFabric: THREE.MeshStandardMaterial;
+  darknessGatedHoodieRib: THREE.MeshStandardMaterial;
+  infinityHoodieFabric: THREE.MeshStandardMaterial;
+  infinityHoodieRib: THREE.MeshStandardMaterial;
+  ironChainHoodieFabric: THREE.MeshStandardMaterial;
+  ironChainHoodieRib: THREE.MeshStandardMaterial;
+  dimensionHoodieFabric: THREE.MeshStandardMaterial;
+  dimensionHoodieRib: THREE.MeshStandardMaterial;
   guardSteel: THREE.MeshStandardMaterial;
   guardBrass: THREE.MeshStandardMaterial;
   gripLeather: THREE.MeshStandardMaterial;
@@ -2271,6 +3179,47 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
+  const katanaEdgeSteel = new THREE.MeshStandardMaterial({
+    color: 0xe6edf6,
+    roughness: 0.13,
+    metalness: 0.96,
+    envMapIntensity: 1.9,
+  });
+
+  const infinityCyanGlow = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: new THREE.Color(0x06b6d4),
+    emissiveIntensity: 2.05,
+    roughness: 0.14,
+    metalness: 0.18,
+    toneMapped: false,
+  });
+
+  const dimensionRiftCyan = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: new THREE.Color(0x0891b2),
+    emissiveIntensity: 2.25,
+    roughness: 0.12,
+    metalness: 0.15,
+    toneMapped: false,
+  });
+
+  const dimensionRiftMagenta = new THREE.MeshStandardMaterial({
+    color: 0xf472b6,
+    emissive: new THREE.Color(0xd946ef),
+    emissiveIntensity: 2.2,
+    roughness: 0.12,
+    metalness: 0.15,
+    toneMapped: false,
+  });
+
+  const ironChainSteel = new THREE.MeshStandardMaterial({
+    color: 0x3b4250,
+    roughness: 0.34,
+    metalness: 0.9,
+    envMapIntensity: 1.5,
+  });
+
   const guardSteel = new THREE.MeshStandardMaterial({
     color: 0x676b70,
     roughness: 0.42,
@@ -2313,6 +3262,108 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     emissive: new THREE.Color(0x9333ea),
     emissiveIntensity: 1.9,
     roughness: 0.2,
+    toneMapped: false,
+  });
+
+  const katanaHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x162231,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.024,
+    roughness: 0.78,
+    metalness: 0.16,
+  });
+  const katanaHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0xd4a348,
+    roughness: 0.4,
+    metalness: 0.68,
+  });
+
+  const shadowHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x171024,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.026,
+    roughness: 0.78,
+    metalness: 0.15,
+    emissive: new THREE.Color(0x280d4a),
+    emissiveIntensity: 0.25,
+  });
+  const shadowHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0xa855f7,
+    emissive: new THREE.Color(0x7e22ce),
+    emissiveIntensity: 0.85,
+    roughness: 0.3,
+    metalness: 0.25,
+  });
+
+  const darknessGatedHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x130a0f,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.026,
+    roughness: 0.76,
+    metalness: 0.18,
+    emissive: new THREE.Color(0x3b0714),
+    emissiveIntensity: 0.3,
+  });
+  const darknessGatedHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0xe11d48,
+    emissive: new THREE.Color(0xbe123c),
+    emissiveIntensity: 1.0,
+    roughness: 0.26,
+    metalness: 0.2,
+  });
+
+  const infinityHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x0c2130,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.024,
+    roughness: 0.7,
+    metalness: 0.24,
+    emissive: new THREE.Color(0x064e63),
+    emissiveIntensity: 0.35,
+  });
+  const infinityHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: new THREE.Color(0x06b6d4),
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+    metalness: 0.2,
+    toneMapped: false,
+  });
+
+  const ironChainHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x252b36,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.03,
+    roughness: 0.56,
+    metalness: 0.52,
+  });
+  const ironChainHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.26,
+    metalness: 0.86,
+  });
+
+  const dimensionHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x100b26,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.026,
+    roughness: 0.7,
+    metalness: 0.25,
+    emissive: new THREE.Color(0x2a0f4d),
+    emissiveIntensity: 0.42,
+  });
+  const dimensionHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0xf472b6,
+    emissive: new THREE.Color(0x22d3ee),
+    emissiveIntensity: 1.35,
+    roughness: 0.18,
+    metalness: 0.22,
     toneMapped: false,
   });
 
@@ -2361,6 +3412,23 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     sasukeBladeSteel,
     sasukeObsidianMat,
     sasukeChidoriGlow,
+    katanaEdgeSteel,
+    infinityCyanGlow,
+    dimensionRiftCyan,
+    dimensionRiftMagenta,
+    ironChainSteel,
+    katanaHoodieFabric,
+    katanaHoodieRib,
+    shadowHoodieFabric,
+    shadowHoodieRib,
+    darknessGatedHoodieFabric,
+    darknessGatedHoodieRib,
+    infinityHoodieFabric,
+    infinityHoodieRib,
+    ironChainHoodieFabric,
+    ironChainHoodieRib,
+    dimensionHoodieFabric,
+    dimensionHoodieRib,
     guardSteel,
     guardBrass,
     gripLeather,
@@ -2411,6 +3479,23 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       sasukeBladeSteel.dispose();
       sasukeObsidianMat.dispose();
       sasukeChidoriGlow.dispose();
+      katanaEdgeSteel.dispose();
+      infinityCyanGlow.dispose();
+      dimensionRiftCyan.dispose();
+      dimensionRiftMagenta.dispose();
+      ironChainSteel.dispose();
+      katanaHoodieFabric.dispose();
+      katanaHoodieRib.dispose();
+      shadowHoodieFabric.dispose();
+      shadowHoodieRib.dispose();
+      darknessGatedHoodieFabric.dispose();
+      darknessGatedHoodieRib.dispose();
+      infinityHoodieFabric.dispose();
+      infinityHoodieRib.dispose();
+      ironChainHoodieFabric.dispose();
+      ironChainHoodieRib.dispose();
+      dimensionHoodieFabric.dispose();
+      dimensionHoodieRib.dispose();
       guardSteel.dispose();
       guardBrass.dispose();
       gripLeather.dispose();
@@ -2603,6 +3688,692 @@ export function createSwordModelById(
 
     kusanagi.add(grip, endCap, habakiCollar, kBlade, chidoriEdge, chidoriLight);
     return kusanagi;
+  }
+
+  if (swordId === SASUKE_DEVELOPED_SWORD_ID) {
+    // Awakened Amaterasu + Chidori Kusanagi blade: obsidian spine, twin crimson & electric cyan edges, guard ring
+    const devBlade = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.017, 0.017, 0.24, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.026, 0)),
+      mats.darknessFlameRed,
+    );
+    pommel.position.y = -0.135;
+    const habaki = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.044, 0.032, 0.024)),
+      mats.darknessFlamePurple,
+    );
+    habaki.position.y = 0.125;
+
+    const halo = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.058, 0.0048, 8, 22)),
+      mats.sasukeChidoriGlow,
+    );
+    halo.position.y = 0.125;
+
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.02, 0);
+    shape.lineTo(-0.018, 0.78);
+    shape.lineTo(0.014, 0.98);
+    shape.lineTo(0.018, 0.76);
+    shape.lineTo(0.02, 0);
+    shape.closePath();
+    const bGeo = reg(
+      new THREE.ExtrudeGeometry(shape, {
+        depth: 0.009,
+        bevelEnabled: true,
+        bevelThickness: 0.0035,
+        bevelSize: 0.004,
+        bevelSegments: 2,
+      }),
+    );
+    bGeo.translate(0, 0.14, -0.0045);
+    const blade = new THREE.Mesh(bGeo, mats.darknessBladeObsidian);
+    blade.castShadow = true;
+
+    const amaterasuEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.86, 0.014)),
+      mats.darknessFlameRed,
+    );
+    amaterasuEdge.position.set(-0.021, 0.59, 0);
+    const chidoriEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.84, 0.014)),
+      mats.sasukeChidoriGlow,
+    );
+    chidoriEdge.position.set(0.021, 0.58, 0);
+
+    const flameLight = new THREE.PointLight(0xdc2626, 1.9, 4.4, 1.8);
+    flameLight.position.set(-0.03, 0.65, 0.05);
+    const thunderLight = new THREE.PointLight(0x38bdf8, 1.8, 4.4, 1.8);
+    thunderLight.position.set(0.03, 0.52, -0.05);
+
+    devBlade.add(
+      grip,
+      pommel,
+      habaki,
+      halo,
+      blade,
+      amaterasuEdge,
+      chidoriEdge,
+      flameLight,
+      thunderLight,
+    );
+    devBlade.userData.odoHaloRing = halo;
+    return devBlade;
+  }
+
+  if (swordId === RAGNA_SWORD_ID) {
+    // Toji-inspired Inverted Spear of Heaven: crimson-wrapped handle, iron ring pommel with trailing chain links,
+    // heavy cross-collar, jagged split-prong crimson-obsidian spear blade
+    const ragnaBlade = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.02, 0.0185, 0.29, 12)),
+      mats.darknessGatedHoodieRib,
+    );
+    grip.castShadow = true;
+    ragnaBlade.add(grip);
+
+    const ringPommel = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.034, 0.0065, 8, 18)),
+      mats.ironChainSteel,
+    );
+    ringPommel.position.y = -0.165;
+    ragnaBlade.add(ringPommel);
+
+    // Short articulated trailing chain dangling from pommel ring
+    const chainGeo = reg(new THREE.TorusGeometry(0.016, 0.0045, 6, 12));
+    for (let c = 0; c < 4; c++) {
+      const link = new THREE.Mesh(chainGeo, mats.ironChainSteel);
+      link.position.set(0, -0.205 - c * 0.026, -c * 0.012);
+      link.rotation.y = c % 2 === 0 ? 0 : Math.PI / 2;
+      ragnaBlade.add(link);
+    }
+
+    // Dual winged guard collar
+    const collar = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.24, 0.044, 0.046)),
+      mats.warBossIronMat,
+    );
+    collar.position.y = 0.15;
+    ragnaBlade.add(collar);
+
+    // Split double-edged cursed blade (Toji Inverted Spear silhouette)
+    const mainProngShape = new THREE.Shape();
+    mainProngShape.moveTo(-0.038, 0);
+    mainProngShape.lineTo(-0.055, 0.36);
+    mainProngShape.lineTo(-0.022, 0.56);
+    mainProngShape.lineTo(-0.046, 0.68);
+    mainProngShape.lineTo(0, 1.08);
+    mainProngShape.lineTo(0.044, 0.72);
+    mainProngShape.lineTo(0.024, 0.42);
+    mainProngShape.lineTo(0.042, 0.24);
+    mainProngShape.lineTo(0.038, 0);
+    mainProngShape.closePath();
+
+    const spearGeo = reg(
+      new THREE.ExtrudeGeometry(mainProngShape, {
+        depth: 0.014,
+        bevelEnabled: true,
+        bevelThickness: 0.005,
+        bevelSize: 0.0055,
+        bevelSegments: 2,
+      }),
+    );
+    spearGeo.translate(0, 0.165, -0.007);
+    const spearMesh = new THREE.Mesh(spearGeo, mats.guardianSlayerSilverEdge);
+    spearMesh.castShadow = true;
+    ragnaBlade.add(spearMesh);
+
+    const cursedCore = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.015, 0.78, 0.024)),
+      mats.darknessFlameRed,
+    );
+    cursedCore.position.set(0, 0.6, 0);
+    ragnaBlade.add(cursedCore);
+
+    // Side jutting jutte-style cursed fork prong
+    const forkShape = new THREE.Shape();
+    forkShape.moveTo(0, 0);
+    forkShape.lineTo(0.085, 0.24);
+    forkShape.lineTo(0.045, 0.28);
+    forkShape.lineTo(-0.01, 0.07);
+    forkShape.closePath();
+    const forkGeo = reg(
+      new THREE.ExtrudeGeometry(forkShape, {
+        depth: 0.012,
+        bevelEnabled: true,
+        bevelThickness: 0.003,
+        bevelSize: 0.003,
+        bevelSegments: 1,
+      }),
+    );
+    forkGeo.translate(0.03, 0.2, -0.006);
+    const forkMesh = new THREE.Mesh(forkGeo, mats.warBossIronMat);
+    ragnaBlade.add(forkMesh);
+
+    const ragnaLight = new THREE.PointLight(0xe11d48, 2.3, 5.2, 1.7);
+    ragnaLight.position.set(0, 0.66, 0.07);
+    ragnaBlade.add(ragnaLight);
+    ragnaBlade.userData.brooksFireLight = ragnaLight;
+    return ragnaBlade;
+  }
+
+  if (swordId === KATANA_SWORD_ID) {
+    const katana = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.016, 0.0175, 0.24, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    katana.add(grip);
+
+    const wrapGeo = reg(new THREE.TorusGeometry(0.0175, 0.0028, 6, 12));
+    wrapGeo.rotateX(Math.PI / 2);
+    for (const wy of [-0.08, -0.04, 0, 0.04, 0.08]) {
+      const wrap = new THREE.Mesh(wrapGeo, mats.guardBrass);
+      wrap.position.y = wy;
+      katana.add(wrap);
+    }
+
+    const tsuba = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 20)),
+      mats.guardBrass,
+    );
+    tsuba.position.y = 0.125;
+    katana.add(tsuba);
+
+    const habaki = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.026, 0.032, 0.018)),
+      mats.guardianSlayerSilverEdge,
+    );
+    habaki.position.y = 0.146;
+    katana.add(habaki);
+
+    const katanaShape = new THREE.Shape();
+    katanaShape.moveTo(-0.014, 0);
+    katanaShape.quadraticCurveTo(-0.026, 0.44, -0.008, 0.88);
+    katanaShape.lineTo(0.014, 0.78);
+    katanaShape.quadraticCurveTo(0.004, 0.42, 0.015, 0);
+    katanaShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(katanaShape, {
+        depth: 0.0065,
+        bevelEnabled: true,
+        bevelThickness: 0.0025,
+        bevelSize: 0.003,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.155, -0.0032);
+    const blade = new THREE.Mesh(bladeGeo, mats.katanaEdgeSteel);
+    blade.castShadow = true;
+    katana.add(blade);
+
+    const edgeGlint = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.0038, 0.72, 0.01)),
+      mats.sasukeChidoriGlow,
+    );
+    edgeGlint.position.set(-0.015, 0.54, 0);
+    edgeGlint.rotation.z = -0.018;
+    katana.add(edgeGlint);
+    return katana;
+  }
+
+  if (swordId === SHADOW_SWORD_ID) {
+    const shadowBlade = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.018, 0.017, 0.23, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    shadowBlade.add(grip);
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.028, 0)),
+      mats.darknessFlamePurple,
+    );
+    pommel.position.y = -0.13;
+    shadowBlade.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.28, 0.028, 0.04)),
+      mats.warBossIronMat,
+    );
+    guard.position.y = 0.118;
+    shadowBlade.add(guard);
+
+    for (const side of [-1, 1]) {
+      const fang = new THREE.Mesh(
+        reg(new THREE.ConeGeometry(0.015, 0.09, 4)),
+        mats.darknessFlamePurple,
+      );
+      fang.position.set(side * 0.14, 0.15, 0);
+      fang.rotation.z = -side * 0.6;
+      shadowBlade.add(fang);
+    }
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.026, 0);
+    bladeShape.lineTo(-0.022, 0.68);
+    bladeShape.lineTo(0, 0.94);
+    bladeShape.lineTo(0.022, 0.68);
+    bladeShape.lineTo(0.026, 0);
+    bladeShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.011,
+        bevelEnabled: true,
+        bevelThickness: 0.004,
+        bevelSize: 0.0045,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.13, -0.005);
+    const blade = new THREE.Mesh(bladeGeo, mats.darknessBladeObsidian);
+    blade.castShadow = true;
+    shadowBlade.add(blade);
+
+    const coreStreak = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.01, 0.72, 0.02)),
+      mats.warBossVioletGlow,
+    );
+    coreStreak.position.y = 0.52;
+    shadowBlade.add(coreStreak);
+
+    const embers: THREE.Mesh[] = [];
+    const emberGeo = reg(new THREE.OctahedronGeometry(0.011, 0));
+    for (let i = 0; i < 8; i++) {
+      const ember = new THREE.Mesh(emberGeo, mats.darknessFlamePurple);
+      const yPos = 0.22 + i * 0.082;
+      const angle = i * 1.1;
+      ember.position.set(Math.cos(angle) * 0.048, yPos, Math.sin(angle) * 0.036);
+      ember.userData.baseY = yPos;
+      ember.userData.angle = angle;
+      ember.userData.speed = 1.9 + (i % 3) * 0.4;
+      embers.push(ember);
+      shadowBlade.add(ember);
+    }
+    const shadowLight = new THREE.PointLight(0x9333ea, 1.8, 4.0, 1.8);
+    shadowLight.position.set(0, 0.58, 0.05);
+    shadowBlade.add(shadowLight);
+    shadowBlade.userData.brooksEmbers = embers;
+    return shadowBlade;
+  }
+
+  if (swordId === DARKNESS_SWORD_ID) {
+    const darkSword = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.019, 0.018, 0.25, 12)),
+      mats.gripLeather,
+    );
+    grip.castShadow = true;
+    darkSword.add(grip);
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.034, 0)),
+      mats.darknessFlameRed,
+    );
+    pommel.position.y = -0.14;
+    darkSword.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.35, 0.038, 0.048)),
+      mats.warBossIronMat,
+    );
+    guard.position.y = 0.125;
+    darkSword.add(guard);
+
+    for (const side of [-1, 1]) {
+      const horn = new THREE.Mesh(
+        reg(new THREE.ConeGeometry(0.02, 0.12, 5)),
+        mats.darknessBladeObsidian,
+      );
+      horn.position.set(side * 0.175, 0.17, 0);
+      horn.rotation.z = -side * 0.68;
+      darkSword.add(horn);
+    }
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.038, 0);
+    bladeShape.lineTo(-0.033, 0.74);
+    bladeShape.lineTo(0, 1.0);
+    bladeShape.lineTo(0.033, 0.74);
+    bladeShape.lineTo(0.038, 0);
+    bladeShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.014,
+        bevelEnabled: true,
+        bevelThickness: 0.005,
+        bevelSize: 0.0055,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.14, -0.007);
+    const blade = new THREE.Mesh(bladeGeo, mats.darknessBladeObsidian);
+    blade.castShadow = true;
+    darkSword.add(blade);
+
+    const crimsonSpine = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.013, 0.76, 0.026)),
+      mats.darknessFlameRed,
+    );
+    crimsonSpine.position.y = 0.56;
+    darkSword.add(crimsonSpine);
+
+    const leftEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.78, 0.016)),
+      mats.darknessFlamePurple,
+    );
+    leftEdge.position.set(-0.037, 0.56, 0);
+    const rightEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.78, 0.016)),
+      mats.darknessFlameRed,
+    );
+    rightEdge.position.set(0.037, 0.56, 0);
+    darkSword.add(leftEdge, rightEdge);
+
+    const light = new THREE.PointLight(0xdc2626, 2.0, 4.4, 1.8);
+    light.position.set(0, 0.6, 0.06);
+    darkSword.add(light);
+    return darkSword;
+  }
+
+  if (swordId === INFINITY_SWORD_ID) {
+    const infinity = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.019, 0.017, 0.26, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    infinity.add(grip);
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.034, 0)),
+      mats.infinityCyanGlow,
+    );
+    pommel.position.y = -0.145;
+    infinity.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.38, 0.034, 0.048)),
+      mats.guardianSlayerSilverEdge,
+    );
+    guard.position.y = 0.13;
+    infinity.add(guard);
+
+    const haloRing = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.075, 0.006, 8, 28)),
+      mats.infinityCyanGlow,
+    );
+    haloRing.position.set(0, 0.13, 0);
+    infinity.add(haloRing);
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.036, 0);
+    bladeShape.lineTo(-0.03, 0.84);
+    bladeShape.lineTo(0, 1.12);
+    bladeShape.lineTo(0.03, 0.84);
+    bladeShape.lineTo(0.036, 0);
+    bladeShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.012,
+        bevelEnabled: true,
+        bevelThickness: 0.0045,
+        bevelSize: 0.005,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.145, -0.006);
+    const blade = new THREE.Mesh(bladeGeo, mats.katanaEdgeSteel);
+    blade.castShadow = true;
+    infinity.add(blade);
+
+    const centerGlow = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.012, 0.86, 0.022)),
+      mats.infinityCyanGlow,
+    );
+    centerGlow.position.y = 0.62;
+    infinity.add(centerGlow);
+
+    const edgeGeo = reg(new THREE.BoxGeometry(0.006, 0.88, 0.015));
+    const leftEdge = new THREE.Mesh(edgeGeo, mats.infinityCyanGlow);
+    leftEdge.position.set(-0.034, 0.6, 0);
+    const rightEdge = new THREE.Mesh(edgeGeo, mats.warBossVioletGlow);
+    rightEdge.position.set(0.034, 0.6, 0);
+    infinity.add(leftEdge, rightEdge);
+
+    const embers: THREE.Mesh[] = [];
+    const shardGeo = reg(new THREE.OctahedronGeometry(0.012, 0));
+    for (let i = 0; i < 10; i++) {
+      const shard = new THREE.Mesh(
+        shardGeo,
+        i % 2 === 0 ? mats.infinityCyanGlow : mats.warBossVioletGlow,
+      );
+      const yPos = 0.24 + i * 0.085;
+      const angle = i * 1.25;
+      shard.position.set(Math.cos(angle) * 0.062, yPos, Math.sin(angle) * 0.048);
+      shard.userData.baseY = yPos;
+      shard.userData.angle = angle;
+      shard.userData.speed = 2.6 + (i % 4) * 0.5;
+      embers.push(shard);
+      infinity.add(shard);
+    }
+
+    const infLight = new THREE.PointLight(0x22d3ee, 2.3, 5.2, 1.7);
+    infLight.position.set(0, 0.68, 0.06);
+    infinity.add(infLight);
+    infinity.userData.odoHaloRing = haloRing;
+    infinity.userData.brooksEmbers = embers;
+    return infinity;
+  }
+
+  if (swordId === IRON_CHAIN_SWORD_ID) {
+    // Long articulated iron chain weapon ending in a heavy spiked iron head
+    const ironChain = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.02, 0.018, 0.24, 12)),
+      mats.gripLeather,
+    );
+    grip.castShadow = true;
+    ironChain.add(grip);
+
+    const handleCollar = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.03, 0.025, 0.045, 12)),
+      mats.ironChainSteel,
+    );
+    handleCollar.position.y = 0.13;
+    ironChain.add(handleCollar);
+
+    const pommelRing = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.032, 0.006, 8, 16)),
+      mats.ironChainSteel,
+    );
+    pommelRing.position.y = -0.145;
+    ironChain.add(pommelRing);
+
+    const chainJoints: THREE.Group[] = [];
+    const linkGeo = reg(new THREE.TorusGeometry(0.026, 0.0075, 8, 14));
+    const linkCount = 9;
+    let parentGroup: THREE.Group = ironChain;
+
+    for (let i = 0; i < linkCount; i++) {
+      const joint = new THREE.Group();
+      joint.position.set(0, i === 0 ? 0.165 : 0.105, 0);
+      const linkMesh = new THREE.Mesh(linkGeo, mats.ironChainSteel);
+      linkMesh.scale.set(0.74, 1.25, 0.85);
+      linkMesh.position.y = 0.052;
+      if (i % 2 === 1) {
+        linkMesh.rotation.y = Math.PI / 2;
+      }
+      linkMesh.castShadow = true;
+      joint.add(linkMesh);
+      parentGroup.add(joint);
+      chainJoints.push(joint);
+      parentGroup = joint;
+    }
+
+    const ironHead = new THREE.Group();
+    ironHead.position.set(0, 0.125, 0);
+    const coreBall = new THREE.Mesh(
+      reg(new THREE.DodecahedronGeometry(0.115, 0)),
+      mats.ironChainSteel,
+    );
+    coreBall.castShadow = true;
+    ironHead.add(coreBall);
+
+    const coreBand = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.112, 0.014, 8, 18)),
+      mats.guardSteel,
+    );
+    ironHead.add(coreBand);
+
+    const spikeGeo = reg(new THREE.ConeGeometry(0.024, 0.088, 5));
+    const up = new THREE.Vector3(0, 1, 0);
+    const dir = new THREE.Vector3();
+    const spikeDirs: Array<[number, number, number]> = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+      [0.7, 0.7, 0],
+      [-0.7, 0.7, 0],
+      [0, 0.7, 0.7],
+      [0, 0.7, -0.7],
+    ];
+    for (const [dx, dy, dz] of spikeDirs) {
+      const spike = new THREE.Mesh(spikeGeo, mats.guardianSlayerSilverEdge);
+      dir.set(dx, dy, dz).normalize();
+      spike.position.set(dir.x * 0.108, dir.y * 0.108, dir.z * 0.108);
+      spike.quaternion.setFromUnitVectors(up, dir);
+      ironHead.add(spike);
+    }
+
+    parentGroup.add(ironHead);
+    ironChain.userData.chainJoints = chainJoints;
+    ironChain.userData.ironHead = ironHead;
+    return ironChain;
+  }
+
+  if (swordId === DIMENSION_CUTTER_SWORD_ID) {
+    const dimSword = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.02, 0.018, 0.28, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    dimSword.add(grip);
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.036, 0)),
+      mats.dimensionRiftCyan,
+    );
+    pommel.position.y = -0.155;
+    dimSword.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.42, 0.04, 0.05)),
+      mats.darknessBladeObsidian,
+    );
+    guard.position.y = 0.14;
+    dimSword.add(guard);
+
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(
+        reg(new THREE.ConeGeometry(0.026, 0.15, 4)),
+        side < 0 ? mats.dimensionRiftCyan : mats.dimensionRiftMagenta,
+      );
+      wing.position.set(side * 0.22, 0.18, 0);
+      wing.rotation.z = -side * 0.85;
+      dimSword.add(wing);
+    }
+
+    const haloRing = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.088, 0.006, 8, 28)),
+      mats.dimensionRiftMagenta,
+    );
+    haloRing.position.set(0, 0.14, 0);
+    dimSword.add(haloRing);
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.042, 0);
+    bladeShape.lineTo(-0.036, 0.9);
+    bladeShape.lineTo(0, 1.2);
+    bladeShape.lineTo(0.036, 0.9);
+    bladeShape.lineTo(0.042, 0);
+    bladeShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.013,
+        bevelEnabled: true,
+        bevelThickness: 0.005,
+        bevelSize: 0.0055,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.155, -0.0065);
+    const blade = new THREE.Mesh(bladeGeo, mats.darknessBladeObsidian);
+    blade.castShadow = true;
+    dimSword.add(blade);
+
+    const leftRiftEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.007, 0.94, 0.017)),
+      mats.dimensionRiftCyan,
+    );
+    leftRiftEdge.position.set(-0.041, 0.64, 0);
+    const rightRiftEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.007, 0.94, 0.017)),
+      mats.dimensionRiftMagenta,
+    );
+    rightRiftEdge.position.set(0.041, 0.64, 0);
+    dimSword.add(leftRiftEdge, rightRiftEdge);
+
+    const riftSpine = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.013, 0.92, 0.024)),
+      mats.dimensionRiftCyan,
+    );
+    riftSpine.position.y = 0.65;
+    dimSword.add(riftSpine);
+
+    const embers: THREE.Mesh[] = [];
+    const shardGeo = reg(new THREE.OctahedronGeometry(0.014, 0));
+    for (let i = 0; i < 12; i++) {
+      const shard = new THREE.Mesh(
+        shardGeo,
+        i % 2 === 0 ? mats.dimensionRiftCyan : mats.dimensionRiftMagenta,
+      );
+      const yPos = 0.24 + i * 0.088;
+      const angle = i * 1.15;
+      shard.position.set(Math.cos(angle) * 0.075, yPos, Math.sin(angle) * 0.056);
+      shard.userData.baseY = yPos;
+      shard.userData.angle = angle;
+      shard.userData.speed = 2.8 + (i % 4) * 0.55;
+      embers.push(shard);
+      dimSword.add(shard);
+    }
+
+    const cyanLight = new THREE.PointLight(0x22d3ee, 2.4, 5.4, 1.7);
+    cyanLight.position.set(-0.04, 0.72, 0.07);
+    const magentaLight = new THREE.PointLight(0xe879f9, 2.2, 5.0, 1.7);
+    magentaLight.position.set(0.04, 0.52, -0.06);
+    dimSword.add(cyanLight, magentaLight);
+    dimSword.userData.odoHaloRing = haloRing;
+    dimSword.userData.brooksEmbers = embers;
+    dimSword.userData.brooksFireLight = cyanLight;
+    dimSword.userData.darknessRedLight = magentaLight;
+    return dimSword;
   }
 
   if (swordId === ASTRAL_TITAN_SWORD_ID) {
@@ -3462,6 +5233,24 @@ export function createHoodieDisplayModel(
   } else if (hoodieId === DARKNESS_KING_HOODIE_ID || hoodieId === ASTRAL_TITAN_HOODIE_ID) {
     fabricMat = mats.darknessHoodieFabric;
     ribMat = mats.darknessHoodieRib;
+  } else if (hoodieId === KATANA_HOODIE_ID) {
+    fabricMat = mats.katanaHoodieFabric;
+    ribMat = mats.katanaHoodieRib;
+  } else if (hoodieId === SHADOW_HOODIE_ID) {
+    fabricMat = mats.shadowHoodieFabric;
+    ribMat = mats.shadowHoodieRib;
+  } else if (hoodieId === DARKNESS_HOODIE_ID) {
+    fabricMat = mats.darknessGatedHoodieFabric;
+    ribMat = mats.darknessGatedHoodieRib;
+  } else if (hoodieId === INFINITY_HOODIE_ID) {
+    fabricMat = mats.infinityHoodieFabric;
+    ribMat = mats.infinityHoodieRib;
+  } else if (hoodieId === IRON_CHAIN_HOODIE_ID) {
+    fabricMat = mats.ironChainHoodieFabric;
+    ribMat = mats.ironChainHoodieRib;
+  } else if (hoodieId === DIMENSION_CUTTER_HOODIE_ID) {
+    fabricMat = mats.dimensionHoodieFabric;
+    ribMat = mats.dimensionHoodieRib;
   }
 
   const hoodie = new THREE.Group();

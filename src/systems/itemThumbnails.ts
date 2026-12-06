@@ -1293,6 +1293,408 @@ export function getItemImageUrl(itemId: string): string {
       ctx.stroke();
       break;
     }
+    case 'katana-sword': {
+      drawBackdrop(ctx, '#1b2735');
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(Math.PI * 0.24);
+      const bladeGrad = ctx.createLinearGradient(-4, -72, 4, 18);
+      bladeGrad.addColorStop(0, '#ffffff');
+      bladeGrad.addColorStop(0.55, '#cbd5e1');
+      bladeGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = bladeGrad;
+      ctx.beginPath();
+      ctx.moveTo(-3.5, 16);
+      ctx.quadraticCurveTo(-7, -28, -2, -70);
+      ctx.lineTo(4.5, -56);
+      ctx.quadraticCurveTo(1, -24, 3.5, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#d4a348';
+      ctx.fillRect(-13, 14, 26, 4.5);
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(-4.5, 18.5, 9, 32);
+      ctx.strokeStyle = '#d4a348';
+      ctx.lineWidth = 1.4;
+      for (let y = 22; y <= 46; y += 6) {
+        ctx.beginPath();
+        ctx.moveTo(-4, y);
+        ctx.lineTo(4, y + 3);
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'shadow-sword': {
+      drawBackdrop(ctx, '#1f1035');
+      const aura = ctx.createRadialGradient(80, 74, 8, 80, 74, 68);
+      aura.addColorStop(0, 'rgba(168, 85, 247, 0.55)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(4, 4, 152, 152);
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(Math.PI * 0.24);
+      ctx.fillStyle = '#120d1d';
+      ctx.beginPath();
+      ctx.moveTo(-7, 16);
+      ctx.lineTo(-5.5, -48);
+      ctx.lineTo(0, -72);
+      ctx.lineTo(5.5, -48);
+      ctx.lineTo(7, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-1.5, -50, 3, 62);
+      ctx.fillStyle = '#1e1b2e';
+      ctx.fillRect(-18, 14, 36, 5);
+      ctx.fillStyle = '#111018';
+      ctx.fillRect(-4.5, 19, 9, 30);
+      ctx.restore();
+      break;
+    }
+    case 'darkness-sword': {
+      drawBackdrop(ctx, '#2b0b16');
+      const aura = ctx.createRadialGradient(80, 76, 8, 80, 76, 70);
+      aura.addColorStop(0, 'rgba(239, 68, 68, 0.5)');
+      aura.addColorStop(0.55, 'rgba(147, 51, 234, 0.3)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(4, 4, 152, 152);
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(Math.PI * 0.24);
+      ctx.fillStyle = '#0c0910';
+      ctx.beginPath();
+      ctx.moveTo(-9.5, 16);
+      ctx.lineTo(-8, -50);
+      ctx.lineTo(0, -74);
+      ctx.lineTo(8, -50);
+      ctx.lineTo(9.5, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-2.2, -52, 4.4, 62);
+      ctx.fillStyle = '#1f1624';
+      ctx.fillRect(-22, 14, 44, 6);
+      ctx.fillStyle = '#2c181d';
+      ctx.fillRect(-5, 20, 10, 30);
+      ctx.restore();
+      break;
+    }
+    case 'infinity-sword': {
+      drawBackdrop(ctx, '#092436');
+      const aura = ctx.createRadialGradient(80, 78, 8, 80, 78, 72);
+      aura.addColorStop(0, 'rgba(34, 211, 238, 0.62)');
+      aura.addColorStop(0.6, 'rgba(168, 85, 247, 0.28)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(4, 4, 152, 152);
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(Math.PI * 0.24);
+      // Infinity ring behind guard
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 15, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      const grad = ctx.createLinearGradient(-8, -74, 8, 16);
+      grad.addColorStop(0, '#ecfeff');
+      grad.addColorStop(0.5, '#67e8f9');
+      grad.addColorStop(1, '#6366f1');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-8, 16);
+      ctx.lineTo(-6.5, -52);
+      ctx.lineTo(0, -76);
+      ctx.lineTo(6.5, -52);
+      ctx.lineTo(8, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-20, 13, 40, 5.5);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.5, 18.5, 9, 30);
+      ctx.restore();
+      break;
+    }
+    case 'iron-chain-sword': {
+      drawBackdrop(ctx, '#1e222b');
+      // Curved chain path leading from handle bottom-left to heavy spiked iron head top-right
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3.2;
+      const pts: Array<[number, number]> = [
+        [36, 126],
+        [44, 114],
+        [52, 102],
+        [58, 88],
+        [66, 76],
+        [78, 66],
+        [92, 58],
+        [106, 48],
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        const [lx, ly] = pts[i];
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 7.5, 4.5, -0.75 + (i % 2) * 0.35, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Handle at bottom-left
+      ctx.save();
+      ctx.translate(32, 130);
+      ctx.rotate(Math.PI * 0.25);
+      ctx.fillStyle = '#3f2a1d';
+      ctx.fillRect(-4.5, -14, 9, 26);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(-7, -16, 14, 5);
+      ctx.restore();
+      // Spiked iron flail head top-right
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 8; s++) {
+        const a = (s * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(114 + Math.cos(a - 0.18) * 14, 42 + Math.sin(a - 0.18) * 14);
+        ctx.lineTo(114 + Math.cos(a) * 26, 42 + Math.sin(a) * 26);
+        ctx.lineTo(114 + Math.cos(a + 0.18) * 14, 42 + Math.sin(a + 0.18) * 14);
+        ctx.closePath();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fill();
+      }
+      const ballGrad = ctx.createRadialGradient(109, 37, 3, 114, 42, 18);
+      ballGrad.addColorStop(0, '#94a3b8');
+      ballGrad.addColorStop(0.55, '#475569');
+      ballGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = ballGrad;
+      ctx.beginPath();
+      ctx.arc(114, 42, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.stroke();
+      break;
+    }
+    case 'dimension-cutter-sword': {
+      drawBackdrop(ctx, '#110b29');
+      const riftGlow = ctx.createRadialGradient(80, 78, 8, 80, 78, 72);
+      riftGlow.addColorStop(0, 'rgba(34, 211, 238, 0.55)');
+      riftGlow.addColorStop(0.5, 'rgba(217, 70, 239, 0.35)');
+      riftGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = riftGlow;
+      ctx.fillRect(4, 4, 152, 152);
+      // Spatial split background slash
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(22, 134);
+      ctx.lineTo(138, 22);
+      ctx.stroke();
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(28, 138);
+      ctx.lineTo(142, 28);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(Math.PI * 0.24);
+      ctx.fillStyle = '#090814';
+      ctx.beginPath();
+      ctx.moveTo(-9, 16);
+      ctx.lineTo(-7.5, -54);
+      ctx.lineTo(0, -78);
+      ctx.lineTo(7.5, -54);
+      ctx.lineTo(9, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#e879f9';
+      ctx.fillRect(-1.8, -56, 3.6, 66);
+      ctx.fillStyle = '#1e1b38';
+      ctx.fillRect(-23, 13, 46, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-5, 19, 10, 30);
+      ctx.restore();
+      break;
+    }
+    case 'katana-hoodie':
+      drawBackdrop(ctx, '#2a221c');
+      drawHoodie(ctx, '#1b1922', '#d4a359', true);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(64, 92);
+      ctx.lineTo(98, 58);
+      ctx.stroke();
+      break;
+    case 'shadow-hoodie':
+      drawBackdrop(ctx, '#24143b');
+      drawHoodie(ctx, '#110b1d', '#7c3aed', false);
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(66, 62, 28, 28);
+      break;
+    case 'darkness-hoodie':
+      drawBackdrop(ctx, '#2e0d3a');
+      drawHoodie(ctx, '#090710', '#d946ef', false);
+      ctx.fillStyle = '#e879f9';
+      ctx.beginPath();
+      ctx.arc(80, 74, 8, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'infinity-hoodie':
+      drawBackdrop(ctx, '#0e2d42');
+      drawHoodie(ctx, '#0d182b', '#38bdf8', false);
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(73, 74, 7, 0, Math.PI * 2);
+      ctx.arc(87, 74, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'iron-chain-hoodie':
+      drawBackdrop(ctx, '#2e2418');
+      drawHoodie(ctx, '#1c1917', '#94a3b8', true);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(74, 74, 6, 0, Math.PI * 2);
+      ctx.arc(86, 74, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'dimension-cutter-hoodie':
+      drawBackdrop(ctx, '#0f2f3c');
+      drawHoodie(ctx, '#0a1020', '#22d3ee', false);
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(62, 62);
+      ctx.lineTo(98, 86);
+      ctx.moveTo(98, 62);
+      ctx.lineTo(62, 86);
+      ctx.stroke();
+      break;
+    case 'sasuke-developed-sword': {
+      drawBackdrop(ctx, '#2d1245');
+      ctx.save();
+      ctx.translate(80, 80);
+      ctx.rotate(-Math.PI / 4);
+      const bladeGrad = ctx.createLinearGradient(-4, -56, 4, 20);
+      bladeGrad.addColorStop(0, '#f5d0fe');
+      bladeGrad.addColorStop(0.5, '#c084fc');
+      bladeGrad.addColorStop(1, '#312e81');
+      ctx.fillStyle = bladeGrad;
+      ctx.fillRect(-3.5, -56, 7, 74);
+      ctx.fillStyle = '#0f0a1a';
+      ctx.fillRect(-13, 18, 26, 6);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(-4, 24, 8, 26);
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-14, -42);
+      ctx.lineTo(8, -22);
+      ctx.lineTo(-10, -4);
+      ctx.lineTo(12, 10);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'rinnegan-eye': {
+      drawBackdrop(ctx, '#2a1647');
+      const rg = ctx.createRadialGradient(80, 80, 4, 80, 80, 46);
+      rg.addColorStop(0, '#f3e8ff');
+      rg.addColorStop(0.45, '#a855f7');
+      rg.addColorStop(1, '#4c1d95');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(80, 80, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1e1035';
+      ctx.lineWidth = 2;
+      for (const r of [11, 20, 29, 38]) {
+        ctx.beginPath();
+        ctx.arc(80, 80, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#0f0720';
+      ctx.beginPath();
+      ctx.arc(80, 80, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'ragna-sword': {
+      drawBackdrop(ctx, '#3b0b18');
+      ctx.save();
+      ctx.translate(80, 80);
+      ctx.rotate(-Math.PI / 5);
+      // Twin-forked Toji spear-blade
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(0, -60);
+      ctx.lineTo(13, -18);
+      ctx.lineTo(5, 16);
+      ctx.lineTo(-5, 16);
+      ctx.lineTo(-13, -18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.moveTo(0, -52);
+      ctx.lineTo(5, -18);
+      ctx.lineTo(0, 12);
+      ctx.lineTo(-5, -18);
+      ctx.closePath();
+      ctx.fill();
+      // Guard & chain ring
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-15, 14, 30, 5);
+      ctx.fillStyle = '#1e1b2e';
+      ctx.fillRect(-3.5, 19, 7, 26);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 49, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'ragna-token': {
+      drawBackdrop(ctx, '#430f1e');
+      const tg = ctx.createRadialGradient(80, 80, 6, 80, 80, 48);
+      tg.addColorStop(0, '#fef08a');
+      tg.addColorStop(0.5, '#f43f5e');
+      tg.addColorStop(1, '#4c0519');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        const x = 80 + Math.cos(a) * 44;
+        const y = 80 + Math.sin(a) * 44;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('×2', 80, 82);
+      break;
+    }
     case 'damascus-silk':
     default:
       drawBackdrop(ctx, '#382c1a');
@@ -1363,7 +1765,12 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
   ctx.stroke();
 
   // Glowing twin eyes
-  ctx.fillStyle = sourceId === 'sasuke-boss' ? '#ef4444' : '#e9d5ff';
+  ctx.fillStyle =
+    sourceId === 'ragna-boss'
+      ? '#fb7185'
+      : sourceId === 'sasuke-boss'
+        ? '#ef4444'
+        : '#e9d5ff';
   ctx.shadowColor = hex;
   ctx.shadowBlur = 10;
   ctx.beginPath();

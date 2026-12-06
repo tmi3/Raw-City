@@ -38,6 +38,7 @@ import {
   DARKNESS_KING_HOODIE_ID,
   DARKNESS_KING_HOODIE_ITEM,
   DARKNESS_KING_HOODIE_MAX_HP,
+  getLevelGatedSwordSpec,
   ITEM_CATALOG,
   ODO_SWORD_DAMAGE_BY_LEVEL,
   ODO_SWORD_ID,
@@ -497,6 +498,25 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       maxUpgradeLevel: maxLvl,
     };
   }
+  const gatedSpec = raw.id ? getLevelGatedSwordSpec(raw.id) : undefined;
+  if (gatedSpec && catalogMatch) {
+    const maxLvl = gatedSpec.damageByLevel.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLvl, Math.floor(upgradeLevel)));
+    const dmg = gatedSpec.damageByLevel[clampedLevel] ?? gatedSpec.damageByLevel[0];
+    return {
+      ...catalogMatch,
+      stats: {
+        ...catalogMatch.stats,
+        damage: dmg,
+      },
+      specialAbility: catalogMatch.specialAbility ? { ...catalogMatch.specialAbility } : null,
+      buyPrice: gatedSpec.buyPrice,
+      requiredLevel: gatedSpec.requiredLevel,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLvl,
+    };
+  }
   if (raw.id === BROOKS_SWORD_ID && catalogMatch) {
     const clampedLevel = Math.max(0, Math.min(2, upgradeLevel));
     const dmg = BROOKS_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? BROOKS_SWORD_DAMAGE_BY_LEVEL[0];
@@ -601,6 +621,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
           : catalogMatch?.specialAbility ?? null,
     buyPrice: raw.buyPrice ?? catalogMatch?.buyPrice,
     sellPrice: raw.sellPrice ?? catalogMatch?.sellPrice ?? (isHoodie ? 18 : 25),
+    requiredLevel: raw.requiredLevel ?? catalogMatch?.requiredLevel,
     quantity: raw.quantity ?? 1,
     upgradeLevel,
     maxUpgradeLevel: raw.maxUpgradeLevel ?? catalogMatch?.maxUpgradeLevel,

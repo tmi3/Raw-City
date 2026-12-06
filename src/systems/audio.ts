@@ -854,12 +854,69 @@ export class AudioEngine {
       | 'abyssal-void-cleave'
       | 'darkness-king-combo'
       | 'odo-sovereign-slash'
-      | 'void-destroyer-cataclysm',
+      | 'void-destroyer-cataclysm'
+      | 'katana-iaido-slash'
+      | 'shadow-phantom-strike'
+      | 'darkness-abyss-rend'
+      | 'infinity-ten-slash'
+      | 'iron-chain-tempest'
+      | 'dimension-cutter-rift',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
     if (kind === 'guardian-execution') {
       this.playGuardianExecutionPrep();
+      return;
+    }
+    if (kind === 'dimension-cutter-rift' || kind === 'infinity-ten-slash') {
+      this.playComboFinisher();
+      const nowSpatial = this.ctx.currentTime;
+      const freqs =
+        kind === 'dimension-cutter-rift'
+          ? [180, 360, 720, 1180, 1680]
+          : [260, 440, 660, 880, 1100];
+      freqs.forEach((freq, idx) => {
+        if (!this.ctx || !this.masterGain) return;
+        const t = nowSpatial + idx * 0.045;
+        const osc = this.ctx.createOscillator();
+        const f = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? 'sawtooth' : 'sine';
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(2400, t);
+        f.frequency.exponentialRampToValueAtTime(420, t + 0.36);
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.36);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.12, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.42);
+      });
+      return;
+    }
+    if (kind === 'iron-chain-tempest') {
+      this.playComboFinisher();
+      const nowChain = this.ctx.currentTime;
+      [120, 480, 165, 620].forEach((freq, idx) => {
+        if (!this.ctx || !this.masterGain) return;
+        const t = nowChain + idx * 0.075;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? 'triangle' : 'square';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.24);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(idx % 2 === 0 ? 0.18 : 0.08, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.28);
+      });
       return;
     }
     if (kind === 'void-destroyer-cataclysm') {
@@ -914,7 +971,7 @@ export class AudioEngine {
       });
       return;
     }
-    if (kind === 'darkness-king-combo') {
+    if (kind === 'darkness-king-combo' || kind === 'darkness-abyss-rend') {
       this.playComboFinisher();
       const nowDark = this.ctx.currentTime;
       [92, 138, 220].forEach((freq, idx) => {
@@ -944,12 +1001,14 @@ export class AudioEngine {
       kind === 'brooks-fire-combo' ||
       kind === 'seismic-lava-smash' ||
       kind === 'crimson-blood-slash' ||
-      kind === 'abyssal-void-cleave'
+      kind === 'abyssal-void-cleave' ||
+      kind === 'katana-iaido-slash' ||
+      kind === 'shadow-phantom-strike'
     ) {
       const nowFire = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = kind === 'abyssal-void-cleave' ? 'triangle' : 'sawtooth';
+      osc.type = kind === 'abyssal-void-cleave' || kind === 'shadow-phantom-strike' ? 'triangle' : 'sawtooth';
       const f = this.ctx.createBiquadFilter();
       f.type = 'lowpass';
       f.frequency.setValueAtTime(kind === 'seismic-lava-smash' ? 240 : 320, nowFire);

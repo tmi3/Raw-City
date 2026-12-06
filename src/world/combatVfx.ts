@@ -88,6 +88,17 @@ interface ShadowTendril {
   active: boolean;
 }
 
+interface DimensionSplitEffect {
+  riftPlane: THREE.Mesh;
+  leftSlice: THREE.Mesh;
+  rightSlice: THREE.Mesh;
+  center: THREE.Vector3;
+  perpX: number;
+  perpZ: number;
+  life: number;
+  maxLife: number;
+}
+
 const _upVec = new THREE.Vector3(0, 1, 0);
 const _p0 = new THREE.Vector3();
 const _p1 = new THREE.Vector3();
@@ -116,6 +127,7 @@ export class CombatVfxSystem {
   private ambientPosAttr!: THREE.BufferAttribute;
   private readonly debrisChunks: DebrisChunk[] = [];
   private readonly shadowTendrils: ShadowTendril[] = [];
+  private readonly dimensionSplits: DimensionSplitEffect[] = [];
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private particleScale = 1.0;
@@ -388,6 +400,52 @@ export class CombatVfxSystem {
         active: false,
       });
     }
+
+    // Pooled spatial split planes for Dimension Cutter combo
+    const riftPlaneGeo = new THREE.PlaneGeometry(0.14, 3.6);
+    const slicePlaneGeo = new THREE.PlaneGeometry(1.05, 2.35);
+    this.geometries.push(riftPlaneGeo, slicePlaneGeo);
+    for (let i = 0; i < 8; i++) {
+      const riftMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const leftMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const rightMat = new THREE.MeshBasicMaterial({
+        color: 0xe879f9,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      this.materials.push(riftMat, leftMat, rightMat);
+      const riftPlane = new THREE.Mesh(riftPlaneGeo, riftMat);
+      const leftSlice = new THREE.Mesh(slicePlaneGeo, leftMat);
+      const rightSlice = new THREE.Mesh(slicePlaneGeo, rightMat);
+      riftPlane.visible = false;
+      leftSlice.visible = false;
+      rightSlice.visible = false;
+      this.root.add(riftPlane, leftSlice, rightSlice);
+      this.dimensionSplits.push({
+        riftPlane,
+        leftSlice,
+        rightSlice,
+        center: new THREE.Vector3(),
+        perpX: 1,
+        perpZ: 0,
+        life: 0,
+        maxLife: 0.52,
+      });
+    }
   }
 
   private allocArc(): SlashArcEffect {
@@ -421,6 +479,15 @@ export class CombatVfxSystem {
       | 'void-destroyer-cataclysm'
       | 'void-combo-1'
       | 'void-combo-2'
+      | 'katana-iaido-slash'
+      | 'shadow-phantom-strike'
+      | 'darkness-abyss-rend'
+      | 'infinity-ten-slash'
+      | 'infinity-combo-hit'
+      | 'iron-chain-tempest'
+      | 'iron-chain-swing'
+      | 'dimension-cutter-rift'
+      | 'dimension-combo-hit'
       | null,
   ): void {
     const slot = this.allocArc();
@@ -615,6 +682,84 @@ export class CombatVfxSystem {
       slot.spinSpeed = 2.0;
       slot.expandSpeed = 1.6;
       slot.baseOpacity = 0.9;
+    } else if (abilityId === 'katana-iaido-slash') {
+      mat.color.setHex(0xe2e8f0);
+      slot.mesh.rotation.set(0.14, yaw + Math.PI * 0.5, 0.08);
+      slot.mesh.scale.set(1.55, 1.55, 1.9);
+      slot.maxLife = 0.28;
+      slot.spinSpeed = 14.5;
+      slot.expandSpeed = 2.9;
+      slot.baseOpacity = 0.94;
+    } else if (abilityId === 'shadow-phantom-strike') {
+      mat.color.setHex(0xa855f7);
+      slot.mesh.rotation.set(Math.PI * 0.36, yaw - 0.2, 0.22);
+      slot.mesh.scale.set(1.64, 1.64, 1.96);
+      slot.maxLife = 0.36;
+      slot.spinSpeed = -12.5;
+      slot.expandSpeed = 3.0;
+      slot.baseOpacity = 0.94;
+    } else if (abilityId === 'darkness-abyss-rend') {
+      mat.color.setHex(0xf43f5e);
+      slot.mesh.rotation.set(Math.PI * 0.4, yaw + 0.12, -0.2);
+      slot.mesh.scale.set(1.78, 1.78, 2.1);
+      slot.maxLife = 0.4;
+      slot.spinSpeed = 11.2;
+      slot.expandSpeed = 3.2;
+      slot.baseOpacity = 0.96;
+    } else if (abilityId === 'infinity-ten-slash' || abilityId === 'infinity-combo-hit') {
+      const isSpecial = abilityId === 'infinity-ten-slash';
+      mat.color.setHex(comboStep % 2 === 0 ? 0x22d3ee : 0xc084fc);
+      slot.mesh.position.set(origin.x, origin.y + 1.08 + (comboStep % 3) * 0.16, origin.z);
+      slot.mesh.rotation.set(
+        comboStep % 2 === 0 ? 0.32 : -0.28,
+        yaw + (comboStep % 2 === 0 ? 0.35 : -0.35),
+        (comboStep % 3 - 1) * 0.36,
+      );
+      slot.mesh.scale.setScalar(isSpecial ? 1.85 : 1.48);
+      slot.maxLife = isSpecial ? 0.28 : 0.22;
+      slot.spinSpeed = comboStep % 2 === 0 ? 15.5 : -15.5;
+      slot.expandSpeed = 3.4;
+      slot.baseOpacity = 0.96;
+    } else if (abilityId === 'iron-chain-tempest' || abilityId === 'iron-chain-swing') {
+      const isTempest = abilityId === 'iron-chain-tempest';
+      mat.color.setHex(isTempest ? 0xfb923c : 0x94a3b8);
+      slot.mesh.position.set(origin.x, origin.y + (comboStep === 4 ? 1.45 : 1.12), origin.z);
+      slot.mesh.rotation.set(
+        comboStep === 4 ? Math.PI * 0.46 : 0.22,
+        yaw + (comboStep % 2 === 0 ? -0.4 : 0.4),
+        comboStep === 3 ? -0.45 : 0.2,
+      );
+      slot.mesh.scale.setScalar(isTempest ? 2.45 : 2.05);
+      slot.maxLife = isTempest ? 0.44 : 0.32;
+      slot.spinSpeed = isTempest ? 16.0 : comboStep % 2 === 0 ? -11.0 : 11.0;
+      slot.expandSpeed = isTempest ? 4.2 : 2.8;
+      slot.baseOpacity = 0.94;
+    } else if (abilityId === 'dimension-cutter-rift' || abilityId === 'dimension-combo-hit') {
+      const isRift = abilityId === 'dimension-cutter-rift';
+      mat.color.setHex(0x22d3ee);
+      slot.mesh.position.set(origin.x, origin.y + 1.24, origin.z);
+      slot.mesh.rotation.set(Math.PI * 0.14, yaw + Math.PI * 0.5, isRift ? 0.48 : (comboStep % 2 === 0 ? 0.32 : -0.32));
+      slot.mesh.scale.set(isRift ? 2.25 : 1.78, isRift ? 2.25 : 1.78, isRift ? 2.6 : 2.05);
+      slot.maxLife = isRift ? 0.48 : 0.34;
+      slot.spinSpeed = 13.0;
+      slot.expandSpeed = 3.6;
+      slot.baseOpacity = 0.98;
+
+      const slot2 = this.arcs.find((a) => a !== slot && a.life <= 0);
+      if (slot2) {
+        const mat2 = slot2.mesh.material as THREE.MeshBasicMaterial;
+        mat2.color.setHex(0xe879f9);
+        slot2.mesh.position.set(origin.x, origin.y + 1.32, origin.z);
+        slot2.mesh.rotation.set(-Math.PI * 0.14, yaw - Math.PI * 0.35, -0.42);
+        slot2.mesh.scale.setScalar(isRift ? 2.05 : 1.62);
+        slot2.maxLife = isRift ? 0.44 : 0.3;
+        slot2.life = slot2.maxLife;
+        slot2.spinSpeed = -13.5;
+        slot2.expandSpeed = 3.8;
+        slot2.baseOpacity = 0.94;
+        slot2.mesh.visible = true;
+        mat2.opacity = 0.94;
+      }
     } else if (abilityId === 'jump-combo') {
       mat.color.setHex(0xffd269);
       slot.mesh.rotation.set(Math.PI * 0.42, yaw, 0);
@@ -2458,6 +2603,83 @@ export class CombatVfxSystem {
     }
   }
 
+  /**
+   * Visual-only spatial split effect for the Dimension Cutter combo & special:
+   * opens a luminous cyan rift line and pulls twin cyan/magenta offset ghost planes apart
+   * laterally across the target to suggest spatial splitting, without damaging the player.
+   */
+  public spawnDimensionSplitEffect(targetPos: THREE.Vector3, yaw: number): void {
+    const slot =
+      this.dimensionSplits.find((d) => d.life <= 0) ?? this.dimensionSplits[0];
+    slot.maxLife = 0.56;
+    slot.life = slot.maxLife;
+    slot.center.set(targetPos.x, targetPos.y + 1.15, targetPos.z);
+
+    // Direction perpendicular to player facing so target halves separate left & right
+    slot.perpX = Math.cos(yaw);
+    slot.perpZ = -Math.sin(yaw);
+
+    slot.riftPlane.position.copy(slot.center);
+    slot.riftPlane.rotation.set(0, yaw, 0.24);
+    slot.riftPlane.scale.set(1.0, 1.0, 1.0);
+    (slot.riftPlane.material as THREE.MeshBasicMaterial).opacity = 0.96;
+    slot.riftPlane.visible = true;
+
+    slot.leftSlice.position.copy(slot.center);
+    slot.leftSlice.rotation.set(0, yaw, 0.14);
+    slot.leftSlice.scale.set(0.95, 1.0, 1.0);
+    (slot.leftSlice.material as THREE.MeshBasicMaterial).opacity = 0.72;
+    slot.leftSlice.visible = true;
+
+    slot.rightSlice.position.copy(slot.center);
+    slot.rightSlice.rotation.set(0, yaw, -0.14);
+    slot.rightSlice.scale.set(0.95, 1.0, 1.0);
+    (slot.rightSlice.material as THREE.MeshBasicMaterial).opacity = 0.72;
+    slot.rightSlice.visible = true;
+
+    // Prism shock rings + neon sparks around the target
+    for (let k = 0; k < 2; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(k === 0 ? 0x22d3ee : 0xe879f9);
+      ring.mesh.position.set(targetPos.x, targetPos.y + 1.05, targetPos.z);
+      ring.mesh.rotation.set(Math.PI * 0.25 * (k === 0 ? 1 : -1), yaw, k === 0 ? 0.45 : -0.45);
+      ring.mesh.scale.setScalar(0.55);
+      ring.maxLife = 0.42;
+      ring.life = 0.42;
+      ring.expandSpeed = 9.2;
+      ring.baseOpacity = 0.94;
+      mat.opacity = 0.94;
+      ring.mesh.visible = true;
+    }
+
+    let spawned = 0;
+    for (let i = 0; i < this.sparks.length && spawned < 18; i++) {
+      const p = this.sparks[i];
+      if (p.active) continue;
+      p.active = true;
+      p.maxLife = 0.36 + Math.random() * 0.2;
+      p.life = p.maxLife;
+      const side = spawned % 2 === 0 ? 1 : -1;
+      p.mesh.position.set(
+        targetPos.x + (Math.random() - 0.5) * 0.4,
+        targetPos.y + 0.55 + Math.random() * 1.4,
+        targetPos.z + (Math.random() - 0.5) * 0.4,
+      );
+      p.vel.set(
+        slot.perpX * side * (4.5 + Math.random() * 4.5) + (Math.random() - 0.5) * 1.8,
+        1.5 + Math.random() * 3.8,
+        slot.perpZ * side * (4.5 + Math.random() * 4.5) + (Math.random() - 0.5) * 1.8,
+      );
+      const mat = p.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(spawned % 2 === 0 ? 0x22d3ee : 0xf472b6);
+      mat.opacity = 1;
+      p.mesh.scale.setScalar(1.45 + Math.random() * 0.45);
+      p.mesh.visible = true;
+      spawned++;
+    }
+  }
+
   public updateAmbientDust(playerPos: THREE.Vector3, elapsed: number, delta: number): void {
     const arr = this.ambientPosAttr.array as Float32Array;
     for (let i = 0; i < this.ambientMotes.length; i++) {
@@ -2626,6 +2848,36 @@ export class CombatVfxSystem {
       t.mesh.rotation.x = Math.sin(p * Math.PI * t.swaySpeed) * 0.22;
       t.mesh.rotation.z = Math.cos(p * Math.PI * t.swaySpeed) * 0.22;
       (t.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.92, surge * 1.15);
+    }
+
+    for (let i = 0; i < this.dimensionSplits.length; i++) {
+      const d = this.dimensionSplits[i];
+      if (d.life <= 0) continue;
+      d.life -= delta;
+      if (d.life <= 0) {
+        d.riftPlane.visible = false;
+        d.leftSlice.visible = false;
+        d.rightSlice.visible = false;
+        continue;
+      }
+      const p = 1 - d.life / d.maxLife;
+      const ratio = d.life / d.maxLife;
+      // Rapid initial spatial separation followed by smooth hover/fade
+      const sep = 1.15 * Math.sin(Math.min(1, p * 1.35) * (Math.PI / 2));
+      d.leftSlice.position.set(
+        d.center.x - d.perpX * sep,
+        d.center.y + p * 0.14,
+        d.center.z - d.perpZ * sep,
+      );
+      d.rightSlice.position.set(
+        d.center.x + d.perpX * sep,
+        d.center.y - p * 0.12,
+        d.center.z + d.perpZ * sep,
+      );
+      d.riftPlane.scale.set(1 + p * 1.6, 1 + p * 0.3, 1);
+      (d.riftPlane.material as THREE.MeshBasicMaterial).opacity = ratio * 0.95;
+      (d.leftSlice.material as THREE.MeshBasicMaterial).opacity = ratio * 0.72;
+      (d.rightSlice.material as THREE.MeshBasicMaterial).opacity = ratio * 0.72;
     }
   }
 

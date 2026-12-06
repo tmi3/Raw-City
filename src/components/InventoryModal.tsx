@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import { EquippedGear, GameItem, ItemCategory } from '../types/game';
+import { getEffectiveSwordDamage, RAGNA_TOKEN_ID } from '../world/items';
 
 interface InventoryModalProps {
   inventory: GameItem[];
@@ -107,7 +108,14 @@ function getCategoryIcon(id: FilterTab): React.ReactNode {
 
 function getShortStatSummary(item: GameItem): string {
   const parts: string[] = [];
-  if (item.stats.damage !== undefined) parts.push(`ضرر ${item.stats.damage.toLocaleString('en-US')}`);
+  if (item.stats.damage !== undefined) {
+    const effDmg = getEffectiveSwordDamage(item);
+    const mult = (item.powerMultiplier ?? 1) > 1 ? ` (×${item.powerMultiplier})` : '';
+    parts.push(`ضرر ${effDmg.toLocaleString('en-US')}${mult}`);
+  }
+  if (item.stats.bonusHp !== undefined) {
+    parts.push(`+${item.stats.bonusHp.toLocaleString('en-US')} صحة`);
+  }
   if (item.stats.defense !== undefined) parts.push(`دفاع +${item.stats.defense}`);
   if (item.stats.healHp !== undefined) parts.push(`+${item.stats.healHp} صحة`);
   if (item.stats.upgradeBonus !== undefined) parts.push(`تطوير +${item.stats.upgradeBonus}`);
@@ -430,7 +438,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           : 'تجهيز'
                         : item.category === 'food'
                           ? 'تناول'
-                          : 'استخدام';
+                          : item.id === RAGNA_TOKEN_ID
+                            ? 'تفعيل ×2'
+                            : 'استخدام';
 
                       return (
                         <div
@@ -588,9 +598,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                     <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
                       {selectedItem.stats.damage !== undefined && (
                         <div className="flex justify-between">
-                          <span className="text-[#9c90b8]">قوة الضرر</span>
+                          <span className="text-[#9c90b8]">
+                            {(selectedItem.powerMultiplier ?? 1) > 1
+                              ? 'قوة الضرر (×2 راغنا)'
+                              : 'قوة الضرر'}
+                          </span>
                           <span className="font-mono-tabular font-bold text-[#fde68a]">
-                            {selectedItem.stats.damage.toLocaleString('en-US')}
+                            {getEffectiveSwordDamage(selectedItem).toLocaleString('en-US')}
                           </span>
                         </div>
                       )}
@@ -639,7 +653,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         <div className="flex justify-between">
                           <span className="text-[#9c90b8]">صحة إضافية</span>
                           <span className="font-mono-tabular font-bold text-[#6ee7b7]">
-                            +{selectedItem.stats.bonusHp}
+                            +{selectedItem.stats.bonusHp.toLocaleString('en-US')}
                           </span>
                         </div>
                       )}
@@ -764,7 +778,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         ) : (
                           <>
                             <Sparkles className="w-4 h-4" />
-                            <span>استخدام</span>
+                            <span>
+                              {selectedItem.id === RAGNA_TOKEN_ID
+                                ? 'تفعيل رمز راغنا (مضاعفة ×2)'
+                                : 'استخدام'}
+                            </span>
                           </>
                         )}
                       </button>

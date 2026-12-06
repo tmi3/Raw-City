@@ -15,9 +15,10 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
   onClose,
 }) => {
   const isAstral = rewards.bossId === 'astral-titan';
+  const isRagna = rewards.bossId === 'ragna-boss';
   const isDarkness =
-    !isAstral && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
-  const isSasuke = rewards.bossId === 'sasuke-boss' || rewards.accentTheme === 'crimson';
+    !isAstral && !isRagna && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
+  const isSasuke = rewards.bossId === 'sasuke-boss' || (!isRagna && rewards.accentTheme === 'crimson');
 
   return (
     <div
@@ -85,20 +86,24 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
               >
                 {rewards.isFirstClear
                   ? 'أول انتصار أسطوري!'
-                  : isAstral
-                    ? 'انتصار في البُعد النجمي'
-                    : isSasuke
-                      ? 'انتصار في ساحة ساسكي'
-                      : 'انتصار متكرر في الدهليز'}
+                  : isRagna
+                    ? 'انتصار في عرين راغنا السري'
+                    : isAstral
+                      ? 'انتصار في البُعد النجمي'
+                      : isSasuke
+                        ? 'انتصار في ساحة ساسكي'
+                        : 'انتصار متكرر في الدهليز'}
               </span>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#f5f0e8]">
                 {rewards.titleAr
                   ? rewards.titleAr
-                  : isAstral
-                    ? 'هزيمة العملاق النجمي · ASTRAL TITAN'
-                    : isDarkness
-                      ? 'هزيمة ملك الظلام · THE DARKNESS KING'
-                      : 'هزيمة العملاق المؤسس والعملاق المهاجم · THE FOUNDING TITAN'}
+                  : isRagna
+                    ? 'هزيمة الزعيم راغنا · RAGNA'
+                    : isAstral
+                      ? 'هزيمة العملاق النجمي · ASTRAL TITAN'
+                      : isDarkness
+                        ? 'هزيمة ملك الظلام · THE DARKNESS KING'
+                        : 'هزيمة العملاق المؤسس والعملاق المهاجم · THE FOUNDING TITAN'}
               </h2>
             </div>
           </div>
@@ -192,11 +197,13 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
           {rewards.dropEntries.length > 0 ? (
             <div className="flex flex-col gap-2.5">
               <span className="text-xs font-bold text-[#d5ccbe]">
-                {isSasuke
-                  ? 'غنائم ساحة ساسكي (سيف ساسكي 7% · عيون الشارينغان 15%)'
-                  : rewards.isFirstClear
-                    ? 'غنائم الانتصار الأول والمضمونة'
-                    : 'غنائم بوابة الزعيم'}
+                {isRagna
+                  ? 'غنائم عرين راغنا السري (سيف راغنا وظل +M مضمونان · رمز راغنا 5%)'
+                  : isSasuke
+                    ? 'غنائم ساحة ساسكي (سيف ساسكي 10% · سيف ساسكي المطور 3% · عيون الشارينغان 15%)'
+                    : rewards.isFirstClear
+                      ? 'غنائم الانتصار الأول والمضمونة'
+                      : 'غنائم بوابة الزعيم'}
               </span>
               <div className="grid grid-cols-1 gap-2.5">
                 {rewards.dropEntries.map((drop, idx) => (
@@ -304,13 +311,15 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                     : 'bg-[#38d9ff] hover:bg-[#5ce2ff] text-[#08131d]'
             }`}
           >
-            {isAstral
-              ? 'متابعة · استخرج الظل (مضمون 100%)'
-              : isSasuke
-                ? 'العودة إلى ساحة ساسكي · واصل القتال'
-                : isDarkness
-                  ? 'متابعة · استخرج الظل أو غادر الساحة'
-                  : 'متابعة · استخدم بوابة الخروج'}
+            {isRagna
+              ? 'متابعة · راغنا جاهز للمواجهة مجدداً'
+              : isAstral
+                ? 'متابعة · استخرج الظل (مضمون 100%)'
+                : isSasuke
+                  ? 'العودة إلى ساحة ساسكي · واصل القتال'
+                  : isDarkness
+                    ? 'متابعة · استخرج الظل أو غادر الساحة'
+                    : 'متابعة · استخدم بوابة الخروج'}
           </button>
         </div>
       </div>

@@ -2809,6 +2809,7 @@ export default function App() {
           npcNameAr={activeShop.npcNameAr}
           buildingNameAr={activeShop.buildingNameAr}
           coins={hud.coins}
+          playerLevel={hud.level}
           shadowShards={hud.shadowShards}
           hp={hud.hp}
           maxHp={hud.maxHp}

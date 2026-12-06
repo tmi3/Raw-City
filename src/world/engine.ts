@@ -110,6 +110,8 @@ import {
   DARKNESS_KING_HOODIE_ITEM,
   DARKNESS_KING_SWORD_ID,
   DARKNESS_KING_SWORD_ITEM,
+  DARKNESS_SWORD_ID,
+  DIMENSION_CUTTER_SWORD_ID,
   FALAFEL_ID,
   JASMINE_TEA_ID,
   KEBAB_ID,
@@ -117,6 +119,7 @@ import {
   QAMAR_DRINK_ID,
   SHAWARMA_ID,
   EquipmentMaterialSet,
+  getLevelGatedSwordSpec,
   getUpgradePreview,
   normalizeSavedItem,
   GUARDIAN_CROWN_ID,
@@ -129,8 +132,11 @@ import {
   GUARDIAN_SLAYER_SWORD_ITEM,
   GUARDIAN_SWORD_ID,
   GUARDIAN_SWORD_ITEM,
+  INFINITY_SWORD_ID,
+  IRON_CHAIN_SWORD_ID,
   ITEM_CATALOG,
   JASMINE_TONIC_ID,
+  KATANA_SWORD_ID,
   ODO_SWORD_ID,
   ODO_SWORD_ITEM,
   JASMINE_TONIC_ITEM,
@@ -138,6 +144,7 @@ import {
   PRO_HOODIE_SECOND_UPGRADE_CONFIG,
   SASUKE_SWORD_ID,
   SASUKE_SWORD_ITEM,
+  SHADOW_SWORD_ID,
   SHARINGAN_EYE_ID,
   SHARINGAN_EYE_ITEM,
   syncOwnerCatalogInventory,
@@ -5018,6 +5025,7 @@ export class RawCityEngine {
     const template = ITEM_CATALOG[itemId];
     if (!template) return false;
     const price = template.buyPrice ?? template.sellPrice * 2;
+    const requiredLevel = template.requiredLevel ?? 0;
     const requestedQty = Math.max(
       1,
       Math.min(99, Math.floor(Number.isFinite(quantity) ? quantity : 1)),
@@ -5033,9 +5041,11 @@ export class RawCityEngine {
     const totalPrice = price * effectiveQty;
     this.audio.resume();
 
-    if (!this.hasInfiniteCoins() && this.coins < totalPrice) {
+    if (requiredLevel > 0 && this.level < requiredLevel) {
       this.audio.playPenaltyWarning();
-      this.callbacks.onToast(`رصيدك غير كافٍ · تحتاج ${totalPrice.toLocaleString('en-US')} د.س`);
+      this.callbacks.onToast(
+        `مقفل! يتطلب الوصول إلى المستوى ${requiredLevel} لشراء ${template.nameAr}`,
+      );
       return false;
     }
 
@@ -5044,7 +5054,14 @@ export class RawCityEngine {
       return false;
     }
 
-    if (!this.hasInfiniteCoins()) {
+    const bypassCoins = requiredLevel > 0 ? this.isOwnerAccount : this.hasInfiniteCoins();
+    if (!bypassCoins && this.coins < totalPrice) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(`رصيدك غير كافٍ · تحتاج ${totalPrice.toLocaleString('en-US')} د.س`);
+      return false;
+    }
+
+    if (!bypassCoins) {
       this.coins -= totalPrice;
     }
 
@@ -5643,7 +5660,13 @@ export class RawCityEngine {
         return;
       }
       const curLvl = sword.upgradeLevel ?? 0;
-      const maxLvl = sword.id === BROOKS_SWORD_ID ? 2 : (sword.maxUpgradeLevel ?? 5);
+      const gatedSpec = getLevelGatedSwordSpec(sword.id);
+      const maxLvl =
+        sword.id === BROOKS_SWORD_ID
+          ? 2
+          : gatedSpec
+            ? gatedSpec.damageByLevel.length - 1
+            : (sword.maxUpgradeLevel ?? 5);
       if (curLvl >= maxLvl) {
         this.callbacks.onToast('وصل السيف المجهز إلى الحد الأقصى للتطوير');
         return;
@@ -5656,6 +5679,17 @@ export class RawCityEngine {
         this.audio.playUpgradeSuccess();
         this.consumeOne(idx);
         this.callbacks.onToast(`تم شحذ ${sword.nameAr} إلى المستوى ${nextLvl + 1} (الضرر: ${sword.stats.damage})`);
+      } else if (gatedSpec) {
+        const preview = getUpgradePreview(sword);
+        const nextLvl = Math.min(maxLvl, curLvl + 1);
+        sword.upgradeLevel = nextLvl;
+        sword.maxUpgradeLevel = maxLvl;
+        sword.stats.damage = preview.nextStat;
+        this.audio.playUpgradeSuccess();
+        this.consumeOne(idx);
+        this.callbacks.onToast(
+          `تم شحذ ${sword.nameAr} إلى المستوى +${nextLvl} (الضرر: ${preview.nextStat.toLocaleString('en-US')})`,
+        );
       } else {
         sword.stats.damage = (sword.stats.damage ?? 8) + (item.stats.upgradeBonus ?? 2);
         sword.upgradeLevel = Math.min(maxLvl, curLvl + 1);
@@ -5768,7 +5802,8 @@ export class RawCityEngine {
 
     const res = this.character.triggerAttack();
     if (res.started) {
-      const assistTarget = this.findCombatTarget(3.9);
+      const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
+      const assistTarget = this.findCombatTarget(isIronChainSword ? 5.2 : 3.9);
       if (assistTarget) {
         const dx = assistTarget.pos.x - this.playerPos.x;
         const dz = assistTarget.pos.z - this.playerPos.z;
@@ -5785,16 +5820,38 @@ export class RawCityEngine {
       this.consumeEnergy(2);
       this.audio.resume();
       const isVoidSword = sword.id === VOID_DESTROYER_SWORD_ID;
-      if (res.comboStep === 3 || (isVoidSword && res.comboStep === 2)) {
+      const isInfinitySword = sword.id === INFINITY_SWORD_ID;
+      const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
+      const isFinisherStep =
+        (isVoidSword && res.comboStep === 2) ||
+        (isInfinitySword && res.comboStep === 10) ||
+        ((isIronChainSword || isDimensionCutterSword) && res.comboStep === 4) ||
+        (!isVoidSword &&
+          !isInfinitySword &&
+          !isIronChainSword &&
+          !isDimensionCutterSword &&
+          res.comboStep === 3);
+      if (isFinisherStep) {
         this.audio.playComboFinisher();
       } else {
-        this.audio.playSwordSwing(res.comboStep);
+        this.audio.playSwordSwing(((res.comboStep - 1) % 3) + 1);
       }
+      const trailTag = isVoidSword
+        ? res.comboStep === 2
+          ? 'void-combo-2'
+          : 'void-combo-1'
+        : isInfinitySword
+          ? 'infinity-combo-hit'
+          : isIronChainSword
+            ? 'iron-chain-swing'
+            : isDimensionCutterSword
+              ? 'dimension-combo-hit'
+              : null;
       this.combatVfx.spawnSlashTrail(
         this.playerPos,
         this.playerRotY,
         res.comboStep,
-        isVoidSword ? (res.comboStep === 2 ? 'void-combo-2' : 'void-combo-1') : null,
+        trailTag,
       );
       if (this.inSecondBossWorld && this.darknessKing.status === 'fighting') {
         this.darknessKing.notifyPlayerAttackNear(this.playerPos, false, this.darknessCallbacks);
@@ -6135,7 +6192,13 @@ export class RawCityEngine {
       } else if (
         ability.id === 'darkness-king-combo' ||
         ability.id === 'odo-sovereign-slash' ||
-        ability.id === 'void-destroyer-cataclysm'
+        ability.id === 'void-destroyer-cataclysm' ||
+        ability.id === 'katana-iaido-slash' ||
+        ability.id === 'shadow-phantom-strike' ||
+        ability.id === 'darkness-abyss-rend' ||
+        ability.id === 'infinity-ten-slash' ||
+        ability.id === 'iron-chain-tempest' ||
+        ability.id === 'dimension-cutter-rift'
       ) {
         const bestTarget = this.findCombatTarget(16.0);
         if (bestTarget) {
@@ -7602,58 +7665,63 @@ export class RawCityEngine {
   private resolveMeleeHit(
     attackKind: 'normal' | 'combo' | 'special',
     comboStep: number,
-    specialId:
-      | 'jump-combo'
-      | 'lunge'
-      | 'crescent-wave'
-      | 'whirlwind'
-      | 'guardian-execution'
-      | 'brooks-fire-combo'
-      | 'seismic-lava-smash'
-      | 'crimson-blood-slash'
-      | 'abyssal-void-cleave'
-      | 'darkness-king-combo'
-      | 'odo-sovereign-slash'
-      | 'void-destroyer-cataclysm'
-      | null,
+    specialId: SwordAbilitySpec['id'] | null,
   ): void {
     const sword = this.getEquippedSword();
     if (!sword) return;
     const isVoidSword = sword.id === VOID_DESTROYER_SWORD_ID;
+    const isInfinitySword = sword.id === INFINITY_SWORD_ID;
+    const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
+    const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
       sword.id === ASTRAL_TITAN_SWORD_ID ||
-      isVoidSword;
+      isVoidSword ||
+      isDimensionCutterSword;
 
     const maxRange =
-      specialId === 'void-destroyer-cataclysm'
-        ? 5.6
-        : specialId === 'odo-sovereign-slash'
-          ? 5.2
-          : specialId === 'darkness-king-combo'
-            ? 4.9
-            : specialId === 'seismic-lava-smash'
-              ? 4.6
-              : specialId === 'abyssal-void-cleave'
-                ? 4.2
-                : specialId === 'jump-combo'
-                  ? 3.9
-                  : specialId === 'crimson-blood-slash'
-                    ? 3.8
-                    : specialId === 'brooks-fire-combo'
-                      ? 3.7
-                      : specialId === 'whirlwind'
-                        ? 3.55
-                        : specialId === 'crescent-wave'
-                          ? 3.4
-                          : specialId === 'guardian-execution'
-                            ? 3.1
-                            : isVoidSword
-                              ? comboStep === 2
+      specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
+        ? 5.8
+        : specialId === 'void-destroyer-cataclysm'
+          ? 5.6
+          : specialId === 'odo-sovereign-slash'
+            ? 5.2
+            : specialId === 'darkness-king-combo'
+              ? 4.9
+              : specialId === 'infinity-ten-slash'
+                ? 4.8
+                : specialId === 'seismic-lava-smash' || specialId === 'darkness-abyss-rend'
+                  ? 4.6
+                  : specialId === 'shadow-phantom-strike'
+                    ? 4.3
+                    : specialId === 'abyssal-void-cleave'
+                      ? 4.2
+                      : specialId === 'katana-iaido-slash'
+                        ? 4.0
+                        : specialId === 'jump-combo'
+                          ? 3.9
+                          : specialId === 'crimson-blood-slash'
+                            ? 3.8
+                            : specialId === 'brooks-fire-combo'
+                              ? 3.7
+                              : specialId === 'whirlwind'
                                 ? 3.55
-                                : 3.25
-                              : 2.9;
+                                : specialId === 'crescent-wave'
+                                  ? 3.4
+                                  : specialId === 'guardian-execution'
+                                    ? 3.1
+                                    : isIronChainSword
+                                      ? 4.6
+                                      : isDimensionCutterSword
+                                        ? 3.8
+                                        : isInfinitySword
+                                          ? 3.6
+                                          : isVoidSword
+                                            ? comboStep === 2
+                                              ? 3.55
+                                              : 3.25
+                                            : 2.9;
     const fwdX = Math.sin(this.playerRotY);
     const fwdZ = Math.cos(this.playerRotY);
 
@@ -7661,8 +7729,14 @@ export class RawCityEngine {
     let multiplier = 1.0;
     let labelAr = '';
     if (attackKind === 'special' && sword.specialAbility) {
-      multiplier = sword.specialAbility.damageMultiplier * this.getSpecialEnergyMultiplier();
-      labelAr = sword.specialAbility.nameAr;
+      if (specialId === 'infinity-ten-slash') {
+        const hitNum = Math.max(1, Math.min(10, comboStep));
+        multiplier = (hitNum === 10 ? 0.85 : 0.42 + hitNum * 0.02) * this.getSpecialEnergyMultiplier();
+        labelAr = hitNum === 10 ? 'ضربة اللانهاية الختامية (10/10)!' : `ضربة اللانهاية ${hitNum}/10`;
+      } else {
+        multiplier = sword.specialAbility.damageMultiplier * this.getSpecialEnergyMultiplier();
+        labelAr = sword.specialAbility.nameAr;
+      }
     } else if (isVoidSword) {
       if (comboStep === 2) {
         multiplier = 1.35;
@@ -7670,6 +7744,35 @@ export class RawCityEngine {
       } else {
         multiplier = 1.0;
         labelAr = 'شقّ الفراغ';
+      }
+    } else if (isInfinitySword) {
+      if (comboStep === 10) {
+        multiplier = 1.65;
+        labelAr = 'انفجار اللانهاية (10/10)!';
+      } else {
+        multiplier = 1.0 + Math.max(0, comboStep - 1) * 0.05;
+        labelAr = `سلسلة اللانهاية ${comboStep}/10`;
+      }
+    } else if (isIronChainSword) {
+      if (comboStep === 4) {
+        multiplier = 1.65;
+        labelAr = 'سحق السلسلة الحديدية!';
+      } else if (comboStep === 3) {
+        multiplier = 1.3;
+        labelAr = 'التفاف السلسلة!';
+      } else if (comboStep === 2) {
+        multiplier = 1.15;
+        labelAr = 'جلد الحديد';
+      }
+    } else if (isDimensionCutterSword) {
+      if (comboStep === 4) {
+        multiplier = 1.75;
+        labelAr = 'انشطار الأبعاد!';
+      } else if (comboStep === 3) {
+        multiplier = 1.35;
+        labelAr = 'شقّ الفضاء!';
+      } else if (comboStep === 2) {
+        multiplier = 1.18;
       }
     } else if (comboStep === 3) {
       multiplier = 1.55;
@@ -7679,39 +7782,62 @@ export class RawCityEngine {
     }
 
     const finalDamage = Math.max(1, Math.round(baseDamage * multiplier * this.getAttackMultiplier()));
-    const isHeavy = attackKind === 'special' || comboStep === 3 || (isVoidSword && comboStep === 2);
+    const isHeavy =
+      attackKind === 'special' ||
+      comboStep === 3 ||
+      (isVoidSword && comboStep === 2) ||
+      (isInfinitySword && comboStep === 10) ||
+      ((isIronChainSword || isDimensionCutterSword) && comboStep === 4);
     const isAoe =
       specialId === 'void-destroyer-cataclysm' ||
       specialId === 'odo-sovereign-slash' ||
       specialId === 'darkness-king-combo' ||
+      specialId === 'dimension-cutter-rift' ||
+      specialId === 'iron-chain-tempest' ||
+      specialId === 'darkness-abyss-rend' ||
       specialId === 'whirlwind' ||
       specialId === 'jump-combo' ||
       specialId === 'seismic-lava-smash' ||
       specialId === 'abyssal-void-cleave' ||
-      (isVoidSword && comboStep === 2);
+      (isVoidSword && comboStep === 2) ||
+      (isIronChainSword && (comboStep === 3 || comboStep === 4)) ||
+      (isDimensionCutterSword && comboStep === 4) ||
+      (isInfinitySword && comboStep === 10);
     const isExecution = specialId === 'guardian-execution';
     const isBrooksCombo = specialId === 'brooks-fire-combo';
     const minDotRequired = isExecution || isBrooksCombo ? 0.12 : 0.08;
     const sparkHex =
-      specialId === 'void-destroyer-cataclysm' || isVoidSword
-        ? 0xa855f7
-        : specialId === 'odo-sovereign-slash'
-          ? 0xf59e0b
-          : specialId === 'darkness-king-combo'
-            ? 0xd946ef
-            : specialId === 'seismic-lava-smash'
-              ? 0xff5a1f
-              : specialId === 'crimson-blood-slash'
-                ? 0xf43f5e
-                : specialId === 'abyssal-void-cleave'
-                  ? 0xa855f7
-                  : isBrooksCombo
-                    ? 0xff6218
-                    : isExecution || specialId === 'crescent-wave'
-                      ? 0x45e8ff
-                      : specialId === 'whirlwind' || specialId === 'jump-combo'
-                        ? 0xffcb57
-                        : 0xffcf70;
+      specialId === 'dimension-cutter-rift' || isDimensionCutterSword
+        ? 0x22d3ee
+        : specialId === 'infinity-ten-slash' || isInfinitySword
+          ? 0x38bdf8
+          : specialId === 'iron-chain-tempest' || isIronChainSword
+            ? 0xf59e0b
+            : specialId === 'darkness-abyss-rend' || sword.id === DARKNESS_SWORD_ID
+              ? 0xd946ef
+              : specialId === 'shadow-phantom-strike' || sword.id === SHADOW_SWORD_ID
+                ? 0xa855f7
+                : specialId === 'katana-iaido-slash' || sword.id === KATANA_SWORD_ID
+                  ? 0x7dd3fc
+                  : specialId === 'void-destroyer-cataclysm' || isVoidSword
+                    ? 0xa855f7
+                    : specialId === 'odo-sovereign-slash'
+                      ? 0xf59e0b
+                      : specialId === 'darkness-king-combo'
+                        ? 0xd946ef
+                        : specialId === 'seismic-lava-smash'
+                          ? 0xff5a1f
+                          : specialId === 'crimson-blood-slash'
+                            ? 0xf43f5e
+                            : specialId === 'abyssal-void-cleave'
+                              ? 0xa855f7
+                              : isBrooksCombo
+                                ? 0xff6218
+                                : isExecution || specialId === 'crescent-wave'
+                                  ? 0x45e8ff
+                                  : specialId === 'whirlwind' || specialId === 'jump-combo'
+                                    ? 0xffcb57
+                                    : 0xffcf70;
 
     if (specialId === 'jump-combo' || specialId === 'seismic-lava-smash') {
       const slamPos = _npcImpactTmp.set(
@@ -8159,7 +8285,53 @@ export class RawCityEngine {
     }
 
     if (hitSomething) {
-      if (specialId === 'void-destroyer-cataclysm') {
+      // Visual spatial-splitting effect on targets hit by Dimension Cutter (never damages player)
+      if (isDimensionCutterSword || specialId === 'dimension-cutter-rift') {
+        const splitCenter = executionHitPos
+          ? executionHitPos
+          : _npcImpactTmp.set(
+              this.playerPos.x + fwdX * 1.9,
+              this.playerPos.y,
+              this.playerPos.z + fwdZ * 1.9,
+            );
+        this.combatVfx.spawnDimensionSplitEffect(splitCenter, this.playerRotY);
+      }
+
+      if (specialId === 'dimension-cutter-rift') {
+        this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x22d3ee, 11.8);
+        this.triggerImpactFrame('electric-surge', 'انشطار الأبعاد المكاني!', 0.22);
+        this.cameraShake = Math.max(this.cameraShake, 0.64);
+        this.audio.playSwordHit('special');
+      } else if (specialId === 'iron-chain-tempest') {
+        this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf59e0b, 10.6);
+        this.triggerImpactFrame('execution', 'إعصار السلسلة الحديدية!', 0.18);
+        this.cameraShake = Math.max(this.cameraShake, 0.56);
+        this.audio.playSwordHit('special');
+      } else if (specialId === 'infinity-ten-slash') {
+        if (comboStep === 10) {
+          this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x38bdf8, 10.2);
+          this.triggerImpactFrame('electric-surge', 'نهاية كومبو اللانهاية!', 0.18);
+          this.cameraShake = Math.max(this.cameraShake, 0.5);
+          this.audio.playSwordHit('special');
+        } else {
+          this.audio.playSwordHit('combo');
+          this.cameraShake = Math.max(this.cameraShake, 0.11);
+        }
+      } else if (
+        specialId === 'katana-iaido-slash' ||
+        specialId === 'shadow-phantom-strike' ||
+        specialId === 'darkness-abyss-rend'
+      ) {
+        const waveHex =
+          specialId === 'darkness-abyss-rend'
+            ? 0xd946ef
+            : specialId === 'shadow-phantom-strike'
+              ? 0xa855f7
+              : 0x38bdf8;
+        this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, waveHex, 7.6);
+        this.cameraShake = Math.max(this.cameraShake, 0.42);
+        this.audio.playSwordHit('special');
+      } else if (specialId === 'void-destroyer-cataclysm') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xa855f7, 12.2);
         this.triggerImpactFrame('electric-surge', 'انفجار مدمّر الفراغ!', 0.22);
         this.cameraShake = Math.max(this.cameraShake, 0.68);
@@ -8192,9 +8364,9 @@ export class RawCityEngine {
         } else if (isVoidSword && comboStep === 2) {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xd946ef, 4.0);
           this.cameraShake = Math.max(this.cameraShake, 0.28);
-        } else if (comboStep === 3) {
-          this.cameraShake = Math.max(this.cameraShake, 0.19);
-        } else if (comboStep === 2) {
+        } else if (isHeavy) {
+          this.cameraShake = Math.max(this.cameraShake, 0.22);
+        } else if (comboStep >= 2) {
           this.cameraShake = Math.max(this.cameraShake, 0.08);
         }
       }
@@ -9506,6 +9678,16 @@ export class RawCityEngine {
     }
     if (animRes.hitWindowTriggered) {
       this.resolveMeleeHit(animRes.attackKind, animRes.comboStep, animRes.specialId);
+    }
+    if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'infinity-ten-slash') {
+      const strikeIdx = animRes.specialMultiStrikeIndex;
+      if (strikeIdx === 10) {
+        this.audio.playComboFinisher();
+      } else {
+        this.audio.playSwordSwing(((strikeIdx - 1) % 3) + 1);
+      }
+      this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, strikeIdx, 'infinity-ten-slash');
+      this.resolveMeleeHit('special', strikeIdx, 'infinity-ten-slash');
     }
     if (animRes.thunderStrikeTriggered) {
       this.resolveGuardianThunderStrike();

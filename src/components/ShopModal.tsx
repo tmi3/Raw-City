@@ -38,7 +38,11 @@ import {
 } from '../types/game';
 import { HOUSE_CATALOG, HouseSpec } from '../world/houses';
 import {
+  DIMENSION_CUTTER_SWORD_ID,
+  getEffectiveSwordDamage,
   getUpgradePreview,
+  INFINITY_SWORD_ID,
+  IRON_CHAIN_SWORD_ID,
   ITEM_CATALOG,
   JASMINE_TEA_ID,
   QAMAR_DRINK_ID,
@@ -52,6 +56,7 @@ interface ShopModalProps {
   npcNameAr: string;
   buildingNameAr: string;
   coins: number;
+  playerLevel?: number;
   shadowShards?: number;
   hp: number;
   maxHp: number;
@@ -129,6 +134,7 @@ const SHADOW_RANK_SCORE: Record<ShadowRank, number> = {
   SS: 7,
   SSS: 8,
   K: 9,
+  'M+': 10,
 };
 
 const SHADOW_RANK_COLOR: Record<ShadowRank, string> = {
@@ -141,6 +147,7 @@ const SHADOW_RANK_COLOR: Record<ShadowRank, string> = {
   SS: 'text-[#f472b6]',
   SSS: 'text-[#fb7185]',
   K: 'text-[#38bdf8]',
+  'M+': 'text-[#fb7185]',
 };
 
 const CATEGORY_LABEL_AR: Record<ItemCategory, string> = {
@@ -226,7 +233,14 @@ function getCategoryIcon(id: SidebarFilterId): React.ReactNode {
 
 function getShortStatSummary(item: GameItem): string {
   const parts: string[] = [];
-  if (item.stats.damage !== undefined) parts.push(`ضرر ${item.stats.damage.toLocaleString('en-US')}`);
+  if (item.stats.damage !== undefined) {
+    const effDmg = getEffectiveSwordDamage(item);
+    const mult = (item.powerMultiplier ?? 1) > 1 ? ` (×${item.powerMultiplier})` : '';
+    parts.push(`ضرر ${effDmg.toLocaleString('en-US')}${mult}`);
+  }
+  if (item.stats.bonusHp !== undefined) {
+    parts.push(`+${item.stats.bonusHp.toLocaleString('en-US')} صحة`);
+  }
   if (item.stats.defense !== undefined) parts.push(`دفاع +${item.stats.defense}`);
   if (item.stats.healHp !== undefined) parts.push(`+${item.stats.healHp} صحة`);
   if (item.stats.upgradeBonus !== undefined) parts.push(`تطوير +${item.stats.upgradeBonus}`);
@@ -240,6 +254,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   npcNameAr,
   buildingNameAr,
   coins,
+  playerLevel = 1,
   shadowShards = 0,
   hp,
   maxHp,
@@ -535,6 +550,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     selectedShadow && selectedShadow.uniqueOwned && selectedShadowOwnedCount > 0,
   );
 
+  const selectedRequiredLevel = selectedItem?.requiredLevel ?? 0;
+  const isSelectedLevelGated = activeShopType !== 'upgrade' && selectedRequiredLevel > 0;
+  const isSelectedLevelLocked = isSelectedLevelGated && playerLevel < selectedRequiredLevel;
+  const canBypassSelectedCoins = isSelectedLevelGated ? isOwner : hasUnlimitedCoins;
+  const canAffordSelectedCoins = canBypassSelectedCoins || coins >= selectedTotalPrice;
+  const showNumericCoinBalance =
+    !isOwner && (activeShopType === 'hoodie' || baseShopItems.some((i) => (i.requiredLevel ?? 0) > 0));
+
   return (
     <div
       dir="rtl"
@@ -557,7 +580,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#111526] border border-[#38bdf8]/35 text-xs font-mono-tabular text-[#7dd3fc] font-bold"
+              data-testid="shop-player-level"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+              <span className="whitespace-nowrap">المستوى {playerLevel}</span>
+            </div>
+
             {activeShopType === 'food' && (
               <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#111b19] border border-[#34d399]/35 text-xs font-mono-tabular text-[#6ee7b7] font-bold">
                 <Heart className="w-3.5 h-3.5 fill-[#34d399]" />
@@ -569,20 +600,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
             <div
               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-mono-tabular font-bold ${
-                hasUnlimitedCoins
+                hasUnlimitedCoins && !showNumericCoinBalance
                   ? 'bg-[#140f24] border-[#8b5cf6]/45 text-[#fde68a]'
                   : coins < 0
                     ? 'bg-[#261119] border-[#fb7185]/45 text-[#fda4af]'
                     : 'bg-[#130f1e] border-[#8b5cf6]/35 text-[#fde68a]'
               }`}
+              data-testid="shop-coins-balance"
             >
               <Coins className="w-4 h-4 text-[#facc15] shrink-0" />
               <span className="whitespace-nowrap">
                 {isOwner
                   ? '∞ غير محدود'
-                  : hasUnlimitedCoins
+                  : hasUnlimitedCoins && !showNumericCoinBalance
                     ? '∞ لا نهائية'
-                    : coins.toLocaleString('en-US')}
+                    : `${coins.toLocaleString('en-US')} د.س`}
               </span>
             </div>
 
@@ -1058,9 +1090,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         const preview = activeShopType === 'upgrade' ? getUpgradePreview(item) : null;
                         const reqShards = preview?.requiredShards ?? 0;
                         const displayPrice = preview ? preview.cost : price;
+                        const requiredLevel = item.requiredLevel ?? 0;
+                        const isLevelGated = activeShopType !== 'upgrade' && requiredLevel > 0;
+                        const isLevelLocked = isLevelGated && playerLevel < requiredLevel;
+                        const canBypassCoins = isLevelGated ? isOwner : hasUnlimitedCoins;
                         const canAfford = preview
                           ? (hasUnlimitedCoins || coins >= preview.cost) && shadowShards >= reqShards
-                          : hasUnlimitedCoins || coins >= price;
+                          : canBypassCoins || coins >= price;
                         const wearable = isWearableOrSword(item.category);
 
                         const cardActionLabel =
@@ -1072,16 +1108,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               ? equippedNow
                                 ? 'مجهز'
                                 : 'تجهيز'
-                              : 'شراء';
+                              : isLevelLocked
+                                ? `مستوى ${requiredLevel}`
+                                : !canAfford
+                                  ? 'عملات ناقصة'
+                                  : 'شراء';
 
                         const cardActionDisabled =
                           activeShopType === 'upgrade'
                             ? !preview?.canUpgrade || !canAfford
-                            : !(wearable && owned) && !canAfford;
+                            : !(wearable && owned) && (isLevelLocked || !canAfford);
 
                         return (
                           <div
                             key={item.id}
+                            data-testid={`shop-card-${item.id}`}
                             role="button"
                             tabIndex={0}
                             onClick={() => setSelectedId(item.id)}
@@ -1094,10 +1135,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
                               isSelected
                                 ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
-                                : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
+                                : isLevelLocked
+                                  ? 'bg-[#100c19] hover:bg-[#151021] border-[#fb7185]/25 hover:border-[#fb7185]/45'
+                                  : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
                             }`}
                           >
-                            {/* Centered Image Container with Corner Qty Badge */}
+                            {/* Centered Image Container with Corner Qty / Level Badge */}
                             <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
                               {!imgErrors[item.id] ? (
                                 <img
@@ -1107,10 +1150,25 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                   onError={() =>
                                     setImgErrors((prev) => ({ ...prev, [item.id]: true }))
                                   }
-                                  className="w-20 h-20 object-contain rounded-lg"
+                                  className={`w-20 h-20 object-contain rounded-lg transition-opacity ${
+                                    isLevelLocked && !owned ? 'opacity-65' : ''
+                                  }`}
                                 />
                               ) : (
                                 <Package className="w-9 h-9 text-[#8b5cf6]" />
+                              )}
+
+                              {isLevelGated && (
+                                <span
+                                  className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md border text-[10px] font-mono-tabular font-bold flex items-center gap-1 ${
+                                    isLevelLocked
+                                      ? 'bg-[#261019]/95 border-[#fb7185]/55 text-[#fda4af]'
+                                      : 'bg-[#0e231c]/95 border-[#34d399]/50 text-[#6ee7b7]'
+                                  }`}
+                                >
+                                  {isLevelLocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                                  <span>Lv {requiredLevel}</span>
+                                </span>
                               )}
 
                               {(owned || item.upgradeLevel) && (
@@ -1126,19 +1184,28 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               )}
                             </div>
 
-                            {/* Item Name & Compact Stat */}
+                            {/* Item Name, Stat & Required Level */}
                             <div className="flex flex-col gap-0.5 min-w-0">
                               <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
                                 {item.nameAr}
                                 {item.upgradeLevel ? ` +${item.upgradeLevel}` : ''}
                               </h3>
                               <span
-                                className={`text-[11px] truncate ${
+                                className={`text-[11px] truncate font-semibold ${
                                   RARITY_COLOR[item.rarity] ?? 'text-[#a79bc2]'
                                 }`}
                               >
                                 {getShortStatSummary(item)}
                               </span>
+                              {isLevelGated && (
+                                <span
+                                  className={`text-[10px] font-mono-tabular font-bold truncate ${
+                                    isLevelLocked ? 'text-[#fda4af]' : 'text-[#6ee7b7]'
+                                  }`}
+                                >
+                                  المستوى المطلوب: {requiredLevel}
+                                </span>
+                              )}
                             </div>
 
                             {/* Price & Action Button Row */}
@@ -1150,6 +1217,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
                               <button
                                 type="button"
+                                data-testid={`shop-action-${item.id}`}
                                 disabled={cardActionDisabled}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1162,15 +1230,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                     onBuyItem(item.id, false, 1);
                                   }
                                 }}
-                                className={`flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                                className={`flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
                                   cardActionDisabled
-                                    ? 'bg-[#1b1629] text-[#6d6485] cursor-not-allowed'
+                                    ? 'bg-[#1b1629] text-[#7c7199] border border-[#7c3aed]/15 cursor-not-allowed'
                                     : wearable && owned && equippedNow
                                       ? 'bg-[#1b2938] hover:bg-[#233549] text-[#bae6fd] border border-[#38bdf8]/40 cursor-pointer'
                                       : 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white shadow-[0_2px_10px_rgba(126,34,206,0.35)] cursor-pointer'
                                 }`}
                               >
-                                {cardActionLabel}
+                                {isLevelLocked && !owned && <Lock className="w-3 h-3 shrink-0" />}
+                                <span>{cardActionLabel}</span>
                               </button>
                             </div>
                           </div>
@@ -1394,11 +1463,36 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </div>
                       ) : (
                         <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
+                          {selectedRequiredLevel > 0 && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">المستوى المطلوب</span>
+                              <span
+                                className={`font-mono-tabular font-bold ${
+                                  isSelectedLevelLocked ? 'text-[#fda4af]' : 'text-[#6ee7b7]'
+                                }`}
+                              >
+                                {selectedRequiredLevel}{' '}
+                                {isSelectedLevelLocked ? `(مستواك: ${playerLevel})` : '✓ مفتوح'}
+                              </span>
+                            </div>
+                          )}
                           {selectedItem.stats.damage !== undefined && (
                             <div className="flex justify-between items-center">
-                              <span className="text-[#9c90b8]">قوة الضرر</span>
+                              <span className="text-[#9c90b8]">
+                                {(selectedItem.powerMultiplier ?? 1) > 1
+                                  ? 'الضرر الفعلي (×2 راغنا)'
+                                  : 'الضرر الأساسي'}
+                              </span>
                               <span className="font-mono-tabular font-bold text-[#fde68a]">
-                                {selectedItem.stats.damage.toLocaleString('en-US')}
+                                {getEffectiveSwordDamage(selectedItem).toLocaleString('en-US')}
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.bonusHp !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">زيادة الصحة (HP)</span>
+                              <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                                +{selectedItem.stats.bonusHp.toLocaleString('en-US')}
                               </span>
                             </div>
                           )}
@@ -1446,6 +1540,24 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             <div className="flex justify-between items-center">
                               <span className="text-[#9c90b8]">سلسلة الهجوم</span>
                               <span className="font-semibold text-[#e9d5ff]">2 كومبو فريد</span>
+                            </div>
+                          )}
+                          {selectedItem.id === INFINITY_SWORD_ID && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">سلسلة الهجوم</span>
+                              <span className="font-semibold text-[#7dd3fc]">10 ضربات متتالية</span>
+                            </div>
+                          )}
+                          {selectedItem.id === IRON_CHAIN_SWORD_ID && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">أسلوب القتال</span>
+                              <span className="font-semibold text-[#fde68a]">سلسلة 4 حركات واسعة</span>
+                            </div>
+                          )}
+                          {selectedItem.id === DIMENSION_CUTTER_SWORD_ID && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">أسلوب القتال</span>
+                              <span className="font-semibold text-[#67e8f9]">انشطار مكاني (4 حركات)</span>
                             </div>
                           )}
                           <div className="flex justify-between items-center">
@@ -1561,6 +1673,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <div className="flex flex-col gap-2">
                           <button
                             type="button"
+                            data-testid="shop-detail-buy-btn"
                             onClick={() =>
                               onBuyItem(
                                 selectedItem.id,
@@ -1568,18 +1681,32 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                 isSelectedStackable ? buyQuantity : 1,
                               )
                             }
-                            disabled={!hasUnlimitedCoins && coins < selectedTotalPrice}
+                            disabled={isSelectedLevelLocked || !canAffordSelectedCoins}
                             className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2.5 transition-all ${
-                              hasUnlimitedCoins || coins >= selectedTotalPrice
+                              !isSelectedLevelLocked && canAffordSelectedCoins
                                 ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
-                                : 'bg-[#1a1526] text-[#73698c] border border-[#7c3aed]/15 cursor-not-allowed'
+                                : 'bg-[#1a1526] text-[#8b7fa8] border border-[#fb7185]/25 cursor-not-allowed'
                             }`}
                           >
-                            <span>شراء</span>
-                            <span className="flex items-center gap-1 font-mono-tabular text-[#fde68a]">
-                              <Coins className="w-4 h-4 text-[#facc15]" />
-                              {selectedTotalPrice.toLocaleString('en-US')}
-                            </span>
+                            {isSelectedLevelLocked ? (
+                              <>
+                                <Lock className="w-4 h-4 text-[#fda4af] shrink-0" />
+                                <span>مقفل — يتطلب المستوى {selectedRequiredLevel}</span>
+                              </>
+                            ) : !canAffordSelectedCoins ? (
+                              <>
+                                <Coins className="w-4 h-4 text-[#facc15] shrink-0" />
+                                <span>عملات غير كافية ({selectedTotalPrice.toLocaleString('en-US')})</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>شراء</span>
+                                <span className="flex items-center gap-1 font-mono-tabular text-[#fde68a]">
+                                  <Coins className="w-4 h-4 text-[#facc15]" />
+                                  {selectedTotalPrice.toLocaleString('en-US')}
+                                </span>
+                              </>
+                            )}
                           </button>
 
                           {selectedItem.category === 'food' && (
@@ -1592,9 +1719,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                   isSelectedStackable ? buyQuantity : 1,
                                 )
                               }
-                              disabled={!hasUnlimitedCoins && coins < selectedTotalPrice}
+                              disabled={isSelectedLevelLocked || !canAffordSelectedCoins}
                               className={`w-full min-h-[42px] py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
-                                hasUnlimitedCoins || coins >= selectedTotalPrice
+                                !isSelectedLevelLocked && canAffordSelectedCoins
                                   ? 'bg-[#132920] hover:bg-[#19382c] text-[#6ee7b7] border border-[#34d399]/35 cursor-pointer'
                                   : 'bg-[#171321] text-[#69607d] cursor-not-allowed'
                               }`}

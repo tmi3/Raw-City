@@ -48,7 +48,15 @@ export interface SwordAbilitySpec {
     | 'abyssal-void-cleave'
     | 'darkness-king-combo'
     | 'odo-sovereign-slash'
-    | 'void-destroyer-cataclysm';
+    | 'void-destroyer-cataclysm'
+    | 'katana-iaido-slash'
+    | 'shadow-phantom-strike'
+    | 'darkness-abyss-rend'
+    | 'infinity-ten-slash'
+    | 'iron-chain-tempest'
+    | 'dimension-cutter-rift'
+    | 'sasuke-amaterasu-chidori'
+    | 'ragna-heaven-inversion';
   nameAr: string;
   descriptionAr: string;
   cooldownSec: number;
@@ -86,8 +94,10 @@ export interface GameItem {
   buyPrice?: number;
   sellPrice: number;
   quantity: number;
+  requiredLevel?: number;
   upgradeLevel?: number;
   maxUpgradeLevel?: number;
+  powerMultiplier?: number;
 }
 
 export interface EquippedGear {
@@ -119,7 +129,7 @@ export interface Vec3Tuple {
   z: number;
 }
 
-export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K';
+export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K' | 'M+';
 
 export type ShadowKind = 's-combat' | 'rescue-support' | 'extracted';
 
@@ -135,6 +145,7 @@ export interface ShadowCompanion {
   permanentStarter?: boolean;
   isBossShadow: boolean;
   attackPower: number;
+  powerMultiplier?: number;
   hp?: number;
   maxHp: number;
   level: number;
@@ -513,6 +524,7 @@ export interface SaveData {
   darknessKingClearCount?: number;
   darknessKingIntroSeen?: boolean;
   sasukeClearCount?: number;
+  ragnaClearCount?: number;
   astralTitanDefeated?: boolean;
   astralTitanClearCount?: number;
   astralTitanRewardClaimed?: boolean;
@@ -1002,7 +1014,9 @@ export type BuildingInteractionKind =
   | 'city_conquest_command_table'
   | 'city_conquest_treasury'
   | 'city_conquest_royal_bed'
-  | 'city_management_office';
+  | 'city_management_office'
+  | 'ragna_arena_enter'
+  | 'ragna_arena_exit';
 
 export interface ActivePromptInfo {
   id: string;
@@ -1061,7 +1075,7 @@ export type BossPhase = 1 | 2 | 3;
 export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
 
 export interface BossHudSnapshot {
-  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan';
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss';
   status: BossStatus;
   nameEn: string;
   nameAr: string;
@@ -1143,7 +1157,7 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss';
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
@@ -1206,6 +1220,8 @@ export interface HudSnapshot {
   inSecondBossWorld: boolean;
   inRandomGateWorld: boolean;
   inAstralDimension?: boolean;
+  inRagnaArena?: boolean;
+  ragnaBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   astralPortalTransition?: { active: boolean; progress: number; stageAr: string } | null;
   boss: BossHudSnapshot | null;
   activePrompt: ActivePromptInfo | null;

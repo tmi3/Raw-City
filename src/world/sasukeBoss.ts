@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BossHudSnapshot, BossPhase, BossStatus } from '../types/game';
+import { BossHudSnapshot, BossPhase, BossStatus, GameItem } from '../types/game';
+import { createSwordModelById, SASUKE_DEVELOPED_SWORD_ID, SASUKE_SWORD_ID } from './items';
 import { CollisionWorld } from './physics';
 import { createSasukeRig, createSharinganTexture, SasukeRig } from './sasukeModel';
 
@@ -7,11 +8,13 @@ export const SASUKE_ARENA_CENTER = { x: 41, y: 0, z: -66.5 } as const;
 export const SASUKE_ARENA_RADIUS = 8.8;
 export const SASUKE_ARENA_FLOOR_Y = 0.06;
 export const SASUKE_BOSS_MAX_HP = 100000;
-export const SASUKE_SWORD_DROP_RATE = 0.07;
+export const SASUKE_SWORD_DROP_RATE = 0.10;
+export const SASUKE_DEVELOPED_SWORD_DROP_RATE = 0.03;
 export const SHARINGAN_EYE_DROP_RATE = 0.15;
 
 export interface SasukeBossDropRoll {
   swordDropped: boolean;
+  developedSwordDropped: boolean;
   eyesDropped: number;
 }
 
@@ -19,9 +22,11 @@ export function rollSasukeBossDrops(
   rng: () => number = Math.random,
 ): SasukeBossDropRoll {
   const swordDropped = rng() < SASUKE_SWORD_DROP_RATE;
+  const developedSwordDropped = rng() < SASUKE_DEVELOPED_SWORD_DROP_RATE;
   const eyeDropped = rng() < SHARINGAN_EYE_DROP_RATE;
   return {
     swordDropped,
+    developedSwordDropped,
     eyesDropped: eyeDropped ? 1 : 0,
   };
 }
@@ -73,6 +78,16 @@ export class SasukeBoss {
   private readonly disposablesGeo: THREE.BufferGeometry[] = [];
   private readonly disposablesMat: THREE.Material[] = [];
   private readonly fireballs: FireballProjectile[] = [];
+  private readonly pendingGroundDrops: Array<{
+    group: THREE.Group;
+    entries: Array<{ holder: THREE.Group; ring: THREE.Mesh; basePos: THREE.Vector3 }>;
+    items: GameItem[];
+    age: number;
+    collected: boolean;
+    onAutoCollect: (items: GameItem[]) => void;
+    geos: THREE.BufferGeometry[];
+    mats: THREE.Material[];
+  }> = [];
 
   private status: BossStatus = 'dormant';
   private phase: BossPhase = 1;
@@ -513,6 +528,7 @@ export class SasukeBoss {
   }
 
   public resetToDormant(): void {
+    this.flushPendingGroundDrops();
     this.clearFireballs();
     this.telegraphMesh.visible = false;
     this.dashLineMesh.visible = false;
@@ -576,6 +592,7 @@ export class SasukeBoss {
       this.rig.setFlash(this.hitFlashTimer / 0.14);
     }
 
+    this.updateGroundDrops(dt, playerPos);
     this.updateFireballs(dt, playerPos, playerAlive, callbacks);
 
     if (!this.arenaGroup.visible) return;
@@ -1024,7 +1041,171 @@ export class SasukeBoss {
     this.pos.y = SASUKE_ARENA_FLOOR_Y;
   }
 
+  public spawnGroundDrops(
+    items: GameItem[],
+    origin: THREE.Vector3,
+    onAutoCollect: (items: GameItem[]) => void,
+  ): void {
+    if (items.length === 0) return;
+
+    const batchGroup = new THREE.Group();
+    const geos: THREE.BufferGeometry[] = [];
+    const mats: THREE.Material[] = [];
+    const entries: Array<{ holder: THREE.Group; ring: THREE.Mesh; basePos: THREE.Vector3 }> = [];
+
+    const ringGeo = new THREE.RingGeometry(0.36, 0.56, 28);
+    geos.push(ringGeo);
+
+    const spread = items.length > 1 ? 1.15 : 0;
+    items.forEach((item, idx) => {
+      const offsetX =
+        items.length === 1
+          ? 0
+          : Math.cos((idx / items.length) * Math.PI * 2) * spread;
+      const offsetZ =
+        items.length === 1
+          ? 0
+          : Math.sin((idx / items.length) * Math.PI * 2) * spread;
+      const basePos = new THREE.Vector3(
+        origin.x + offsetX,
+        SASUKE_ARENA_FLOOR_Y + 0.04,
+        origin.z + offsetZ,
+      );
+
+      const isDevSword = item.id === SASUKE_DEVELOPED_SWORD_ID;
+      const isSword = item.id === SASUKE_SWORD_ID || isDevSword;
+      const accentHex = isDevSword ? 0xc084fc : isSword ? 0x38bdf8 : 0xef4444;
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      mats.push(ringMat);
+
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(basePos);
+      batchGroup.add(ring);
+
+      const holder = new THREE.Group();
+      holder.position.set(basePos.x, basePos.y + 0.58, basePos.z);
+
+      if (isSword) {
+        const swordGroup = createSwordModelById(item.id);
+        swordGroup.scale.setScalar(0.95);
+        swordGroup.rotation.set(0.35, 0, Math.PI * 0.22);
+        holder.add(swordGroup);
+      } else {
+        const orbGeo = new THREE.OctahedronGeometry(0.24, 1);
+        const orbMat = new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: new THREE.Color(0xef4444),
+          emissiveIntensity: 2.0,
+          roughness: 0.2,
+          metalness: 0.35,
+          toneMapped: false,
+        });
+        geos.push(orbGeo);
+        mats.push(orbMat);
+        const orb = new THREE.Mesh(orbGeo, orbMat);
+        holder.add(orb);
+      }
+
+      batchGroup.add(holder);
+      entries.push({ holder, ring, basePos });
+    });
+
+    this.scene.add(batchGroup);
+    this.pendingGroundDrops.push({
+      group: batchGroup,
+      entries,
+      items: items.map((it) => ({ ...it })),
+      age: 0,
+      collected: false,
+      onAutoCollect,
+      geos,
+      mats,
+    });
+  }
+
+  public flushPendingGroundDrops(): void {
+    for (let i = this.pendingGroundDrops.length - 1; i >= 0; i--) {
+      const batch = this.pendingGroundDrops[i];
+      if (!batch.collected) {
+        batch.collected = true;
+        batch.onAutoCollect(batch.items);
+      }
+      this.disposeGroundDropBatch(batch);
+      this.pendingGroundDrops.splice(i, 1);
+    }
+  }
+
+  private disposeGroundDropBatch(batch: {
+    group: THREE.Group;
+    geos: THREE.BufferGeometry[];
+    mats: THREE.Material[];
+  }): void {
+    this.scene.remove(batch.group);
+    batch.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.geometry && !batch.geos.includes(mesh.geometry)) {
+        mesh.geometry.dispose();
+      }
+      const rawMat = mesh.material;
+      if (Array.isArray(rawMat)) {
+        for (const m of rawMat) {
+          if (!batch.mats.includes(m)) m.dispose();
+        }
+      } else if (rawMat && !batch.mats.includes(rawMat)) {
+        rawMat.dispose();
+      }
+    });
+    for (const g of batch.geos) g.dispose();
+    for (const m of batch.mats) m.dispose();
+  }
+
+  private updateGroundDrops(dt: number, playerPos: THREE.Vector3): void {
+    for (let i = this.pendingGroundDrops.length - 1; i >= 0; i--) {
+      const batch = this.pendingGroundDrops[i];
+      batch.age += dt;
+      if (batch.age < 1.0) {
+        const hover = Math.sin(batch.age * 5.2) * 0.12;
+        for (const entry of batch.entries) {
+          entry.holder.position.y = entry.basePos.y + 0.58 + hover;
+          entry.holder.rotation.y += dt * 3.1;
+          entry.ring.rotation.z += dt * 2.2;
+        }
+      } else if (batch.age < 1.45) {
+        const t = Math.min(1, (batch.age - 1.0) / 0.45);
+        const ease = t * t;
+        for (const entry of batch.entries) {
+          entry.holder.position.set(
+            THREE.MathUtils.lerp(entry.basePos.x, playerPos.x, ease),
+            THREE.MathUtils.lerp(entry.basePos.y + 0.58, playerPos.y + 1.05, ease) +
+              Math.sin(t * Math.PI) * 0.55,
+            THREE.MathUtils.lerp(entry.basePos.z, playerPos.z, ease),
+          );
+          entry.holder.rotation.y += dt * 7.5;
+          entry.holder.scale.setScalar(Math.max(0.15, 1 - t * 0.65));
+          entry.ring.scale.setScalar(Math.max(0.05, 1 - t));
+        }
+      } else {
+        if (!batch.collected) {
+          batch.collected = true;
+          batch.onAutoCollect(batch.items);
+        }
+        this.disposeGroundDropBatch(batch);
+        this.pendingGroundDrops.splice(i, 1);
+      }
+    }
+  }
+
   public dispose(): void {
+    this.flushPendingGroundDrops();
     this.clearFireballs();
     this.scene.remove(this.arenaGroup);
     this.scene.remove(this.bossGroup);
