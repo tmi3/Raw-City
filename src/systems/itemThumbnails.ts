@@ -1633,37 +1633,45 @@ export function getItemImageUrl(itemId: string): string {
       break;
     }
     case 'ragna-sword': {
-      drawBackdrop(ctx, '#3b0b18');
+      drawBackdrop(ctx, '#290710');
       ctx.save();
       ctx.translate(80, 80);
       ctx.rotate(-Math.PI / 5);
-      // Twin-forked Toji spear-blade
-      ctx.fillStyle = '#e2e8f0';
+      // Colossal cracked obsidian greatsword blade
+      ctx.fillStyle = '#18181f';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, -60);
-      ctx.lineTo(13, -18);
-      ctx.lineTo(5, 16);
-      ctx.lineTo(-5, 16);
-      ctx.lineTo(-13, -18);
+      ctx.moveTo(0, -64);
+      ctx.lineTo(17, -26);
+      ctx.lineTo(14, 15);
+      ctx.lineTo(-14, 15);
+      ctx.lineTo(-17, -26);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#fb7185';
+      ctx.stroke();
+      // Glowing crimson crack veins
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(-2.5, -52, 5, 62);
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(0, -52);
-      ctx.lineTo(5, -18);
-      ctx.lineTo(0, 12);
-      ctx.lineTo(-5, -18);
-      ctx.closePath();
-      ctx.fill();
-      // Guard & chain ring
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(-15, 14, 30, 5);
-      ctx.fillStyle = '#1e1b2e';
-      ctx.fillRect(-3.5, 19, 7, 26);
+      ctx.moveTo(0, -32);
+      ctx.lineTo(11, -22);
+      ctx.moveTo(0, -14);
+      ctx.lineTo(-10, -5);
+      ctx.moveTo(0, 2);
+      ctx.lineTo(9, 10);
+      ctx.stroke();
+      // Spiked black cross-guard & chain pommel
+      ctx.fillStyle = '#27272f';
+      ctx.fillRect(-20, 14, 40, 7);
+      ctx.fillStyle = '#14111a';
+      ctx.fillRect(-4, 21, 8, 25);
       ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(0, 49, 7, 0, Math.PI * 2);
+      ctx.arc(0, 50, 7.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
       break;

@@ -33,6 +33,8 @@ import {
   getShadowRankIndex,
   getShadowUpgradeCoinCost,
   MAX_ACTIVE_SHADOWS,
+  RAGNA_BOSS_SOURCE_ID,
+  RAGNA_SHADOW_ID,
   SASUKE_BOSS_SOURCE_ID,
   SASUKE_SHADOW_BASE_ATTACK,
   SASUKE_SHADOW_EYE_REQ,
@@ -64,6 +66,7 @@ interface ShadowsModalProps {
 }
 
 const RANK_STYLE: Record<string, string> = {
+  'M+': 'bg-gradient-to-l from-[#4c0519] via-[#7f1d1d] to-[#1f2937] border-[#f43f5e] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.35)]',
   SSS: 'bg-[#3b0764] border-[#f472b6] text-[#fdf2f8]',
   SS: 'bg-[#31104d] border-[#e879f9] text-[#fae8ff]',
@@ -126,14 +129,17 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
   }
 
   const sortedShadows = [...shadows].sort((a, b) => {
-    if (a.rank === 'K' && b.rank !== 'K') return -1;
-    if (b.rank === 'K' && a.rank !== 'K') return 1;
+    const aSpecial = a.rank === 'M+' ? 2 : a.rank === 'K' ? 1 : 0;
+    const bSpecial = b.rank === 'M+' ? 2 : b.rank === 'K' ? 1 : 0;
+    if (aSpecial !== bSpecial) return bSpecial - aSpecial;
     const aPriority = a.kind === 's-combat' ? 3 : a.isBossShadow ? 2 : a.kind === 'rescue-support' ? 1 : 0;
     const bPriority = b.kind === 's-combat' ? 3 : b.isBossShadow ? 2 : b.kind === 'rescue-support' ? 1 : 0;
     if (aPriority !== bPriority) return bPriority - aPriority;
     const rankDiff = getShadowRankIndex(b.rank) - getShadowRankIndex(a.rank);
     if (rankDiff !== 0) return rankDiff;
-    return b.attackPower - a.attackPower;
+    return (
+      b.attackPower * (b.powerMultiplier ?? 1) - a.attackPower * (a.powerMultiplier ?? 1)
+    );
   });
 
   const missingTemplates = Object.values(SHADOW_TEMPLATES).filter(
@@ -429,6 +435,13 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isSRankCombat = shadow.kind === 's-combat';
                 const isRescueSupport = shadow.kind === 'rescue-support';
                 const isRankK = shadow.rank === 'K';
+                const isRankMPlus = shadow.rank === 'M+';
+                const isRagnaShadow =
+                  shadow.id === RAGNA_SHADOW_ID ||
+                  shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID;
+                const effectiveAttackPower = Math.round(
+                  shadow.attackPower * Math.max(1, shadow.powerMultiplier ?? 1),
+                );
                 const isSasukeShadow =
                   shadow.id === SASUKE_SHADOW_ID ||
                   shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID;
@@ -438,6 +451,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isDarknessKingShadow = shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID;
                 const isWarBossShadow = shadow.sourceEnemyId.startsWith('war-boss-');
                 const isFoundingShadow =
+                  !isRagnaShadow &&
                   !isAstralTitanShadow &&
                   !isSasukeShadow &&
                   !isDarknessKingShadow &&
@@ -446,6 +460,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     shadow.id === VARKON_SHADOW_ID ||
                     shadow.id.startsWith(`${VARKON_SHADOW_ID}-`));
                 const isAnyBossShadow =
+                  isRagnaShadow ||
                   isAstralTitanShadow ||
                   isSasukeShadow ||
                   isFoundingShadow ||
@@ -481,47 +496,53 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   <div
                     key={shadow.id}
                     className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors ${
-                      isAstralTitanShadow
-                        ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
-                        : isRankK
-                          ? 'bg-gradient-to-bl from-[#2c071b] via-[#1c0f36] to-[#241808] border-[#facc15]/85'
-                          : isDarknessKingShadow
-                            ? 'bg-[#210d2e] border-[#f43f5e]/75'
-                            : isSRankCombat
-                              ? 'bg-[#1a1026] border-[#f43f5e]/75'
-                              : isFoundingShadow || isWarBossShadow
-                                ? 'bg-[#171232] border-[#a855f7]/75'
-                                : isRescueSupport
-                                  ? 'bg-[#0e1b2e] border-[#38bdf8]/65'
-                                  : isEquipped
-                                    ? 'bg-[#121c38] border-[#38bdf8]/65'
-                                    : isSummoned
-                                      ? 'bg-[#121a36] border-[#60a5fa]/55'
-                                      : 'bg-[#111526] border-[#f5f0e8]/12'
+                      isRagnaShadow
+                        ? 'bg-gradient-to-bl from-[#380714] via-[#1c0811] to-[#11131a] border-[#f43f5e] shadow-[0_0_20px_rgba(244,63,94,0.35)]'
+                        : isAstralTitanShadow
+                          ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
+                          : isRankK
+                            ? 'bg-gradient-to-bl from-[#2c071b] via-[#1c0f36] to-[#241808] border-[#facc15]/85'
+                            : isDarknessKingShadow
+                              ? 'bg-[#210d2e] border-[#f43f5e]/75'
+                              : isSRankCombat
+                                ? 'bg-[#1a1026] border-[#f43f5e]/75'
+                                : isFoundingShadow || isWarBossShadow
+                                  ? 'bg-[#171232] border-[#a855f7]/75'
+                                  : isRescueSupport
+                                    ? 'bg-[#0e1b2e] border-[#38bdf8]/65'
+                                    : isEquipped
+                                      ? 'bg-[#121c38] border-[#38bdf8]/65'
+                                      : isSummoned
+                                        ? 'bg-[#121a36] border-[#60a5fa]/55'
+                                        : 'bg-[#111526] border-[#f5f0e8]/12'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
                           className={`w-11 h-11 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden ${
-                            isAstralTitanShadow
-                              ? 'bg-[#1d052b] border-[#f43f5e] text-[#f5d0fe]'
-                              : isRankK
-                                ? 'bg-[#4c0519] border-[#facc15] text-[#fef08a]'
-                                : isDarknessKingShadow
-                                  ? 'bg-[#3b0d2c] border-[#f43f5e]/85 text-[#fecdd3]'
-                                  : isSRankCombat
-                                    ? 'bg-[#361124] border-[#f43f5e]/80 text-[#fecdd3]'
-                                    : isFoundingShadow || isWarBossShadow
-                                      ? 'bg-[#281347] border-[#a855f7]/80 text-[#e9d5ff]'
-                                      : isRescueSupport
-                                        ? 'bg-[#0f2942] border-[#38bdf8]/75 text-[#7dd3fc]'
-                                        : isGiantShadow
-                                          ? 'bg-[#1f1645] border-[#8b5cf6]/70 text-[#ddd6fe]'
-                                          : 'bg-[#141f3f] border-[#3b82f6]/55 text-[#93c5fd]'
+                            isRagnaShadow
+                              ? 'bg-[#2c0713] border-[#f43f5e] text-[#ffe4e6]'
+                              : isAstralTitanShadow
+                                ? 'bg-[#1d052b] border-[#f43f5e] text-[#f5d0fe]'
+                                : isRankK
+                                  ? 'bg-[#4c0519] border-[#facc15] text-[#fef08a]'
+                                  : isDarknessKingShadow
+                                    ? 'bg-[#3b0d2c] border-[#f43f5e]/85 text-[#fecdd3]'
+                                    : isSRankCombat
+                                      ? 'bg-[#361124] border-[#f43f5e]/80 text-[#fecdd3]'
+                                      : isFoundingShadow || isWarBossShadow
+                                        ? 'bg-[#281347] border-[#a855f7]/80 text-[#e9d5ff]'
+                                        : isRescueSupport
+                                          ? 'bg-[#0f2942] border-[#38bdf8]/75 text-[#7dd3fc]'
+                                          : isGiantShadow
+                                            ? 'bg-[#1f1645] border-[#8b5cf6]/70 text-[#ddd6fe]'
+                                            : 'bg-[#141f3f] border-[#3b82f6]/55 text-[#93c5fd]'
                           }`}
                         >
-                          {isAstralTitanShadow ? (
+                          {isRagnaShadow ? (
+                            <Skull className="w-5 h-5 text-[#fb7185]" />
+                          ) : isAstralTitanShadow ? (
                             <img
                               src={ASTRAL_TITAN_REF_IMAGE}
                               alt="ASTRAL TITAN"
@@ -537,14 +558,16 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                         </div>
                         <div className="flex flex-col min-w-0">
                           <div className="flex items-center gap-1.5">
-                            {(isAnyBossShadow || isSRankCombat || isRankK) && (
+                            {(isAnyBossShadow || isSRankCombat || isRankK || isRankMPlus) && (
                               <Crown
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                  isRankK
-                                    ? 'text-[#facc15]'
-                                    : isDarknessKingShadow || isSRankCombat
-                                      ? 'text-[#fb7185]'
-                                      : 'text-[#c084fc]'
+                                  isRagnaShadow || isRankMPlus
+                                    ? 'text-[#fb7185]'
+                                    : isRankK
+                                      ? 'text-[#facc15]'
+                                      : isDarknessKingShadow || isSRankCombat
+                                        ? 'text-[#fb7185]'
+                                        : 'text-[#c084fc]'
                                 }`}
                               />
                             )}
@@ -580,6 +603,12 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                         <span className="text-[10px] text-[#bae6fd]/90">
                           أقوى تطويرة (SSS): 25% شفاء مباشر · إنقاذ تحت 28% صحة
                         </span>
+                      </div>
+                    )}
+
+                    {isRagnaShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#2d0a16] border border-[#f43f5e]/60 text-[11px] text-[#ffe4e6] font-bold">
+                        RAGNA SHADOW M+ · مجاني من الزعيم السري · ضرر أساسي 1,000,000 وقابل للتطوير
                       </div>
                     )}
 
@@ -628,11 +657,16 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[#cbd5e1] font-mono-tabular">
                       <span className="inline-flex items-center gap-1">
                         <Sword className="w-3.5 h-3.5 text-[#a855f7]" />
-                        هجوم {shadow.attackPower}
+                        هجوم {effectiveAttackPower.toLocaleString('en-US')}
+                        {(shadow.powerMultiplier ?? 1) > 1 && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#4c0519] border border-[#f43f5e]/70 text-[10px] font-extrabold text-[#fda4af]">
+                            ×{shadow.powerMultiplier} راغنا
+                          </span>
+                        )}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Heart className="w-3.5 h-3.5 text-[#60a5fa]" />
-                        صحة {shadow.hp ?? shadow.maxHp}/{shadow.maxHp}
+                        صحة {(shadow.hp ?? shadow.maxHp).toLocaleString('en-US')}/{shadow.maxHp.toLocaleString('en-US')}
                       </span>
                       <span className="inline-flex items-center gap-1 text-[#c4b5fd]">
                         <Sparkles className="w-3.5 h-3.5" />

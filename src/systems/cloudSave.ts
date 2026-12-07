@@ -279,6 +279,10 @@ function boundKingdomWar(raw: KingdomWarSaveState | undefined): Record<string, u
   const base = raw ?? createDefaultKingdomWarState();
   const bounded: KingdomWarSaveState = {
     ...base,
+    attackPaused: false,
+    pauseStateManaged: true,
+    pausedCountdownRemainingMs: null,
+    pausedMonstersRemaining: null,
     ...(Array.isArray(base.preservedMonsters)
       ? { preservedMonsters: base.preservedMonsters.slice(0, 120) }
       : {}),
@@ -392,6 +396,7 @@ const ASTRAL_KEY_CLEARS = 'astral-titan-clear-count';
 const ASTRAL_KEY_SAVED_HP = 'astral-titan-saved-hp';
 const LEGACY_ASTRAL_KEY_CLEARS = '__astral-titan-clear-count';
 const LEGACY_ASTRAL_KEY_SAVED_HP = '__astral-titan-saved-hp';
+const RAGNA_KEY_CLEARS = 'ragna-clear-count';
 
 const HOUSE_TOKEN_PREFIX = 'house:';
 const HOUSE_OWNED_MEDIUM = 'house:owned:medium-house';
@@ -508,10 +513,12 @@ export function buildMutableCloudSavePayload(
             k !== ASTRAL_KEY_CLEARS &&
             k !== ASTRAL_KEY_SAVED_HP &&
             k !== LEGACY_ASTRAL_KEY_CLEARS &&
-            k !== LEGACY_ASTRAL_KEY_SAVED_HP,
+            k !== LEGACY_ASTRAL_KEY_SAVED_HP &&
+            k !== RAGNA_KEY_CLEARS,
         ),
       ),
       [ASTRAL_KEY_CLEARS]: toSafeInt(normalized.astralTitanClearCount, 0, 0, 100000),
+      [RAGNA_KEY_CLEARS]: toSafeInt(normalized.ragnaClearCount, 0, 0, 100000),
       [ASTRAL_KEY_SAVED_HP]: toSafeInt(
         normalized.astralTitanDefeated ? 0 : (normalized.astralTitanSavedHp ?? 10_000_000),
         10_000_000,
@@ -666,6 +673,12 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       typeof flags.sasukeClearCount === 'number'
         ? flags.sasukeClearCount
         : (rawDoc.sasukeClearCount as number | undefined),
+    ragnaClearCount:
+      rawDoc.bossExtractionAttempts && typeof rawDoc.bossExtractionAttempts === 'object'
+        ? typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[RAGNA_KEY_CLEARS] === 'number'
+          ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[RAGNA_KEY_CLEARS] ?? 0)
+          : (rawDoc.ragnaClearCount as number | undefined)
+        : (rawDoc.ragnaClearCount as number | undefined),
     astralTitanDefeated:
       Boolean(rawDoc.astralTitanDefeated) ||
       (Array.isArray(rawDoc.claimedBossShardRewardIds) &&
@@ -752,7 +765,8 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
                 k !== ASTRAL_KEY_CLEARS &&
                 k !== ASTRAL_KEY_SAVED_HP &&
                 k !== LEGACY_ASTRAL_KEY_CLEARS &&
-                k !== LEGACY_ASTRAL_KEY_SAVED_HP,
+                k !== LEGACY_ASTRAL_KEY_SAVED_HP &&
+                k !== RAGNA_KEY_CLEARS,
             ),
           )
         : undefined,

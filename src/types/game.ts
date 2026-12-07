@@ -1283,6 +1283,7 @@ export interface HudSnapshot {
   inRandomGateWorld: boolean;
   inAstralDimension?: boolean;
   inRagnaArena?: boolean;
+  ragnaAmbushActive?: boolean;
   ragnaBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   astralPortalTransition?: { active: boolean; progress: number; stageAr: string } | null;
   boss: BossHudSnapshot | null;

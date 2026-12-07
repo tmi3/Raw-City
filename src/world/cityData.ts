@@ -171,6 +171,15 @@ export const LANDMARKS: LandmarkInfo[] = [
     position: { x: 79.5, y: 0, z: -56 },
     radius: 13,
   },
+  {
+    id: 'ragna-underground-gate',
+    name: 'بوابة عرين راغنا السري — RAGNA',
+    arabicName: 'عرين راغنا السري تحت الأرض',
+    districtId: 'souq-al-harir',
+    description: 'بوابة سرية متوهجة تقود إلى ممر وعرين تحت الأرض في RAW CITY حيث ينقضّ الزعيم راغنا (50,000,000 HP).',
+    position: { x: -64, y: 0, z: 35 },
+    radius: 11,
+  },
 ];
 
 export function findDistrictAt(x: number, z: number): DistrictZone {

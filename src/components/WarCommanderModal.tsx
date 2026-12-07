@@ -4,15 +4,13 @@ import {
   CheckCircle2,
   Crown,
   Flame,
-  Play,
   Shield,
-  ShieldOff,
   Sparkles,
   Sword,
   Users,
   X,
 } from 'lucide-react';
-import { GuardOrder, KingdomWarHudSnapshot, ShadowRank } from '../types/game';
+import { KingdomWarHudSnapshot, ShadowRank } from '../types/game';
 
 interface WarCommanderModalProps {
   war: KingdomWarHudSnapshot;
@@ -29,38 +27,8 @@ interface WarCommanderModalProps {
   };
   onSummonCommander: () => { ok: boolean; messageAr: string };
   onUpgradeCommander: (mode: 'level' | 'rank') => { ok: boolean; messageAr: string };
-  onSetGuardOrder: (order: GuardOrder) => void;
-  onStopKingdomAttack?: () => { ok: boolean; messageAr: string };
-  onResumeKingdomAttack?: () => { ok: boolean; messageAr: string };
   onClose: () => void;
 }
-
-const GUARD_ORDERS: Array<{ id: GuardOrder; labelAr: string; hotkey: string; descAr: string }> = [
-  {
-    id: 'attack',
-    labelAr: 'هجوم شامل',
-    hotkey: '5',
-    descAr: 'ينطلق الحراس والقائد شمالاً لاعتراض جيش الوحوش',
-  },
-  {
-    id: 'defend',
-    labelAr: 'الدفاع عن المملكة',
-    hotkey: '6',
-    descAr: 'حماية الساحة والمباني الحيوية داخل المدينة',
-  },
-  {
-    id: 'protect_gate',
-    labelAr: 'حماية البوابة',
-    hotkey: '7',
-    descAr: 'تأمين بوابة باب السلام المركزية ضد العمالقة',
-  },
-  {
-    id: 'protect_player',
-    labelAr: 'حماية البطل',
-    hotkey: '8',
-    descAr: 'مرافقة اللاعب وتغطيته أثناء الاشتباك المباشر',
-  },
-];
 
 const PHASE_LABEL_AR: Record<KingdomWarHudSnapshot['phase'], string> = {
   countdown: 'الاستعداد — العد التنازلي للهجوم',
@@ -80,9 +48,6 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
   upgradeInfo,
   onSummonCommander,
   onUpgradeCommander,
-  onSetGuardOrder,
-  onStopKingdomAttack,
-  onResumeKingdomAttack,
   onClose,
 }) => {
   const [feedback, setFeedback] = useState<{ ok: boolean; messageAr: string } | null>(null);
@@ -96,19 +61,6 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
     const res = onUpgradeCommander(mode);
     setFeedback(res);
   };
-
-  const handleStopAttack = () => {
-    if (!onStopKingdomAttack) return;
-    setFeedback(onStopKingdomAttack());
-  };
-
-  const handleResumeAttack = () => {
-    if (!onResumeKingdomAttack) return;
-    setFeedback(onResumeKingdomAttack());
-  };
-
-  const canControlAttack =
-    war.phase === 'countdown' || war.phase === 'attack_active' || war.phase === 'occupied';
 
   return (
     <div
@@ -180,50 +132,6 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
               }`}
             >
               {feedback.messageAr}
-            </div>
-          )}
-
-          {/* Kingdom Attack Control Bar */}
-          {canControlAttack && (onStopKingdomAttack || onResumeKingdomAttack) && (
-            <div className="p-4 rounded-xl bg-[#16131d] border border-[#d4a359]/30 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-extrabold text-[#f5f0e8]">
-                  التحكم في هجوم المملكة
-                </span>
-                <span className="text-[11px] text-[#b8ae9e]">
-                  {war.attackPaused
-                    ? 'الهجوم متوقف مؤقتاً — الوحوش والزعماء في حالة آمنة مع حفظ جميع المكافآت.'
-                    : 'يمكنك إيقاف الهجوم مؤقتاً في أي وقت وإعادة تشغيله لاحقاً دون فقدان التقدم.'}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleStopAttack}
-                  disabled={war.attackPaused || !onStopKingdomAttack}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold border transition-colors whitespace-nowrap ${
-                    !war.attackPaused && onStopKingdomAttack
-                      ? 'bg-[#3b1218] hover:bg-[#521820] border-[#ef4444]/70 text-[#fecaca] cursor-pointer'
-                      : 'bg-[#1d1a24] border-[#f5f0e8]/10 text-[#6d657a] cursor-not-allowed'
-                  }`}
-                >
-                  <ShieldOff className="w-3.5 h-3.5" />
-                  <span>إيقاف هجوم المملكة</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResumeAttack}
-                  disabled={!war.attackPaused || !onResumeKingdomAttack}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold border transition-colors whitespace-nowrap ${
-                    war.attackPaused && onResumeKingdomAttack
-                      ? 'bg-[#123020] hover:bg-[#19442d] border-[#22c55e]/70 text-[#bbf7d0] cursor-pointer'
-                      : 'bg-[#1d1a24] border-[#f5f0e8]/10 text-[#6d657a] cursor-not-allowed'
-                  }`}
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>إعادة تشغيل الهجوم</span>
-                </button>
-              </div>
             </div>
           )}
 
@@ -335,41 +243,20 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Guard Tactical Orders */}
-          <div className="flex flex-col gap-3 pb-5 border-b border-[#f5f0e8]/10">
+          {/* Section 2: Autonomous AI Royal Guards */}
+          <div className="flex flex-col gap-2 pb-5 border-b border-[#f5f0e8]/10">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#38bdf8]" />
                 <h3 className="font-display text-base font-bold text-[#f5f0e8]">
-                  أوامر حراس المملكة ({war.guardsAlive}/{war.guardsTotal} جاهز)
+                  حراس المملكة ({war.guardsAlive}/{war.guardsTotal} جاهز)
                 </h3>
               </div>
-              <span className="text-xs text-[#9e9484]">اختصار لوحة المفاتيح: 5 - 8</span>
+              <span className="text-xs font-bold text-[#38bdf8]">قتال تلقائي بالذكاء الاصطناعي</span>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              {GUARD_ORDERS.map((ord) => {
-                const active = war.guardOrder === ord.id;
-                return (
-                  <button
-                    key={ord.id}
-                    type="button"
-                    onClick={() => onSetGuardOrder(ord.id)}
-                    className={`p-3 rounded-xl border text-right flex flex-col gap-1 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#142638] border-[#38bdf8] text-[#e0f2fe]'
-                        : 'bg-[#17151f] hover:bg-[#211e2d] border-[#f5f0e8]/10 text-[#d6cfc2]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold whitespace-nowrap">{ord.labelAr}</span>
-                      <kbd className="text-[10px] font-mono-tabular text-[#94a3b8]">{ord.hotkey}</kbd>
-                    </div>
-                    <p className="text-[11px] text-[#9ca3af] leading-snug">{ord.descAr}</p>
-                  </button>
-                );
-              })}
-            </div>
+            <p className="text-xs text-[#b8ae9e] leading-relaxed bg-[#17151f] border border-[#f5f0e8]/10 rounded-xl p-3">
+              يتحرك حراس المملكة الثمانية وقائد الظل والمهاجمون تلقائياً وفق الذكاء الاصطناعي، وتتقدم موجات الهجوم وتنتهي تلقائياً حتى حسم المعركة بالكامل.
+            </p>
           </div>
 
           {/* Section 3: War Bosses & Kingdom Integrity */}

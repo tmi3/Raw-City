@@ -155,9 +155,9 @@ export function createDefaultKingdomWarState(nowMs = Date.now()): KingdomWarSave
     rebuildProgress: 0,
     occupiedDistrictsCleared: [],
     warOutcomeProcessedWave: 0,
-    attackPaused: true,
+    attackPaused: false,
     pauseStateManaged: true,
-    pausedCountdownRemainingMs: WAR_COUNTDOWN_DURATION_MS,
+    pausedCountdownRemainingMs: null,
     pausedMonstersRemaining: null,
     level5AttackTriggered: false,
     level5VictoryRewardClaimed: false,
@@ -300,6 +300,7 @@ export function createFreshSave(): SaveData {
     darknessKingClearCount: 0,
     darknessKingIntroSeen: false,
     sasukeClearCount: 0,
+    ragnaClearCount: 0,
     astralTitanDefeated: false,
     astralTitanClearCount: 0,
     astralTitanRewardClaimed: false,
@@ -635,6 +636,9 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
     quantity: raw.quantity ?? 1,
     upgradeLevel,
     maxUpgradeLevel: raw.maxUpgradeLevel ?? catalogMatch?.maxUpgradeLevel,
+    ...(typeof raw.powerMultiplier === 'number' && Number.isFinite(raw.powerMultiplier) && raw.powerMultiplier > 1
+      ? { powerMultiplier: Math.max(1, Math.round(raw.powerMultiplier)) }
+      : {}),
   };
 }
 
@@ -684,6 +688,9 @@ function mergeStarterShadows(
               typeof s.accentHex === 'number' && Number.isFinite(s.accentHex)
                 ? Math.floor(s.accentHex)
                 : 0x60a5fa,
+            ...(typeof s.powerMultiplier === 'number' && Number.isFinite(s.powerMultiplier) && s.powerMultiplier > 1
+              ? { powerMultiplier: Math.max(1, Math.round(s.powerMultiplier)) }
+              : {}),
             ...(Array.isArray(s.abilities)
               ? { abilities: s.abilities.filter((a): a is string => typeof a === 'string') }
               : {}),
@@ -786,7 +793,7 @@ const VALID_WAR_PHASES = new Set<KingdomWarPhase>([
   'victory',
   'liberated',
 ]);
-const VALID_RANKS = new Set<ShadowRank>(['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'K']);
+const VALID_RANKS = new Set<ShadowRank>(['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'K', 'M+']);
 
 function normalizeClaimedBossShardRewardIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -843,29 +850,26 @@ function normalizeKingdomWarState(raw: unknown): KingdomWarSaveState {
     typeof r.phase === 'string' && VALID_WAR_PHASES.has(r.phase as KingdomWarPhase)
       ? (r.phase as KingdomWarPhase)
       : def.phase;
-  const attackStartAtEpochMs =
+  const rawAttackStartAtEpochMs =
     typeof r.attackStartAtEpochMs === 'number' && Number.isFinite(r.attackStartAtEpochMs)
       ? r.attackStartAtEpochMs
       : def.attackStartAtEpochMs;
 
-  const isPausablePhase =
-    phase === 'countdown' || phase === 'attack_active' || phase === 'occupied';
-  const pauseStateManaged = r.pauseStateManaged === true;
-  const attackPaused = pauseStateManaged
-    ? Boolean(r.attackPaused)
-    : isPausablePhase
-      ? true
-      : Boolean(r.attackPaused);
-
-  let pausedCountdownRemainingMs =
+  const legacyPausedRemainingMs =
+    r.attackPaused === true &&
+    phase === 'countdown' &&
     typeof r.pausedCountdownRemainingMs === 'number' &&
     Number.isFinite(r.pausedCountdownRemainingMs) &&
     r.pausedCountdownRemainingMs >= 0
       ? Math.floor(r.pausedCountdownRemainingMs)
       : null;
-  if (attackPaused && phase === 'countdown' && pausedCountdownRemainingMs === null) {
-    pausedCountdownRemainingMs = Math.max(0, Math.floor(attackStartAtEpochMs - nowMs));
-  }
+
+  const attackStartAtEpochMs =
+    legacyPausedRemainingMs !== null ? nowMs + legacyPausedRemainingMs : rawAttackStartAtEpochMs;
+
+  // Kingdom Attack runs strictly automatically without manual pause/stop controls.
+  const attackPaused = false;
+  const pausedCountdownRemainingMs: number | null = null;
 
   const preservedMonsters: PreservedWarMonsterState[] | undefined = Array.isArray(
     r.preservedMonsters,
@@ -1068,12 +1072,7 @@ function normalizeKingdomWarState(raw: unknown): KingdomWarSaveState {
     attackPaused,
     pauseStateManaged: true,
     pausedCountdownRemainingMs,
-    pausedMonstersRemaining:
-      typeof r.pausedMonstersRemaining === 'number' &&
-      Number.isFinite(r.pausedMonstersRemaining) &&
-      r.pausedMonstersRemaining >= 0
-        ? Math.floor(r.pausedMonstersRemaining)
-        : null,
+    pausedMonstersRemaining: null,
     elapsedSeconds: typeof r.elapsedSeconds === 'number' && Number.isFinite(r.elapsedSeconds) ? Math.max(0, r.elapsedSeconds) : 0,
     ambienceTimer: typeof r.ambienceTimer === 'number' && Number.isFinite(r.ambienceTimer) ? Math.max(0, r.ambienceTimer) : 8,
     spawnSequenceSeed:
@@ -1398,6 +1397,7 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (parsed.cityConquest !== undefined && typeof parsed.cityConquest === 'object') ||
     (parsed.rawCityLife !== undefined && typeof parsed.rawCityLife === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
+    (typeof parsed.ragnaClearCount === 'number' && parsed.ragnaClearCount > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
   );
 }
@@ -1548,6 +1548,10 @@ export function normalizeSaveData(
       typeof parsed.sasukeClearCount === 'number' && Number.isFinite(parsed.sasukeClearCount)
         ? Math.max(0, Math.floor(parsed.sasukeClearCount))
         : 0,
+    ragnaClearCount:
+      typeof parsed.ragnaClearCount === 'number' && Number.isFinite(parsed.ragnaClearCount)
+        ? Math.max(0, Math.floor(parsed.ragnaClearCount))
+        : 0,
     astralTitanDefeated: Boolean(parsed.astralTitanDefeated),
     astralTitanClearCount:
       typeof parsed.astralTitanClearCount === 'number' &&
@@ -1682,6 +1686,7 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.guardianClearCount ?? 0) === 0 &&
     (save.darknessKingClearCount ?? 0) === 0 &&
     (save.sasukeClearCount ?? 0) === 0 &&
+    (save.ragnaClearCount ?? 0) === 0 &&
     !save.astralTitanDefeated &&
     !save.astralTitanRewardClaimed &&
     !save.astralTitanShadowExtracted &&
@@ -1744,6 +1749,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     (save.guardianClearCount ?? 0) * 600 +
     (save.darknessKingClearCount ?? 0) * 1200 +
     (save.sasukeClearCount ?? 0) * 900 +
+    (save.ragnaClearCount ?? 0) * 2400 +
     (save.astralTitanDefeated ? 6000 : 0) +
     (save.astralTitanShadowExtracted ? 4000 : 0) +
     (save.astralTitanPortalUnlocked ? 1200 : 0) +

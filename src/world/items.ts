@@ -2016,9 +2016,9 @@ export const RAGNA_SWORD_ITEM: GameItem = {
   rarityAr: 'خرافي · الزعيم راغنا',
   category: 'sword',
   description:
-    'Twin-forked cursed spear-blade wielded by RAGNA with trailing dark chains. Base damage: 600,000; base upgrade/merge cost without upgrades: 500,000 coins.',
+    'Colossal cracked obsidian greatsword bound in heavy chains and pulsing crimson energy, dropped free exclusively by RAGNA. Base damage: 600,000, upgradable, zero buy or merge cost.',
   descriptionAr:
-    'نصل السماء المقلوب ذو الحدين والسلاسل الحديدية، سلاح الزعيم راغنا الحقيقي. الضرر الأساسي 600,000، تكلفة الدمج/التطوير الأساسية بدون تطوير 500,000 عملة، وقابل للتطوير عبر النظام الحالي.',
+    'سيف راغنا العملاق الأسود المتصدع بالطاقة القرمزية الحمراء والسلاسل الحديدية الضخمة. يسقط مجاناً وحصرياً عند هزيمة الزعيم RAGNA بدون تكاليف دمج أو شراء، ضرره الأساسي 600,000 وقابل للتطوير.',
   stats: {
     damage: 600_000,
     attackSpeed: 1.62,
@@ -2028,8 +2028,8 @@ export const RAGNA_SWORD_ITEM: GameItem = {
   },
   specialAbility: {
     id: 'ragna-heaven-inversion',
-    nameAr: 'انقلاب السماء الملعون',
-    descriptionAr: 'ضربة سريعة قاطعة بالسيف والسلسلة تخترق الدفاع وتطلق موجة صدمة قرمزية سوداء.',
+    nameAr: 'انشقاق الجحيم والسلاسل',
+    descriptionAr: 'ضربة عملاقة قاطعة بالسيف المتصدع والسلاسل الحديدية تخترق الدفاع وتطلق موجة طاقة حمراء مدمرة.',
     cooldownSec: 8,
     damageMultiplier: 2.6,
   },
@@ -2238,6 +2238,7 @@ export function getAllCatalogItems(): GameItem[] {
 
   const register = (item: GameItem | undefined) => {
     if (!item || seen.has(item.id)) return;
+    if (item.id === RAGNA_SWORD_ID || item.id === RAGNA_TOKEN_ID) return;
     seen.add(item.id);
     collected.push(item);
   };
@@ -3767,96 +3768,113 @@ export function createSwordModelById(
   }
 
   if (swordId === RAGNA_SWORD_ID) {
-    // Toji-inspired Inverted Spear of Heaven: crimson-wrapped handle, iron ring pommel with trailing chain links,
-    // heavy cross-collar, jagged split-prong crimson-obsidian spear blade
+    // Colossal cracked obsidian greatsword with crimson energy fissures and heavy iron chains
     const ragnaBlade = new THREE.Group();
+
     const grip = new THREE.Mesh(
-      reg(new THREE.CylinderGeometry(0.02, 0.0185, 0.29, 12)),
+      reg(new THREE.CylinderGeometry(0.024, 0.022, 0.34, 12)),
       mats.darknessGatedHoodieRib,
     );
     grip.castShadow = true;
     ragnaBlade.add(grip);
 
+    // Heavy spiked ring pommel with trailing iron chain links
     const ringPommel = new THREE.Mesh(
-      reg(new THREE.TorusGeometry(0.034, 0.0065, 8, 18)),
+      reg(new THREE.TorusGeometry(0.042, 0.0085, 8, 18)),
       mats.ironChainSteel,
     );
-    ringPommel.position.y = -0.165;
+    ringPommel.position.y = -0.195;
     ragnaBlade.add(ringPommel);
 
-    // Short articulated trailing chain dangling from pommel ring
-    const chainGeo = reg(new THREE.TorusGeometry(0.016, 0.0045, 6, 12));
-    for (let c = 0; c < 4; c++) {
+    const chainGeo = reg(new THREE.TorusGeometry(0.022, 0.0065, 6, 12));
+    for (let c = 0; c < 6; c++) {
       const link = new THREE.Mesh(chainGeo, mats.ironChainSteel);
-      link.position.set(0, -0.205 - c * 0.026, -c * 0.012);
+      link.position.set(Math.sin(c * 0.7) * 0.012, -0.24 - c * 0.032, -c * 0.014);
       link.rotation.y = c % 2 === 0 ? 0 : Math.PI / 2;
       ragnaBlade.add(link);
     }
 
-    // Dual winged guard collar
+    // Jagged obsidian cross-guard with crimson core gem
     const collar = new THREE.Mesh(
-      reg(new THREE.BoxGeometry(0.24, 0.044, 0.046)),
+      reg(new THREE.BoxGeometry(0.36, 0.062, 0.068)),
       mats.warBossIronMat,
     );
-    collar.position.y = 0.15;
+    collar.position.y = 0.17;
     ragnaBlade.add(collar);
 
-    // Split double-edged cursed blade (Toji Inverted Spear silhouette)
-    const mainProngShape = new THREE.Shape();
-    mainProngShape.moveTo(-0.038, 0);
-    mainProngShape.lineTo(-0.055, 0.36);
-    mainProngShape.lineTo(-0.022, 0.56);
-    mainProngShape.lineTo(-0.046, 0.68);
-    mainProngShape.lineTo(0, 1.08);
-    mainProngShape.lineTo(0.044, 0.72);
-    mainProngShape.lineTo(0.024, 0.42);
-    mainProngShape.lineTo(0.042, 0.24);
-    mainProngShape.lineTo(0.038, 0);
-    mainProngShape.closePath();
+    for (const side of [-1, 1]) {
+      const horn = new THREE.Mesh(reg(new THREE.ConeGeometry(0.028, 0.12, 4)), mats.warBossIronMat);
+      horn.position.set(side * 0.2, 0.205, 0);
+      horn.rotation.z = -side * 0.55;
+      ragnaBlade.add(horn);
+    }
 
-    const spearGeo = reg(
-      new THREE.ExtrudeGeometry(mainProngShape, {
-        depth: 0.014,
+    const guardCore = new THREE.Mesh(reg(new THREE.OctahedronGeometry(0.042, 0)), mats.warBossCrimsonGlow);
+    guardCore.position.set(0, 0.175, 0.032);
+    ragnaBlade.add(guardCore);
+
+    // Massive broad cracked obsidian greatsword blade
+    const greatShape = new THREE.Shape();
+    greatShape.moveTo(-0.085, 0);
+    greatShape.lineTo(-0.105, 0.42);
+    greatShape.lineTo(-0.072, 0.54);
+    greatShape.lineTo(-0.112, 0.78);
+    greatShape.lineTo(-0.095, 1.06);
+    greatShape.lineTo(0, 1.32);
+    greatShape.lineTo(0.095, 1.06);
+    greatShape.lineTo(0.108, 0.68);
+    greatShape.lineTo(0.078, 0.52);
+    greatShape.lineTo(0.102, 0.34);
+    greatShape.lineTo(0.085, 0);
+    greatShape.closePath();
+
+    const swordGeo = reg(
+      new THREE.ExtrudeGeometry(greatShape, {
+        depth: 0.022,
         bevelEnabled: true,
-        bevelThickness: 0.005,
-        bevelSize: 0.0055,
+        bevelThickness: 0.007,
+        bevelSize: 0.007,
         bevelSegments: 2,
       }),
     );
-    spearGeo.translate(0, 0.165, -0.007);
-    const spearMesh = new THREE.Mesh(spearGeo, mats.guardianSlayerSilverEdge);
-    spearMesh.castShadow = true;
-    ragnaBlade.add(spearMesh);
+    swordGeo.translate(0, 0.185, -0.011);
+    const bladeMesh = new THREE.Mesh(swordGeo, mats.warBossIronMat);
+    bladeMesh.castShadow = true;
+    ragnaBlade.add(bladeMesh);
 
-    const cursedCore = new THREE.Mesh(
-      reg(new THREE.BoxGeometry(0.015, 0.78, 0.024)),
-      mats.darknessFlameRed,
+    // Glowing crimson central fissure & crack veins across the colossal blade
+    const centralVein = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.024, 1.04, 0.032)),
+      mats.warBossCrimsonGlow,
     );
-    cursedCore.position.set(0, 0.6, 0);
-    ragnaBlade.add(cursedCore);
+    centralVein.position.set(0, 0.74, 0);
+    ragnaBlade.add(centralVein);
 
-    // Side jutting jutte-style cursed fork prong
-    const forkShape = new THREE.Shape();
-    forkShape.moveTo(0, 0);
-    forkShape.lineTo(0.085, 0.24);
-    forkShape.lineTo(0.045, 0.28);
-    forkShape.lineTo(-0.01, 0.07);
-    forkShape.closePath();
-    const forkGeo = reg(
-      new THREE.ExtrudeGeometry(forkShape, {
-        depth: 0.012,
-        bevelEnabled: true,
-        bevelThickness: 0.003,
-        bevelSize: 0.003,
-        bevelSegments: 1,
-      }),
-    );
-    forkGeo.translate(0.03, 0.2, -0.006);
-    const forkMesh = new THREE.Mesh(forkGeo, mats.warBossIronMat);
-    ragnaBlade.add(forkMesh);
+    for (let k = 0; k < 5; k++) {
+      const side = k % 2 === 0 ? 1 : -1;
+      const crack = new THREE.Mesh(
+        reg(new THREE.BoxGeometry(0.078, 0.014, 0.034)),
+        mats.warBossCrimsonGlow,
+      );
+      crack.position.set(side * 0.042, 0.34 + k * 0.17, 0);
+      crack.rotation.z = side * 0.44;
+      ragnaBlade.add(crack);
+    }
 
-    const ragnaLight = new THREE.PointLight(0xe11d48, 2.3, 5.2, 1.7);
-    ragnaLight.position.set(0, 0.66, 0.07);
+    // Iron chain wrapped tightly around lower-mid blade
+    for (let w = 0; w < 3; w++) {
+      const wrapRing = new THREE.Mesh(
+        reg(new THREE.TorusGeometry(0.112, 0.011, 6, 16)),
+        mats.ironChainSteel,
+      );
+      wrapRing.position.set(0, 0.32 + w * 0.14, 0);
+      wrapRing.rotation.x = Math.PI * 0.42;
+      wrapRing.rotation.y = (w % 2 === 0 ? 1 : -1) * 0.32;
+      ragnaBlade.add(wrapRing);
+    }
+
+    const ragnaLight = new THREE.PointLight(0xe11d48, 2.5, 5.6, 1.7);
+    ragnaLight.position.set(0, 0.75, 0.09);
     ragnaBlade.add(ragnaLight);
     ragnaBlade.userData.brooksFireLight = ragnaLight;
     return ragnaBlade;

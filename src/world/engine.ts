@@ -27,7 +27,6 @@ import {
   FloatingDamageEvent,
   GameItem,
   GameSettings,
-  GuardOrder,
   HoodieAbilityId,
   HouseId,
   HudSnapshot,
@@ -122,6 +121,7 @@ import {
   QAMAR_DRINK_ID,
   SHAWARMA_ID,
   EquipmentMaterialSet,
+  getEffectiveSwordDamage,
   getLevelGatedSwordSpec,
   getUpgradePreview,
   normalizeSavedItem,
@@ -145,6 +145,10 @@ import {
   JASMINE_TONIC_ITEM,
   PRO_HOODIE_ID,
   PRO_HOODIE_SECOND_UPGRADE_CONFIG,
+  RAGNA_SWORD_ID,
+  RAGNA_SWORD_ITEM,
+  RAGNA_TOKEN_ID,
+  RAGNA_TOKEN_ITEM,
   SASUKE_SWORD_ID,
   SASUKE_SWORD_ITEM,
   SHADOW_SWORD_ID,
@@ -158,6 +162,21 @@ import {
 import { createMaterialLibrary, MaterialLibrary } from './materials';
 import { AvoidCircle, EnemyActor, NpcManager, NpcPlayerContext } from './npcs';
 import { CollisionWorld } from './physics';
+import {
+  RAGNA_ARENA_BOUNDS,
+  RAGNA_ARENA_CENTER,
+  RAGNA_ARENA_ENTRY_SPAWN,
+  RAGNA_ARENA_FLOOR_Y,
+  RAGNA_BEACON_WORLD,
+  RAGNA_ENTRANCE_POS,
+  RAGNA_SURFACE_RETURN_POS,
+  RagnaUndergroundArena,
+} from './ragnaArena';
+import {
+  RagnaBoss,
+  RagnaBossCallbacks,
+  rollRagnaTokenDrop,
+} from './ragnaBoss';
 import {
   RANDOM_GATE_ARENA_BOUNDS,
   RANDOM_GATE_ARENA_CENTER,
@@ -194,6 +213,8 @@ import {
   GIANT_MAIN_SOURCE_ID,
   GIANT_SMALL_SOURCE_ID,
   isNebulaWingShadow,
+  RAGNA_BOSS_SOURCE_ID,
+  RAGNA_SHADOW_ID,
   SASUKE_SHADOW_EYE_REQ,
   SASUKE_SHADOW_SWORD_REQ,
   SHADOW_SHOP_CATALOG,
@@ -290,7 +311,9 @@ const _wingTargetPos = new THREE.Vector3();
 const _brooksBladeWorldTmp = new THREE.Vector3();
 const _sasukePosTmp = new THREE.Vector3();
 const _astralPosTmp = new THREE.Vector3();
+const _ragnaPosTmp = new THREE.Vector3();
 const _astralBgColor = new THREE.Color(0x090414);
+const _ragnaBgColor = new THREE.Color(0x0b040a);
 const _npcPlayerCtx: NpcPlayerContext = {
   pos: new THREE.Vector3(),
   vel: new THREE.Vector3(),
@@ -392,6 +415,8 @@ export class RawCityEngine {
   private astralEyeTex: THREE.CanvasTexture;
   private astralPortalArena: AstralPortalArenaSystem;
   private astralTitan: AstralTitanBoss;
+  private ragnaArena: RagnaUndergroundArena;
+  private ragnaBoss: RagnaBoss;
   private giantInvasion: GiantInvasionManager;
   private shadows: ShadowSystem;
   private customMap: CustomMapRuntime;
@@ -431,6 +456,7 @@ export class RawCityEngine {
   private readonly darknessCallbacks: DarknessKingCallbacks;
   private readonly sasukeCallbacks: SasukeBossCallbacks;
   private readonly astralHitCallbacks: AstralTitanHitCallbacks;
+  private readonly ragnaCallbacks: RagnaBossCallbacks;
   private readonly giantCallbacks: GiantInvasionCallbacks;
   private readonly warCallbacks: WarSimulationCallbacks;
   private readonly randomGateCallbacks: RandomGateCallbacks;
@@ -487,6 +513,8 @@ export class RawCityEngine {
   private astralTitanRewardClaimed = false;
   private astralTitanShadowExtracted = false;
   private astralLastSavedHp = ASTRAL_TITAN_MAX_HP;
+  private ragnaClearCount = 0;
+  private ragnaDefeatLock = false;
   private unlockedAchievements = new Set<string>();
   private darknessRunRewardClaimed = false;
   private claimedBossShardRewardIds = new Set<string>();
@@ -538,18 +566,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -590,6 +618,12 @@ export class RawCityEngine {
 
   // Isolated Astral Titan 3D Dimension state
   private inAstralDimension = false;
+
+  // Secret Underground RAGNA Arena & Corridor Ambush state
+  private inRagnaArena = false;
+  private ragnaAmbushPhase: 'idle' | 'ambush_kicking' | 'ambush_flying' = 'idle';
+  private ragnaAmbushTimer = 0;
+  private ragnaAmbushKickApplied = false;
 
   // Inventory, Equipment & Missions state
   private inventory: GameItem[] = [];
@@ -790,6 +824,11 @@ export class RawCityEngine {
     this.astralTitan = new AstralTitanBoss(this.astralEyeTex);
     this.scene.add(this.astralTitan.root);
 
+    this.ragnaArena = new RagnaUndergroundArena(this.physics);
+    this.scene.add(this.ragnaArena.root);
+
+    this.ragnaBoss = new RagnaBoss(this.scene);
+
     this.astralHitCallbacks = {
       onPortalTransitionStart: (remainingHp) => {
         this.astralPortalArena.setCityPortalOpen(true, false);
@@ -819,6 +858,31 @@ export class RawCityEngine {
       },
       onScreenShake: (intensity) => {
         this.cameraShake = Math.max(this.cameraShake, intensity * 0.48);
+      },
+    };
+
+    this.ragnaCallbacks = {
+      onPlayerDamaged: (amount, labelAr) => this.applyPlayerDamage(amount, labelAr),
+      onRagnaBurst: (pos, colorHex) => {
+        this.combatVfx.spawnHitSparks(pos, 'special', colorHex ?? 0xf43f5e);
+        this.combatVfx.spawnBossShockwave(pos, colorHex ?? 0xf43f5e, 4.6);
+      },
+      onAmbushKickImpact: (pos) => this.handleRagnaAmbushKickImpact(pos),
+      onDefeated: (pos) => this.handleRagnaBossDefeated(pos),
+      onRespawned: () => {
+        this.callbacks.onToast('عاد راغنا للظهور فوراً بكامل قوته (50,000,000 HP)!');
+        this.emitHud();
+      },
+      onAudioEvent: (kind) => {
+        if (kind === 'sword') {
+          this.audio.playSwordSwing(3);
+        } else if (kind === 'thunder') {
+          this.audio.playBossSlam();
+        } else if (kind === 'magic') {
+          this.audio.playBossParry();
+        } else if (kind === 'impact') {
+          this.audio.playSwordHit('special');
+        }
       },
     };
 
@@ -1470,7 +1534,8 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
-      !this.inAstralDimension;
+      !this.inAstralDimension &&
+      !this.inRagnaArena;
     if (this.city?.root) this.city.root.visible = onSurface;
     if (this.buildings?.root) this.buildings.root.visible = onSurface;
     if (this.playerHouses?.root) this.playerHouses.root.visible = onSurface;
@@ -1488,11 +1553,13 @@ export class RawCityEngine {
       this.darknessKing.group.visible = this.inSecondBossWorld && this.darknessKing.status !== 'dormant';
     }
     if (this.giantInvasion?.root) this.giantInvasion.root.visible = this.inBossArena;
-    this.bossArena?.setZoneVisibility(this.inBossArena, this.inSecondBossWorld || this.inAstralDimension);
+    this.bossArena?.setZoneVisibility(this.inBossArena, this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena);
     this.secondBossGate?.setArenaVisible(this.inSecondBossWorld, onSurface);
     this.sasukeBoss?.setVisible(onSurface);
     this.astralPortalArena?.setZoneVisibility(this.inAstralDimension, onSurface);
     this.astralTitan?.setZoneVisibility(this.inAstralDimension, onSurface);
+    this.ragnaArena?.setZoneVisibility(this.inRagnaArena, onSurface);
+    this.ragnaBoss?.setArenaActive(this.inRagnaArena);
     this.randomGates?.setZoneVisibility(onSurface, this.inRandomGateWorld);
     this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface);
   }
@@ -1910,6 +1977,25 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     }
+    if (this.inRagnaArena) {
+      this.inRagnaArena = false;
+      this.ragnaAmbushPhase = 'idle';
+      this.ragnaAmbushTimer = 0;
+      this.ragnaAmbushKickApplied = false;
+      this.ragnaDefeatLock = false;
+      this.ragnaBoss.setArenaActive(false);
+      this.audio.stopSecondBossMusic(true);
+      this.physics.resetCityBounds();
+      this.atmosphere.setSecondBossWorldMode(
+        false,
+        this.settings.timeOfDay,
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+      );
+    }
     if (this.inBossArena) {
       this.inBossArena = false;
       this.audio.stopBossRoar();
@@ -2008,6 +2094,14 @@ export class RawCityEngine {
       this.astralPortalArena.setCityPortalOpen(savedAstralPortal, true);
       this.astralPortalArena.setDangerIntensity(savedAstralHp <= 1_000_000 ? 1.0 : 0.0);
     }
+    this.ragnaClearCount =
+      typeof save.ragnaClearCount === 'number' && Number.isFinite(save.ragnaClearCount)
+        ? Math.max(0, Math.floor(save.ragnaClearCount))
+        : 0;
+    this.ragnaDefeatLock = false;
+    this.ragnaAmbushPhase = 'idle';
+    this.ragnaAmbushTimer = 0;
+    this.ragnaAmbushKickApplied = false;
     this.unlockedAchievements = new Set(
       Array.isArray(save.unlockedAchievements)
         ? save.unlockedAchievements
@@ -2165,7 +2259,8 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
-      !this.inAstralDimension;
+      !this.inAstralDimension &&
+      !this.inRagnaArena;
     this.randomGates.loadState(save.randomGates);
     this.randomGates.setZoneVisibility(onSurfaceAfterLoad, this.inRandomGateWorld);
     this.cityConquest.loadState(save.cityConquest, this.shadows.getOwnedShadows());
@@ -2219,6 +2314,9 @@ export class RawCityEngine {
     if (this.shadows.hasSasukeShadow()) {
       this.unlockedAchievements.add('ach-sasuke-shadow');
     }
+    if (this.ragnaClearCount > 0) {
+      this.unlockedAchievements.add('ach-ragna-slayer');
+    }
     const allShadows = this.shadows.exportState().shadows ?? [];
     if (allShadows.some((s) => s.level > 1 || s.rank === 'K' || s.rank === 'SS' || s.rank === 'SSS')) {
       this.unlockedAchievements.add('ach-first-shadow-evolved');
@@ -2242,9 +2340,11 @@ export class RawCityEngine {
         ? SECOND_GATE_CITY_RETURN_SPAWN
         : this.inAstralDimension
           ? ASTRAL_CITY_RETURN_SPAWN
-          : this.inRandomGateWorld
-            ? this.randomGateReturnPos
-            : this.playerPos;
+          : this.inRagnaArena
+            ? RAGNA_SURFACE_RETURN_POS
+            : this.inRandomGateWorld
+              ? this.randomGateReturnPos
+              : this.playerPos;
     const district = findDistrictAt(savePos.x, savePos.z);
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();
@@ -2285,6 +2385,7 @@ export class RawCityEngine {
         this.astralTitanShadowExtracted || this.shadows.hasAstralTitanShadow(),
       astralTitanSavedHp: astralState.defeated ? 0 : astralState.savedHp,
       astralTitanPortalUnlocked: astralState.portalUnlocked,
+      ragnaClearCount: this.ragnaClearCount,
       unlockedAchievements: Array.from(this.unlockedAchievements).slice(0, 100),
       inventory: this.inventory.map((i) => ({
         ...i,
@@ -3094,6 +3195,11 @@ export class RawCityEngine {
         this.shadows.hasAstralTitanRemnant(),
       );
     }
+    if (this.inRagnaArena) {
+      return this.isRagnaAmbushLocked()
+        ? null
+        : this.ragnaArena.getArenaExitPrompt(this.playerPos);
+    }
     if (this.inRandomGateWorld) {
       return this.randomGates.getArenaExitPrompt(this.playerPos);
     }
@@ -3115,6 +3221,9 @@ export class RawCityEngine {
       this.astralTitan.portalUnlocked && !this.astralTitan.isPortalTransitionActive(),
     );
     if (astralPortalPrompt) return astralPortalPrompt;
+
+    const ragnaPrompt = this.ragnaArena.getCityPrompt(this.playerPos);
+    if (ragnaPrompt) return ragnaPrompt;
 
     const randomGatePrompt = this.randomGates.getSurfacePrompt(this.playerPos);
     if (randomGatePrompt) return randomGatePrompt;
@@ -3539,6 +3648,298 @@ export class RawCityEngine {
       this.syncZoneVisibility();
       this.astralLastSavedHp = Math.round(this.astralTitan.hp);
     }
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  private isRagnaAmbushLocked(): boolean {
+    return this.inRagnaArena && this.ragnaAmbushPhase !== 'idle';
+  }
+
+  public enterRagnaArena(): void {
+    if (this.inRagnaArena) return;
+    this.audio.resume();
+    this.inRagnaArena = true;
+    this.ragnaAmbushPhase = 'ambush_kicking';
+    this.ragnaAmbushTimer = 0;
+    this.ragnaAmbushKickApplied = false;
+    this.ragnaDefeatLock = false;
+
+    this.keys.clear();
+    this.virtualMoveX = 0;
+    this.virtualMoveY = 0;
+    this.virtualSprint = false;
+    this.resetRescueSequenceState();
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.comboTargetPos = null;
+    this.comboJumpTriggered = false;
+    this.comboCamBlend = 0;
+    this.animeComboTarget = null;
+    this.animeCamBlend = 0;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+    this.impactFrame = null;
+    this.impactFrameTimer = 0;
+
+    this.physics.setBounds(
+      RAGNA_ARENA_BOUNDS,
+      RAGNA_ARENA_FLOOR_Y - 12,
+      RAGNA_ARENA_FLOOR_Y,
+    );
+    this.atmosphere.setSecondBossWorldMode(
+      true,
+      this.settings.timeOfDay,
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.scene.background = _ragnaBgColor.clone();
+    this.scene.fog = new THREE.FogExp2(0x16050c, 0.004);
+
+    this.playerPos.copy(RAGNA_ARENA_ENTRY_SPAWN);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI; // Facing North (-Z) along the corridor
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.22;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    this.syncZoneVisibility();
+    this.ragnaBoss.beginCorridorAmbush(this.ragnaCallbacks);
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, true);
+
+    // Frame camera behind RAGNA & player so the surprise kick down the corridor is dramatically visible
+    this.effectiveCamDistance = 5.4;
+    this.currentCamPos.set(
+      this.playerPos.x + 1.55,
+      RAGNA_ARENA_FLOOR_Y + 2.35,
+      this.playerPos.z + 5.1,
+    );
+    this.currentLookAt.set(
+      this.playerPos.x,
+      RAGNA_ARENA_FLOOR_Y + 1.55,
+      this.playerPos.z - 2.2,
+    );
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.callbacks.onToast('تحذير! ظهر راغنا خلفك في الممر السري تحت الأرض!');
+    this.emitHud();
+  }
+
+  private handleRagnaAmbushKickImpact(bossPos: THREE.Vector3): void {
+    if (!this.inRagnaArena || this.ragnaAmbushKickApplied) return;
+    this.ragnaAmbushKickApplied = true;
+    this.ragnaAmbushPhase = 'ambush_flying';
+    this.playerVel.set(0, 8.6, -29.5);
+    this.isGrounded = false;
+
+    // Non-lethal surprise kick damage so the battle starts cleanly
+    if (!(this.isOwnerAccount && this.ownerGodMode)) {
+      const kickDmg = Math.min(25, Math.max(8, Math.round(this.maxHp * 0.1)));
+      this.hp = Math.max(15, this.hp - kickDmg);
+    }
+
+    this.cameraShake = Math.max(this.cameraShake, 0.85);
+    this.audio.playBossSlam();
+    this.combatVfx.spawnBossShockwave(bossPos.clone(), 0xf43f5e, 5.4);
+    this.triggerImpactFrame('execution', 'غدر راغنا! ركلة الممر السري!', 0.28);
+    this.emitHud();
+  }
+
+  private completeRagnaAmbushToFight(): void {
+    if (!this.inRagnaArena || this.ragnaAmbushPhase === 'idle') return;
+    this.ragnaAmbushPhase = 'idle';
+    this.ragnaAmbushTimer = 0;
+    if (this.playerPos.z > -953.5) {
+      this.playerPos.z = -954.2;
+    }
+    this.playerPos.y = RAGNA_ARENA_FLOOR_Y;
+    this.playerVel.set(0, 0, 0);
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+
+    this.ragnaBoss.startOfficialBattle(this.ragnaCallbacks);
+    this.audio.startSecondBossMusic();
+    this.audio.setSecondBossMusicIntensity('enraged');
+    this.callbacks.onToast('وصلت إلى نهاية الممر! بدأ قتال الزعيم راغنا رسمياً (50,000,000 HP)!');
+    this.emitHud();
+  }
+
+  public exitRagnaArena(): void {
+    if (!this.inRagnaArena) return;
+    this.audio.resume();
+    this.inRagnaArena = false;
+    this.ragnaAmbushPhase = 'idle';
+    this.ragnaAmbushTimer = 0;
+    this.ragnaAmbushKickApplied = false;
+    this.ragnaDefeatLock = false;
+    this.ragnaBoss.setArenaActive(false);
+    this.audio.stopSecondBossMusic(true);
+
+    this.physics.resetCityBounds();
+    this.atmosphere.setSecondBossWorldMode(
+      false,
+      this.settings.timeOfDay,
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+
+    this.playerPos.copy(RAGNA_SURFACE_RETURN_POS);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI / 2;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.24;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    const exitDist = Math.max(3.6, this.cameraDistance);
+    this.effectiveCamDistance = exitDist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.74 + Math.sin(this.cameraPitch) * exitDist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * exitDist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+    this.syncZoneVisibility();
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  private handleRagnaBossDefeated(defeatPos: THREE.Vector3): void {
+    if (this.ragnaDefeatLock) return;
+    this.ragnaDefeatLock = true;
+
+    this.combatVfx.spawnBossShockwave(defeatPos.clone(), 0xf43f5e, 14.0);
+    this.cameraShake = Math.max(this.cameraShake, 0.8);
+    this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري على راغنا!', 0.42);
+    this.audio.playUpgradeSuccess();
+
+    const isFirstClear = this.ragnaClearCount === 0;
+    this.ragnaClearCount += 1;
+    this.unlockedAchievements.add('ach-ragna-slayer');
+
+    const guaranteedCoins = 50_000;
+    const shadowShardsEarned = 120;
+    const xpEarned = 5_000;
+    this.coins += guaranteedCoins;
+    this.shadowShards += shadowShardsEarned;
+    const leveledUp = this.grantXp(xpEarned, true);
+
+    const dropEntries: BossVictoryRewards['dropEntries'] = [];
+
+    // 1. RAGNA SWORD: Free boss-only drop (600,000 base damage, upgradable, prevent duplicates)
+    const alreadyOwnedSword = this.inventory.some((i) => i.id === RAGNA_SWORD_ID);
+    if (!alreadyOwnedSword) {
+      const addedSword = this.addItemToInventory(RAGNA_SWORD_ITEM, 1);
+      this.callbacks.onItemCollected(addedSword, 1);
+    }
+    dropEntries.push({
+      item: RAGNA_SWORD_ITEM,
+      obtained: !alreadyOwnedSword,
+      chanceLabelAr: alreadyOwnedSword
+        ? '100% مضمون · مملوك مسبقاً (مُنع التكرار)'
+        : '100% مضمون · سيف مجاني وقابل للتطوير',
+    });
+
+    // 2. RAGNA SHADOW M+: Free boss-only drop (1,000,000 base attack, upgradable, prevent duplicates)
+    const alreadyOwnedShadow = this.shadows.hasRagnaShadow();
+    if (!alreadyOwnedShadow) {
+      this.shadows.grantRagnaShadowFree(this.playerPos, true, this.playerRotY);
+    }
+    const ragnaShadowRewardItem: GameItem = {
+      id: RAGNA_SHADOW_ID,
+      name: 'RAGNA SHADOW M+',
+      nameAr: 'RAGNA SHADOW M+ (ظل راغنا)',
+      rarity: 'Legendary',
+      rarityAr: 'رتبة M+ · هجين مطلق',
+      category: 'other',
+      description: 'Free boss-only RAGNA SHADOW M+ with 1,000,000 base damage (upgradable).',
+      descriptionAr: alreadyOwnedShadow
+        ? 'ظل راغنا رتبة M+ (ضرر أساسي 1,000,000 · قابل للتطوير) — مملوك مسبقاً (مُنع التكرار)'
+        : 'ظل مجاني حصري من راغنا · ضرر أساسي 1,000,000 وقابل للتطوير (أُضيف للظلال)',
+      buyPrice: 0,
+      sellPrice: 0,
+      quantity: 1,
+      stats: {
+        damage: 1_000_000,
+        weightKg: 0,
+      },
+      specialAbility: null,
+    };
+    if (!alreadyOwnedShadow) {
+      this.callbacks.onItemCollected(ragnaShadowRewardItem, 1);
+    }
+    dropEntries.push({
+      item: ragnaShadowRewardItem,
+      obtained: !alreadyOwnedShadow,
+      chanceLabelAr: alreadyOwnedShadow
+        ? '100% مضمون · مملوك مسبقاً (مُنع التكرار)'
+        : '100% مضمون · ظل مجاني رتبة M+ وقابل للتطوير',
+    });
+
+    // 3. RAGNA TOKEN: 5% drop rate, stackable consumable (doubles x2 one sword or one shadow)
+    const tokenDropped = rollRagnaTokenDrop();
+    if (tokenDropped) {
+      const addedToken = this.addItemToInventory(RAGNA_TOKEN_ITEM, 1);
+      this.callbacks.onItemCollected(addedToken, 1);
+    }
+    dropEntries.push({
+      item: RAGNA_TOKEN_ITEM,
+      obtained: tokenDropped,
+      chanceLabelAr: tokenDropped
+        ? '5% احتمال سقوط · تم الحصول عليه (يضاعف سيفاً أو ظلاً ×2)'
+        : '5% احتمال سقوط · لم يسقط هذه المرة',
+    });
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'ragna-boss',
+      isFirstClear,
+      titleAr: 'هزيمة الزعيم السري · RAGNA',
+      accentTheme: 'crimson',
+      footerSummaryAr:
+        'تمت إضافة المكافآت المستحقة تلقائياً إلى الحقيبة والظلال بدون تكاليف دمج أو شراء مع منع التكرار — وعاد راغنا للظهور فوراً!',
+      guaranteedCoins,
+      bonusCoinsWon: false,
+      bonusCoins10kWon: false,
+      bonusCoins50kWon: false,
+      bonusCoinsAmount: 0,
+      totalCoinsEarned: guaranteedCoins,
+      xpEarned,
+      newLevel: this.level,
+      leveledUp,
+      shadowShardsEarned,
+      dropEntries,
+    };
+
+    this.callbacks.onBossVictory(rewards);
+    this.callbacks.onToast(
+      tokenDropped
+        ? 'انتصرت على راغنا وحصلت على RAGNA TOKEN (5%) مع مكافآتك المجانية! عاد راغنا للظهور فوراً!'
+        : !alreadyOwnedSword || !alreadyOwnedShadow
+          ? 'انتصرت على راغنا! أُضيفت مكافآتك المجانية (RAGNA SHADOW M+ و RAGNA SWORD) وعاد الزعيم فوراً!'
+          : `انتصرت على راغنا مجدداً! (+${guaranteedCoins.toLocaleString('en-US')} د.س · +${shadowShardsEarned} شظية ظل) — عاد راغنا فوراً!`,
+    );
+
+    // Immediate respawn upon defeat at full 50,000,000 HP
+    this.ragnaBoss.resetImmediateRespawn(this.ragnaCallbacks);
+    this.ragnaDefeatLock = false;
     this.callbacks.onProgressChanged(true);
     this.emitHud();
   }
@@ -4890,7 +5291,8 @@ export class RawCityEngine {
     if (
       this.shadows.isFoundingSummonCinematicActive() ||
       this.bossGateEntryPhase !== 'idle' ||
-      this.secondGateTransitionPhase !== 'idle'
+      this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked()
     ) {
       return;
     }
@@ -4899,6 +5301,7 @@ export class RawCityEngine {
       this.inSecondBossWorld ||
       this.inRandomGateWorld ||
       this.inAstralDimension ||
+      this.inRagnaArena ||
       this.inCityConquest;
     if (!inAnyArenaWorld) {
       if (this.starterChest.isNear(this.playerPos) && !this.starterChest.isClaimed()) {
@@ -4918,7 +5321,7 @@ export class RawCityEngine {
     if (
       this.shadows.getNearestRemnant(
         this.playerPos,
-        this.inBossArena || this.inSecondBossWorld || this.inAstralDimension,
+        this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena,
       )
     ) {
       this.extractNearestShadow();
@@ -4971,6 +5374,14 @@ export class RawCityEngine {
     }
     if (prompt.kind === 'astral_arena_exit') {
       this.exitAstralDimension();
+      return;
+    }
+    if (prompt.kind === 'ragna_arena_enter') {
+      this.enterRagnaArena();
+      return;
+    }
+    if (prompt.kind === 'ragna_arena_exit') {
+      this.exitRagnaArena();
       return;
     }
     if (prompt.kind === 'city_conquest_enter') {
@@ -5271,6 +5682,55 @@ export class RawCityEngine {
     this.emitHud();
     this.callbacks.onProgressChanged(true);
     return true;
+  }
+
+  public applyRagnaTokenToTarget(
+    kind: 'sword' | 'shadow',
+    targetId: string,
+  ): { ok: boolean; messageAr: string } {
+    const tokenIdx = this.inventory.findIndex((i) => i.id === RAGNA_TOKEN_ID);
+    if (tokenIdx === -1) {
+      const msg = 'لا تملك عملة راغنا (RAGNA TOKEN) في الحقيبة';
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(msg);
+      return { ok: false, messageAr: msg };
+    }
+    this.audio.resume();
+
+    if (kind === 'sword') {
+      const sword = this.inventory.find((i) => i.id === targetId && i.category === 'sword');
+      if (!sword) {
+        const msg = 'السيف المختار غير موجود في الحقيبة';
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(msg);
+        return { ok: false, messageAr: msg };
+      }
+      sword.powerMultiplier = Math.max(1, sword.powerMultiplier ?? 1) * 2;
+      this.consumeOne(tokenIdx);
+      this.hudInventoryDirty = true;
+      this.audio.playUpgradeSuccess();
+      this.triggerImpactFrame('execution', `مضاعفة قوة ${sword.nameAr} ×2!`, 0.24);
+      const effectiveDmg = getEffectiveSwordDamage(sword);
+      const msg = `تم استهلاك RAGNA TOKEN! تضاعفت قوة ${sword.nameAr} ×2 (${effectiveDmg.toLocaleString('en-US')} ضرر)`;
+      this.callbacks.onToast(msg);
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return { ok: true, messageAr: msg };
+    }
+
+    const res = this.shadows.applyRagnaTokenToShadow(targetId);
+    if (!res.ok) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.messageAr);
+      return res;
+    }
+    this.consumeOne(tokenIdx);
+    this.audio.playUpgradeSuccess();
+    this.triggerImpactFrame('shadow-summon', 'مضاعفة قوة الظل ×2!', 0.24);
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+    this.callbacks.onProgressChanged(true);
+    return res;
   }
 
   public restAtHome(): void {
@@ -5919,7 +6379,8 @@ export class RawCityEngine {
       this.bossDefeatCinematicTimer > 0 ||
       this.rescuePhase !== 'idle' ||
       this.bossGateEntryPhase !== 'idle' ||
-      this.secondGateTransitionPhase !== 'idle'
+      this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked()
     ) {
       return;
     }
@@ -5961,11 +6422,12 @@ export class RawCityEngine {
       const isFinisherStep =
         (isVoidSword && res.comboStep === 2) ||
         (isInfinitySword && res.comboStep === 10) ||
-        ((isIronChainSword || isDimensionCutterSword) && res.comboStep === 4) ||
+        ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID) && res.comboStep === 4) ||
         (!isVoidSword &&
           !isInfinitySword &&
           !isIronChainSword &&
           !isDimensionCutterSword &&
+          sword.id !== RAGNA_SWORD_ID &&
           res.comboStep === 3);
       if (isFinisherStep) {
         this.audio.playComboFinisher();
@@ -5992,7 +6454,10 @@ export class RawCityEngine {
       if (this.inSecondBossWorld && this.darknessKing.status === 'fighting') {
         this.darknessKing.notifyPlayerAttackNear(this.playerPos, false, this.darknessCallbacks);
       }
-      if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld) {
+      if (this.inRagnaArena && this.ragnaBoss.isFightable(true)) {
+        this.ragnaBoss.notifyPlayerAttack(this.playerPos);
+      }
+      if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena) {
         this.npcs.notifyPlayerCombatNearby(this.playerPos);
       }
       this.emitHud();
@@ -6002,13 +6467,13 @@ export class RawCityEngine {
   private findCombatTarget(
     maxRange: number,
   ): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
   } | null {
     let bestTarget: {
-      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
       id?: string;
       pos: THREE.Vector3;
       dist: number;
@@ -6051,6 +6516,18 @@ export class RawCityEngine {
             kind: 'astral_boss',
             pos: aPos.clone(),
             dist: dAstral,
+          };
+        }
+      }
+    } else if (this.inRagnaArena) {
+      if (this.ragnaBoss.isFightable(true)) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        const dRagna = Math.hypot(rPos.x - this.playerPos.x, rPos.z - this.playerPos.z);
+        if (dRagna <= maxRange + this.ragnaBoss.getCombatRadius()) {
+          bestTarget = {
+            kind: 'ragna_boss',
+            pos: rPos.clone(),
+            dist: dRagna,
           };
         }
       }
@@ -6177,7 +6654,7 @@ export class RawCityEngine {
   }
 
   private resolveCombatTargetPos(
-    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
+    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
     if (target.kind === 'boss') {
@@ -6188,8 +6665,12 @@ export class RawCityEngine {
       if (!this.astralTitan.isFightable(this.inAstralDimension)) return null;
       return this.astralTitan.getCombatPosition(_astralPosTmp);
     }
+    if (target.kind === 'ragna_boss') {
+      if (!this.ragnaBoss.isFightable(this.inRagnaArena)) return null;
+      return this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+    }
     if (target.kind === 'sasuke_boss') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inCityConquest || !this.sasukeBoss.isAlive()) return null;
+      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.sasukeBoss.isAlive()) return null;
       return this.sasukeBoss.getCombatPosition(_sasukePosTmp);
     }
     if (target.kind === 'darkness_boss') {
@@ -6216,18 +6697,18 @@ export class RawCityEngine {
       return this.cityConquest.getTargetPosition(target.kind, target.id);
     }
     if (target.kind === 'dummy') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inCityConquest) return null;
+      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
       return this.trainingDummy.position;
     }
     if (target.kind === 'evolution_guardian') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inCityConquest) return null;
+      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
       return this.buildings.getEvolutionGuardianTarget()?.pos ?? null;
     }
     if (target.kind === 'war_enemy') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inCityConquest) return null;
+      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
       return this.war.getNearestCombatTarget(this.playerPos, 30);
     }
-    if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inCityConquest) return null;
+    if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
     const enemy = this.npcs.enemies.find((e) => e.id === target.id && e.state !== 'defeated');
     return enemy ? enemy.position : null;
   }
@@ -6270,7 +6751,8 @@ export class RawCityEngine {
       this.bossDefeatCinematicTimer > 0 ||
       this.rescuePhase !== 'idle' ||
       this.bossGateEntryPhase !== 'idle' ||
-      this.secondGateTransitionPhase !== 'idle'
+      this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked()
     ) {
       return;
     }
@@ -6334,7 +6816,8 @@ export class RawCityEngine {
         ability.id === 'darkness-abyss-rend' ||
         ability.id === 'infinity-ten-slash' ||
         ability.id === 'iron-chain-tempest' ||
-        ability.id === 'dimension-cutter-rift'
+        ability.id === 'dimension-cutter-rift' ||
+        ability.id === 'ragna-heaven-inversion'
       ) {
         const bestTarget = this.findCombatTarget(16.0);
         if (bestTarget) {
@@ -6370,6 +6853,9 @@ export class RawCityEngine {
       if (this.inSecondBossWorld && this.darknessKing.status === 'fighting') {
         this.darknessKing.notifyPlayerAttackNear(this.playerPos, true, this.darknessCallbacks);
       }
+      if (this.inRagnaArena && this.ragnaBoss.isFightable(true)) {
+        this.ragnaBoss.notifyPlayerAttack(this.playerPos);
+      }
       this.emitHud();
     }
   }
@@ -6380,7 +6866,8 @@ export class RawCityEngine {
       this.bossDefeatCinematicTimer > 0 ||
       this.rescuePhase !== 'idle' ||
       this.bossGateEntryPhase !== 'idle' ||
-      this.secondGateTransitionPhase !== 'idle'
+      this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked()
     ) {
       return;
     }
@@ -6476,7 +6963,7 @@ export class RawCityEngine {
     this.triggerImpactFrame('thunder', 'صاعقة الحارس!', 0.18);
     this.cameraShake = Math.max(this.cameraShake, 0.52);
 
-    const swordDmg = this.getEquippedSword()?.stats.damage ?? 18;
+    const swordDmg = getEffectiveSwordDamage(this.getEquippedSword()) || 18;
     const hoodieSwordBonus = (this.getEquippedHoodie()?.stats.swordDamagePct ?? 0) / 100;
     const baseThunder = Math.max(125, swordDmg * 3.8 + this.level * 12);
     const finalDamage = Math.round(
@@ -6489,7 +6976,8 @@ export class RawCityEngine {
       equippedSwordId === DARKNESS_KING_SWORD_ID ||
       equippedSwordId === ODO_SWORD_ID ||
       equippedSwordId === VOID_DESTROYER_SWORD_ID ||
-      equippedSwordId === ASTRAL_TITAN_SWORD_ID;
+      equippedSwordId === ASTRAL_TITAN_SWORD_ID ||
+      equippedSwordId === RAGNA_SWORD_ID;
     if (this.thunderTarget?.kind === 'boss' && this.inBossArena && this.firstGuardian.status === 'fighting') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -6574,6 +7062,17 @@ export class RawCityEngine {
         this.emitProjectedDamage(sPos, applied, labelAr, 'special');
       }
     } else if (
+      this.thunderTarget?.kind === 'ragna_boss' &&
+      this.inRagnaArena &&
+      this.ragnaBoss.isFightable(true)
+    ) {
+      const applied = this.ragnaBoss.applyHit(finalDamage, this.playerPos, this.ragnaCallbacks);
+      if (applied > 0) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        this.combatVfx.spawnHitSparks(rPos, 'special', 0xf43f5e);
+        this.emitProjectedDamage(rPos, applied, labelAr, 'special');
+      }
+    } else if (
       this.thunderTarget?.kind === 'astral_boss' &&
       !this.inCityConquest &&
       this.astralTitan.isFightable(this.inAstralDimension)
@@ -6589,6 +7088,7 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
+      !this.inRagnaArena &&
       !this.inCityConquest
     ) {
       const evoGuardian = this.buildings.getEvolutionGuardianTarget();
@@ -6599,7 +7099,7 @@ export class RawCityEngine {
         this.emitProjectedDamage(evoGuardian.pos, 0, 'منيع لا يُقهر!', 'special');
         this.callbacks.onToast('أومبرا الخالد منيع تماماً ولا يتأثر بأي هجوم (0 ضرر)!');
       }
-    } else if (this.thunderTarget?.kind === 'enemy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest) {
+    } else if (this.thunderTarget?.kind === 'enemy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena && !this.inCityConquest) {
       for (let i = 0; i < this.npcs.enemies.length; i++) {
         const enemy = this.npcs.enemies[i];
         if (enemy.state === 'defeated') continue;
@@ -6656,7 +7156,7 @@ export class RawCityEngine {
         labelAr,
         this.cityConquestCallbacks,
       );
-    } else if (this.thunderTarget?.kind === 'war_enemy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest) {
+    } else if (this.thunderTarget?.kind === 'war_enemy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena && !this.inCityConquest) {
       this.war.applyPlayerOrShadowAoE(
         strikePos,
         4.8,
@@ -6678,7 +7178,7 @@ export class RawCityEngine {
   private resolveGuardianAnimeStrike(strikeIndex: 1 | 2 | 3 | 4): void {
     this.animeStrikeCount = strikeIndex;
     const isFinisher = strikeIndex === 4;
-    const swordDmg = this.getEquippedSword()?.stats.damage ?? 16;
+    const swordDmg = getEffectiveSwordDamage(this.getEquippedSword()) || 16;
     const baseAtk = Math.max(16, swordDmg) * this.getAttackMultiplier() * this.getSpecialEnergyMultiplier();
     const mults = [0, 0.95, 1.08, 1.25, 2.35];
     const finalDamage = Math.max(8, Math.round(baseAtk * mults[strikeIndex]));
@@ -6704,6 +7204,7 @@ export class RawCityEngine {
     const maxHitDist =
       this.animeComboTarget?.kind === 'boss' ||
       this.animeComboTarget?.kind === 'darkness_boss' ||
+      this.animeComboTarget?.kind === 'ragna_boss' ||
       this.animeComboTarget?.kind === 'city_conquest_king'
         ? 4.8
         : this.animeComboTarget?.kind === 'giant'
@@ -6716,7 +7217,8 @@ export class RawCityEngine {
       eqSwordId === DARKNESS_KING_SWORD_ID ||
       eqSwordId === ODO_SWORD_ID ||
       eqSwordId === VOID_DESTROYER_SWORD_ID ||
-      eqSwordId === ASTRAL_TITAN_SWORD_ID;
+      eqSwordId === ASTRAL_TITAN_SWORD_ID ||
+      eqSwordId === RAGNA_SWORD_ID;
     if (this.animeComboTarget?.kind === 'boss') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -6807,6 +7309,18 @@ export class RawCityEngine {
         this.emitProjectedDamage(sPos, applied, labelAr, 'special');
       }
     } else if (
+      this.animeComboTarget?.kind === 'ragna_boss' &&
+      this.inRagnaArena &&
+      this.ragnaBoss.isFightable(true)
+    ) {
+      const applied = this.ragnaBoss.applyHit(finalDamage, this.playerPos, this.ragnaCallbacks);
+      if (applied > 0) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        this.combatVfx.spawnHitSparks(rPos, 'special', 0xf43f5e);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(rPos, applied, labelAr, 'special');
+      }
+    } else if (
       this.animeComboTarget?.kind === 'astral_boss' &&
       this.astralTitan.isFightable(this.inAstralDimension)
     ) {
@@ -6817,7 +7331,7 @@ export class RawCityEngine {
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(aPos, res.appliedDamage, labelAr, 'special');
       }
-    } else if (this.animeComboTarget?.kind === 'evolution_guardian') {
+    } else if (this.animeComboTarget?.kind === 'evolution_guardian' && !this.inRagnaArena) {
       const evoGuardian = this.buildings.getEvolutionGuardianTarget();
       if (evoGuardian) {
         this.buildings.triggerEvolutionGuardianBarrierFlash();
@@ -6891,6 +7405,7 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
+      !this.inRagnaArena &&
       !this.inCityConquest
     ) {
       const warRes = this.war.applyPlayerOrShadowAoE(
@@ -6934,46 +7449,6 @@ export class RawCityEngine {
 
   public isShopBlocked(shopType: ShopType): { blocked: boolean; districtAr?: string } {
     return this.war.isBlockedShop(shopType);
-  }
-
-  public setWarGuardOrder(order: GuardOrder): void {
-    this.audio.resume();
-    this.war.setGuardOrder(order);
-    this.audio.playCommanderWarCry();
-    this.callbacks.onProgressChanged(true);
-    this.emitHud();
-  }
-
-  public stopKingdomAttack(): { ok: boolean; messageAr: string } {
-    this.audio.resume();
-    const res = this.war.stopKingdomAttack();
-    if (res.ok) {
-      this.defense.setPaused(true);
-      this.defense.dismissAlert();
-      this.callbacks.onToast(res.messageAr);
-      this.callbacks.onProgressChanged(true);
-      this.emitHud();
-    } else {
-      this.audio.playPenaltyWarning();
-      this.callbacks.onToast(res.messageAr);
-    }
-    return res;
-  }
-
-  public resumeKingdomAttack(): { ok: boolean; messageAr: string } {
-    this.audio.resume();
-    const res = this.war.resumeKingdomAttack();
-    if (res.ok) {
-      this.defense.setPaused(false);
-      this.audio.playWarHorn();
-      this.callbacks.onToast(res.messageAr);
-      this.callbacks.onProgressChanged(true);
-      this.emitHud();
-    } else {
-      this.audio.playPenaltyWarning();
-      this.callbacks.onToast(res.messageAr);
-    }
-    return res;
   }
 
   public registerWatcherFeedCanvas(canvas: HTMLCanvasElement | null): void {
@@ -7557,7 +8032,8 @@ export class RawCityEngine {
       this.bossDefeatCinematicTimer > 0 ||
       this.rescuePhase !== 'idle' ||
       this.bossGateEntryPhase !== 'idle' ||
-      this.secondGateTransitionPhase !== 'idle'
+      this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked()
     ) {
       return;
     }
@@ -7617,6 +8093,7 @@ export class RawCityEngine {
       this.rescuePhase !== 'idle' ||
       this.bossGateEntryPhase !== 'idle' ||
       this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked() ||
       !this.isGrounded ||
       this.shadows.isFoundingSummonCinematicActive() ||
       (this.inSecondBossWorld && this.darknessKing.isIntroActive()) ||
@@ -7662,6 +8139,7 @@ export class RawCityEngine {
       (this.isOwnerAccount && this.ownerGodMode) ||
       this.rescuePhase !== 'idle' ||
       this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked() ||
       this.dodgeTimer > 0 ||
       this.bossDefeatCinematicTimer > 0 ||
       this.giantInvasion.isCinematicLocked() ||
@@ -7706,6 +8184,9 @@ export class RawCityEngine {
         this.callbacks.onToast(
           'سقطت في العالم البُعدي · تمت إعادتك إلى المدينة وحفظ صحة ASTRAL TITAN المتبقية',
         );
+      } else if (this.inRagnaArena) {
+        this.exitRagnaArena();
+        this.callbacks.onToast('سقطت أمام راغنا · تمت إعادتك إلى المدينة واستعادة صحتك');
       } else if (this.inRandomGateWorld) {
         this.exitRandomGateWorld(false, 'defeated');
       } else if (this.inCityConquest) {
@@ -7766,6 +8247,8 @@ export class RawCityEngine {
       }
     } else if (this.inAstralDimension) {
       yOffset = 4.6;
+    } else if (this.inRagnaArena) {
+      yOffset = 3.85;
     } else if (this.inCityConquest) {
       yOffset = 2.65;
     } else if (
@@ -7809,15 +8292,19 @@ export class RawCityEngine {
     const isInfinitySword = sword.id === INFINITY_SWORD_ID;
     const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
     const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
+    const isRagnaSword = sword.id === RAGNA_SWORD_ID;
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
       sword.id === ASTRAL_TITAN_SWORD_ID ||
+      isRagnaSword ||
       isVoidSword ||
       isDimensionCutterSword;
 
     const maxRange =
-      specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
+      specialId === 'ragna-heaven-inversion'
+        ? 6.2
+        : specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
         ? 5.8
         : specialId === 'void-destroyer-cataclysm'
           ? 5.6
@@ -7847,21 +8334,23 @@ export class RawCityEngine {
                                   ? 3.4
                                   : specialId === 'guardian-execution'
                                     ? 3.1
-                                    : isIronChainSword
-                                      ? 4.6
-                                      : isDimensionCutterSword
-                                        ? 3.8
-                                        : isInfinitySword
-                                          ? 3.6
-                                          : isVoidSword
-                                            ? comboStep === 2
-                                              ? 3.55
-                                              : 3.25
-                                            : 2.9;
+                                    : isRagnaSword
+                                      ? 4.8
+                                      : isIronChainSword
+                                        ? 4.6
+                                        : isDimensionCutterSword
+                                          ? 3.8
+                                          : isInfinitySword
+                                            ? 3.6
+                                            : isVoidSword
+                                              ? comboStep === 2
+                                                ? 3.55
+                                                : 3.25
+                                              : 2.9;
     const fwdX = Math.sin(this.playerRotY);
     const fwdZ = Math.cos(this.playerRotY);
 
-    const baseDamage = sword.stats.damage ?? 8;
+    const baseDamage = Math.max(1, getEffectiveSwordDamage(sword) || 8);
     let multiplier = 1.0;
     let labelAr = '';
     if (attackKind === 'special' && sword.specialAbility) {
@@ -7923,8 +8412,9 @@ export class RawCityEngine {
       comboStep === 3 ||
       (isVoidSword && comboStep === 2) ||
       (isInfinitySword && comboStep === 10) ||
-      ((isIronChainSword || isDimensionCutterSword) && comboStep === 4);
+      ((isIronChainSword || isDimensionCutterSword || isRagnaSword) && comboStep === 4);
     const isAoe =
+      specialId === 'ragna-heaven-inversion' ||
       specialId === 'void-destroyer-cataclysm' ||
       specialId === 'odo-sovereign-slash' ||
       specialId === 'darkness-king-combo' ||
@@ -7936,14 +8426,16 @@ export class RawCityEngine {
       specialId === 'seismic-lava-smash' ||
       specialId === 'abyssal-void-cleave' ||
       (isVoidSword && comboStep === 2) ||
-      (isIronChainSword && (comboStep === 3 || comboStep === 4)) ||
+      ((isIronChainSword || isRagnaSword) && (comboStep === 3 || comboStep === 4)) ||
       (isDimensionCutterSword && comboStep === 4) ||
       (isInfinitySword && comboStep === 10);
     const isExecution = specialId === 'guardian-execution';
     const isBrooksCombo = specialId === 'brooks-fire-combo';
     const minDotRequired = isExecution || isBrooksCombo ? 0.12 : 0.08;
     const sparkHex =
-      specialId === 'dimension-cutter-rift' || isDimensionCutterSword
+      specialId === 'ragna-heaven-inversion' || isRagnaSword
+        ? 0xf43f5e
+        : specialId === 'dimension-cutter-rift' || isDimensionCutterSword
         ? 0x22d3ee
         : specialId === 'infinity-ten-slash' || isInfinitySword
           ? 0x38bdf8
@@ -8069,6 +8561,26 @@ export class RawCityEngine {
           }
         }
       }
+    } else if (this.inRagnaArena) {
+      if (this.ragnaBoss.isFightable(true)) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        const rdx = rPos.x - this.playerPos.x;
+        const rdz = rPos.z - this.playerPos.z;
+        const rDist = Math.hypot(rdx, rdz);
+        const rReach = maxRange + this.ragnaBoss.getCombatRadius() + 0.6;
+        const rDot = (rdx / Math.max(0.01, rDist)) * fwdX + (rdz / Math.max(0.01, rDist)) * fwdZ;
+        if (rDist <= rReach && (isAoe || rDist <= 2.8 || rDot >= (isExecution ? 0.16 : -0.08))) {
+          const applied = this.ragnaBoss.applyHit(finalDamage, this.playerPos, this.ragnaCallbacks);
+          if (applied > 0) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? rPos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(rPos, attackKind, 0xf43f5e);
+            }
+            this.emitProjectedDamage(rPos, applied, labelAr, attackKind);
+          }
+        }
+      }
     } else if (this.inSecondBossWorld) {
       if (this.darknessKing.status === 'fighting') {
         const dx = this.darknessKing.position.x - this.playerPos.x;
@@ -8172,7 +8684,7 @@ export class RawCityEngine {
     }
 
     // 1. Immortal Training Dummy & Invincible Evolution Guardian checks
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inCityConquest) {
       const dx = this.trainingDummy.position.x - this.playerPos.x;
       const dz = this.trainingDummy.position.z - this.playerPos.z;
       const dist = Math.hypot(dx, dz);
@@ -8247,7 +8759,7 @@ export class RawCityEngine {
     }
 
     // 2. Enemy Bots check (grants coin reward on defeat, never triggers civilian penalty)
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inCityConquest) {
       for (let i = 0; i < this.npcs.enemies.length; i++) {
         const enemy = this.npcs.enemies[i];
         if (enemy.state === 'defeated') continue;
@@ -8358,7 +8870,7 @@ export class RawCityEngine {
     }
 
     // 3. Smart City Civilian NPCs check (defeat deducts 200 coins, allowing negative balance)
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest && !isExecution && !isBrooksCombo) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inCityConquest && !isExecution && !isBrooksCombo) {
       for (let i = 0; i < this.npcs.actors.length; i++) {
         const actor = this.npcs.actors[i];
         if (actor.state === 'defeated') continue;
@@ -8433,7 +8945,12 @@ export class RawCityEngine {
         this.combatVfx.spawnDimensionSplitEffect(splitCenter, this.playerRotY);
       }
 
-      if (specialId === 'dimension-cutter-rift') {
+      if (specialId === 'ragna-heaven-inversion') {
+        this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf43f5e, 13.0);
+        this.triggerImpactFrame('execution', 'انقلاب السماء — ضربة راغنا!', 0.24);
+        this.cameraShake = Math.max(this.cameraShake, 0.7);
+        this.audio.playSwordHit('special');
+      } else if (specialId === 'dimension-cutter-rift') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x22d3ee, 11.8);
         this.triggerImpactFrame('electric-surge', 'انشطار الأبعاد المكاني!', 0.22);
         this.cameraShake = Math.max(this.cameraShake, 0.64);
@@ -8514,8 +9031,27 @@ export class RawCityEngine {
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
+    if (this.inRagnaArena) this.exitRagnaArena();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
+    if (landmark.id === 'ragna-underground-gate') {
+      this.playerPos.copy(RAGNA_SURFACE_RETURN_POS);
+      this.playerRotY = Math.PI / 2;
+      this.cameraYaw = 0;
+      this.cameraPitch = 0.22;
+      this.playerVel.set(0, 0, 0);
+      this.isGrounded = true;
+      this.character.root.position.copy(this.playerPos);
+      this.character.root.rotation.y = this.playerRotY;
+      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+      if (!this.discoveredIds.has(landmark.id)) {
+        this.discoveredIds.add(landmark.id);
+        this.hudLandmarksDirty = true;
+      }
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+      this.emitHud();
+      return;
+    }
     if (landmark.id === 'astral-titan-esplanade') {
       this.playerPos.copy(ASTRAL_CITY_RETURN_SPAWN);
       this.playerRotY = Math.PI; // Face North (-Z) toward ASTRAL TITAN & dimensional portal
@@ -8579,6 +9115,7 @@ export class RawCityEngine {
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
+    if (this.inRagnaArena) this.exitRagnaArena();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
     const b = this.buildings.getBuildingById(buildingId);
@@ -8683,14 +9220,6 @@ export class RawCityEngine {
     } else if (e.code === 'Digit2') {
       const hoodie = this.inventory.find((i) => i.category === 'hoodie');
       if (hoodie) this.toggleEquipItem(this.equipped.hoodieId ?? hoodie.id);
-    } else if (e.code === 'Digit5') {
-      this.setWarGuardOrder('attack');
-    } else if (e.code === 'Digit6') {
-      this.setWarGuardOrder('defend');
-    } else if (e.code === 'Digit7') {
-      this.setWarGuardOrder('protect_gate');
-    } else if (e.code === 'Digit8') {
-      this.setWarGuardOrder('protect_player');
     } else if (e.code === 'KeyN') {
       if (this.defense.getHudSnapshot().surveillance.visible) {
         this.dismissSurveillanceAlert();
@@ -9070,7 +9599,8 @@ export class RawCityEngine {
     if (this.rescuePhase === 'idle') {
       const inBossCombat =
         (this.inBossArena && this.firstGuardian.status === 'fighting') ||
-        (this.inSecondBossWorld && this.darknessKing.status === 'fighting');
+        (this.inSecondBossWorld && this.darknessKing.status === 'fighting') ||
+        (this.inRagnaArena && this.ragnaBoss.isFightable(true));
       const regenRate = inBossCombat ? 0.65 : 7.5;
       if (this.energy < this.maxEnergy) {
         this.energy = Math.min(this.maxEnergy, this.energy + regenRate * delta);
@@ -9134,12 +9664,14 @@ export class RawCityEngine {
     const rescueActive = this.rescuePhase !== 'idle';
     const bossGateCineActive = this.bossGateEntryPhase !== 'idle';
     const secondGateCineActive = this.secondGateTransitionPhase !== 'idle';
+    const ragnaAmbushLocked = this.isRagnaAmbushLocked();
     const summonSnapshot = this.shadows.getFoundingSummonSnapshot();
     const summonCineActive = Boolean(summonSnapshot);
     const transformCinematicActive =
       rescueActive ||
       bossGateCineActive ||
       secondGateCineActive ||
+      ragnaAmbushLocked ||
       summonCineActive ||
       (this.inSecondBossWorld && this.darknessKing.isIntroActive()) ||
       (this.inBossArena &&
@@ -9162,6 +9694,7 @@ export class RawCityEngine {
       rescueActive ||
       bossGateCineActive ||
       secondGateCineActive ||
+      ragnaAmbushLocked ||
       summonCineActive ||
       (this.inBossArena &&
         (this.firstGuardian.isTransformCinematicActive() || this.giantInvasion.isCinematicLocked()));
@@ -9189,7 +9722,17 @@ export class RawCityEngine {
     const guardianCombo = this.character.getGuardianComboState();
     const guardianThunder = this.character.getGuardianThunderState();
 
-    if (guardianCombo.active) {
+    if (ragnaAmbushLocked) {
+      this.animeCamBlend = THREE.MathUtils.damp(this.animeCamBlend, 0, 10, delta);
+      this.brooksCamBlend = THREE.MathUtils.damp(this.brooksCamBlend, 0, 10, delta);
+      this.comboCamBlend = THREE.MathUtils.damp(this.comboCamBlend, 0, 10, delta);
+      if (this.ragnaAmbushPhase === 'ambush_kicking') {
+        this.playerVel.set(0, 0, 0);
+      } else {
+        this.playerVel.x = 0;
+        this.playerVel.z = Math.min(this.playerVel.z, -27.5);
+      }
+    } else if (guardianCombo.active) {
       this.animeCamBlend = THREE.MathUtils.damp(
         this.animeCamBlend,
         guardianCombo.stage === 'recover' ? 0 : 1.0,
@@ -9702,6 +10245,12 @@ export class RawCityEngine {
         this.secondBossGate.resolveArenaConstraints(this.playerPos, 0.38);
       } else if (this.inAstralDimension) {
         this.astralPortalArena.resolveArenaConstraints(this.playerPos, 0.45);
+      } else if (this.inRagnaArena) {
+        const flyY = this.playerPos.y;
+        this.ragnaArena.resolveArenaConstraints(this.playerPos, 0.38);
+        if (this.ragnaAmbushPhase === 'ambush_flying') {
+          this.playerPos.y = Math.max(RAGNA_ARENA_FLOOR_Y, flyY);
+        }
       } else if (this.inRandomGateWorld) {
         this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
       }
@@ -9724,7 +10273,8 @@ export class RawCityEngine {
           if (
             this.playerVel.y < -10.5 &&
             !guardianCombo.active &&
-            activeSpec.id !== 'brooks-fire-combo'
+            activeSpec.id !== 'brooks-fire-combo' &&
+            !ragnaAmbushLocked
           ) {
             const dmg = Math.round((Math.abs(this.playerVel.y) - 9.5) * 4.5);
             this.applyPlayerDamage(dmg, 'سقوط قوي');
@@ -9738,7 +10288,7 @@ export class RawCityEngine {
       }
 
       // Flat-ground Training Ember Brazier contact check (surface only)
-      if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest) {
+      if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inRandomGateWorld && !this.inCityConquest) {
         const distBrazier = Math.hypot(
           this.playerPos.x - this.brazierPos.x,
           this.playerPos.z - this.brazierPos.z,
@@ -9891,6 +10441,7 @@ export class RawCityEngine {
     let insideBldg = null;
     const skipPlayerPush =
       rescueActive ||
+      ragnaAmbushLocked ||
       summonCineActive ||
       this.dodgeTimer > 0 ||
       guardianCombo.active ||
@@ -10074,6 +10625,50 @@ export class RawCityEngine {
         this.astralLastSavedHp = Math.round(this.astralTitan.hp);
         this.callbacks.onProgressChanged(false);
       }
+    } else if (this.inRagnaArena) {
+      this.ragnaArena.update(delta, true);
+      if (this.ragnaAmbushPhase !== 'idle') {
+        this.ragnaAmbushTimer += delta;
+        if (this.ragnaAmbushPhase === 'ambush_kicking' && this.ragnaAmbushTimer >= 1.15 && !this.ragnaAmbushKickApplied) {
+          this.handleRagnaAmbushKickImpact(this.playerPos);
+        }
+        if (this.ragnaArena.hasReachedArenaAfterAmbush(this.playerPos) || this.ragnaAmbushTimer >= 2.25) {
+          this.completeRagnaAmbushToFight();
+        }
+      }
+      const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
+      const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
+      this.ragnaBoss.update(
+        delta,
+        this.playerPos,
+        this.mode === 'playing' && this.hp > 0 && !rescueActive,
+        firstShadowPos,
+        this.ragnaCallbacks,
+      );
+      if (!skipPlayerPush && this.ragnaBoss.isFightable(true)) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        const dxR = this.playerPos.x - rPos.x;
+        const dzR = this.playerPos.z - rPos.z;
+        const distR = Math.hypot(dxR, dzR);
+        const minDistR = this.ragnaBoss.getCombatRadius();
+        if (distR < minDistR && distR > 0.001) {
+          const overlap = minDistR - distR;
+          this.playerPos.x += (dxR / distR) * overlap;
+          this.playerPos.z += (dzR / distR) * overlap;
+        }
+      }
+      if (!this.isRagnaAmbushLocked()) {
+        this.ragnaArena.resolveArenaConstraints(this.playerPos, 0.38);
+      }
+      this.character.root.position.copy(this.playerPos);
+      if (
+        !this.isRagnaAmbushLocked() &&
+        this.mode === 'playing' &&
+        this.ragnaArena.isAtExitThreshold(this.playerPos)
+      ) {
+        this.exitRagnaArena();
+        return;
+      }
     } else if (this.inRandomGateWorld) {
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
@@ -10163,6 +10758,19 @@ export class RawCityEngine {
         }
       }
       this.astralPortalArena.update(delta, false);
+      this.ragnaArena.update(delta, false);
+      if (
+        this.mode === 'playing' &&
+        !bossGateCineActive &&
+        !secondGateCineActive &&
+        !summonCineActive &&
+        !rescueActive &&
+        !this.inCityConquest &&
+        this.ragnaArena.isAtEntranceThreshold(this.playerPos)
+      ) {
+        this.enterRagnaArena();
+        return;
+      }
       this.astralTitan.update(
         delta,
         this.playerPos,
@@ -10225,7 +10833,8 @@ export class RawCityEngine {
     if (
       (!this.inBossArena || this.firstGuardian.status !== 'fighting') &&
       (!this.inSecondBossWorld || this.darknessKing.status !== 'fighting') &&
-      (!this.inAstralDimension || this.astralTitan.status !== 'fighting')
+      (!this.inAstralDimension || this.astralTitan.status !== 'fighting') &&
+      (!this.inRagnaArena || !this.ragnaBoss.isFightable(true))
     ) {
       this.shadows.healSRankShadowOutOfBattle(delta);
     }
@@ -10235,6 +10844,7 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
+      !this.inRagnaArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest &&
       this.level >= 5 &&
@@ -10252,6 +10862,7 @@ export class RawCityEngine {
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
+      !this.inRagnaArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest &&
       !this.voidSwordShopNotified &&
@@ -10266,6 +10877,7 @@ export class RawCityEngine {
       !this.inBossArena &&
         !this.inSecondBossWorld &&
         !this.inAstralDimension &&
+        !this.inRagnaArena &&
         !this.inRandomGateWorld &&
         !this.inCityConquest,
       this.inRandomGateWorld,
@@ -10284,6 +10896,7 @@ export class RawCityEngine {
         this.inBossArena ||
         this.inSecondBossWorld ||
         this.inAstralDimension ||
+        this.inRagnaArena ||
         this.inRandomGateWorld ||
         this.inCityConquest,
       mode: this.mode,
@@ -10370,6 +10983,17 @@ export class RawCityEngine {
           this.emitProjectedDamage(aPos, res.appliedDamage, labelAr, 'combo');
         }
       },
+      ragnaBoss: this.ragnaBoss,
+      ragnaArena: this.ragnaArena,
+      inRagnaArena: this.inRagnaArena,
+      onRagnaBossHit: (rawDamage, attackerPos, labelAr) => {
+        if (!this.inRagnaArena || !this.ragnaBoss.isFightable(true)) return;
+        const applied = this.ragnaBoss.applyHit(rawDamage, attackerPos, this.ragnaCallbacks);
+        if (applied > 0) {
+          const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+          this.emitProjectedDamage(rPos, applied, labelAr, 'combo');
+        }
+      },
       onAstralExtractionComplete: (companion) => {
         this.astralTitanShadowExtracted = true;
         this.unlockedAchievements.add('ach-astral-titan-shadow');
@@ -10383,7 +11007,7 @@ export class RawCityEngine {
       giantInvasion: this.giantInvasion,
       giantCallbacks: this.giantCallbacks,
       combatVfx: this.combatVfx,
-      inBossArena: this.inBossArena || this.inSecondBossWorld || this.inAstralDimension,
+      inBossArena: this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena,
       playerPos: this.playerPos,
       playerRotY: this.playerRotY,
       rescueActive,
@@ -10394,7 +11018,7 @@ export class RawCityEngine {
       onFloatingDamage: (pos, dmg, label, kind) => this.emitProjectedDamage(pos, dmg, label, kind),
       onShadowAttackSound: () => this.audio.playShadowAttack(),
       findWarTarget: (origin, maxRange) => {
-        if (this.inBossArena || this.inSecondBossWorld) return null;
+        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena) return null;
         if (this.inRandomGateWorld) {
           return this.randomGates.getNearestTarget(origin, Math.max(maxRange, 28))?.pos ?? null;
         }
@@ -10404,7 +11028,7 @@ export class RawCityEngine {
         return this.war.getNearestCombatTarget(origin, maxRange);
       },
       onHitWarTarget: (origin, range, damage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld) return false;
+        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena) return false;
         if (this.inRandomGateWorld) {
           const gateRes = this.randomGates.applyPlayerOrShadowAoE(
             origin,
@@ -10567,7 +11191,46 @@ export class RawCityEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    if (bossGateCineActive) {
+    if (ragnaAmbushLocked) {
+      const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+      if (this.ragnaAmbushPhase === 'ambush_kicking') {
+        // Tight dramatic low-angle framing showing RAGNA towering right behind the player
+        _camDesired.set(
+          this.playerPos.x + 2.35,
+          RAGNA_ARENA_FLOOR_Y + 2.25,
+          this.playerPos.z + 4.8,
+        );
+        _camLookTarget.set(
+          THREE.MathUtils.lerp(rPos.x, this.playerPos.x, 0.45),
+          RAGNA_ARENA_FLOOR_Y + 1.75,
+          THREE.MathUtils.lerp(rPos.z, this.playerPos.z, 0.55),
+        );
+      } else {
+        // Track the player flying violently down the underground corridor toward the cavern
+        _camDesired.set(
+          this.playerPos.x + 2.6,
+          Math.max(RAGNA_ARENA_FLOOR_Y + 2.0, this.playerPos.y + 1.85),
+          this.playerPos.z + 6.4,
+        );
+        _camLookTarget.set(
+          this.playerPos.x,
+          Math.max(RAGNA_ARENA_FLOOR_Y + 1.2, this.playerPos.y + 1.15),
+          this.playerPos.z - 4.0,
+        );
+      }
+      this.currentCamPos.x = THREE.MathUtils.damp(this.currentCamPos.x, _camDesired.x, 12, delta);
+      this.currentCamPos.y = THREE.MathUtils.damp(this.currentCamPos.y, _camDesired.y, 12, delta);
+      this.currentCamPos.z = THREE.MathUtils.damp(this.currentCamPos.z, _camDesired.z, 12, delta);
+      this.currentLookAt.x = THREE.MathUtils.damp(this.currentLookAt.x, _camLookTarget.x, 14, delta);
+      this.currentLookAt.y = THREE.MathUtils.damp(this.currentLookAt.y, _camLookTarget.y, 14, delta);
+      this.currentLookAt.z = THREE.MathUtils.damp(this.currentLookAt.z, _camLookTarget.z, 14, delta);
+      this.camera.position.copy(this.currentCamPos);
+      if (this.cameraShake > 0.005) {
+        this.camera.position.x += (Math.random() - 0.5) * this.cameraShake * 0.28;
+        this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.22;
+      }
+      this.camera.lookAt(this.currentLookAt);
+    } else if (bossGateCineActive) {
       // Camera closes in tightly behind the hero as the Boss Gate doors open and player walks inside
       const pWalk =
         this.bossGateEntryPhase === 'walking'
@@ -10985,13 +11648,15 @@ export class RawCityEngine {
       const cosPitch = Math.cos(cinePitch);
       const minCamFloorY = this.inAstralDimension
         ? ASTRAL_ARENA_CENTER.y
-        : this.inRandomGateWorld
-          ? RANDOM_GATE_ARENA_CENTER.y
-          : this.inSecondBossWorld
-            ? SECOND_ARENA_CENTER.y
-            : this.inBossArena
-              ? ARENA_CENTER.y
-              : -10;
+        : this.inRagnaArena
+          ? RAGNA_ARENA_FLOOR_Y
+          : this.inRandomGateWorld
+            ? RANDOM_GATE_ARENA_CENTER.y
+            : this.inSecondBossWorld
+              ? SECOND_ARENA_CENTER.y
+              : this.inBossArena
+                ? ARENA_CENTER.y
+                : -10;
       _camDesired.set(
         _camOrigin.x + Math.sin(cineYaw) * cosPitch * cineDist,
         Math.max(minCamFloorY + 1.6, _camOrigin.y + Math.sin(cinePitch) * cineDist),
@@ -11043,7 +11708,7 @@ export class RawCityEngine {
     this.atmosphere.update(this.playerPos, elapsed);
     this.combatVfx.updateAmbientDust(this.playerPos, elapsed, delta);
     const gateProx =
-      !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest
+      !this.inBossArena && !this.inSecondBossWorld && !this.inRagnaArena && !this.inRandomGateWorld && !this.inCityConquest
         ? THREE.MathUtils.clamp(
             1 -
               Math.hypot(
@@ -11059,7 +11724,7 @@ export class RawCityEngine {
     if (this.inSecondBossWorld) {
       this.audio.setSecondBossMusicCinematicDuck(summonCineActive || secondGateCineActive);
     }
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRandomGateWorld && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inRandomGateWorld && !this.inCityConquest) {
       let nearestWaterDist = 999;
       for (let i = 0; i < this.city.waterSpots.length; i++) {
         const ws = this.city.waterSpots[i];
@@ -11110,13 +11775,24 @@ export class RawCityEngine {
   }
 
   private emitHud(): void {
-    const inAnyBossArena = this.inBossArena || this.inSecondBossWorld || this.inAstralDimension;
+    const inAnyBossArena =
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena;
     const inAnyArena = inAnyBossArena || this.inRandomGateWorld || this.inCityConquest;
     const district = this.inCityConquest
       ? {
           arabicName: 'مدينة الغزو الملكية — CITY CONQUEST',
           subtitle: this.cityConquest.getCurrentRoomNameAr(this.playerPos) ?? 'المملكة الملكية',
         }
+      : this.inRagnaArena
+        ? {
+            arabicName: 'عرين راغنا — الممر السري تحت الأرض',
+            subtitle: this.isRagnaAmbushLocked()
+              ? 'كمين الممر القرمزي تحت RAW CITY'
+              : 'ميدان السلاسل والنصل الجحيمي',
+          }
       : this.inAstralDimension
         ? {
             arabicName: 'العالم البُعدي — ASTRAL TITAN',
@@ -11377,7 +12053,9 @@ export class RawCityEngine {
         this.astralTitan.isPortalTransitionActive() ||
         awaitingAstralExtraction);
 
-    const bossSnapshot = this.inAstralDimension
+    const bossSnapshot = this.inRagnaArena
+      ? this.ragnaBoss.getHudSnapshot()
+      : this.inAstralDimension
       ? this.astralTitan.getHudSnapshot(awaitingAstralExtraction)
       : this.inBossArena
         ? {
@@ -11407,11 +12085,13 @@ export class RawCityEngine {
               ? this.sasukeBoss.getHudSnapshot()
               : null;
 
-    // Far-away visible beacon markers anchored to Boss Gate Tower, Second Boss Gate, Astral Titan Esplanade & City Conquest Royal Gate
+    // Far-away visible beacon markers anchored to Boss Gate Tower, Second Boss Gate, Astral Titan Esplanade, RAGNA Gate & City Conquest Royal Gate
     let towerBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
     let secondBossBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
     let astralBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
+      null;
+    let ragnaBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
     let cityConquestBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
@@ -11523,6 +12203,31 @@ export class RawCityEngine {
           onScreen: cOnScreen,
         };
       }
+
+      const ragnaDist = Math.round(
+        Math.hypot(this.playerPos.x - RAGNA_ENTRANCE_POS.x, this.playerPos.z - RAGNA_ENTRANCE_POS.z),
+      );
+      if (ragnaDist > 5) {
+        _projVec.copy(RAGNA_BEACON_WORLD).project(this.camera);
+        const toRx = RAGNA_BEACON_WORLD.x - this.camera.position.x;
+        const toRy = RAGNA_BEACON_WORLD.y - this.camera.position.y;
+        const toRz = RAGNA_BEACON_WORLD.z - this.camera.position.z;
+        const rInFront =
+          toRx * _camLookTarget.x + toRy * _camLookTarget.y + toRz * _camLookTarget.z > 0;
+        let rsx = ((_projVec.x + 1) * 0.5) * w;
+        let rsy = ((-_projVec.y + 1) * 0.5) * h;
+        if (!rInFront) {
+          rsx = w - rsx;
+          rsy = h - 76;
+        }
+        const rOnScreen = rInFront && rsx >= 44 && rsx <= w - 44 && rsy >= 48 && rsy <= h - 72;
+        ragnaBeaconScreen = {
+          x: Math.round(THREE.MathUtils.clamp(rsx, 54, Math.max(54, w - 54))),
+          y: Math.round(THREE.MathUtils.clamp(rsy, 64, Math.max(64, h - 84))),
+          distance: ragnaDist,
+          onScreen: rOnScreen,
+        };
+      }
     }
 
     let randomGateBeacon: { x: number; y: number; onScreen: boolean } | null = null;
@@ -11611,11 +12316,14 @@ export class RawCityEngine {
       towerBeaconScreen,
       secondBossBeaconScreen,
       astralBeaconScreen,
+      ragnaBeaconScreen,
       cityConquestBeaconScreen,
       secondBossGateEntering: this.secondGateTransitionPhase !== 'idle',
       inSecondBossWorld: this.inSecondBossWorld,
       inRandomGateWorld: this.inRandomGateWorld,
       inAstralDimension: this.inAstralDimension,
+      inRagnaArena: this.inRagnaArena,
+      ragnaAmbushActive: this.isRagnaAmbushLocked(),
       inCityConquest: this.inCityConquest,
       astralPortalTransition: this.astralTitan.getPortalTransitionSnapshot(),
       boss: bossSnapshot,
@@ -11652,8 +12360,12 @@ export class RawCityEngine {
       foundingExtraction: this.shadows.getFoundingExtractionHudSnapshot(),
       activeCombatShadow: this.shadows.getSRankCombatShadowHud(
         inAnyBossArena,
-        this.inSecondBossWorld ? this.darknessKing.status : this.firstGuardian.status,
-        this.inSecondBossWorld,
+        this.inRagnaArena
+          ? this.ragnaBoss.getStatus()
+          : this.inSecondBossWorld
+            ? this.darknessKing.status
+            : this.firstGuardian.status,
+        this.inSecondBossWorld || this.inRagnaArena,
       ),
       rescueState: this.buildRescueHudSnapshot(),
       kingdomWar: this.war.getHudSnapshot(
@@ -11694,6 +12406,8 @@ export class RawCityEngine {
       (this.mode !== 'playing' && this.mode !== 'paused') ||
       this.inBossArena ||
       this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
       this.inRandomGateWorld
     ) {
       return;
@@ -11782,6 +12496,8 @@ export class RawCityEngine {
     this.astralTitan.dispose();
     this.astralPortalArena.dispose();
     this.astralEyeTex.dispose();
+    this.ragnaBoss.dispose();
+    this.ragnaArena.dispose();
     this.giantInvasion.dispose();
     this.shadows.dispose();
     this.customMap.dispose();

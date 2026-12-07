@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Ghost, Sparkles, Sword, X } from 'lucide-react';
 import { AnimeComboOverlay } from './components/AnimeComboOverlay';
 import { BossRewardModal } from './components/BossRewardModal';
 import { CityConquestCommandModal } from './components/CityConquestCommandModal';
@@ -94,7 +95,6 @@ import {
   FloatingDamageEvent,
   GameItem,
   GameSettings,
-  GuardOrder,
   HouseId,
   HudSnapshot,
   LandmarkInfo,
@@ -114,6 +114,8 @@ import {
 } from './world/introCinematic';
 import {
   getAllCatalogItems,
+  getEffectiveSwordDamage,
+  RAGNA_TOKEN_ID,
   syncOwnerCatalogInventory,
   syncShopCatalogInventory,
 } from './world/items';
@@ -162,6 +164,9 @@ const INITIAL_HUD: HudSnapshot = {
   inSecondBossWorld: false,
   inRandomGateWorld: false,
   inAstralDimension: false,
+  inRagnaArena: false,
+  ragnaAmbushActive: false,
+  ragnaBeaconScreen: null,
   inCityConquest: false,
   cityConquestBeaconScreen: null,
   cityConquest: null,
@@ -290,6 +295,7 @@ export default function App() {
   const [cityAdminInitialTab, setCityAdminInitialTab] = useState<CityAdminTab>('economy');
   const [showCityManagement, setShowCityManagement] = useState(false);
   const [showPreBossGift, setShowPreBossGift] = useState(false);
+  const [showRagnaTokenModal, setShowRagnaTokenModal] = useState(false);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
@@ -1971,6 +1977,12 @@ export default function App() {
 
   const handleUseItem = useCallback(
     (itemId: string) => {
+      if (itemId === RAGNA_TOKEN_ID) {
+        setShowInventory(false);
+        setShowRagnaTokenModal(true);
+        engineRef.current?.setMode('paused');
+        return;
+      }
       engineRef.current?.useInventoryItem(itemId);
       performSave(true, true);
     },
@@ -2109,6 +2121,7 @@ export default function App() {
           setShowCityConquestCommand(false);
           setShowCityConquestEconomy(false);
           setShowPreBossGift(false);
+          setShowRagnaTokenModal(false);
           setBossRewards(null);
           setScreen('menu');
         }
@@ -2365,21 +2378,6 @@ export default function App() {
   );
   const handleTriggerDodge = useCallback(() => engineRef.current?.triggerDodge(), []);
   const handleManualSave = useCallback(() => performSave(false), [performSave]);
-  const handleSetWarGuardOrder = useCallback(
-    (order: GuardOrder) => {
-      engineRef.current?.setWarGuardOrder(order);
-      performSave(true, true);
-    },
-    [performSave],
-  );
-  const handleStopKingdomAttack = useCallback(() => {
-    const res = engineRef.current?.stopKingdomAttack();
-    if (res?.ok) performSave(true, true);
-  }, [performSave]);
-  const handleResumeKingdomAttack = useCallback(() => {
-    const res = engineRef.current?.resumeKingdomAttack();
-    if (res?.ok) performSave(true, true);
-  }, [performSave]);
   const handleOpenDeveloperStudioPaused = useCallback(() => {
     setShowDeveloperStudio(true);
     engineRef.current?.setMode('paused');
@@ -2704,9 +2702,6 @@ export default function App() {
             onTriggerDodge={handleTriggerDodge}
             onManualSave={handleManualSave}
             onReturnToMenu={handleReturnToMenu}
-            onSetWarGuardOrder={handleSetWarGuardOrder}
-            onStopKingdomAttack={handleStopKingdomAttack}
-            onResumeKingdomAttack={handleResumeKingdomAttack}
             onOpenSurveillance={handleOpenSurveillance}
             onOpenTvFromSofa={() => {
               engineRef.current?.setTvCameraChannel('master-gate');
@@ -2750,6 +2745,7 @@ export default function App() {
             !showGateGuardModal &&
             !showShadowEvolution &&
             !showPreBossGift &&
+            !showRagnaTokenModal &&
             !bossRewards &&
             !activeShop &&
             !activeDialogue && (
@@ -2786,6 +2782,7 @@ export default function App() {
             !showCityConquestEconomy &&
             !showCityManagement &&
             !showPreBossGift &&
+            !showRagnaTokenModal &&
             !bossRewards &&
             !hud.cityConquest?.editor.active && (
               <MobileControls
@@ -3036,6 +3033,171 @@ export default function App() {
         />
       )}
 
+      {showRagnaTokenModal && (() => {
+        const ownedSwords = hud.inventory.filter((i) => i.category === 'sword');
+        const ownedShadows = hud.shadows;
+        const tokenCount = hud.inventory
+          .filter((i) => i.id === RAGNA_TOKEN_ID)
+          .reduce((sum, i) => sum + Math.max(1, i.quantity ?? 1), 0);
+        const closeTokenModal = () => {
+          setShowRagnaTokenModal(false);
+          if (screen === 'playing' && !isPaused) {
+            engineRef.current?.setMode('playing');
+          }
+        };
+        return (
+          <div
+            dir="rtl"
+            className="fixed inset-0 z-45 flex items-center justify-center p-4 bg-[#07050a]/92 backdrop-blur-sm"
+          >
+            <div className="w-full max-w-2xl bg-[#120b10] border border-[#f43f5e]/70 rounded-2xl shadow-[0_0_45px_rgba(225,29,72,0.38)] overflow-hidden flex flex-col max-h-[86vh]">
+              <div className="px-5 py-4 bg-gradient-to-l from-[#3b0714] via-[#1c0810] to-[#110c14] border-b border-[#f43f5e]/40 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#4c0519] border border-[#f43f5e]/80 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5 text-[#fda4af]" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <h2 className="font-display text-lg font-extrabold text-[#ffe4e6] truncate">
+                      استخدام رمز راغنا · RAGNA TOKEN (×2)
+                    </h2>
+                    <span className="text-xs text-[#fda4af]">
+                      اختر سيفاً واحداً أو ظلاً واحداً لمضاعفة قوته ×2 (الرصيد: {tokenCount})
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeTokenModal}
+                  aria-label="إغلاق"
+                  className="w-9 h-9 rounded-lg bg-[#290b15] hover:bg-[#3f1020] border border-[#f43f5e]/40 flex items-center justify-center text-[#fecdd3] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto flex flex-col gap-5">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-[#fde68a]">
+                    <Sword className="w-4 h-4 text-[#f43f5e]" />
+                    <span>السيوف المملوكة ({ownedSwords.length})</span>
+                  </div>
+                  {ownedSwords.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-[#191116] border border-[#f5f0e8]/10 text-xs text-[#9e9484]">
+                      لا تملك أي سيوف حالياً.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {ownedSwords.map((sword) => {
+                        const currentDmg = getEffectiveSwordDamage(sword);
+                        const nextDmg = currentDmg * 2;
+                        const mult = sword.powerMultiplier ?? 1;
+                        return (
+                          <button
+                            key={sword.id}
+                            type="button"
+                            disabled={tokenCount <= 0}
+                            onClick={() => {
+                              const res = engineRef.current?.applyRagnaTokenToTarget('sword', sword.id);
+                              if (res?.ok) {
+                                performSave(true, true);
+                                closeTokenModal();
+                              }
+                            }}
+                            className="p-3 rounded-xl bg-[#1a0f15] hover:bg-[#2a141f] border border-[#f43f5e]/45 hover:border-[#f43f5e] text-right flex flex-col gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-[#f5f0e8] truncate">
+                                {sword.nameAr}
+                                {sword.upgradeLevel ? ` +${sword.upgradeLevel}` : ''}
+                              </span>
+                              {mult > 1 && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#4c0519] border border-[#f43f5e]/70 text-[10px] font-mono-tabular font-extrabold text-[#fda4af]">
+                                  ×{mult}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-mono-tabular text-[#fda4af]">
+                              {currentDmg.toLocaleString('en-US')} ←{' '}
+                              <span className="font-extrabold text-[#86efac]">
+                                {nextDmg.toLocaleString('en-US')} ضرر (×2)
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-[#e9d5ff]">
+                    <Ghost className="w-4 h-4 text-[#c084fc]" />
+                    <span>الظلال المملوكة ({ownedShadows.length})</span>
+                  </div>
+                  {ownedShadows.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-[#191116] border border-[#f5f0e8]/10 text-xs text-[#9e9484]">
+                      لا تملك أي ظلال حالياً.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {ownedShadows.map((shadow) => {
+                        const mult = Math.max(1, shadow.powerMultiplier ?? 1);
+                        const currentAtk = Math.round(shadow.attackPower * mult);
+                        const nextAtk = currentAtk * 2;
+                        return (
+                          <button
+                            key={shadow.id}
+                            type="button"
+                            disabled={tokenCount <= 0}
+                            onClick={() => {
+                              const res = engineRef.current?.applyRagnaTokenToTarget('shadow', shadow.id);
+                              if (res?.ok) {
+                                performSave(true, true);
+                                closeTokenModal();
+                              }
+                            }}
+                            className="p-3 rounded-xl bg-[#150f1d] hover:bg-[#231630] border border-[#a855f7]/45 hover:border-[#f43f5e] text-right flex flex-col gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-[#f5f0e8] truncate">
+                                {shadow.nameAr}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-[#2d102a] border border-[#c084fc]/60 text-[10px] font-extrabold text-[#f5d0fe]">
+                                {shadow.rank}
+                                {mult > 1 ? ` · ×${mult}` : ''}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono-tabular text-[#d8b4fe]">
+                              {currentAtk.toLocaleString('en-US')} ←{' '}
+                              <span className="font-extrabold text-[#86efac]">
+                                {nextAtk.toLocaleString('en-US')} هجوم (×2)
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-5 py-3 bg-[#0c070b] border-t border-[#f43f5e]/25 flex items-center justify-between gap-3">
+                <span className="text-[11px] text-[#cbd5e1]">
+                  يُستهلك الرمز تلقائياً عند التطبيق ويُحفظ التقدم فوراً.
+                </span>
+                <button
+                  type="button"
+                  onClick={closeTokenModal}
+                  className="px-4 py-2 rounded-lg bg-[#24131c] hover:bg-[#361a28] border border-[#f43f5e]/40 text-xs font-bold text-[#ffe4e6] cursor-pointer"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {showShadowEvolution && (
         <ShadowEvolutionModal
           shadows={hud.shadows}
@@ -3122,26 +3284,6 @@ export default function App() {
           }}
           onUpgradeCommander={(mode) => {
             const res = engineRef.current?.upgradeWarCommander(mode) ?? {
-              ok: false,
-              messageAr: 'المحرك غير جاهز بعد',
-            };
-            if (res.ok) performSave(true, true);
-            return res;
-          }}
-          onSetGuardOrder={(order) => {
-            engineRef.current?.setWarGuardOrder(order);
-            performSave(true, true);
-          }}
-          onStopKingdomAttack={() => {
-            const res = engineRef.current?.stopKingdomAttack() ?? {
-              ok: false,
-              messageAr: 'المحرك غير جاهز بعد',
-            };
-            if (res.ok) performSave(true, true);
-            return res;
-          }}
-          onResumeKingdomAttack={() => {
-            const res = engineRef.current?.resumeKingdomAttack() ?? {
               ok: false,
               messageAr: 'المحرك غير جاهز بعد',
             };

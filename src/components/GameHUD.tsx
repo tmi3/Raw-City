@@ -20,11 +20,9 @@ import {
   Mountain,
   PackageOpen,
   Pause,
-  Play,
   Save,
   Settings,
   Shield,
-  ShieldOff,
   Snowflake,
   Sparkles,
   Store,
@@ -39,7 +37,6 @@ import {
   FloatingDamageEvent,
   GameItem,
   GameSettings,
-  GuardOrder,
   HudSnapshot,
   LandmarkInfo,
 } from '../types/game';
@@ -77,9 +74,6 @@ interface GameHUDProps {
   onTriggerDodge: () => void;
   onManualSave: () => void;
   onReturnToMenu: () => void;
-  onSetWarGuardOrder?: (order: GuardOrder) => void;
-  onStopKingdomAttack?: () => void;
-  onResumeKingdomAttack?: () => void;
   onOpenSurveillance?: () => void;
   onOpenTvFromSofa?: () => void;
   onStandUpFromSofa?: () => void;
@@ -119,9 +113,6 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onTriggerDodge,
   onManualSave,
   onReturnToMenu,
-  onSetWarGuardOrder,
-  onStopKingdomAttack,
-  onResumeKingdomAttack,
   onOpenSurveillance,
   onOpenTvFromSofa,
   onStandUpFromSofa,
@@ -193,6 +184,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
           {!hud.inBossArena &&
             !hud.inSecondBossWorld &&
             !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.towerBeaconScreen && (
@@ -222,6 +214,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
           {!hud.inBossArena &&
             !hud.inSecondBossWorld &&
             !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.secondBossBeaconScreen && (
@@ -252,6 +245,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inSecondBossWorld &&
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.astralBeaconScreen && (
@@ -282,6 +276,38 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inSecondBossWorld &&
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.ragnaBeaconScreen && (
+              <div
+                data-testid="ragna-beacon-marker"
+                style={{
+                  left: `${hud.ragnaBeaconScreen.x}px`,
+                  top: `${hud.ragnaBeaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_22px_rgba(225,29,72,0.55)] ${
+                  hud.ragnaBeaconScreen.onScreen
+                    ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6]'
+                    : 'bg-[#2b0610]/88 border-[#dc2626]/70 text-[#fecdd3] opacity-90'
+                }`}
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-[#e11d48] border border-[#e2e8f0] shrink-0 shadow-[0_0_8px_#f43f5e]" />
+                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                  عرين راغنا · RAGNA
+                </span>
+                <span className="text-[10px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
+                  {hud.ragnaBeaconScreen.distance}م
+                </span>
+              </div>
+            )}
+
+          {!hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.randomGate?.active &&
@@ -317,6 +343,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inSecondBossWorld &&
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
             !hud.inCityConquest &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
@@ -698,6 +725,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               {!hud.inBossArena &&
                 !hud.inSecondBossWorld &&
                 !hud.inRandomGateWorld &&
+                !hud.inAstralDimension &&
+                !hud.inRagnaArena &&
                 !hud.inCityConquest &&
                 hud.kingdomDefense &&
                 onOpenSurveillance && (
@@ -727,6 +756,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 !hud.inSecondBossWorld &&
                 !hud.inRandomGateWorld &&
                 !hud.inAstralDimension &&
+                !hud.inRagnaArena &&
                 !hud.inCityConquest &&
                 hud.rawCityLife && (
                   <div
@@ -921,60 +951,106 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               </div>
             )}
 
-            {/* Minimal Thin Short Boss Health Bar (Titan Boss, Darkness King, Sasuke & Astral Titan) */}
+            {hud.ragnaAmbushActive && (
+              <div
+                data-testid="ragna-ambush-banner"
+                className="px-4 py-1.5 rounded-lg bg-[#2b050d]/95 border border-[#f43f5e]/85 text-xs font-extrabold text-[#ffe4e6] shadow-[0_0_24px_rgba(225,29,72,0.55)]"
+              >
+                كمين مفاجئ من الخلف · راغنا يطاردك في الممر السري!
+              </div>
+            )}
+
+            {/* Minimal Thin Short Boss Health Bar (Titan Boss, Darkness King, Sasuke, Astral Titan & RAGNA) */}
             {bossActive && hud.boss && !invasionActive && (() => {
               const isDarknessBoss = hud.boss.bossId === 'darkness-king';
               const isSasukeBoss = hud.boss.bossId === 'sasuke-boss';
               const isAstralBoss = hud.boss.bossId === 'astral-titan';
+              const isRagnaBoss = hud.boss.bossId === 'ragna-boss';
               return (
-                <div className={`${isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}>
+                <div
+                  data-testid={isRagnaBoss ? 'ragna-boss-health-bar' : undefined}
+                  className={`${isRagnaBoss ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
+                >
                   <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                    <span className={`font-bold truncate ${isAstralBoss ? 'text-[#f5d0fe]' : 'text-[#f5f0e8]'}`}>
+                    <span
+                      className={`font-bold truncate ${
+                        isRagnaBoss
+                          ? 'text-[#ffe4e6]'
+                          : isAstralBoss
+                            ? 'text-[#f5d0fe]'
+                            : 'text-[#f5f0e8]'
+                      }`}
+                    >
                       {hud.boss.nameAr}
-                      {(isDarknessBoss || isSasukeBoss || isAstralBoss) && hud.boss.phaseLabelAr
+                      {(isDarknessBoss || isSasukeBoss || isAstralBoss || isRagnaBoss) &&
+                      hud.boss.phaseLabelAr
                         ? ` · ${hud.boss.phaseLabelAr}`
                         : ''}
                     </span>
-                    <span className={`font-mono-tabular shrink-0 ${isAstralBoss ? 'text-[#fecdd3]' : 'text-[#d5ccbe]'}`}>
+                    <span
+                      className={`font-mono-tabular shrink-0 ${
+                        isRagnaBoss
+                          ? 'text-[#fda4af]'
+                          : isAstralBoss
+                            ? 'text-[#fecdd3]'
+                            : 'text-[#d5ccbe]'
+                      }`}
+                    >
                       {hud.boss.hp.toLocaleString('en-US')}/{hud.boss.maxHp.toLocaleString('en-US')}
                     </span>
                   </div>
                   <div
                     className={`relative w-full ${
-                      isAstralBoss
-                        ? 'h-2.5 bg-[#12061c]/95 border border-[#a855f7]/60 shadow-[0_0_14px_rgba(147,51,234,0.45)]'
-                        : 'h-2 bg-[#1a1f2b]/90'
+                      isRagnaBoss
+                        ? 'h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/75 shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                        : isAstralBoss
+                          ? 'h-2.5 bg-[#12061c]/95 border border-[#a855f7]/60 shadow-[0_0_14px_rgba(147,51,234,0.45)]'
+                          : 'h-2 bg-[#1a1f2b]/90'
                     } rounded-full overflow-hidden`}
                   >
                     <div
                       className={`h-full transition-all duration-200 ${
-                        isAstralBoss
-                          ? hud.boss.phase === 3
-                            ? 'bg-gradient-to-l from-[#f43f5e] via-[#dc2626] to-[#9333ea]'
-                            : hud.boss.phase === 2
-                              ? 'bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]'
-                              : 'bg-gradient-to-l from-[#a855f7] to-[#6d28d9]'
-                          : isSasukeBoss
-                            ? hud.boss.phase === 3
-                              ? 'bg-gradient-to-l from-[#dc2626] via-[#991b1b] to-[#38bdf8]'
+                        isRagnaBoss
+                          ? hud.boss.phase >= 4
+                            ? 'bg-gradient-to-l from-[#e2e8f0] via-[#f43f5e] to-[#881337]'
+                            : hud.boss.phase === 3
+                              ? 'bg-gradient-to-l from-[#fb7185] via-[#dc2626] to-[#4c0519]'
                               : hud.boss.phase === 2
-                                ? 'bg-gradient-to-l from-[#e11d48] to-[#38bdf8]'
-                                : 'bg-[#dc2626]'
-                            : isDarknessBoss
+                                ? 'bg-gradient-to-l from-[#f43f5e] to-[#7f1d1d]'
+                                : 'bg-gradient-to-l from-[#e11d48] to-[#991b1b]'
+                          : isAstralBoss
+                            ? hud.boss.phase === 3
+                              ? 'bg-gradient-to-l from-[#f43f5e] via-[#dc2626] to-[#9333ea]'
+                              : hud.boss.phase === 2
+                                ? 'bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]'
+                                : 'bg-gradient-to-l from-[#a855f7] to-[#6d28d9]'
+                            : isSasukeBoss
                               ? hud.boss.phase === 3
-                                ? 'bg-gradient-to-l from-[#f43f5e] to-[#c026d3]'
+                                ? 'bg-gradient-to-l from-[#dc2626] via-[#991b1b] to-[#38bdf8]'
                                 : hud.boss.phase === 2
-                                  ? 'bg-[#a855f7]'
+                                  ? 'bg-gradient-to-l from-[#e11d48] to-[#38bdf8]'
                                   : 'bg-[#dc2626]'
-                              : hud.boss.isEnraged
-                                ? 'bg-[#7dd3fc]'
-                                : hud.boss.phase === 2
-                                  ? 'bg-[#38bdf8]'
-                                  : 'bg-[#e85342]'
+                              : isDarknessBoss
+                                ? hud.boss.phase === 3
+                                  ? 'bg-gradient-to-l from-[#f43f5e] to-[#c026d3]'
+                                  : hud.boss.phase === 2
+                                    ? 'bg-[#a855f7]'
+                                    : 'bg-[#dc2626]'
+                                : hud.boss.isEnraged
+                                  ? 'bg-[#7dd3fc]'
+                                  : hud.boss.phase === 2
+                                    ? 'bg-[#38bdf8]'
+                                    : 'bg-[#e85342]'
                       }`}
                       style={{ width: `${bossHpPct}%` }}
                     />
-                    {isAstralBoss ? (
+                    {isRagnaBoss ? (
+                      <>
+                        <div className="absolute top-0 bottom-0 left-[70%] w-[1.5px] bg-[#e2e8f0]/80 pointer-events-none" />
+                        <div className="absolute top-0 bottom-0 left-[40%] w-[1.5px] bg-[#fda4af]/85 pointer-events-none" />
+                        <div className="absolute top-0 bottom-0 left-[15%] w-[1.5px] bg-[#f43f5e] pointer-events-none" />
+                      </>
+                    ) : isAstralBoss ? (
                       <>
                         {/* 5,000,000 HP Dimensional Portal Threshold (50%) */}
                         <div className="absolute top-0 bottom-0 right-1/2 w-[1.5px] bg-[#f0abfc]/90 pointer-events-none" />
@@ -1003,25 +1079,29 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       وحوش الظلام المستدعاة: {hud.boss.minionsAlive}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isAstralBoss) && hud.boss.warningAr && (
+                  {(isDarknessBoss || isSasukeBoss || isAstralBoss || isRagnaBoss) && hud.boss.warningAr && (
                     <span
                       className={`px-2.5 py-0.5 rounded text-[10px] font-extrabold border ${
-                        isAstralBoss
-                          ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
-                          : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
+                        isRagnaBoss
+                          ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]'
+                          : isAstralBoss
+                            ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
+                            : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
                       }`}
                     >
                       {hud.boss.warningAr}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isAstralBoss) && hud.boss.phaseBannerAr && (
+                  {(isDarknessBoss || isSasukeBoss || isAstralBoss || isRagnaBoss) && hud.boss.phaseBannerAr && (
                     <span
                       className={`px-3 py-0.5 rounded text-[11px] font-extrabold border ${
-                        isAstralBoss
-                          ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
-                          : isSasukeBoss
-                            ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
-                            : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
+                        isRagnaBoss
+                          ? 'bg-[#29050e]/95 border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                          : isAstralBoss
+                            ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
+                            : isSasukeBoss
+                              ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
+                              : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
                       }`}
                     >
                       {hud.boss.phaseBannerAr}
@@ -1149,15 +1229,13 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               )}
 
             {/* Kingdom War Compact Top Status */}
-            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inCityConquest && hud.kingdomWar && (
+            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inRagnaArena && !hud.inCityConquest && hud.kingdomWar && (
               <div className="flex flex-col items-center gap-1 max-w-[92vw]">
                 {hud.kingdomWar.phase === 'countdown' && hud.kingdomWar.level5AttackTriggered && (
                   <div className="px-3 py-1.5 rounded-lg bg-[#1c0f12]/90 border border-[#ef4444]/55 flex flex-wrap items-center justify-center gap-2 text-[11px] shadow-lg">
                     <Clock className="w-3.5 h-3.5 text-[#f87171] shrink-0" />
                     <span className="font-bold text-[#fecaca]">
-                      {hud.kingdomWar.attackPaused
-                        ? `هجوم المملكة متوقف مؤقتاً (الموجة ${hud.kingdomWar.wave})`
-                        : `الموجة ${hud.kingdomWar.wave === 2 ? 'الثانية' : 'الأولى'} خلال`}
+                      {`الموجة ${hud.kingdomWar.wave === 2 ? 'الثانية' : 'الأولى'} خلال`}
                     </span>
                     <span className="font-mono-tabular font-extrabold text-[#fef08a]">
                       {hud.kingdomWar.countdownFormatted}
@@ -1172,8 +1250,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   <div className="px-3 py-1.5 rounded-lg bg-[#140e12]/90 border border-[#ef4444]/55 flex flex-col gap-1.5 min-w-[260px] sm:min-w-[380px] shadow-lg">
                     <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
                       <span className="text-[#fca5a5]">
-                        الموجة {hud.kingdomWar.wave}
-                        {hud.kingdomWar.attackPaused ? ' (متوقف)' : ''} · الجنود {hud.kingdomWar.monstersAlive}/{hud.kingdomWar.monstersTotal}
+                        الموجة {hud.kingdomWar.wave} · الجنود {hud.kingdomWar.monstersAlive}/{hud.kingdomWar.monstersTotal}
                       </span>
                       <span className="font-mono-tabular text-[#86efac]">
                         الحراس {hud.kingdomWar.guardsAlive}/{hud.kingdomWar.guardsTotal}
@@ -1188,48 +1265,46 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                         style={{ width: `${hud.kingdomWar.kingdomIntegrity}%` }}
                       />
                     </div>
-                    {!hud.kingdomWar.attackPaused && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {hud.kingdomWar.enemyCommander && !hud.kingdomWar.enemyCommander.defeated && (
-                          <div className="flex flex-col gap-0.5">
-                            <div className="flex items-center justify-between text-[9px] text-[#fde68a]">
-                              <span className="truncate font-extrabold">قائد الغزو</span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {hud.kingdomWar.enemyCommander && !hud.kingdomWar.enemyCommander.defeated && (
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between text-[9px] text-[#fde68a]">
+                            <span className="truncate font-extrabold">قائد الغزو</span>
+                            <span className="font-mono-tabular shrink-0">
+                              {hud.kingdomWar.enemyCommander.hp.toLocaleString('en-US')}
+                            </span>
+                          </div>
+                          <div className="w-full h-1 bg-[#261218] rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#f59e0b] transition-all duration-200"
+                              style={{
+                                width: `${Math.max(0, Math.min(100, (hud.kingdomWar.enemyCommander.hp / Math.max(1, hud.kingdomWar.enemyCommander.maxHp)) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      {hud.kingdomWar.bosses
+                        .filter((b) => !b.defeated)
+                        .map((b) => (
+                          <div key={b.id} className="flex flex-col gap-0.5">
+                            <div className="flex items-center justify-between text-[9px] text-[#f5f0e8]/90">
+                              <span className="truncate font-bold">{b.nameAr.split('—')[0]}</span>
                               <span className="font-mono-tabular shrink-0">
-                                {hud.kingdomWar.enemyCommander.hp.toLocaleString('en-US')}
+                                {b.hp.toLocaleString('en-US')}
                               </span>
                             </div>
                             <div className="w-full h-1 bg-[#261218] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-[#f59e0b] transition-all duration-200"
+                                className="h-full bg-[#ef4444] transition-all duration-200"
                                 style={{
-                                  width: `${Math.max(0, Math.min(100, (hud.kingdomWar.enemyCommander.hp / Math.max(1, hud.kingdomWar.enemyCommander.maxHp)) * 100))}%`,
+                                  width: `${Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100))}%`,
                                 }}
                               />
                             </div>
                           </div>
-                        )}
-                        {hud.kingdomWar.bosses
-                          .filter((b) => !b.defeated)
-                          .map((b) => (
-                            <div key={b.id} className="flex flex-col gap-0.5">
-                              <div className="flex items-center justify-between text-[9px] text-[#f5f0e8]/90">
-                                <span className="truncate font-bold">{b.nameAr.split('—')[0]}</span>
-                                <span className="font-mono-tabular shrink-0">
-                                  {b.hp.toLocaleString('en-US')}
-                                </span>
-                              </div>
-                              <div className="w-full h-1 bg-[#261218] rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-[#ef4444] transition-all duration-200"
-                                  style={{
-                                    width: `${Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100))}%`,
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          ))}
-                      </div>
-                    )}
+                        ))}
+                    </div>
                   </div>
                 )}
 
@@ -1255,7 +1330,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   <div className="px-3 py-1.5 rounded-lg bg-[#1f0e13]/92 border border-[#ef4444]/60 flex flex-col gap-1 min-w-[270px] shadow-lg">
                     <div className="flex items-center justify-between gap-3 text-[10px] font-bold text-[#fecaca]">
                       <span>
-                        احتلال المملكة{hud.kingdomWar.attackPaused ? ' (متوقف مؤقتاً)' : ''} — حرر الأحياء لفتح المتاجر
+                        احتلال المملكة — حرر الأحياء لفتح المتاجر
                       </span>
                       <span className="font-mono-tabular">
                         {hud.kingdomWar.occupiedDistrictsClearedCount}/{hud.kingdomWar.occupiedDistrictsTotal}
@@ -1271,36 +1346,6 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                         </span>
                       ))}
                     </div>
-                  </div>
-                )}
-
-                {((hud.kingdomWar.phase === 'countdown' && hud.kingdomWar.level5AttackTriggered) ||
-                  hud.kingdomWar.phase === 'attack_active' ||
-                  hud.kingdomWar.phase === 'occupied') && (
-                  <div className="pointer-events-auto flex items-center justify-center gap-2 pt-0.5">
-                    {!hud.kingdomWar.attackPaused && onStopKingdomAttack && (
-                      <button
-                        type="button"
-                        data-testid="stop-kingdom-attack-btn"
-                        onClick={onStopKingdomAttack}
-                        className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#3b1218]/95 hover:bg-[#521820] border border-[#ef4444]/75 text-[11px] font-extrabold text-[#fecaca] shadow-md transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <ShieldOff className="w-3.5 h-3.5 text-[#f87171] shrink-0" />
-                        <span>إيقاف هجوم المملكة</span>
-                      </button>
-                    )}
-
-                    {hud.kingdomWar.attackPaused && onResumeKingdomAttack && (
-                      <button
-                        type="button"
-                        data-testid="resume-kingdom-attack-btn"
-                        onClick={onResumeKingdomAttack}
-                        className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#123020]/95 hover:bg-[#19442d] border border-[#22c55e]/75 text-[11px] font-extrabold text-[#bbf7d0] shadow-md transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Play className="w-3.5 h-3.5 text-[#4ade80] shrink-0" />
-                        <span>إعادة تشغيل الهجوم</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -1512,40 +1557,43 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 <button
                   onClick={onInteractWorld}
                   className={`pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold text-[#f5f0e8] cursor-pointer transition-colors ${
-                    hud.activePrompt.kind === 'astral_arena_enter' ||
-                    hud.activePrompt.kind === 'astral_arena_exit'
-                      ? 'bg-[#190526]/95 hover:bg-[#2a093f] border border-[#f43f5e]/85 text-[#fde4ff] shadow-[0_0_22px_rgba(168,85,247,0.55)]'
-                      : hud.activePrompt.kind === 'second_arena_enter' ||
-                          hud.activePrompt.kind === 'second_arena_exit'
-                        ? 'bg-[#22092c]/95 hover:bg-[#320e40] border border-[#e879f9]/80 text-[#fae8ff] shadow-[0_0_20px_rgba(192,38,211,0.45)]'
-                        : hud.activePrompt.kind === 'random_gate_enter'
-                          ? 'bg-[#0b1f22]/95 hover:bg-[#102d31] border border-[#22d3ee]/80 text-[#ecfeff] shadow-[0_0_20px_rgba(34,211,238,0.4)]'
-                          : hud.activePrompt.kind === 'random_gate_exit'
-                            ? 'bg-[#230e19]/95 hover:bg-[#331324] border border-[#fb7185]/80 text-[#ffe4e6] shadow-[0_0_18px_rgba(251,113,133,0.35)]'
-                            : hud.activePrompt.kind === 'shadow_evolution'
-                              ? 'bg-[#1a1030]/92 hover:bg-[#261645] border border-[#c084fc]/70'
-                              : hud.activePrompt.kind === 'master_tv' ||
-                                  hud.activePrompt.kind === 'master_fridge'
-                                ? 'bg-[#0d1f33]/94 hover:bg-[#14304f] border border-[#38bdf8]/75 text-[#e0f2fe]'
-                                : hud.activePrompt.kind === 'master_gate_guards'
-                                  ? 'bg-[#1a1033]/94 hover:bg-[#26174a] border border-[#a855f7]/75 text-[#f3e8ff]'
-                                  : hud.activePrompt.kind === 'house_door_locked'
-                                    ? 'bg-[#261318]/94 hover:bg-[#361a21] border border-[#fb7185]/70 text-[#ffe4e6]'
-                                    : hud.activePrompt.kind === 'war_commander' ||
-                                        hud.activePrompt.kind === 'war_rebuild'
-                                      ? 'bg-[#1d1610]/94 hover:bg-[#2a2016] border border-[#facc15]/65'
-                                      : hud.activePrompt.kind === 'city_conquest_enter' ||
-                                          hud.activePrompt.kind === 'city_conquest_throne' ||
-                                          hud.activePrompt.kind === 'city_conquest_command_table' ||
-                                          hud.activePrompt.kind === 'city_conquest_treasury' ||
-                                          hud.activePrompt.kind === 'city_conquest_admin_shop' ||
-                                          hud.activePrompt.kind === 'city_conquest_royal_bed'
-                                        ? 'bg-[#21170a]/95 hover:bg-[#31220e] border border-[#fbbf24]/75 text-[#fef3c7]'
-                                        : hud.activePrompt.kind === 'city_conquest_exit'
-                                          ? 'bg-[#131d2b]/95 hover:bg-[#1a283c] border border-[#38bdf8]/75 text-[#e0f2fe]'
-                                          : hud.activePrompt.kind === 'city_management_office'
-                                            ? 'bg-[#0d2229]/95 hover:bg-[#13323d] border border-[#38bdf8]/80 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.32)]'
-                                            : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
+                    hud.activePrompt.kind === 'ragna_arena_enter' ||
+                    hud.activePrompt.kind === 'ragna_arena_exit'
+                      ? 'bg-[#2b0610]/95 hover:bg-[#3f0918] border border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_22px_rgba(225,29,72,0.55)]'
+                      : hud.activePrompt.kind === 'astral_arena_enter' ||
+                          hud.activePrompt.kind === 'astral_arena_exit'
+                        ? 'bg-[#190526]/95 hover:bg-[#2a093f] border border-[#f43f5e]/85 text-[#fde4ff] shadow-[0_0_22px_rgba(168,85,247,0.55)]'
+                        : hud.activePrompt.kind === 'second_arena_enter' ||
+                            hud.activePrompt.kind === 'second_arena_exit'
+                          ? 'bg-[#22092c]/95 hover:bg-[#320e40] border border-[#e879f9]/80 text-[#fae8ff] shadow-[0_0_20px_rgba(192,38,211,0.45)]'
+                          : hud.activePrompt.kind === 'random_gate_enter'
+                            ? 'bg-[#0b1f22]/95 hover:bg-[#102d31] border border-[#22d3ee]/80 text-[#ecfeff] shadow-[0_0_20px_rgba(34,211,238,0.4)]'
+                            : hud.activePrompt.kind === 'random_gate_exit'
+                              ? 'bg-[#230e19]/95 hover:bg-[#331324] border border-[#fb7185]/80 text-[#ffe4e6] shadow-[0_0_18px_rgba(251,113,133,0.35)]'
+                              : hud.activePrompt.kind === 'shadow_evolution'
+                                ? 'bg-[#1a1030]/92 hover:bg-[#261645] border border-[#c084fc]/70'
+                                : hud.activePrompt.kind === 'master_tv' ||
+                                    hud.activePrompt.kind === 'master_fridge'
+                                  ? 'bg-[#0d1f33]/94 hover:bg-[#14304f] border border-[#38bdf8]/75 text-[#e0f2fe]'
+                                  : hud.activePrompt.kind === 'master_gate_guards'
+                                    ? 'bg-[#1a1033]/94 hover:bg-[#26174a] border border-[#a855f7]/75 text-[#f3e8ff]'
+                                    : hud.activePrompt.kind === 'house_door_locked'
+                                      ? 'bg-[#261318]/94 hover:bg-[#361a21] border border-[#fb7185]/70 text-[#ffe4e6]'
+                                      : hud.activePrompt.kind === 'war_commander' ||
+                                          hud.activePrompt.kind === 'war_rebuild'
+                                        ? 'bg-[#1d1610]/94 hover:bg-[#2a2016] border border-[#facc15]/65'
+                                        : hud.activePrompt.kind === 'city_conquest_enter' ||
+                                            hud.activePrompt.kind === 'city_conquest_throne' ||
+                                            hud.activePrompt.kind === 'city_conquest_command_table' ||
+                                            hud.activePrompt.kind === 'city_conquest_treasury' ||
+                                            hud.activePrompt.kind === 'city_conquest_admin_shop' ||
+                                            hud.activePrompt.kind === 'city_conquest_royal_bed'
+                                          ? 'bg-[#21170a]/95 hover:bg-[#31220e] border border-[#fbbf24]/75 text-[#fef3c7]'
+                                          : hud.activePrompt.kind === 'city_conquest_exit'
+                                            ? 'bg-[#131d2b]/95 hover:bg-[#1a283c] border border-[#38bdf8]/75 text-[#e0f2fe]'
+                                            : hud.activePrompt.kind === 'city_management_office'
+                                              ? 'bg-[#0d2229]/95 hover:bg-[#13323d] border border-[#38bdf8]/80 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.32)]'
+                                              : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
                   }`}
                 >
                   {hud.activePrompt.kind === 'shop' ? (
@@ -1554,6 +1602,10 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <MessageSquare className="w-3.5 h-3.5 text-[#d4a359]" />
                   ) : hud.activePrompt.kind === 'arena_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#38d9ff]" />
+                  ) : hud.activePrompt.kind === 'ragna_arena_enter' ? (
+                    <Sparkles className="w-3.5 h-3.5 text-[#f43f5e]" />
+                  ) : hud.activePrompt.kind === 'ragna_arena_exit' ? (
+                    <DoorOpen className="w-3.5 h-3.5 text-[#fb7185]" />
                   ) : hud.activePrompt.kind === 'astral_arena_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#f43f5e]" />
                   ) : hud.activePrompt.kind === 'astral_arena_exit' ? (
@@ -1699,45 +1751,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               </div>
             )}
 
-            {/* Desktop Guard Tactical Command Dock */}
+            {/* Read-only Commander Status Badge */}
             {!isMobileMode &&
               !hud.inBossArena &&
               !hud.inSecondBossWorld &&
+              !hud.inRagnaArena &&
               !hud.inCityConquest &&
-              hud.kingdomWar &&
-              onSetWarGuardOrder && (
-              <div className="pointer-events-auto fixed bottom-2.5 right-2.5 z-10 flex items-center gap-1">
-                {(
-                  [
-                    { id: 'attack', label: 'هجوم', key: '5' },
-                    { id: 'defend', label: 'دفاع', key: '6' },
-                    { id: 'protect_gate', label: 'البوابة', key: '7' },
-                    { id: 'protect_player', label: 'حمايتي', key: '8' },
-                  ] as const
-                ).map((btn) => {
-                  const active = hud.kingdomWar?.guardOrder === btn.id;
-                  return (
-                    <button
-                      key={btn.id}
-                      type="button"
-                      onClick={() => onSetWarGuardOrder(btn.id)}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold cursor-pointer transition-colors ${
-                        active
-                          ? 'bg-[#15283d]/92 border-[#38bdf8] text-[#e0f2fe]'
-                          : 'bg-[#12100d]/80 hover:bg-[#1e1a15] border-[#f5f0e8]/18 text-[#d6cfc2]'
-                      }`}
-                    >
-                      <Shield className="w-3 h-3 text-[#38bdf8]" />
-                      <span>{btn.label}</span>
-                      <kbd className="text-[9px] font-mono-tabular text-[#94a3b8]">{btn.key}</kbd>
-                    </button>
-                  );
-                })}
-                {hud.kingdomWar.commanderSummoned && (
-                  <span className="px-2 py-1 rounded-md bg-[#1c132b]/88 border border-[#a855f7]/50 text-[10px] font-mono-tabular font-bold text-[#e9d5ff]">
-                    القائد {hud.kingdomWar.commanderRank}+{hud.kingdomWar.commanderLevel}
-                  </span>
-                )}
+              hud.kingdomWar?.commanderSummoned && (
+              <div className="pointer-events-none fixed bottom-2.5 right-2.5 z-10 flex items-center gap-1">
+                <span className="px-2 py-1 rounded-md bg-[#1c132b]/88 border border-[#a855f7]/50 text-[10px] font-mono-tabular font-bold text-[#e9d5ff]">
+                  القائد {hud.kingdomWar.commanderRank}+{hud.kingdomWar.commanderLevel}
+                </span>
               </div>
             )}
           </div>
@@ -1787,37 +1811,6 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 <span>خريطة المدينة والمعالم</span>
                 <Map className="w-4 h-4 text-[#d4a359]" />
               </button>
-
-              {!hud.inBossArena &&
-                !hud.inSecondBossWorld &&
-                !hud.inCityConquest &&
-                hud.kingdomWar &&
-                (hud.kingdomWar.phase === 'countdown' ||
-                  hud.kingdomWar.phase === 'attack_active' ||
-                  hud.kingdomWar.phase === 'occupied') && (
-                  <>
-                    {!hud.kingdomWar.attackPaused && onStopKingdomAttack && (
-                      <button
-                        type="button"
-                        onClick={onStopKingdomAttack}
-                        className="w-full py-2.5 px-4 bg-[#331318] hover:bg-[#471a21] text-[#fecaca] border border-[#ef4444]/55 text-sm font-bold rounded-lg transition-colors flex items-center justify-between cursor-pointer"
-                      >
-                        <span>إيقاف هجوم المملكة</span>
-                        <ShieldOff className="w-4 h-4 text-[#f87171]" />
-                      </button>
-                    )}
-                    {hud.kingdomWar.attackPaused && onResumeKingdomAttack && (
-                      <button
-                        type="button"
-                        onClick={onResumeKingdomAttack}
-                        className="w-full py-2.5 px-4 bg-[#122e1f] hover:bg-[#19422c] text-[#bbf7d0] border border-[#22c55e]/55 text-sm font-bold rounded-lg transition-colors flex items-center justify-between cursor-pointer"
-                      >
-                        <span>إعادة تشغيل الهجوم</span>
-                        <Play className="w-4 h-4 text-[#4ade80]" />
-                      </button>
-                    )}
-                  </>
-                )}
 
               <button
                 onClick={onManualSave}

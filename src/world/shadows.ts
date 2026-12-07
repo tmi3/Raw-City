@@ -30,6 +30,9 @@ import { SasukeBoss } from './sasukeBoss';
 import { AstralTitanBoss, ASTRAL_TITAN_SOURCE_ID } from './astralTitanBoss';
 import { AstralTitanRig, buildAstralTitanRig } from './astralTitanModel';
 import { ASTRAL_ARENA_CENTER, ASTRAL_ARENA_RADIUS } from './astralPortalArena';
+import { createRagnaRig, RagnaRig } from './ragnaModel';
+import { RagnaBoss } from './ragnaBoss';
+import { RagnaUndergroundArena } from './ragnaArena';
 import { WarBossId } from '../types/game';
 
 export const MAX_ACTIVE_SHADOWS = 16;
@@ -55,6 +58,7 @@ export const SHADOW_RANK_ORDER: readonly ShadowRank[] = [
   'SS',
   'SSS',
   'K',
+  'M+',
 ];
 export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   E: 'رتبة E',
@@ -112,6 +116,12 @@ export const SASUKE_BOSS_SOURCE_ID = 'sasuke-boss';
 export const SASUKE_SHADOW_BASE_ATTACK = 50000;
 export const SASUKE_SHADOW_SWORD_REQ = 1;
 export const SASUKE_SHADOW_EYE_REQ = 3;
+export const RAGNA_SHADOW_ID = 'ragna-shadow-m-plus';
+export const RAGNA_BOSS_SOURCE_ID = 'ragna-boss';
+export const RAGNA_SHADOW_BASE_ATTACK = 1_000_000;
+export const RAGNA_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
+export const RAGNA_SHADOW_MAX_HP = 250_000;
+export const RAGNA_SHADOW_MAX_LEVEL = 10;
 export const GIANT_MAIN_SHADOW_ID = 'shadow-giant-main';
 export const GIANT_MAIN_SOURCE_ID = 'giant-main';
 export const GIANT_SMALL_SHADOW_ID = 'shadow-giant-small';
@@ -148,11 +158,13 @@ export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
     shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
       shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID ||
+      shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID ||
       shadow.id === VARKON_SHADOW_ID ||
       shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
       shadow.id === DARKNESS_KING_SHADOW_ID ||
       shadow.id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`) ||
-      shadow.id === ASTRAL_TITAN_SHADOW_ID,
+      shadow.id === ASTRAL_TITAN_SHADOW_ID ||
+      shadow.id === RAGNA_SHADOW_ID,
   );
 }
 
@@ -683,6 +695,21 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     successChancePct: 100,
     accentHex: 0xa855f7,
   },
+  [RAGNA_BOSS_SOURCE_ID]: {
+    id: RAGNA_SHADOW_ID,
+    sourceEnemyId: RAGNA_BOSS_SOURCE_ID,
+    nameEn: 'RAGNA SHADOW M+',
+    nameAr: 'ظل راغنا M+ (RAGNA SHADOW M+)',
+    roleAr: 'ظل زعيم سري مجاني · السيف العملاق المتصدع والسلاسل القرمزية (1,000,000 ضرر أساسي)',
+    rank: 'M+',
+    rankAr: 'الرتبة M+ · هجين مطلق',
+    isBossShadow: true,
+    attackPower: RAGNA_SHADOW_BASE_ATTACK,
+    maxHp: RAGNA_SHADOW_MAX_HP,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xf43f5e,
+  },
 };
 
 export interface ShadowShopOffer {
@@ -954,6 +981,9 @@ export function getShadowUpgradeCoinCost(
   shadow: Pick<ShadowCompanion, 'sourceEnemyId' | 'level'>,
 ): number {
   const lvl = Math.max(1, shadow.level || 1);
+  if (shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
+    return 15_000 * lvl;
+  }
   if (isWarBossShadowSource(shadow.sourceEnemyId)) {
     return 2250 * lvl;
   }
@@ -1064,6 +1094,7 @@ interface SummonedShadowRig {
   rescueRig?: RescueFlyingRig;
   sasukeRig?: SasukeRig;
   astralRig?: AstralTitanRig;
+  ragnaRig?: RagnaRig;
   auraRing: THREE.Mesh;
   position: THREE.Vector3;
   yaw: number;
@@ -1114,6 +1145,14 @@ export interface ShadowCombatHooks {
     labelAr: string,
   ) => void;
   onAstralExtractionComplete?: (companion: ShadowCompanion) => void;
+  ragnaBoss?: RagnaBoss;
+  ragnaArena?: RagnaUndergroundArena;
+  inRagnaArena?: boolean;
+  onRagnaBossHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    labelAr: string,
+  ) => void;
   giantInvasion?: GiantInvasionManager;
   giantCallbacks?: GiantInvasionCallbacks;
   combatVfx: CombatVfxSystem;
@@ -1499,8 +1538,12 @@ export class ShadowSystem {
         shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
         shadow.id === DARKNESS_KING_SHADOW_ID ||
         shadow.id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`) ||
+        shadow.id === ASTRAL_TITAN_SHADOW_ID ||
+        shadow.id === RAGNA_SHADOW_ID ||
         shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
+        shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID ||
+        shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId.startsWith('war-boss-'),
     );
   }
@@ -1555,7 +1598,36 @@ export class ShadowSystem {
     for (const s of shadows) {
       if (!s || !s.id || seenIds.has(s.id)) continue;
       seenIds.add(s.id);
-      if (this.isBossShadowCompanion(s)) {
+      if (s.id === RAGNA_SHADOW_ID || s.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
+        const clampedLvl = Math.max(1, Math.min(RAGNA_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
+        const minRagnaAtk = RAGNA_SHADOW_BASE_ATTACK + (clampedLvl - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS;
+        const preservedMaxHp = Math.max(RAGNA_SHADOW_MAX_HP, Math.round(s.maxHp || RAGNA_SHADOW_MAX_HP));
+        cleanShadows.push({
+          ...s,
+          id: RAGNA_SHADOW_ID,
+          sourceEnemyId: RAGNA_BOSS_SOURCE_ID,
+          nameEn: 'RAGNA SHADOW M+',
+          nameAr: 'ظل راغنا M+ (RAGNA SHADOW M+)',
+          roleAr: 'ظل الزعيم السري راغنا · السيف المتصدع والسلاسل القرمزية',
+          rank: 'M+',
+          rankAr: getRankLabelAr('M+'),
+          kind: 'extracted',
+          isBossShadow: true,
+          level: clampedLvl,
+          attackPower: Math.max(minRagnaAtk, Math.round(s.attackPower || minRagnaAtk)),
+          maxHp: preservedMaxHp,
+          hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
+          accentHex: 0xf43f5e,
+          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
+            ? { powerMultiplier: Math.round(s.powerMultiplier) }
+            : {}),
+          abilities: [
+            'ضربات السيف العملاق المتصدع والسلاسل (1,000,000 ضرر أساسي)',
+            'قابل للتطوير حتى المستوى +10 (بدون تكلفة دمج أو شراء)',
+            'إعصار السلاسل القرمزية كل ثالث ضربة',
+          ],
+        });
+      } else if (this.isBossShadowCompanion(s)) {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : 'S';
         const tpl = SHADOW_TEMPLATES[s.sourceEnemyId];
         const isWarBoss = isWarBossShadowSource(s.sourceEnemyId);
@@ -1582,6 +1654,9 @@ export class ShadowSystem {
           nameAr: s.nameAr || tpl?.nameAr || 'فاركون — ظل راو',
           roleAr: isWarBoss && tpl ? tpl.roleAr : s.roleAr,
           abilities: Array.isArray(s.abilities) ? [...s.abilities] : undefined,
+          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
+            ? { powerMultiplier: Math.round(s.powerMultiplier) }
+            : {}),
           evolvedToKAt:
             typeof s.evolvedToKAt === 'number' && Number.isFinite(s.evolvedToKAt)
               ? s.evolvedToKAt
@@ -1945,7 +2020,14 @@ export class ShadowSystem {
     }
 
     owned.level += 1;
-    if (isWarBossShadowSource(owned.sourceEnemyId)) {
+    if (owned.id === RAGNA_SHADOW_ID || owned.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
+      owned.attackPower = Math.max(
+        owned.attackPower + RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
+        RAGNA_SHADOW_BASE_ATTACK + (owned.level - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
+      );
+      owned.maxHp += 35_000;
+      owned.hp = owned.maxHp;
+    } else if (isWarBossShadowSource(owned.sourceEnemyId)) {
       owned.attackPower = getWarBossShadowComboDamage(owned.level);
       owned.maxHp = Math.round(owned.maxHp * 1.1) + 120;
       owned.hp = owned.maxHp;
@@ -1968,7 +2050,7 @@ export class ShadowSystem {
     return {
       ok: true,
       cost,
-      messageAr: `تمت ترقية ${owned.nameAr} إلى المستوى +${owned.level} (هجوم ${owned.attackPower.toLocaleString('en-US')})!`,
+      messageAr: `تمت ترقية ${owned.nameAr} إلى المستوى +${owned.level} (هجوم ${Math.round(owned.attackPower * (owned.powerMultiplier ?? 1)).toLocaleString('en-US')})!`,
     };
   }
 
@@ -2246,6 +2328,94 @@ export class ShadowSystem {
       shardsSpent: EVOLVE_TO_K_SHARD_COST,
       evolved: { ...owned },
       messageAr: `تطور أسطوري! ارتقى ${owned.nameAr} إلى الرتبة السيادية K (هجوم ${owned.attackPower})!`,
+    };
+  }
+
+  public hasRagnaShadow(): boolean {
+    return this.ownedShadows.some(
+      (s) => s.id === RAGNA_SHADOW_ID || s.sourceEnemyId === RAGNA_BOSS_SOURCE_ID,
+    );
+  }
+
+  /**
+   * Grants RAGNA SHADOW M+ directly and for free upon defeating RAGNA (never duplicated).
+   */
+  public grantRagnaShadowFree(
+    playerPos: THREE.Vector3,
+    inBossArena: boolean,
+    playerRotY = 0,
+  ): {
+    granted: boolean;
+    shadow?: ShadowCompanion;
+  } {
+    if (this.hasRagnaShadow()) {
+      return { granted: false };
+    }
+
+    const companion: ShadowCompanion = {
+      id: RAGNA_SHADOW_ID,
+      sourceEnemyId: RAGNA_BOSS_SOURCE_ID,
+      nameEn: 'RAGNA SHADOW M+',
+      nameAr: 'ظل راغنا M+ (RAGNA SHADOW M+)',
+      roleAr: 'ظل الزعيم السري راغنا · السيف المتصدع والسلاسل القرمزية',
+      rank: 'M+',
+      rankAr: getRankLabelAr('M+'),
+      kind: 'extracted',
+      isBossShadow: true,
+      attackPower: RAGNA_SHADOW_BASE_ATTACK,
+      hp: RAGNA_SHADOW_MAX_HP,
+      maxHp: RAGNA_SHADOW_MAX_HP,
+      level: 1,
+      extractedAt: Date.now(),
+      accentHex: 0xf43f5e,
+      abilities: [
+        'ضربات السيف العملاق المتصدع والسلاسل (1,000,000 ضرر أساسي)',
+        'قابل للتطوير حتى المستوى +10 (بدون تكلفة دمج أو شراء)',
+        'إعصار السلاسل القرمزية كل ثالث ضربة',
+      ],
+    };
+
+    this.soldShadowIds.delete(RAGNA_SHADOW_ID);
+    this.ownedShadows.push(companion);
+    this.equippedShadowId = companion.id;
+    if (!this.summonedIds.includes(companion.id)) {
+      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+        this.summonedIds.push(companion.id);
+      } else {
+        const replaced = this.summonedIds.pop();
+        if (replaced) this.queueRigDismissal(replaced);
+        this.summonedIds.push(companion.id);
+      }
+    }
+    this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+
+    return {
+      granted: true,
+      shadow: { ...companion },
+    };
+  }
+
+  /**
+   * Doubles (×2) an owned shadow's combat damage using a RAGNA TOKEN.
+   */
+  public applyRagnaTokenToShadow(shadowId: string): {
+    ok: boolean;
+    updated?: ShadowCompanion;
+    messageAr: string;
+  } {
+    const owned = this.ownedShadows.find((s) => s.id === shadowId);
+    if (!owned) {
+      return { ok: false, messageAr: 'الظل المحدد غير مملوك' };
+    }
+    const prevMult = Math.max(1, owned.powerMultiplier ?? 1);
+    const nextMult = prevMult * 2;
+    owned.powerMultiplier = nextMult;
+    this.refreshActiveRigForShadow(owned);
+    const effective = Math.round(owned.attackPower * nextMult).toLocaleString('en-US');
+    return {
+      ok: true,
+      updated: { ...owned },
+      messageAr: `تم مضاعفة قوة ${owned.nameAr} ×2! القوة الفعالة الآن: ${effective}`,
     };
   }
 
@@ -3907,6 +4077,7 @@ export class ShadowSystem {
     rig.giantRig?.dispose();
     rig.sasukeRig?.dispose();
     rig.astralRig?.dispose();
+    rig.ragnaRig?.dispose();
   }
 
   private disposeDismissingRigs(): void {
@@ -3939,6 +4110,46 @@ export class ShadowSystem {
   }
 
   private buildShadowRig(shadow: ShadowCompanion, spawnPos: THREE.Vector3, inArena: boolean): SummonedShadowRig {
+    // Dedicated RAGNA SHADOW M+ rig with silver hair, glowing red eyes, cracked black armor, chains & colossal sword
+    if (shadow.id === RAGNA_SHADOW_ID || shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
+      auraRing.scale.setScalar(1.22);
+      auraRing.position.y = 0.035;
+      root.add(auraRing);
+
+      const ragnaRig = createRagnaRig({ variant: 'shadow' });
+      ragnaRig.root.scale.setScalar(1.12);
+      ragnaRig.root.position.y = 0.04;
+      ragnaRig.setWeaponDrawn(true);
+      root.add(ragnaRig.root);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: ragnaRig.root,
+        leftArm: ragnaRig.leftShoulder,
+        rightArm: ragnaRig.rightShoulder,
+        leftLeg: ragnaRig.leftHip,
+        rightLeg: ragnaRig.rightHip,
+        ragnaRig,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.25,
+        attackCounter: 0,
+        swingTimer: 0,
+        emergeTimer: 0.46,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
+
     // Dedicated Sasuke Shadow K+ rig matching reference Sasuke outfit/hair/sword (WITHOUT Sharingan eyes)
     if (shadow.id === SASUKE_SHADOW_ID || shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
       const sasukeRig = createSasukeRig({ variant: 'shadow' });
@@ -6047,13 +6258,19 @@ export class ShadowSystem {
       let combatBoss = false;
       let combatDarknessBoss = false;
       let combatAstralBoss = false;
+      let combatRagnaBoss = false;
       let combatSasukeBoss = false;
       let combatDarknessMinionId: string | null = null;
       let combatDarknessMinionRadius = 0.7;
       let combatGiant: GiantUnit | null = null;
       let combatWarTarget = false;
 
-      if (hooks.inAstralDimension && hooks.astralTitan) {
+      if (hooks.inRagnaArena && hooks.ragnaBoss) {
+        if (hooks.ragnaBoss.isFightable(true)) {
+          combatRagnaBoss = true;
+          hooks.ragnaBoss.getCombatPosition(_targetTmp);
+        }
+      } else if (hooks.inAstralDimension && hooks.astralTitan) {
         if (hooks.astralTitan.isFightable(true) && hooks.astralTitan.status === 'fighting') {
           combatAstralBoss = true;
           hooks.astralTitan.getCombatPosition(_targetTmp);
@@ -6173,6 +6390,7 @@ export class ShadowSystem {
         combatBoss ||
         combatDarknessBoss ||
         combatAstralBoss ||
+        combatRagnaBoss ||
         combatSasukeBoss ||
         combatDarknessMinionId ||
         combatGiant ||
@@ -6185,22 +6403,25 @@ export class ShadowSystem {
         const isRankKDarkness = Boolean(rig.darknessRig && rig.data.rank === 'K');
         const isSasukeShadow = Boolean(rig.sasukeRig);
         const isAstralShadow = Boolean(rig.astralRig);
-        const reachBase = combatAstralBoss && hooks.astralTitan
-          ? hooks.astralTitan.getCombatRadius() + (isAstralShadow ? 2.6 : 2.15)
-          : combatDarknessBoss && hooks.darknessKing
-            ? hooks.darknessKing.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
-            : combatSasukeBoss && hooks.sasukeBoss
-              ? hooks.sasukeBoss.getCombatRadius() + 1.9
-              : combatDarknessMinionId
-                ? combatDarknessMinionRadius + 1.65
-                : combatBoss
-                  ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
-                  : combatGiant
-                    ? combatGiant.radius + 1.65
-                    : combatWarTarget
-                      ? 3.1
-                      : 2.3;
-        const reach = reachBase + (isRankKDarkness || isSasukeShadow || isAstralShadow ? 0.85 : 0);
+        const isRagnaShadow = Boolean(rig.ragnaRig);
+        const reachBase = combatRagnaBoss && hooks.ragnaBoss
+          ? hooks.ragnaBoss.getCombatRadius() + (isRagnaShadow ? 2.6 : 2.15)
+          : combatAstralBoss && hooks.astralTitan
+            ? hooks.astralTitan.getCombatRadius() + (isAstralShadow ? 2.6 : 2.15)
+            : combatDarknessBoss && hooks.darknessKing
+              ? hooks.darknessKing.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
+              : combatSasukeBoss && hooks.sasukeBoss
+                ? hooks.sasukeBoss.getCombatRadius() + 1.9
+                : combatDarknessMinionId
+                  ? combatDarknessMinionRadius + 1.65
+                  : combatBoss
+                    ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
+                    : combatGiant
+                      ? combatGiant.radius + 1.65
+                      : combatWarTarget
+                        ? 3.1
+                        : 2.3;
+        const reach = reachBase + (isRankKDarkness || isSasukeShadow || isAstralShadow || isRagnaShadow ? 0.9 : 0);
 
         const desiredYaw = Math.atan2(dx, dz);
         let yDiff = desiredYaw - rig.yaw;
@@ -6237,23 +6458,26 @@ export class ShadowSystem {
         }
 
         if ((!rig.sCombatExtra || rig.sCombatExtra.dodgeTimer <= 0) && distT > reach) {
-          const stepSpd = isSasukeShadow
-            ? 8.9
-            : isRankKDarkness
-              ? 8.6
-              : isAstralShadow
-                ? 8.3
-                : rig.sCombatExtra
-                  ? 8.2
-                  : rig.data.isBossShadow
-                    ? 7.0
-                    : 5.9;
+          const stepSpd = isRagnaShadow
+            ? 9.6
+            : isSasukeShadow
+              ? 8.9
+              : isRankKDarkness
+                ? 8.6
+                : isAstralShadow
+                  ? 8.3
+                  : rig.sCombatExtra
+                    ? 8.2
+                    : rig.data.isBossShadow
+                      ? 7.0
+                      : 5.9;
           const nx = rig.position.x + Math.sin(rig.yaw) * stepSpd * dt;
           const nz = rig.position.z + Math.cos(rig.yaw) * stepSpd * dt;
           if (
             hooks.inBossArena ||
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
+            hooks.inRagnaArena ||
             hooks.inRandomGateWorld ||
             sRankLockedInBossArena ||
             (!hooks.physics.isRiverWater(nx, nz, rig.position.y) &&
@@ -6277,6 +6501,7 @@ export class ShadowSystem {
           const isRankKFinisher = isRankKDarkness && rig.attackCounter % 3 === 0;
           const isSasukeChidoriFinisher = isSasukeShadow && rig.attackCounter % 3 === 0;
           const isAstralEclipseFinisher = isAstralShadow && rig.attackCounter % 3 === 0;
+          const isRagnaChainFinisher = isRagnaShadow && rig.attackCounter % 3 === 0;
           const isFoundingHeavySlam = Boolean(rig.foundingRig) && rig.attackCounter % 3 === 0;
 
           if (rig.sCombatExtra) {
@@ -6285,6 +6510,10 @@ export class ShadowSystem {
             rig.attackCooldown = isFinisher ? 1.38 : 0.72;
             rig.swingTimer = isFinisher ? 0.42 : 0.3;
             hooks.onSRankSlashSound?.(rig.sCombatExtra.comboIndex);
+          } else if (isRagnaShadow) {
+            rig.attackCooldown = isRagnaChainFinisher ? 0.85 : 0.68;
+            rig.swingTimer = isRagnaChainFinisher ? 0.4 : 0.34;
+            hooks.onSRankSlashSound?.((rig.attackCounter - 1) % 3);
           } else if (isSasukeShadow) {
             rig.attackCooldown = isSasukeChidoriFinisher ? 0.84 : 0.66;
             rig.swingTimer = 0.34;
@@ -6305,38 +6534,51 @@ export class ShadowSystem {
 
           const isWarBossShadow = isWarBossShadowSource(rig.data.sourceEnemyId);
           const warBossComboStep = ((rig.attackCounter - 1) % 3) + 1;
-          // Sasuke Shadow K+ deals 50,000 exact base combo strike damage at level 1 without upgrades
-          const baseAtk = isSasukeShadow
-            ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
-            : isWarBossShadow
-              ? getWarBossShadowComboDamage(rig.data.level)
-              : rig.sCombatExtra
-                ? Math.round(rig.data.attackPower * (rig.sCombatExtra.comboIndex === 2 ? 1.32 : 0.92))
-                : isAstralEclipseFinisher
-                  ? Math.round(rig.data.attackPower * 1.45)
-                  : isRankKFinisher
-                    ? Math.round(rig.data.attackPower * 1.65)
-                    : isFoundingHeavySlam
-                      ? Math.round(rig.data.attackPower * 1.22)
-                      : rig.data.attackPower;
-          const hitLabel = isSasukeShadow
-            ? isSasukeChidoriFinisher
-              ? 'Sasuke Shadow K+ · تشيدوري!'
-              : 'Sasuke Shadow K+ · كوساناغي'
-            : isAstralShadow
-              ? isAstralEclipseFinisher
-                ? `${rig.data.nameAr} · ASTRAL EYE!`
-                : `${rig.data.nameAr} · سيف الطاقة`
-              : isRankKFinisher
-                ? `${rig.data.nameAr} · دمار K`
-                : isFoundingHeavySlam
-                  ? `${rig.data.nameAr} · سحق أسطوري`
-                  : isWarBossShadow
-                    ? `${rig.data.nameAr} · كومبو ${warBossComboStep}`
-                    : rig.data.nameAr;
+          const tokenMult = Math.max(1, rig.data.powerMultiplier ?? 1);
+          // Apply RAGNA TOKEN powerMultiplier (×2) across every summoned shadow cleanly
+          const rawBaseAtk = isRagnaShadow
+            ? Math.round(Math.max(RAGNA_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isRagnaChainFinisher ? 1.35 : 1.0))
+            : isSasukeShadow
+              ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
+              : isWarBossShadow
+                ? getWarBossShadowComboDamage(rig.data.level)
+                : rig.sCombatExtra
+                  ? Math.round(rig.data.attackPower * (rig.sCombatExtra.comboIndex === 2 ? 1.32 : 0.92))
+                  : isAstralEclipseFinisher
+                    ? Math.round(rig.data.attackPower * 1.45)
+                    : isRankKFinisher
+                      ? Math.round(rig.data.attackPower * 1.65)
+                      : isFoundingHeavySlam
+                        ? Math.round(rig.data.attackPower * 1.22)
+                        : rig.data.attackPower;
+          const baseAtk = Math.round(rawBaseAtk * tokenMult);
+          const hitLabel = isRagnaShadow
+            ? isRagnaChainFinisher
+              ? `${rig.data.nameAr} · إعصار السلاسل!`
+              : `${rig.data.nameAr} · النصل القرمزي`
+            : isSasukeShadow
+              ? isSasukeChidoriFinisher
+                ? 'Sasuke Shadow K+ · تشيدوري!'
+                : 'Sasuke Shadow K+ · كوساناغي'
+              : isAstralShadow
+                ? isAstralEclipseFinisher
+                  ? `${rig.data.nameAr} · ASTRAL EYE!`
+                  : `${rig.data.nameAr} · سيف الطاقة`
+                : isRankKFinisher
+                  ? `${rig.data.nameAr} · دمار K`
+                  : isFoundingHeavySlam
+                    ? `${rig.data.nameAr} · سحق أسطوري`
+                    : isWarBossShadow
+                      ? `${rig.data.nameAr} · كومبو ${warBossComboStep}`
+                      : rig.data.nameAr;
 
           const spawnImpactVfx = (pos: THREE.Vector3, heavySlash: boolean) => {
-            if (isSasukeShadow) {
+            if (isRagnaShadow) {
+              hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, true);
+              if (isRagnaChainFinisher) {
+                hooks.combatVfx.spawnBossShockwave(pos, 0xf43f5e, 5.2);
+              }
+            } else if (isSasukeShadow) {
               hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, isSasukeChidoriFinisher);
               if (isSasukeChidoriFinisher) {
                 hooks.combatVfx.spawnBossShockwave(pos, 0x38bdf8, 4.2);
@@ -6355,7 +6597,10 @@ export class ShadowSystem {
             }
           };
 
-          if (combatAstralBoss && hooks.astralTitan && hooks.astralTitan.isFightable(Boolean(hooks.inAstralDimension))) {
+          if (combatRagnaBoss && hooks.ragnaBoss && hooks.ragnaBoss.isFightable(Boolean(hooks.inRagnaArena))) {
+            spawnImpactVfx(_targetTmp, true);
+            hooks.onRagnaBossHit?.(baseAtk, rig.position, hitLabel);
+          } else if (combatAstralBoss && hooks.astralTitan && hooks.astralTitan.isFightable(Boolean(hooks.inAstralDimension))) {
             spawnImpactVfx(_targetTmp, true);
             hooks.onAstralBossHit?.(baseAtk, rig.position, hitLabel);
           } else if (combatDarknessBoss && hooks.darknessKing && hooks.darknessKing.status === 'fighting') {
@@ -6418,7 +6663,7 @@ export class ShadowSystem {
             spawnImpactVfx(_targetTmp, rig.data.isBossShadow || isSasukeShadow);
             hooks.onHitWarTarget(
               _targetTmp,
-              isRankKFinisher || isSasukeChidoriFinisher ? 5.2 : isFoundingHeavySlam ? 4.4 : 3.4,
+              isRankKFinisher || isSasukeChidoriFinisher || isRagnaChainFinisher ? 5.2 : isFoundingHeavySlam ? 4.4 : 3.4,
               baseAtk,
               rig.position,
               hitLabel,
@@ -6470,6 +6715,7 @@ export class ShadowSystem {
             hooks.inBossArena ||
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
+            hooks.inRagnaArena ||
             hooks.inRandomGateWorld ||
             (!hooks.physics.isRiverWater(nx, nz, rig.position.y) &&
               !hooks.physics.isPointBlocked(nx, nz, rig.position.y, 0.36, 1.7))
@@ -6500,7 +6746,9 @@ export class ShadowSystem {
       }
 
       // Grounding & obstacle bounds
-      if (hooks.inAstralDimension) {
+      if (hooks.inRagnaArena && hooks.ragnaArena) {
+        hooks.ragnaArena.resolveArenaConstraints(rig.position, 0.45);
+      } else if (hooks.inAstralDimension) {
         const dxA = rig.position.x - ASTRAL_ARENA_CENTER.x;
         const dzA = rig.position.z - ASTRAL_ARENA_CENTER.z;
         const dA = Math.hypot(dxA, dzA);
@@ -6858,6 +7106,51 @@ export class ShadowSystem {
           if (isChidoriStrike) {
             sRig.leftShoulder.rotation.set(-1.35, 0, 0.12);
             sRig.leftElbow.rotation.x = -0.1;
+          }
+        }
+      } else if (rig.ragnaRig) {
+        const rRig = rig.ragnaRig;
+        const isChainFinisher = rig.swingTimer > 0 && (rig.attackCounter ?? 0) % 3 === 0;
+        rRig.setWeaponDrawn(true);
+        rRig.setOverdrive(isChainFinisher ? 1.55 : rig.swingTimer > 0 ? 1.05 : 0.65, elapsed);
+        if (moveSpeed > 0.25) {
+          rig.walkPhase += dt * 11.2;
+          const sw = Math.sin(rig.walkPhase) * 0.56;
+          rRig.hips.position.y = 1.02 + Math.abs(Math.sin(rig.walkPhase)) * 0.055;
+          rRig.torso.rotation.set(0.22, 0, 0);
+          rRig.leftHip.rotation.x = sw;
+          rRig.rightHip.rotation.x = -sw;
+          rRig.leftKnee.rotation.x = Math.max(0, -sw * 0.7);
+          rRig.rightKnee.rotation.x = Math.max(0, sw * 0.7);
+          rRig.leftShoulder.rotation.set(-0.22 - sw * 0.42, 0, 0.28);
+          if (rig.swingTimer <= 0) {
+            rRig.rightShoulder.rotation.set(0.35, 0, -0.32);
+          }
+          rRig.leftChainWhip.rotation.z = Math.sin(rig.walkPhase) * 0.25;
+        } else {
+          const b = Math.sin(elapsed * 2.6 + i);
+          rRig.hips.position.y = 1.02 + b * 0.02;
+          rRig.torso.rotation.set(0.06, 0, 0);
+          rRig.leftHip.rotation.x = THREE.MathUtils.damp(rRig.leftHip.rotation.x, 0, 10, dt);
+          rRig.rightHip.rotation.x = THREE.MathUtils.damp(rRig.rightHip.rotation.x, 0, 10, dt);
+          rRig.leftKnee.rotation.x = 0.05;
+          rRig.rightKnee.rotation.x = 0.05;
+          rRig.leftShoulder.rotation.set(0.12, 0, 0.26 + b * 0.03);
+          if (rig.swingTimer <= 0) {
+            rRig.rightShoulder.rotation.set(0.22, 0, -0.3);
+          }
+          rRig.leftChainWhip.rotation.z = Math.sin(elapsed * 2.4) * 0.12;
+        }
+        if (rig.swingTimer > 0) {
+          const dur = isChainFinisher ? 0.4 : 0.34;
+          const sp = Math.min(1, 1 - rig.swingTimer / dur);
+          const dir = (rig.attackCounter ?? 0) % 2 === 0 ? 1 : -1;
+          rRig.torso.rotation.y = dir * (-0.5 + sp * 1.25);
+          rRig.rightShoulder.rotation.set(-1.55 + sp * 2.35, dir * 0.45, -0.35);
+          rRig.chainTrail.rotation.y = Math.sin(sp * Math.PI * 2) * 0.9;
+          if (isChainFinisher) {
+            rRig.leftShoulder.rotation.set(-1.25, 0, 1.15);
+            rRig.leftChainWhip.rotation.y = sp * Math.PI * 4;
           }
         }
       } else if (rig.astralRig) {

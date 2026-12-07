@@ -154,34 +154,40 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                 ? 'الزعيم ٢'
                 : hud.activePrompt?.kind === 'astral_arena_enter'
                   ? 'دخول البوابة'
-                  : hud.activePrompt?.kind === 'random_gate_enter'
-                    ? 'دخول البوابة'
-                    : hud.activePrompt?.kind === 'city_conquest_enter'
-                      ? 'دخول الغزو'
-                      : hud.activePrompt?.kind === 'city_conquest_exit'
-                        ? 'RAW CITY'
-                        : hud.activePrompt?.kind === 'city_conquest_throne'
-                          ? 'العرش والقيادة'
-                          : hud.activePrompt?.kind === 'city_conquest_command_table'
-                            ? 'خريطة القيادة'
-                            : hud.activePrompt?.kind === 'city_conquest_treasury'
-                              ? 'خزينة القصر'
-                              : hud.activePrompt?.kind === 'city_conquest_admin_shop'
-                                ? 'متجر المدينة'
-                                : hud.activePrompt?.kind === 'city_conquest_royal_bed'
-                                  ? 'استراحة 100%'
-                                : hud.activePrompt?.kind === 'arena_exit' ||
-                                    hud.activePrompt?.kind === 'second_arena_exit' ||
-                                    hud.activePrompt?.kind === 'astral_arena_exit' ||
-                                    hud.activePrompt?.kind === 'random_gate_exit'
-                                  ? 'خروج'
-                                  : 'تفاعل';
+                  : hud.activePrompt?.kind === 'ragna_arena_enter'
+                    ? 'عرين راغنا'
+                    : hud.activePrompt?.kind === 'random_gate_enter'
+                      ? 'دخول البوابة'
+                      : hud.activePrompt?.kind === 'city_conquest_enter'
+                        ? 'دخول الغزو'
+                        : hud.activePrompt?.kind === 'city_conquest_exit'
+                          ? 'RAW CITY'
+                          : hud.activePrompt?.kind === 'city_conquest_throne'
+                            ? 'العرش والقيادة'
+                            : hud.activePrompt?.kind === 'city_conquest_command_table'
+                              ? 'خريطة القيادة'
+                              : hud.activePrompt?.kind === 'city_conquest_treasury'
+                                ? 'خزينة القصر'
+                                : hud.activePrompt?.kind === 'city_conquest_admin_shop'
+                                  ? 'متجر المدينة'
+                                  : hud.activePrompt?.kind === 'city_conquest_royal_bed'
+                                    ? 'استراحة 100%'
+                                  : hud.activePrompt?.kind === 'arena_exit' ||
+                                      hud.activePrompt?.kind === 'second_arena_exit' ||
+                                      hud.activePrompt?.kind === 'astral_arena_exit' ||
+                                      hud.activePrompt?.kind === 'ragna_arena_exit' ||
+                                      hud.activePrompt?.kind === 'random_gate_exit'
+                                    ? 'خروج'
+                                    : 'تفاعل';
   const cdReady = hud.abilityCooldownRemaining <= 0.05;
   const hoodieAbilityActive = hud.isGuardianAnimeComboActive || hud.isGuardianThunderActive;
   const guardianComboReady =
     hud.isGuardianHoodieEquipped &&
     !hoodieAbilityActive &&
     hud.hoodieAbilityCooldownRemaining <= 0.05;
+  const isRagnaGatePrompt =
+    hud.activePrompt?.kind === 'ragna_arena_enter' ||
+    hud.activePrompt?.kind === 'ragna_arena_exit';
   const isAstralGatePrompt =
     hud.activePrompt?.kind === 'astral_arena_enter' ||
     hud.activePrompt?.kind === 'astral_arena_exit';
@@ -234,13 +240,15 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                 ? hud.boss?.awaitingAstralExtraction
                   ? 'bg-gradient-to-l from-[#be123c] to-[#7e22ce] text-white border border-[#f5d0fe]/80'
                   : 'bg-[#6d28d9] text-white border border-[#a855f7]/70'
-                : isAstralGatePrompt
-                  ? 'bg-[#1c052b] text-[#fecdd3] border border-[#f43f5e]/85'
-                  : isSecondGatePrompt
-                    ? 'bg-[#3b0b3f] text-[#f3d4ff] border border-[#d946ef]/75'
-                    : isRandomGatePrompt
-                      ? 'bg-[#0b2529] text-[#cffafe] border border-[#22d3ee]/75'
-                      : 'bg-[#d4a359] text-[#14110d]'
+                : isRagnaGatePrompt
+                  ? 'bg-[#2b0610] text-[#ffe4e6] border border-[#f43f5e]/90'
+                  : isAstralGatePrompt
+                    ? 'bg-[#1c052b] text-[#fecdd3] border border-[#f43f5e]/85'
+                    : isSecondGatePrompt
+                      ? 'bg-[#3b0b3f] text-[#f3d4ff] border border-[#d946ef]/75'
+                      : isRandomGatePrompt
+                        ? 'bg-[#0b2529] text-[#cffafe] border border-[#22d3ee]/75'
+                        : 'bg-[#d4a359] text-[#14110d]'
             }`}
           >
             <PackageOpen className="w-3 h-3" />

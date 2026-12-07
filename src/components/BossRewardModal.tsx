@@ -1,7 +1,145 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { Award, CheckCircle2, Coins, Sparkles, Trophy, XCircle } from 'lucide-react';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import { BossVictoryRewards } from '../types/game';
+import { RAGNA_TOKEN_ID } from '../world/items';
+import { createRagnaRig, createRagnaTokenMesh, createRagnaWeaponMesh } from '../world/ragnaModel';
+import { RAGNA_SHADOW_ID } from '../world/shadows';
+
+interface RagnaReward3DPreviewProps {
+  itemId: string;
+  obtained: boolean;
+  alt: string;
+}
+
+const RagnaReward3DPreview: React.FC<RagnaReward3DPreviewProps> = ({
+  itemId,
+  obtained,
+  alt,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer | null = null;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    const width = 92;
+    const height = 92;
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 40);
+
+    const keyLight = new THREE.DirectionalLight(0xffe4e6, 2.2);
+    keyLight.position.set(2.5, 3.2, 3.6);
+    scene.add(keyLight);
+
+    const crimsonRim = new THREE.PointLight(0xf43f5e, 3.2, 12);
+    crimsonRim.position.set(-2.2, 1.4, -1.8);
+    scene.add(crimsonRim);
+
+    const ambient = new THREE.AmbientLight(0xd4d4d8, 0.9);
+    scene.add(ambient);
+
+    const geos: THREE.BufferGeometry[] = [];
+    const mats: THREE.Material[] = [];
+    const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      geos.push(g);
+      return g;
+    };
+    const regMat = <T extends THREE.Material>(m: T): T => {
+      mats.push(m);
+      return m;
+    };
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    let disposeRig: (() => void) | null = null;
+
+    if (itemId === RAGNA_SHADOW_ID) {
+      const rig = createRagnaRig({ variant: 'shadow' });
+      rig.setWeaponDrawn(true);
+      rig.setOverdrive(1.1, 0);
+      rig.root.scale.setScalar(0.64);
+      rig.root.position.set(0, -1.05, 0);
+      pivot.add(rig.root);
+      disposeRig = () => rig.dispose();
+      camera.position.set(0, 0.25, 3.4);
+      camera.lookAt(0, -0.05, 0);
+    } else if (itemId === RAGNA_TOKEN_ID) {
+      const tokenMesh = createRagnaTokenMesh(regGeo, regMat);
+      tokenMesh.scale.setScalar(1.15);
+      pivot.add(tokenMesh);
+      camera.position.set(0, 0.15, 2.45);
+      camera.lookAt(0, 0, 0);
+    } else {
+      const { weapon } = createRagnaWeaponMesh(regGeo, regMat, 'boss');
+      weapon.rotation.set(-Math.PI * 0.42, 0.2, Math.PI * 0.12);
+      weapon.position.set(0, -0.58, 0);
+      weapon.scale.setScalar(0.58);
+      pivot.add(weapon);
+      camera.position.set(0, 0.14, 2.5);
+      camera.lookAt(0, 0.02, 0);
+    }
+
+    let rafId = 0;
+    const start = performance.now();
+    const renderFrame = (now: number) => {
+      const t = (now - start) * 0.001;
+      pivot.rotation.y = t * (obtained ? 1.15 : 0.45);
+      pivot.position.y = Math.sin(t * 2.2) * 0.05;
+      renderer?.render(scene, camera);
+      rafId = window.requestAnimationFrame(renderFrame);
+    };
+    rafId = window.requestAnimationFrame(renderFrame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      disposeRig?.();
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      renderer?.dispose();
+      container.innerHTML = '';
+    };
+  }, [itemId, obtained]);
+
+  if (webglFailed) {
+    return (
+      <img
+        src={getItemImageUrl(itemId)}
+        alt={alt}
+        className="w-16 h-16 rounded-lg object-cover border border-[#f43f5e]/40 shrink-0 bg-[#0d1016]"
+      />
+    );
+  }
+
+  return (
+    <div
+      ref={mountRef}
+      aria-label={`${alt} (3D)`}
+      className={`w-[92px] h-[92px] rounded-xl border shrink-0 overflow-hidden bg-gradient-to-b from-[#1f070f] via-[#100912] to-[#08090d] flex items-center justify-center ${
+        obtained
+          ? 'border-[#f43f5e]/75 shadow-[0_0_18px_rgba(244,63,94,0.38)]'
+          : 'border-[#f5f0e8]/15 grayscale opacity-60'
+      }`}
+    />
+  );
+};
 
 interface BossRewardModalProps {
   rewards: BossVictoryRewards;
@@ -27,67 +165,77 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
     >
       <div
         className={`w-full max-w-2xl bg-[#11151d] rounded-2xl shadow-2xl overflow-hidden flex flex-col border ${
-          isAstral
-            ? 'border-[#f43f5e]/65'
-            : isSasuke
-              ? 'border-[#dc2626]/65'
-              : isDarkness
-                ? 'border-[#c026d3]/50'
-                : 'border-[#38d9ff]/40'
+          isRagna
+            ? 'border-[#f43f5e]/80 shadow-[0_0_40px_rgba(225,29,72,0.35)]'
+            : isAstral
+              ? 'border-[#f43f5e]/65'
+              : isSasuke
+                ? 'border-[#dc2626]/65'
+                : isDarkness
+                  ? 'border-[#c026d3]/50'
+                  : 'border-[#38d9ff]/40'
         }`}
       >
         {/* Header */}
         <div
           className={`px-6 py-5 border-b flex items-center justify-between gap-4 ${
-            isAstral
-              ? 'bg-gradient-to-l from-[#330827] via-[#1f0a35] to-[#110c19] border-[#c084fc]/40'
-              : isSasuke
-                ? 'bg-gradient-to-l from-[#2e0910] to-[#131018] border-[#dc2626]/35'
-                : isDarkness
-                  ? 'bg-gradient-to-l from-[#240a2e] to-[#12101a] border-[#c026d3]/30'
-                  : 'bg-gradient-to-l from-[#0f1d2e] to-[#12161f] border-[#38d9ff]/25'
+            isRagna
+              ? 'bg-gradient-to-l from-[#3d0611] via-[#1b080e] to-[#0d0e14] border-[#f43f5e]/45'
+              : isAstral
+                ? 'bg-gradient-to-l from-[#330827] via-[#1f0a35] to-[#110c19] border-[#c084fc]/40'
+                : isSasuke
+                  ? 'bg-gradient-to-l from-[#2e0910] to-[#131018] border-[#dc2626]/35'
+                  : isDarkness
+                    ? 'bg-gradient-to-l from-[#240a2e] to-[#12101a] border-[#c026d3]/30'
+                    : 'bg-gradient-to-l from-[#0f1d2e] to-[#12161f] border-[#38d9ff]/25'
           }`}
         >
           <div className="flex items-center gap-3.5">
             <div
               className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${
-                isAstral
-                  ? 'bg-[#2a0730] border-[#f43f5e]/75'
-                  : isSasuke
-                    ? 'bg-[#360b14] border-[#f87171]/60'
-                    : isDarkness
-                      ? 'bg-[#2e0c3a] border-[#e879f9]/60'
-                      : 'bg-[#0e2a3b] border-[#38d9ff]/60'
+                isRagna
+                  ? 'bg-[#3b0714] border-[#f43f5e]/85'
+                  : isAstral
+                    ? 'bg-[#2a0730] border-[#f43f5e]/75'
+                    : isSasuke
+                      ? 'bg-[#360b14] border-[#f87171]/60'
+                      : isDarkness
+                        ? 'bg-[#2e0c3a] border-[#e879f9]/60'
+                        : 'bg-[#0e2a3b] border-[#38d9ff]/60'
               }`}
             >
               <Trophy
                 className={`w-6 h-6 ${
-                  isAstral
+                  isRagna
                     ? 'text-[#fb7185]'
-                    : isSasuke
-                      ? 'text-[#f87171]'
-                      : isDarkness
-                        ? 'text-[#e879f9]'
-                        : 'text-[#38d9ff]'
+                    : isAstral
+                      ? 'text-[#fb7185]'
+                      : isSasuke
+                        ? 'text-[#f87171]'
+                        : isDarkness
+                          ? 'text-[#e879f9]'
+                          : 'text-[#38d9ff]'
                 }`}
               />
             </div>
             <div className="flex flex-col gap-0.5">
               <span
                 className={`text-xs font-bold ${
-                  isAstral
-                    ? 'text-[#f5d0fe]'
-                    : isSasuke
-                      ? 'text-[#fca5a5]'
-                      : isDarkness
-                        ? 'text-[#e879f9]'
-                        : 'text-[#38d9ff]'
+                  isRagna
+                    ? 'text-[#fda4af]'
+                    : isAstral
+                      ? 'text-[#f5d0fe]'
+                      : isSasuke
+                        ? 'text-[#fca5a5]'
+                        : isDarkness
+                          ? 'text-[#e879f9]'
+                          : 'text-[#38d9ff]'
                 }`}
               >
                 {rewards.isFirstClear
                   ? 'أول انتصار أسطوري!'
                   : isRagna
-                    ? 'انتصار في عرين راغنا السري'
+                    ? 'انتصار في عرين راغنا السري · عرض غنائم ثلاثي الأبعاد'
                     : isAstral
                       ? 'انتصار في البُعد النجمي'
                       : isSasuke
@@ -156,25 +304,29 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
 
             <div
               className={`p-4 rounded-xl bg-[#171c26] border flex flex-col gap-1 ${
-                isAstral
-                  ? 'border-[#f43f5e]/45'
-                  : isSasuke
-                    ? 'border-[#dc2626]/40'
-                    : isDarkness
-                      ? 'border-[#e879f9]/35'
-                      : 'border-[#38d9ff]/35'
+                isRagna
+                  ? 'border-[#f43f5e]/55'
+                  : isAstral
+                    ? 'border-[#f43f5e]/45'
+                    : isSasuke
+                      ? 'border-[#dc2626]/40'
+                      : isDarkness
+                        ? 'border-[#e879f9]/35'
+                        : 'border-[#38d9ff]/35'
               }`}
             >
               <span className="text-xs text-[#b8ae9e]">نقاط الخبرة (XP)</span>
               <div
                 className={`flex items-center gap-2 font-mono-tabular text-2xl font-extrabold ${
-                  isAstral
-                    ? 'text-[#f5d0fe]'
-                    : isSasuke
-                      ? 'text-[#fca5a5]'
-                      : isDarkness
-                        ? 'text-[#f0abfc]'
-                        : 'text-[#6ae4ff]'
+                  isRagna
+                    ? 'text-[#fda4af]'
+                    : isAstral
+                      ? 'text-[#f5d0fe]'
+                      : isSasuke
+                        ? 'text-[#fca5a5]'
+                        : isDarkness
+                          ? 'text-[#f0abfc]'
+                          : 'text-[#6ae4ff]'
                 }`}
               >
                 <Sparkles className="w-5 h-5" />
@@ -198,7 +350,7 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
             <div className="flex flex-col gap-2.5">
               <span className="text-xs font-bold text-[#d5ccbe]">
                 {isRagna
-                  ? 'غنائم عرين راغنا السري (سيف راغنا وظل +M مضمونان · رمز راغنا 5%)'
+                  ? 'غنائم عرين راغنا السري ثلاثية الأبعاد (تُضاف تلقائياً دون تكرار · مجانية وقابلة للتطوير)'
                   : isSasuke
                     ? 'غنائم ساحة ساسكي (سيف ساسكي 10% · سيف ساسكي المطور 3% · عيون الشارينغان 15%)'
                     : rewards.isFirstClear
@@ -211,29 +363,41 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                     key={`${drop.item.id}-${idx}`}
                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
                       drop.obtained
-                        ? isSasuke
-                          ? 'bg-[#281016] border-[#f87171]/60'
-                          : isDarkness
-                            ? 'bg-[#21112b] border-[#e879f9]/55'
-                            : 'bg-[#13222e] border-[#38d9ff]/55'
+                        ? isRagna
+                          ? 'bg-gradient-to-l from-[#2b0913] to-[#15131c] border-[#f43f5e]/70'
+                          : isSasuke
+                            ? 'bg-[#281016] border-[#f87171]/60'
+                            : isDarkness
+                              ? 'bg-[#21112b] border-[#e879f9]/55'
+                              : 'bg-[#13222e] border-[#38d9ff]/55'
                         : 'bg-[#16181f] border-[#f5f0e8]/10 opacity-75'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={getItemImageUrl(drop.item.id)}
-                        alt={drop.item.nameAr}
-                        className="w-14 h-14 rounded-lg object-cover border border-[#f5f0e8]/20 shrink-0 bg-[#0d1016]"
-                      />
+                      {isRagna ? (
+                        <RagnaReward3DPreview
+                          itemId={drop.item.id}
+                          obtained={drop.obtained}
+                          alt={drop.item.nameAr}
+                        />
+                      ) : (
+                        <img
+                          src={getItemImageUrl(drop.item.id)}
+                          alt={drop.item.nameAr}
+                          className="w-14 h-14 rounded-lg object-cover border border-[#f5f0e8]/20 shrink-0 bg-[#0d1016]"
+                        />
+                      )}
                       <div className="flex flex-col gap-0.5 min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span
                             className={`text-[11px] font-bold ${
-                              isSasuke
-                                ? 'text-[#fca5a5]'
-                                : isDarkness
-                                  ? 'text-[#f0abfc]'
-                                  : 'text-[#3de8ff]'
+                              isRagna
+                                ? 'text-[#fda4af]'
+                                : isSasuke
+                                  ? 'text-[#fca5a5]'
+                                  : isDarkness
+                                    ? 'text-[#f0abfc]'
+                                    : 'text-[#3de8ff]'
                             }`}
                           >
                             {drop.item.rarityAr}
@@ -245,6 +409,11 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                         <span className="text-sm font-bold text-[#f5f0e8] truncate">
                           {drop.item.nameAr}
                         </span>
+                        {isRagna && (
+                          <span className="text-[11px] text-[#cbd5e1] line-clamp-2">
+                            {drop.item.descriptionAr}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -252,7 +421,7 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                       {drop.obtained ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#163a2a] border border-[#6bd498]/40 text-xs font-bold text-[#6bd498]">
                           <CheckCircle2 className="w-4 h-4" />
-                          تم الحصول عليها
+                          تمت الإضافة تلقائياً
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#232022] border border-[#f5f0e8]/12 text-xs font-medium text-[#9e9484]">
@@ -289,11 +458,13 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
             <button
               onClick={onOpenInventory}
               className={`px-5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                isSasuke
-                  ? 'bg-[#361119] hover:bg-[#4c1622] border-[#f87171]/55 text-[#fecaca]'
-                  : isDarkness
-                    ? 'bg-[#2a1438] hover:bg-[#3a1c4d] border-[#e879f9]/55 text-[#f5d0fe]'
-                    : 'bg-[#1c2f3f] hover:bg-[#243d52] border-[#38d9ff]/55 text-[#7ef3ff]'
+                isRagna
+                  ? 'bg-[#3b0b18] hover:bg-[#521022] border-[#f43f5e]/65 text-[#ffe4e6]'
+                  : isSasuke
+                    ? 'bg-[#361119] hover:bg-[#4c1622] border-[#f87171]/55 text-[#fecaca]'
+                    : isDarkness
+                      ? 'bg-[#2a1438] hover:bg-[#3a1c4d] border-[#e879f9]/55 text-[#f5d0fe]'
+                      : 'bg-[#1c2f3f] hover:bg-[#243d52] border-[#38d9ff]/55 text-[#7ef3ff]'
               }`}
             >
               فتح الحقيبة وتجهيز الغنائم
@@ -302,13 +473,15 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
           <button
             onClick={onClose}
             className={`px-6 py-2.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
-              isAstral
-                ? 'bg-gradient-to-l from-[#e11d48] to-[#9333ea] hover:from-[#f43f5e] hover:to-[#a855f7] text-white'
-                : isSasuke
-                  ? 'bg-[#dc2626] hover:bg-[#ef4444] text-white'
-                  : isDarkness
-                    ? 'bg-[#d946ef] hover:bg-[#e879f9] text-[#17061d]'
-                    : 'bg-[#38d9ff] hover:bg-[#5ce2ff] text-[#08131d]'
+              isRagna
+                ? 'bg-gradient-to-l from-[#e11d48] to-[#991b1b] hover:from-[#f43f5e] hover:to-[#dc2626] text-white'
+                : isAstral
+                  ? 'bg-gradient-to-l from-[#e11d48] to-[#9333ea] hover:from-[#f43f5e] hover:to-[#a855f7] text-white'
+                  : isSasuke
+                    ? 'bg-[#dc2626] hover:bg-[#ef4444] text-white'
+                    : isDarkness
+                      ? 'bg-[#d946ef] hover:bg-[#e879f9] text-[#17061d]'
+                      : 'bg-[#38d9ff] hover:bg-[#5ce2ff] text-[#08131d]'
             }`}
           >
             {isRagna

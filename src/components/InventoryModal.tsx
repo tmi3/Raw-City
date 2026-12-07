@@ -487,6 +487,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                                 مجهز
                               </span>
                             )}
+
+                            {(item.powerMultiplier ?? 1) > 1 && (
+                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#4c0519] border border-[#f43f5e]/75 text-[10px] font-mono-tabular font-extrabold text-[#fda4af]">
+                                ×{item.powerMultiplier}
+                              </span>
+                            )}
                           </div>
 
                           {/* Item Name & Stat */}
