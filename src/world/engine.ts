@@ -33,8 +33,10 @@ import {
   ImpactFrameSnapshot,
   LandmarkInfo,
   MilitaryBuildingId,
+  MilitaryFacilityId,
   MilitaryGearId,
   MilitaryMissileId,
+  MilitaryMissionType,
   MilitaryPostId,
   MilitaryTargetRegionId,
   MilitaryWeaponId,
@@ -294,7 +296,16 @@ export interface EngineCallbacks {
   onOpenCityConquestEconomy: (initialTab?: 'economy' | 'shop' | 'council') => void;
   onOpenCityManagement: () => void;
   onOpenMilitaryBase: (
-    initialTab?: 'command' | 'soldiers' | 'shadows' | 'shop' | 'buildings' | 'logs',
+    initialTab?:
+      | 'command'
+      | 'missiles'
+      | 'armory'
+      | 'soldiers'
+      | 'shadows'
+      | 'expansion'
+      | 'logs'
+      | 'shop'
+      | 'buildings',
   ) => void;
   onOpenNpcDialogue: (dialogue: NpcDialogueData) => void;
   onBossVictory: (rewards: BossVictoryRewards) => void;
@@ -817,6 +828,8 @@ export class RawCityEngine {
       onMissileExplosionSfx: (heavy) => this.audio.playMissileExplosion(heavy),
       onAlarmSirenSfx: () => this.audio.playMilitarySiren(),
       onTerminalBeepSfx: () => this.audio.playCommandTerminalBeep(),
+      onArmoryDrawerSfx: (open) => this.audio.playArmoryDrawer(open),
+      onAudioSettingsChanged: (vol, muted) => this.audio.setMilitaryAudioSettings(vol, muted),
       onCameraShake: (intensity) => {
         this.cameraShake = Math.max(this.cameraShake, intensity);
       },
@@ -832,9 +845,15 @@ export class RawCityEngine {
             240,
             damage,
             true,
-            'قصف القاعدة العسكرية',
+            'قصف ودعم القاعدة العسكرية',
             this.cityConquestCallbacks,
           );
+        }
+      },
+      onGrantCoins: (amount) => {
+        if (amount > 0) {
+          this.coins += amount;
+          this.audio.playCoin();
         }
       },
       onToast: (msgAr) => this.callbacks.onToast(msgAr),
@@ -4958,7 +4977,34 @@ export class RawCityEngine {
     missileId: MilitaryMissileId,
     targetId: MilitaryTargetRegionId,
   ): { ok: boolean; messageAr: string } {
-    const res = this.militaryBase.launchOffensiveMissile(missileId, targetId);
+    const res = this.militaryBase.launchOffensiveMissile(
+      missileId,
+      targetId,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok && res.cost > 0 && !this.hasInfiniteCoins()) {
+      this.coins = Math.max(0, this.coins - res.cost);
+    }
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.emitHud();
+    return res;
+  }
+
+  public launchManualDefenseMissile(
+    missileId: MilitaryMissileId,
+    options: { threatId?: string; buildingId?: MilitaryBuildingId },
+  ): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.launchManualDefenseStrike(
+      missileId,
+      options,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok && res.cost > 0 && !this.hasInfiniteCoins()) {
+      this.coins = Math.max(0, this.coins - res.cost);
+    }
     this.callbacks.onToast(res.messageAr);
     if (!res.ok) this.audio.playPenaltyWarning();
     this.emitHud();
@@ -4986,12 +5032,16 @@ export class RawCityEngine {
     return ok;
   }
 
-  public triggerMilitaryAttackEventTest(targetBuildingId?: MilitaryBuildingId): void {
-    this.militaryBase.triggerHostileAttackEvent(
-      targetBuildingId,
-      820,
-      'إنذار هجوم معادٍ مباشر على القاعدة العسكرية وRAW CITY!',
-    );
+  public triggerMilitaryAttackEventTest(targetBuildingId?: MilitaryBuildingId, damage = 820): void {
+    if (targetBuildingId) {
+      this.militaryBase.triggerManualAttackScenario(targetBuildingId, damage);
+    } else {
+      this.militaryBase.triggerHostileAttackEvent(
+        undefined,
+        damage,
+        'إنذار هجوم معادٍ مباشر على القاعدة العسكرية وRAW CITY — اعترضه من مكتب القذائف!',
+      );
+    }
     this.emitHud();
   }
 
@@ -5032,8 +5082,159 @@ export class RawCityEngine {
     this.emitHud();
   }
 
+  public selectMilitaryCityZone(buildingId: MilitaryBuildingId): void {
+    this.militaryBase.selectCityZone(buildingId);
+    this.emitHud();
+  }
+
   public selectMilitaryMissile(missileId: MilitaryMissileId): void {
     this.militaryBase.selectMissileType(missileId);
+    this.emitHud();
+  }
+
+  public setMilitaryAudioSettings(volume: number, muted: boolean): void {
+    this.militaryBase.setMilitaryAudioSettings(volume, muted);
+    this.emitHud();
+  }
+
+  public setOpenMilitaryArmoryDrawer(drawerId: string | null): void {
+    if (this.militaryBase.setOpenArmoryDrawer(drawerId)) {
+      this.emitHud();
+    }
+  }
+
+  public takeMilitaryArmoryItem(
+    kind: 'weapon' | 'gear' | 'missile' | 'defense',
+    id: string,
+    qty = 1,
+  ): void {
+    const res = this.militaryBase.takeItemFromArmory(kind, id, qty);
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.emitHud();
+  }
+
+  public returnMilitaryArmoryItem(
+    kind: 'weapon' | 'gear' | 'missile' | 'defense',
+    id: string,
+    qty = 1,
+  ): void {
+    const res = this.militaryBase.returnItemToArmory(kind, id, qty);
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.emitHud();
+  }
+
+  public reorderMilitaryArmoryItem(
+    kind: 'weapon' | 'gear' | 'missile' | 'defense',
+    id: string,
+    direction: 'up' | 'down',
+  ): void {
+    this.militaryBase.reorderArmoryItem(kind, id, direction);
+    this.emitHud();
+  }
+
+  public autoSortMilitaryArmory(kind: 'weapon' | 'gear' | 'missile' | 'defense'): void {
+    this.militaryBase.autoSortArmory(kind);
+    this.callbacks.onToast('تمت إعادة ترتيب الدرج تلقائياً.');
+    this.emitHud();
+  }
+
+  public pinMilitaryArmoryDrawer(drawerId: string | null): void {
+    this.militaryBase.pinArmoryDrawer(drawerId);
+    this.emitHud();
+  }
+
+  public trainMilitarySoldierManual(soldierId: string): void {
+    const res = this.militaryBase.trainSoldierManual(soldierId, this.coins, this.hasInfiniteCoins());
+    if (res.ok && res.cost > 0 && !this.hasInfiniteCoins()) {
+      this.coins = Math.max(0, this.coins - res.cost);
+    }
+    if (res.ok) this.audio.playUpgradeSuccess();
+    else this.audio.playPenaltyWarning();
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public deployMilitarySoldiers(
+    soldierIds: string[],
+    missionType: MilitaryMissionType,
+    targetId?: MilitaryTargetRegionId,
+  ): void {
+    const res = this.militaryBase.deploySoldiersToMission(soldierIds, missionType, targetId);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public recallMilitarySoldiers(soldierIds: string[]): void {
+    const res = this.militaryBase.recallSoldiersFromMission(soldierIds);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public buildOrUpgradeMilitaryFacility(facilityId: MilitaryFacilityId): void {
+    const res = this.militaryBase.buildOrUpgradeFacility(
+      facilityId,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public adjustMilitaryFacilityStaff(facilityId: MilitaryFacilityId, delta: number): void {
+    this.militaryBase.adjustFacilityStaff(facilityId, delta);
+    this.emitHud();
+  }
+
+  public toggleMilitaryFacilityActive(facilityId: MilitaryFacilityId): void {
+    this.militaryBase.toggleFacilityActive(facilityId);
+    this.emitHud();
+  }
+
+  public payMilitaryPayroll(): void {
+    const res = this.militaryBase.payPayrollCycle(this.coins, this.hasInfiniteCoins());
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playCoin();
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public depositMilitaryBudget(amount: number): void {
+    const res = this.militaryBase.depositMilitaryBudget(amount, this.coins, this.hasInfiniteCoins());
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playCoin();
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public toggleMilitaryEvacuation(active: boolean): void {
+    this.militaryBase.toggleManualEvacuation(active);
+    this.callbacks.onToast(
+      active ? '🚨 تفعيل إخلاء السكان إلى الملاجئ!' : '✅ إنهاء حالة الإخلاء وعودة المدنيين.',
+    );
     this.emitHud();
   }
 
@@ -5156,6 +5357,8 @@ export class RawCityEngine {
       citizenPositions: this.npcs.getCitizenPositionsMap(),
     });
     this.npcs.syncPopulationDirectives(directives, this.physics);
+    const citySnap = this.rawCityLife.getHudSnapshot();
+    this.militaryBase.setExternalEvacuatedCount(citySnap.fleeingOrShelteredCount);
   }
 
   public extractNearestShadow(): boolean {
@@ -5732,6 +5935,11 @@ export class RawCityEngine {
       this.callbacks.onOpenCityManagement();
       return;
     }
+    if (prompt.kind === 'military_missile_desk') {
+      this.audio.playCommandTerminalBeep();
+      this.callbacks.onOpenMilitaryBase('missiles');
+      return;
+    }
     if (prompt.kind === 'military_command_room') {
       this.audio.playCommandTerminalBeep();
       this.callbacks.onOpenMilitaryBase('command');
@@ -5739,7 +5947,7 @@ export class RawCityEngine {
     }
     if (prompt.kind === 'military_armory_shop') {
       this.audio.playCommandTerminalBeep();
-      this.callbacks.onOpenMilitaryBase('shop');
+      this.callbacks.onOpenMilitaryBase('armory');
       return;
     }
     if (prompt.kind === 'military_training_yard') {

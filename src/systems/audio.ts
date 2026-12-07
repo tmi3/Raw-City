@@ -225,6 +225,9 @@ export class AudioEngine {
 
   private masterVolume = 0.75;
   private ambientVolume = 0.65;
+  private militarySfxVolume = 0.85;
+  private militarySfxMuted = false;
+  private militaryGain: GainNode | null = null;
   private birdTimer = 0;
 
   // 60s Intro Cinematic Audio Channel (sole background music: INTRO_CINEMATIC_MUSIC_PATH)
@@ -256,6 +259,10 @@ export class AudioEngine {
       this.ambientGain = this.ctx.createGain();
       this.ambientGain.gain.value = this.ambientVolume;
       this.ambientGain.connect(this.masterGain);
+
+      this.militaryGain = this.ctx.createGain();
+      this.militaryGain.gain.value = this.militarySfxMuted ? 0 : this.militarySfxVolume;
+      this.militaryGain.connect(this.masterGain);
 
       // Create 3-second seamless pink/brown noise buffer
       const sampleRate = this.ctx.sampleRate;
@@ -5161,8 +5168,57 @@ export class AudioEngine {
     this.syncAmbientGain();
   }
 
+  public setMilitaryAudioSettings(volume: number, muted: boolean): void {
+    this.militarySfxVolume = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.85));
+    this.militarySfxMuted = Boolean(muted);
+    if (this.militaryGain && this.ctx) {
+      const target = this.militarySfxMuted ? 0 : this.militarySfxVolume;
+      this.militaryGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  private getMilitaryOut(): AudioNode | null {
+    return this.militaryGain ?? this.masterGain;
+  }
+
+  public playArmoryDrawer(open: boolean): void {
+    const out = this.getMilitaryOut();
+    if (!this.ctx || !out || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 3.2;
+    filter.frequency.setValueAtTime(open ? 620 : 940, now);
+    filter.frequency.exponentialRampToValueAtTime(open ? 1280 : 420, now + 0.16);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    src.start(now);
+    src.stop(now + 0.21);
+
+    const clack = this.ctx.createOscillator();
+    const cGain = this.ctx.createGain();
+    clack.type = 'triangle';
+    clack.frequency.setValueAtTime(open ? 320 : 210, now + 0.08);
+    clack.frequency.exponentialRampToValueAtTime(open ? 520 : 120, now + 0.16);
+    cGain.gain.setValueAtTime(0.09, now + 0.08);
+    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    clack.connect(cGain);
+    cGain.connect(out);
+    clack.start(now + 0.08);
+    clack.stop(now + 0.2);
+  }
+
   public playCommandTerminalBeep(): void {
-    if (!this.ctx || !this.masterGain) return;
+    const out = this.getMilitaryOut();
+    if (!this.ctx || !out) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -5172,13 +5228,14 @@ export class AudioEngine {
     gain.gain.setValueAtTime(0.08, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.12);
   }
 
   public playMilitarySiren(): void {
-    if (!this.ctx || !this.masterGain) return;
+    const out = this.getMilitaryOut();
+    if (!this.ctx || !out) return;
     const now = this.ctx.currentTime;
     for (let i = 0; i < 2; i++) {
       const t0 = now + i * 0.95;
@@ -5196,75 +5253,96 @@ export class AudioEngine {
       filter.frequency.value = 950;
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(out);
       osc.start(t0);
       osc.stop(t0 + 0.94);
     }
   }
 
   public playMissileLaunch(orbital = false): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const out = this.getMilitaryOut();
+    if (!this.ctx || !out || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const dur = orbital ? 1.4 : 0.95;
+    const dur = orbital ? 1.55 : 1.05;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1600, now);
-    filter.frequency.exponentialRampToValueAtTime(220, now + dur);
+    filter.frequency.setValueAtTime(orbital ? 2200 : 1750, now);
+    filter.frequency.exponentialRampToValueAtTime(200, now + dur);
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(orbital ? 0.34 : 0.24, now + 0.06);
+    gain.gain.linearRampToValueAtTime(orbital ? 0.42 : 0.3, now + 0.05);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(out);
     src.start(now);
     src.stop(now + dur + 0.04);
 
     const osc = this.ctx.createOscillator();
     const oGain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(orbital ? 260 : 180, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.65);
-    oGain.gain.setValueAtTime(0.22, now);
-    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(orbital ? 310 : 210, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.78);
+    oGain.gain.setValueAtTime(0.24, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
     osc.connect(oGain);
-    oGain.connect(this.masterGain);
+    oGain.connect(out);
     osc.start(now);
-    osc.stop(now + 0.72);
+    osc.stop(now + 0.82);
   }
 
   public playMissileExplosion(heavy = false): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const out = this.getMilitaryOut();
+    if (!this.ctx || !out || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const dur = heavy ? 1.55 : 0.95;
+    const dur = heavy ? 1.8 : 1.15;
+
+    // Deep explosion rumble noise
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(heavy ? 900 : 1200, now);
-    filter.frequency.exponentialRampToValueAtTime(75, now + dur);
+    filter.frequency.setValueAtTime(heavy ? 1200 : 1450, now);
+    filter.frequency.exponentialRampToValueAtTime(65, now + dur);
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(heavy ? 0.48 : 0.32, now);
+    gain.gain.setValueAtTime(heavy ? 0.56 : 0.38, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(out);
     src.start(now);
     src.stop(now + dur + 0.05);
 
+    // High-energy shockwave crackle layer
+    const crackle = this.ctx.createBufferSource();
+    crackle.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(2400, now);
+    hp.frequency.exponentialRampToValueAtTime(520, now + 0.45);
+    const cGain = this.ctx.createGain();
+    cGain.gain.setValueAtTime(heavy ? 0.28 : 0.18, now);
+    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+    crackle.connect(hp);
+    hp.connect(cGain);
+    cGain.connect(out);
+    crackle.start(now);
+    crackle.stop(now + 0.48);
+
+    // Cinematic sub-bass punch
     const sub = this.ctx.createOscillator();
     const sGain = this.ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(heavy ? 95 : 120, now);
-    sub.frequency.exponentialRampToValueAtTime(28, now + 0.55);
-    sGain.gain.setValueAtTime(heavy ? 0.38 : 0.25, now);
-    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    sub.frequency.setValueAtTime(heavy ? 108 : 132, now);
+    sub.frequency.exponentialRampToValueAtTime(24, now + 0.72);
+    sGain.gain.setValueAtTime(heavy ? 0.48 : 0.32, now);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.76);
     sub.connect(sGain);
-    sGain.connect(this.masterGain);
+    sGain.connect(out);
     sub.start(now);
-    sub.stop(now + 0.62);
+    sub.stop(now + 0.78);
   }
 
   public dispose(): void {

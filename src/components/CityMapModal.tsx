@@ -445,15 +445,15 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
 
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 max-h-[38vh] md:max-h-[540px]">
             {onOpenMilitaryBase && (
-              <button
-                type="button"
-                onClick={() => {
-                  const baseLm = LANDMARKS.find((l) => l.id === 'military-base-hq');
-                  if (baseLm) onTeleport(baseLm);
-                }}
-                className="text-right p-3 rounded-lg border transition-colors cursor-pointer flex items-center justify-between gap-2 mb-1 bg-gradient-to-l from-[#0a2334] to-[#0b1320] hover:from-[#0f3147] hover:to-[#111e33] border-[#38bdf8]/65"
-              >
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="p-2.5 rounded-lg border transition-colors flex items-center justify-between gap-2 mb-1 bg-gradient-to-l from-[#0a2334] to-[#0b1320] hover:from-[#0f3147] hover:to-[#111e33] border-[#38bdf8]/65">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const baseLm = LANDMARKS.find((l) => l.id === 'military-base-hq');
+                    if (baseLm) onTeleport(baseLm);
+                  }}
+                  className="flex-1 text-right cursor-pointer flex items-center gap-2 min-w-0"
+                >
                   <Shield className="w-4 h-4 text-[#38bdf8] shrink-0" />
                   <div className="flex flex-col min-w-0">
                     <span className="text-xs font-extrabold text-[#e0f2fe] truncate">
@@ -463,21 +463,18 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                       مملوكة للاعب · غرفة القيادة · جنود ({hud.militaryBase?.aliveSoldiersCount ?? 0}) · قذائف
                     </span>
                   </div>
-                </div>
+                </button>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenMilitaryBase();
-                    }}
-                    className="px-2 py-0.5 rounded bg-[#0ea5e9] text-[#04101d] text-[10px] font-extrabold cursor-pointer"
+                    onClick={onOpenMilitaryBase}
+                    className="px-2 py-0.5 rounded bg-[#0ea5e9] hover:bg-[#38bdf8] text-[#04101d] text-[10px] font-extrabold cursor-pointer"
                   >
                     القيادة
                   </button>
-                  <Navigation className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+                  <Navigation className="w-3.5 h-3.5 text-[#38bdf8] shrink-0 pointer-events-none" />
                 </div>
-              </button>
+              </div>
             )}
 
             {(onEnterCityConquest || onExitCityConquest) && (

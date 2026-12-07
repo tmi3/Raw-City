@@ -1846,7 +1846,10 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
       ((save.militaryBase.totalSpentCoins ?? 0) <= 0 &&
         (save.militaryBase.totalMissilesFired ?? 0) <= 0 &&
         (save.militaryBase.soldiers?.length ?? 1) <= 1 &&
-        (save.militaryBase.shadowAssignments?.length ?? 0) === 0)) &&
+        (save.militaryBase.shadowAssignments?.length ?? 0) === 0 &&
+        (save.militaryBase.missionResults?.length ?? 0) === 0 &&
+        (save.militaryBase.militaryBudgetCoins ?? 0) <= 0 &&
+        !(save.militaryBase.facilities ?? []).some((f) => f.level > 0))) &&
     (save.astralTitanClearCount ?? 0) === 0 &&
     (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
   );
@@ -1924,7 +1927,13 @@ export function computeSaveProgressScore(save: SaveData): number {
     ? (save.militaryBase.soldiers?.filter((s) => s.alive).length ?? 0) * 140 +
       (save.militaryBase.totalMissilesFired ?? 0) * 65 +
       (save.militaryBase.totalEnemiesNeutralized ?? 0) * 35 +
-      (save.militaryBase.shadowAssignments?.length ?? 0) * 80
+      (save.militaryBase.shadowAssignments?.length ?? 0) * 80 +
+      (save.militaryBase.facilities ?? []).reduce(
+        (sum, f) => sum + (f.level > 0 ? 220 + f.level * 120 : 0),
+        0,
+      ) +
+      (save.militaryBase.missionResults?.length ?? 0) * 75 +
+      Math.min(save.militaryBase.militaryBudgetCoins ?? 0, 500_000) * 0.01
     : 0;
 
   return (

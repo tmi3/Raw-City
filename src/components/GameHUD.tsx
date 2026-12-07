@@ -5,6 +5,7 @@ import {
   Code2,
   Coins,
   Compass,
+  Crosshair,
   Crown,
   DoorOpen,
   Eye,
@@ -86,7 +87,9 @@ interface GameHUDProps {
   onExitCityConquest?: () => void;
   onOpenCityConquestCommand?: () => void;
   onOpenCityConquestEconomy?: () => void;
-  onOpenMilitaryBase?: (tab?: 'command' | 'soldiers' | 'shadows' | 'shop' | 'buildings' | 'logs') => void;
+  onOpenMilitaryBase?: (
+    tab?: 'command' | 'missiles' | 'armory' | 'soldiers' | 'shadows' | 'expansion' | 'shop' | 'buildings' | 'logs',
+  ) => void;
 }
 
 const GameHUDInner: React.FC<GameHUDProps> = ({
@@ -1673,6 +1676,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                                             : hud.activePrompt.kind === 'city_management_office'
                                               ? 'bg-[#0d2229]/95 hover:bg-[#13323d] border border-[#38bdf8]/80 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.32)]'
                                               : hud.activePrompt.kind === 'military_command_room' ||
+                                                  hud.activePrompt.kind === 'military_missile_desk' ||
                                                   hud.activePrompt.kind === 'military_armory_shop' ||
                                                   hud.activePrompt.kind === 'military_training_yard' ||
                                                   hud.activePrompt.kind === 'military_base_gate'
@@ -1735,6 +1739,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <Landmark className="w-3.5 h-3.5 text-[#38bdf8]" />
                   ) : hud.activePrompt.kind === 'military_command_room' ? (
                     <Radio className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  ) : hud.activePrompt.kind === 'military_missile_desk' ? (
+                    <Crosshair className="w-3.5 h-3.5 text-[#f97316]" />
                   ) : hud.activePrompt.kind === 'military_armory_shop' ? (
                     <Store className="w-3.5 h-3.5 text-[#fdba74]" />
                   ) : hud.activePrompt.kind === 'military_training_yard' ||

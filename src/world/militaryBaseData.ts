@@ -1,15 +1,23 @@
 import {
+  MilitaryArmoryHoldings,
+  MilitaryArmoryOrganization,
   MilitaryBaseSaveState,
   MilitaryBuildingHealthState,
   MilitaryBuildingId,
+  MilitaryConsumptionStats,
   MilitaryDefenseSystemId,
   MilitaryDefenseSystemSpec,
   MilitaryDepotInventory,
   MilitaryEventLogEntry,
+  MilitaryFacilityId,
+  MilitaryFacilityState,
   MilitaryGearId,
   MilitaryGearSpec,
+  MilitaryIncomingThreat,
   MilitaryMissileId,
   MilitaryMissileSpec,
+  MilitaryMissionResultEntry,
+  MilitaryMissionType,
   MilitaryPostId,
   MilitaryRank,
   MilitaryShadowAssignment,
@@ -55,6 +63,12 @@ export const MILITARY_COMMAND_ROOM_POS = {
   maxX: 64.5,
   minZ: 76.5,
   maxZ: 99.5,
+} as const;
+
+export const MILITARY_MISSILE_DESK_POS = {
+  x: 55.2,
+  y: 0.25,
+  z: 95.5,
 } as const;
 
 export const MILITARY_ARMORY_TERMINAL_POS = {
@@ -204,6 +218,7 @@ export const MILITARY_MISSILES_CATALOG: Record<MilitaryMissileId, MilitaryMissil
     descriptionAr: 'صاروخ أرض-أرض سريع لضرب التجمعات المعادية والمدن المستهدفة.',
     category: 'offensive',
     price: 600,
+    launchCost: 80,
     damage: 950,
     blastRadius: 11,
     warheads: 1,
@@ -216,6 +231,7 @@ export const MILITARY_MISSILES_CATALOG: Record<MilitaryMissileId, MilitaryMissil
     descriptionAr: 'رأس حربي خارق يدمر الأسوار والتحصينات ويهز المباني بقوة.',
     category: 'offensive',
     price: 1450,
+    launchCost: 180,
     damage: 2400,
     blastRadius: 15,
     warheads: 1,
@@ -225,9 +241,10 @@ export const MILITARY_MISSILES_CATALOG: Record<MilitaryMissileId, MilitaryMissil
   'iron-interceptor': {
     id: 'iron-interceptor',
     nameAr: 'صاروخ الاعتراض الجوي (القبة الحديدية)',
-    descriptionAr: 'مخصص للدفاع التلقائي وإسقاط قذائف ومغيري الحدود فوراً.',
+    descriptionAr: 'مخصص للدفاع اليدوي من مكتب القذائف وإسقاط التهديدات والمغيرين فوراً.',
     category: 'interceptor',
     price: 420,
+    launchCost: 60,
     damage: 780,
     blastRadius: 9.5,
     warheads: 1,
@@ -240,6 +257,7 @@ export const MILITARY_MISSILES_CATALOG: Record<MilitaryMissileId, MilitaryMissil
     descriptionAr: 'إطلاق ثلاثي متزامن يشعل منطقة واسعة بموجات نارية متتابعة.',
     category: 'offensive',
     price: 2600,
+    launchCost: 320,
     damage: 1450,
     blastRadius: 12,
     warheads: 3,
@@ -252,6 +270,7 @@ export const MILITARY_MISSILES_CATALOG: Record<MilitaryMissileId, MilitaryMissil
     descriptionAr: 'أقوى قذيفة خيالية بموجة صدمة سينمائية ساحقة ودمار شامل للهدف.',
     category: 'orbital',
     price: 5200,
+    launchCost: 650,
     damage: 6200,
     blastRadius: 22,
     warheads: 1,
@@ -392,6 +411,182 @@ export const DEFAULT_MILITARY_TARGETS: ReadonlyArray<{
   },
 ];
 
+export interface MilitaryMissionSpec {
+  id: MilitaryMissionType;
+  nameAr: string;
+  descriptionAr: string;
+  durationSec: number;
+  baseCoinsReward: number;
+  baseXpReward: number;
+  riskLevelAr: string;
+  casualtyRisk: number; // 0..1
+}
+
+export const MILITARY_MISSIONS_CATALOG: Record<MilitaryMissionType, MilitaryMissionSpec> = {
+  city_patrol: {
+    id: 'city_patrol',
+    nameAr: 'تأمين أحياء RAW CITY',
+    descriptionAr: 'دورية حماية للشوارع والأسواق والمواطنين مع عائد أمني مضمون.',
+    durationSec: 22,
+    baseCoinsReward: 260,
+    baseXpReward: 75,
+    riskLevelAr: 'منخفض',
+    casualtyRisk: 0.04,
+  },
+  border_defense: {
+    id: 'border_defense',
+    nameAr: 'حماية البوابات والأسوار',
+    descriptionAr: 'صد المغيرين وحراسة البوابات العشوائية ومحيط القاعدة.',
+    durationSec: 28,
+    baseCoinsReward: 390,
+    baseXpReward: 115,
+    riskLevelAr: 'متوسط',
+    casualtyRisk: 0.1,
+  },
+  war_siege: {
+    id: 'war_siege',
+    nameAr: 'حرب حصار CITY CONQUEST',
+    descriptionAr: 'دعم حربي مباشر لمعركة المملكة وإضعاف دفاعات الملك وتحصيناته.',
+    durationSec: 36,
+    baseCoinsReward: 680,
+    baseXpReward: 190,
+    riskLevelAr: 'مرتفع',
+    casualtyRisk: 0.18,
+  },
+  enemy_raid: {
+    id: 'enemy_raid',
+    nameAr: 'غارة ميدانية على معقل معادٍ',
+    descriptionAr: 'اقتحام المنطقة المعادية المختارة لتحقيق غنائم كبيرة مع خطر فقدان عتاد.',
+    durationSec: 42,
+    baseCoinsReward: 950,
+    baseXpReward: 260,
+    riskLevelAr: 'حرج',
+    casualtyRisk: 0.25,
+  },
+};
+
+export const MILITARY_ARMORY_DRAWER_SPECS = [
+  {
+    id: 'drawer-weapons',
+    titleAr: 'خزانة الأسلحة الفردية والثقيلة',
+    subtitleAr: 'درج 01 · البنادق والمدافع ورماح البلازما',
+    kind: 'weapon' as const,
+    x: 27.0,
+    z: 101.6,
+    accentColor: '#38bdf8',
+  },
+  {
+    id: 'drawer-gear',
+    titleAr: 'خزانة الدروع والتجهيزات القتالية',
+    subtitleAr: 'درج 02 · الدروع الواقية وهياكل تايتان',
+    kind: 'gear' as const,
+    x: 31.0,
+    z: 101.6,
+    accentColor: '#10b981',
+  },
+  {
+    id: 'drawer-missiles',
+    titleAr: 'مستودع القذائف والرؤوس الحربية',
+    subtitleAr: 'درج 03 · الصواريخ التكتيكية والاعتراضية والمدارية',
+    kind: 'missile' as const,
+    x: 35.0,
+    z: 101.6,
+    accentColor: '#f97316',
+  },
+  {
+    id: 'drawer-defenses',
+    titleAr: 'رف منظومات الدفاع والحماية',
+    subtitleAr: 'درج 04 · شحنات الأبراج والشبكة الواقية',
+    kind: 'defense' as const,
+    x: 39.0,
+    z: 101.6,
+    accentColor: '#a855f7',
+  },
+] as const;
+
+export const DEFAULT_MILITARY_FACILITIES: ReadonlyArray<MilitaryFacilityState> = [
+  {
+    id: 'radar-array',
+    nameAr: 'مركز الرادار والحرب الإلكترونية',
+    descriptionAr: 'يرفع دقة الضربات الصاروخية +12% لكل مستوى ويزيد مدى الرصد المبكر.',
+    level: 0,
+    maxLevel: 5,
+    staffCount: 2,
+    maxStaff: 6,
+    salaryPerStaff: 65,
+    operatingCost: 80,
+    active: true,
+    buildCost: 1400,
+    upgradeBaseCost: 1200,
+    x: 42.5,
+    z: 75.5,
+  },
+  {
+    id: 'field-hospital',
+    nameAr: 'المستشفى الميداني ومركز الإخلاء',
+    descriptionAr: 'يعالج الجنود والمصابين تلقائياً ويحمي السكان أثناء الإخلاء.',
+    level: 0,
+    maxLevel: 5,
+    staffCount: 3,
+    maxStaff: 8,
+    salaryPerStaff: 70,
+    operatingCost: 95,
+    active: true,
+    buildCost: 1800,
+    upgradeBaseCost: 1450,
+    x: 41.0,
+    z: 92.0,
+  },
+  {
+    id: 'munitions-workshop',
+    nameAr: 'ورشة الصيانة الهندسية والذخيرة',
+    descriptionAr: 'يخفض تكلفة إصلاح المباني 10% لكل مستوى ويزود الدفاعات بشحنات صيانة.',
+    level: 0,
+    maxLevel: 5,
+    staffCount: 3,
+    maxStaff: 8,
+    salaryPerStaff: 75,
+    operatingCost: 110,
+    active: true,
+    buildCost: 2200,
+    upgradeBaseCost: 1650,
+    x: 44.0,
+    z: 108.0,
+  },
+  {
+    id: 'drone-helipad',
+    nameAr: 'مهبط الدعم الجوي والمسيّرات',
+    descriptionAr: 'يدعم مهام المجندين والحروب ويرفع الغنائم القتالية +18% لكل مستوى.',
+    level: 0,
+    maxLevel: 5,
+    staffCount: 2,
+    maxStaff: 6,
+    salaryPerStaff: 85,
+    operatingCost: 130,
+    active: true,
+    buildCost: 2600,
+    upgradeBaseCost: 1900,
+    x: 33.0,
+    z: 92.0,
+  },
+  {
+    id: 'bunker-shelter',
+    nameAr: 'مخبأ الطوارئ المحصن للمدنيين',
+    descriptionAr: 'يمتص أضرار القصف عن المباني والسكان ويوفر ملاذاً آمناً فورياً.',
+    level: 0,
+    maxLevel: 5,
+    staffCount: 2,
+    maxStaff: 6,
+    salaryPerStaff: 55,
+    operatingCost: 65,
+    active: true,
+    buildCost: 1600,
+    upgradeBaseCost: 1300,
+    x: 24.0,
+    z: 94.0,
+  },
+];
+
 export function createDefaultDepotInventory(): MilitaryDepotInventory {
   return {
     weapons: {
@@ -418,6 +613,59 @@ export function createDefaultDepotInventory(): MilitaryDepotInventory {
       'aegis-shield-grid': 6,
     },
   };
+}
+
+export function createDefaultHoldings(): MilitaryArmoryHoldings {
+  return {
+    weapons: {
+      'carbine-mk1': 0,
+      'pulse-rifle': 0,
+      'heavy-railgun': 0,
+      'plasma-lance': 0,
+    },
+    gear: {
+      'kevlar-vest': 0,
+      'tactical-rig': 0,
+      'titan-exo': 0,
+    },
+    missiles: {
+      'viper-tac': 0,
+      'bunker-buster': 0,
+      'iron-interceptor': 0,
+      'plasma-swarm': 0,
+      'astral-orbital': 0,
+    },
+    defenses: {
+      'auto-turret-mk1': 0,
+      'sam-interceptor': 0,
+      'aegis-shield-grid': 0,
+    },
+  };
+}
+
+export function createDefaultArmoryOrganization(): MilitaryArmoryOrganization {
+  return {
+    weaponsOrder: ['carbine-mk1', 'pulse-rifle', 'heavy-railgun', 'plasma-lance'],
+    gearOrder: ['kevlar-vest', 'tactical-rig', 'titan-exo'],
+    missilesOrder: ['viper-tac', 'bunker-buster', 'iron-interceptor', 'plasma-swarm', 'astral-orbital'],
+    defensesOrder: ['auto-turret-mk1', 'sam-interceptor', 'aegis-shield-grid'],
+    pinnedDrawerId: null,
+  };
+}
+
+export function createDefaultConsumptionStats(): MilitaryConsumptionStats {
+  return {
+    missilesFired: 0,
+    defenseChargesUsed: 0,
+    weaponsIssued: 1,
+    gearIssued: 1,
+    weaponsLostInAction: 0,
+    gearLostInAction: 0,
+  };
+}
+
+export function createDefaultFacilities(): MilitaryFacilityState[] {
+  return DEFAULT_MILITARY_FACILITIES.map((f) => ({ ...f }));
 }
 
 export function createDefaultMilitaryBuildings(): MilitaryBuildingHealthState[] {
@@ -473,30 +721,51 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
     enlistedAtMs: nowMs,
     lastTrainedAtMs: nowMs,
     alive: true,
+    activeMission: null,
+    missionTargetId: null,
+    missionStartedAtMs: 0,
+    missionEndsAtMs: 0,
+    missionLastReportAr: null,
   };
 
   return {
     baseLevel: 1,
     gateLocked: false,
     autoDefenseEnabled: true,
-    autoInterceptMissiles: true,
+    autoInterceptMissiles: false, // STRICTLY MANUAL MISSILE CONTROL
     trainingDrillLevel: 1,
     alarmActive: false,
     alarmReasonAr: null,
     alarmExpiresAtMs: 0,
     evacuationActive: false,
+    evacuatedCitizensCount: 0,
+    fictionalInjuredCitizens: 0,
     lastSimulationAtMs: nowMs,
+    lastPayrollAtMs: nowMs,
+    militaryBudgetCoins: 5000,
     totalSpentCoins: 0,
+    totalSalariesPaid: 0,
+    totalMaintenancePaid: 0,
+    totalPurchasesCount: 0,
     totalMissilesFired: 0,
     totalEnemiesNeutralized: 0,
     totalSoldiersLost: 0,
     totalGearLostValue: 0,
+    militarySfxVolume: 0.85,
+    militarySfxMuted: false,
     depot: createDefaultDepotInventory(),
+    playerHoldings: createDefaultHoldings(),
+    armoryOrder: createDefaultArmoryOrganization(),
+    consumption: createDefaultConsumptionStats(),
+    facilities: createDefaultFacilities(),
     soldiers: [initialSoldier],
     shadowAssignments: [],
     buildings: createDefaultMilitaryBuildings(),
     targets: createDefaultMilitaryTargets(),
+    incomingThreats: [],
+    missionResults: [],
     selectedTargetId: 'frontier-raiders',
+    selectedCityZoneId: 'city-al-yasmin',
     selectedMissileId: 'viper-tac',
     eventSeq: 2,
     logs: [
@@ -507,10 +776,26 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
         clockLabel: '00:00',
         category: 'equip',
         titleAr: 'تأسيس القاعدة العسكرية',
-        detailAr: 'تم تجهيز المستودع الابتدائي وغرفة القيادة وتمركز الرائد طارق عند البوابة.',
+        detailAr: 'تم تجهيز المستودع ومكتب القذائف اليدوي وغرفة القيادة وتمركز الرائد طارق عند البوابة.',
       },
     ],
   };
+}
+
+function normalizeOrderArray<T extends string>(raw: unknown, defaults: readonly T[]): T[] {
+  const validSet = new Set<string>(defaults);
+  const out: T[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && validSet.has(item) && !out.includes(item as T)) {
+        out.push(item as T);
+      }
+    }
+  }
+  for (const def of defaults) {
+    if (!out.includes(def)) out.push(def);
+  }
+  return out;
 }
 
 export function normalizeMilitaryBaseState(
@@ -523,35 +808,77 @@ export function normalizeMilitaryBaseState(
   const num = (val: unknown, fallback: number, min = 0, max = 1e12) =>
     typeof val === 'number' && Number.isFinite(val) ? Math.max(min, Math.min(max, val)) : fallback;
 
-  const rawDepot = (raw.depot && typeof raw.depot === 'object' ? raw.depot : {}) as Partial<MilitaryDepotInventory>;
-  const depot: MilitaryDepotInventory = {
+  const normalizeStockBlock = (src: Partial<MilitaryDepotInventory> | undefined, fallback: MilitaryDepotInventory): MilitaryDepotInventory => ({
     weapons: {
-      'carbine-mk1': Math.floor(num(rawDepot.weapons?.['carbine-mk1'], base.depot.weapons['carbine-mk1'], 0, 9999)),
-      'pulse-rifle': Math.floor(num(rawDepot.weapons?.['pulse-rifle'], base.depot.weapons['pulse-rifle'], 0, 9999)),
-      'heavy-railgun': Math.floor(num(rawDepot.weapons?.['heavy-railgun'], base.depot.weapons['heavy-railgun'], 0, 9999)),
-      'plasma-lance': Math.floor(num(rawDepot.weapons?.['plasma-lance'], base.depot.weapons['plasma-lance'], 0, 9999)),
+      'carbine-mk1': Math.floor(num(src?.weapons?.['carbine-mk1'], fallback.weapons['carbine-mk1'], 0, 9999)),
+      'pulse-rifle': Math.floor(num(src?.weapons?.['pulse-rifle'], fallback.weapons['pulse-rifle'], 0, 9999)),
+      'heavy-railgun': Math.floor(num(src?.weapons?.['heavy-railgun'], fallback.weapons['heavy-railgun'], 0, 9999)),
+      'plasma-lance': Math.floor(num(src?.weapons?.['plasma-lance'], fallback.weapons['plasma-lance'], 0, 9999)),
     },
     gear: {
-      'kevlar-vest': Math.floor(num(rawDepot.gear?.['kevlar-vest'], base.depot.gear['kevlar-vest'], 0, 9999)),
-      'tactical-rig': Math.floor(num(rawDepot.gear?.['tactical-rig'], base.depot.gear['tactical-rig'], 0, 9999)),
-      'titan-exo': Math.floor(num(rawDepot.gear?.['titan-exo'], base.depot.gear['titan-exo'], 0, 9999)),
+      'kevlar-vest': Math.floor(num(src?.gear?.['kevlar-vest'], fallback.gear['kevlar-vest'], 0, 9999)),
+      'tactical-rig': Math.floor(num(src?.gear?.['tactical-rig'], fallback.gear['tactical-rig'], 0, 9999)),
+      'titan-exo': Math.floor(num(src?.gear?.['titan-exo'], fallback.gear['titan-exo'], 0, 9999)),
     },
     missiles: {
-      'viper-tac': Math.floor(num(rawDepot.missiles?.['viper-tac'], base.depot.missiles['viper-tac'], 0, 9999)),
-      'bunker-buster': Math.floor(num(rawDepot.missiles?.['bunker-buster'], base.depot.missiles['bunker-buster'], 0, 9999)),
-      'iron-interceptor': Math.floor(num(rawDepot.missiles?.['iron-interceptor'], base.depot.missiles['iron-interceptor'], 0, 9999)),
-      'plasma-swarm': Math.floor(num(rawDepot.missiles?.['plasma-swarm'], base.depot.missiles['plasma-swarm'], 0, 9999)),
-      'astral-orbital': Math.floor(num(rawDepot.missiles?.['astral-orbital'], base.depot.missiles['astral-orbital'], 0, 9999)),
+      'viper-tac': Math.floor(num(src?.missiles?.['viper-tac'], fallback.missiles['viper-tac'], 0, 9999)),
+      'bunker-buster': Math.floor(num(src?.missiles?.['bunker-buster'], fallback.missiles['bunker-buster'], 0, 9999)),
+      'iron-interceptor': Math.floor(num(src?.missiles?.['iron-interceptor'], fallback.missiles['iron-interceptor'], 0, 9999)),
+      'plasma-swarm': Math.floor(num(src?.missiles?.['plasma-swarm'], fallback.missiles['plasma-swarm'], 0, 9999)),
+      'astral-orbital': Math.floor(num(src?.missiles?.['astral-orbital'], fallback.missiles['astral-orbital'], 0, 9999)),
     },
     defenses: {
-      'auto-turret-mk1': Math.floor(num(rawDepot.defenses?.['auto-turret-mk1'], base.depot.defenses['auto-turret-mk1'], 0, 9999)),
-      'sam-interceptor': Math.floor(num(rawDepot.defenses?.['sam-interceptor'], base.depot.defenses['sam-interceptor'], 0, 9999)),
-      'aegis-shield-grid': Math.floor(num(rawDepot.defenses?.['aegis-shield-grid'], base.depot.defenses['aegis-shield-grid'], 0, 9999)),
+      'auto-turret-mk1': Math.floor(num(src?.defenses?.['auto-turret-mk1'], fallback.defenses['auto-turret-mk1'], 0, 9999)),
+      'sam-interceptor': Math.floor(num(src?.defenses?.['sam-interceptor'], fallback.defenses['sam-interceptor'], 0, 9999)),
+      'aegis-shield-grid': Math.floor(num(src?.defenses?.['aegis-shield-grid'], fallback.defenses['aegis-shield-grid'], 0, 9999)),
     },
+  });
+
+  const depot = normalizeStockBlock(
+    raw.depot && typeof raw.depot === 'object' ? raw.depot : undefined,
+    base.depot,
+  );
+  const playerHoldings = normalizeStockBlock(
+    raw.playerHoldings && typeof raw.playerHoldings === 'object' ? raw.playerHoldings : undefined,
+    base.playerHoldings,
+  );
+
+  const defOrder = createDefaultArmoryOrganization();
+  const rawOrd = (raw.armoryOrder && typeof raw.armoryOrder === 'object' ? raw.armoryOrder : {}) as Partial<MilitaryArmoryOrganization>;
+  const armoryOrder: MilitaryArmoryOrganization = {
+    weaponsOrder: normalizeOrderArray(rawOrd.weaponsOrder, defOrder.weaponsOrder),
+    gearOrder: normalizeOrderArray(rawOrd.gearOrder, defOrder.gearOrder),
+    missilesOrder: normalizeOrderArray(rawOrd.missilesOrder, defOrder.missilesOrder),
+    defensesOrder: normalizeOrderArray(rawOrd.defensesOrder, defOrder.defensesOrder),
+    pinnedDrawerId: typeof rawOrd.pinnedDrawerId === 'string' ? rawOrd.pinnedDrawerId.slice(0, 48) : null,
   };
+
+  const rawCons = (raw.consumption && typeof raw.consumption === 'object' ? raw.consumption : {}) as Partial<MilitaryConsumptionStats>;
+  const consumption: MilitaryConsumptionStats = {
+    missilesFired: Math.floor(num(rawCons.missilesFired, num(raw.totalMissilesFired, 0), 0, 1e8)),
+    defenseChargesUsed: Math.floor(num(rawCons.defenseChargesUsed, 0, 0, 1e8)),
+    weaponsIssued: Math.floor(num(rawCons.weaponsIssued, 1, 0, 1e8)),
+    gearIssued: Math.floor(num(rawCons.gearIssued, 1, 0, 1e8)),
+    weaponsLostInAction: Math.floor(num(rawCons.weaponsLostInAction, num(raw.totalSoldiersLost, 0), 0, 1e8)),
+    gearLostInAction: Math.floor(num(rawCons.gearLostInAction, num(raw.totalSoldiersLost, 0), 0, 1e8)),
+  };
+
+  const rawFacilities = Array.isArray(raw.facilities) ? raw.facilities : [];
+  const facilities: MilitaryFacilityState[] = DEFAULT_MILITARY_FACILITIES.map((def) => {
+    const found = rawFacilities.find((f) => f && f.id === def.id);
+    if (!found) return { ...def };
+    return {
+      ...def,
+      level: Math.floor(num(found.level, 0, 0, def.maxLevel)),
+      staffCount: Math.floor(num(found.staffCount, def.staffCount, 0, def.maxStaff)),
+      active: found.active !== false,
+    };
+  });
 
   const validPost = (p: unknown): p is MilitaryPostId =>
     typeof p === 'string' && p in MILITARY_POST_ANCHORS;
+  const validMission = (m: unknown): m is MilitaryMissionType =>
+    typeof m === 'string' && m in MILITARY_MISSIONS_CATALOG;
 
   const soldiers: MilitarySoldierState[] = Array.isArray(raw.soldiers)
     ? raw.soldiers
@@ -568,6 +895,7 @@ export function normalizeMilitaryBaseState(
           const gearSpec = MILITARY_GEAR_CATALOG[gearId];
           const expectedMaxHp = 180 + gearSpec.hpBonus + rankSpec.hpBonus + (lvl - 1) * 28;
           const maxHp = Math.max(120, Math.floor(num(s.maxHp, expectedMaxHp, 100, 100000)));
+          const alive = s.alive !== false && num(s.hp, maxHp, 0, maxHp) > 0;
           return {
             id: s.id.slice(0, 64),
             recruitedCitizenId: typeof s.recruitedCitizenId === 'string' ? s.recruitedCitizenId.slice(0, 64) : '',
@@ -585,7 +913,16 @@ export function normalizeMilitaryBaseState(
             missionsCount: Math.floor(num(s.missionsCount, 0, 0, 1e6)),
             enlistedAtMs: Math.floor(num(s.enlistedAtMs, now, 0)),
             lastTrainedAtMs: Math.floor(num(s.lastTrainedAtMs, now, 0)),
-            alive: s.alive !== false && num(s.hp, maxHp, 0, maxHp) > 0,
+            alive,
+            activeMission: alive && validMission(s.activeMission) ? s.activeMission : null,
+            missionTargetId:
+              s.missionTargetId && DEFAULT_MILITARY_TARGETS.some((t) => t.id === s.missionTargetId)
+                ? s.missionTargetId
+                : null,
+            missionStartedAtMs: Math.floor(num(s.missionStartedAtMs, 0, 0)),
+            missionEndsAtMs: Math.floor(num(s.missionEndsAtMs, 0, 0)),
+            missionLastReportAr:
+              typeof s.missionLastReportAr === 'string' ? s.missionLastReportAr.slice(0, 160) : null,
           };
         })
     : base.soldiers;
@@ -634,6 +971,48 @@ export function normalizeMilitaryBaseState(
     };
   });
 
+  const incomingThreats: MilitaryIncomingThreat[] = Array.isArray(raw.incomingThreats)
+    ? raw.incomingThreats
+        .filter((th): th is MilitaryIncomingThreat => Boolean(th && typeof th === 'object' && typeof th.id === 'string'))
+        .slice(-8)
+        .map((th) => ({
+          id: th.id.slice(0, 48),
+          sourceNameAr: typeof th.sourceNameAr === 'string' ? th.sourceNameAr.slice(0, 80) : 'هجوم معادٍ',
+          targetBuildingId: buildings.some((b) => b.id === th.targetBuildingId)
+            ? th.targetBuildingId
+            : 'base-perimeter-walls',
+          targetNameAr: typeof th.targetNameAr === 'string' ? th.targetNameAr.slice(0, 80) : 'القاعدة',
+          rawDamage: Math.floor(num(th.rawDamage, 650, 0, 50000)),
+          detectedAtMs: Math.floor(num(th.detectedAtMs, now, 0)),
+          impactAtMs: Math.floor(num(th.impactAtMs, now + 15000, 0)),
+          intercepted: Boolean(th.intercepted),
+        }))
+    : [];
+
+  const missionResults: MilitaryMissionResultEntry[] = Array.isArray(raw.missionResults)
+    ? raw.missionResults
+        .filter((mr): mr is MilitaryMissionResultEntry => Boolean(mr && typeof mr === 'object' && typeof mr.id === 'string'))
+        .slice(-20)
+        .map((mr) => ({
+          id: mr.id.slice(0, 64),
+          missionType: validMission(mr.missionType) ? mr.missionType : 'city_patrol',
+          missionTitleAr: typeof mr.missionTitleAr === 'string' ? mr.missionTitleAr.slice(0, 80) : 'مهمة عسكرية',
+          squadNamesAr: Array.isArray(mr.squadNamesAr)
+            ? mr.squadNamesAr.filter((n): n is string => typeof n === 'string').slice(0, 12)
+            : [],
+          outcome: mr.outcome === 'victory' || mr.outcome === 'loss' ? mr.outcome : 'partial',
+          summaryAr: typeof mr.summaryAr === 'string' ? mr.summaryAr.slice(0, 200) : '',
+          coinsEarned: Math.floor(num(mr.coinsEarned, 0, 0, 1e7)),
+          xpEarned: Math.floor(num(mr.xpEarned, 0, 0, 1e7)),
+          enemiesDefeated: Math.floor(num(mr.enemiesDefeated, 0, 0, 1e5)),
+          casualtiesCount: Math.floor(num(mr.casualtiesCount, 0, 0, 100)),
+          gearLostAr: Array.isArray(mr.gearLostAr)
+            ? mr.gearLostAr.filter((n): n is string => typeof n === 'string').slice(0, 12)
+            : [],
+          timestampMs: Math.floor(num(mr.timestampMs, now, 0)),
+        }))
+    : [];
+
   const logs: MilitaryEventLogEntry[] = Array.isArray(raw.logs)
     ? raw.logs
         .filter((l): l is MilitaryEventLogEntry => Boolean(l && typeof l === 'object' && typeof l.id === 'string'))
@@ -653,33 +1032,55 @@ export function normalizeMilitaryBaseState(
     raw.selectedTargetId && targets.some((t) => t.id === raw.selectedTargetId)
       ? raw.selectedTargetId
       : base.selectedTargetId;
+  const selectedCityZoneId: MilitaryBuildingId =
+    raw.selectedCityZoneId && buildings.some((b) => b.id === raw.selectedCityZoneId)
+      ? raw.selectedCityZoneId
+      : base.selectedCityZoneId;
   const selectedMissileId: MilitaryMissileId =
     raw.selectedMissileId && raw.selectedMissileId in MILITARY_MISSILES_CATALOG
       ? raw.selectedMissileId
       : base.selectedMissileId;
 
+  const facilityBonusLvl = facilities.reduce((acc, f) => acc + (f.level > 0 ? 1 : 0), 0);
+
   return {
-    baseLevel: Math.floor(num(raw.baseLevel, 1, 1, 10)),
+    baseLevel: Math.max(Math.floor(num(raw.baseLevel, 1, 1, 15)), 1 + facilityBonusLvl),
     gateLocked: Boolean(raw.gateLocked),
     autoDefenseEnabled: raw.autoDefenseEnabled !== false,
-    autoInterceptMissiles: raw.autoInterceptMissiles !== false,
+    autoInterceptMissiles: false, // STRICTLY MANUAL: auto-missile use is disabled
     trainingDrillLevel: Math.floor(num(raw.trainingDrillLevel, 1, 1, 10)),
     alarmActive: Boolean(raw.alarmActive) && num(raw.alarmExpiresAtMs, 0) > now,
     alarmReasonAr: typeof raw.alarmReasonAr === 'string' ? raw.alarmReasonAr.slice(0, 120) : null,
     alarmExpiresAtMs: Math.floor(num(raw.alarmExpiresAtMs, 0, 0)),
     evacuationActive: Boolean(raw.evacuationActive) && num(raw.alarmExpiresAtMs, 0) > now,
+    evacuatedCitizensCount: Math.floor(num(raw.evacuatedCitizensCount, 0, 0, 5000)),
+    fictionalInjuredCitizens: Math.floor(num(raw.fictionalInjuredCitizens, 0, 0, 5000)),
     lastSimulationAtMs: Math.floor(num(raw.lastSimulationAtMs, now, 0)),
+    lastPayrollAtMs: Math.floor(num(raw.lastPayrollAtMs, now, 0)),
+    militaryBudgetCoins: Math.floor(num(raw.militaryBudgetCoins, 5000, 0, 1e10)),
     totalSpentCoins: Math.floor(num(raw.totalSpentCoins, 0, 0)),
+    totalSalariesPaid: Math.floor(num(raw.totalSalariesPaid, 0, 0)),
+    totalMaintenancePaid: Math.floor(num(raw.totalMaintenancePaid, 0, 0)),
+    totalPurchasesCount: Math.floor(num(raw.totalPurchasesCount, 0, 0)),
     totalMissilesFired: Math.floor(num(raw.totalMissilesFired, 0, 0)),
     totalEnemiesNeutralized: Math.floor(num(raw.totalEnemiesNeutralized, 0, 0)),
     totalSoldiersLost: Math.floor(num(raw.totalSoldiersLost, 0, 0)),
     totalGearLostValue: Math.floor(num(raw.totalGearLostValue, 0, 0)),
+    militarySfxVolume: num(raw.militarySfxVolume, 0.85, 0, 1),
+    militarySfxMuted: Boolean(raw.militarySfxMuted),
     depot,
+    playerHoldings,
+    armoryOrder,
+    consumption,
+    facilities,
     soldiers,
     shadowAssignments,
     buildings,
     targets,
+    incomingThreats,
+    missionResults,
     selectedTargetId,
+    selectedCityZoneId,
     selectedMissileId,
     eventSeq: Math.floor(num(raw.eventSeq, logs.length + 1, 1, 1e9)),
     logs,

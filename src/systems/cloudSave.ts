@@ -351,6 +351,9 @@ function boundMilitaryBase(raw: MilitaryBaseSaveState | undefined): Record<strin
     shadowAssignments: (base.shadowAssignments ?? []).slice(0, 20),
     buildings: (base.buildings ?? []).slice(0, 12),
     targets: (base.targets ?? []).slice(0, 10),
+    facilities: (base.facilities ?? []).slice(0, 5),
+    missionResults: (base.missionResults ?? []).slice(-20),
+    incomingThreats: (base.incomingThreats ?? []).slice(0, 8),
     logs: (base.logs ?? []).slice(-45),
   };
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
@@ -606,6 +609,7 @@ export function computeSaveContentFingerprint(save: SaveData): string {
   if (rg.__militaryBase && typeof rg.__militaryBase === 'object') {
     const mb = { ...(rg.__militaryBase as Record<string, unknown>) };
     mb.lastSimulationAtMs = 0;
+    mb.lastTrainedAtMs = 0;
     if (Array.isArray(mb.soldiers)) {
       mb.soldiers = (mb.soldiers as Array<Record<string, unknown>>).map((s) => ({
         id: s.id,
@@ -617,6 +621,8 @@ export function computeSaveContentFingerprint(save: SaveData): string {
         gearId: s.gearId,
         post: s.post,
         alive: s.alive,
+        missionStatus: s.missionStatus,
+        missionType: s.missionType,
       }));
     }
     rg.__militaryBase = mb;

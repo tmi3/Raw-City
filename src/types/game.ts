@@ -971,6 +971,7 @@ export interface MilitaryMissileSpec {
   descriptionAr: string;
   category: 'offensive' | 'interceptor' | 'orbital';
   price: number;
+  launchCost: number;
   damage: number;
   blastRadius: number;
   warheads: number;
@@ -995,6 +996,12 @@ export interface MilitaryDepotInventory {
   defenses: Record<MilitaryDefenseSystemId, number>;
 }
 
+export type MilitaryMissionType =
+  | 'city_patrol'
+  | 'war_siege'
+  | 'enemy_raid'
+  | 'border_defense';
+
 export interface MilitarySoldierState {
   id: string;
   recruitedCitizenId: string;
@@ -1013,6 +1020,11 @@ export interface MilitarySoldierState {
   enlistedAtMs: number;
   lastTrainedAtMs: number;
   alive: boolean;
+  activeMission: MilitaryMissionType | null;
+  missionTargetId: MilitaryTargetRegionId | null;
+  missionStartedAtMs: number;
+  missionEndsAtMs: number;
+  missionLastReportAr?: string | null;
 }
 
 export interface MilitaryShadowAssignment {
@@ -1052,6 +1064,80 @@ export interface MilitaryTargetRegionState {
   neutralizedUntilMs: number;
 }
 
+export type MilitaryFacilityId =
+  | 'radar-array'
+  | 'field-hospital'
+  | 'munitions-workshop'
+  | 'drone-helipad'
+  | 'bunker-shelter';
+
+export interface MilitaryFacilityState {
+  id: MilitaryFacilityId;
+  nameAr: string;
+  descriptionAr: string;
+  level: number; // 0 = not built yet, 1..5 = built & upgraded
+  maxLevel: number;
+  staffCount: number;
+  maxStaff: number;
+  salaryPerStaff: number;
+  operatingCost: number;
+  active: boolean;
+  buildCost: number;
+  upgradeBaseCost: number;
+  x: number;
+  z: number;
+}
+
+export interface MilitaryMissionResultEntry {
+  id: string;
+  missionType: MilitaryMissionType;
+  missionTitleAr: string;
+  squadNamesAr: string[];
+  outcome: 'victory' | 'partial' | 'loss';
+  summaryAr: string;
+  coinsEarned: number;
+  xpEarned: number;
+  enemiesDefeated: number;
+  casualtiesCount: number;
+  gearLostAr: string[];
+  timestampMs: number;
+}
+
+export interface MilitaryArmoryHoldings {
+  weapons: Record<MilitaryWeaponId, number>;
+  gear: Record<MilitaryGearId, number>;
+  missiles: Record<MilitaryMissileId, number>;
+  defenses: Record<MilitaryDefenseSystemId, number>;
+}
+
+export interface MilitaryArmoryOrganization {
+  weaponsOrder: MilitaryWeaponId[];
+  gearOrder: MilitaryGearId[];
+  missilesOrder: MilitaryMissileId[];
+  defensesOrder: MilitaryDefenseSystemId[];
+  pinnedDrawerId: string | null;
+}
+
+export interface MilitaryConsumptionStats {
+  missilesFired: number;
+  defenseChargesUsed: number;
+  weaponsIssued: number;
+  gearIssued: number;
+  weaponsLostInAction: number;
+  gearLostInAction: number;
+}
+
+export interface MilitaryIncomingThreat {
+  id: string;
+  sourceNameAr: string;
+  targetBuildingId: MilitaryBuildingId;
+  targetNameAr: string;
+  rawDamage: number;
+  detectedAtMs: number;
+  impactAtMs: number;
+  intercepted: boolean;
+}
+
 export type MilitaryLogCategory =
   | 'recruit'
   | 'rank'
@@ -1063,7 +1149,10 @@ export type MilitaryLogCategory =
   | 'building_damage'
   | 'alarm'
   | 'shadow'
-  | 'repair';
+  | 'repair'
+  | 'mission'
+  | 'facility'
+  | 'armory';
 
 export interface MilitaryEventLogEntry {
   id: string;
@@ -1085,18 +1174,34 @@ export interface MilitaryBaseSaveState {
   alarmReasonAr: string | null;
   alarmExpiresAtMs: number;
   evacuationActive: boolean;
+  evacuatedCitizensCount: number;
+  fictionalInjuredCitizens: number;
   lastSimulationAtMs: number;
+  lastPayrollAtMs: number;
+  militaryBudgetCoins: number;
   totalSpentCoins: number;
+  totalSalariesPaid: number;
+  totalMaintenancePaid: number;
+  totalPurchasesCount: number;
   totalMissilesFired: number;
   totalEnemiesNeutralized: number;
   totalSoldiersLost: number;
   totalGearLostValue: number;
+  militarySfxVolume: number;
+  militarySfxMuted: boolean;
   depot: MilitaryDepotInventory;
+  playerHoldings: MilitaryArmoryHoldings;
+  armoryOrder: MilitaryArmoryOrganization;
+  consumption: MilitaryConsumptionStats;
+  facilities: MilitaryFacilityState[];
   soldiers: MilitarySoldierState[];
   shadowAssignments: MilitaryShadowAssignment[];
   buildings: MilitaryBuildingHealthState[];
   targets: MilitaryTargetRegionState[];
+  incomingThreats: MilitaryIncomingThreat[];
+  missionResults: MilitaryMissionResultEntry[];
   selectedTargetId: MilitaryTargetRegionId;
+  selectedCityZoneId: MilitaryBuildingId;
   selectedMissileId: MilitaryMissileId;
   eventSeq: number;
   logs: MilitaryEventLogEntry[];
@@ -1113,22 +1218,40 @@ export interface MilitaryBaseHudSnapshot {
   alarmActive: boolean;
   alarmReasonAr: string | null;
   evacuationActive: boolean;
+  evacuatedCitizensCount: number;
+  fictionalInjuredCitizens: number;
   activeMissilesInFlight: number;
+  lastImpactFlashAtMs: number;
   aliveSoldiersCount: number;
   totalSoldiersCount: number;
+  deployedSoldiersCount: number;
   assignedShadowsCount: number;
   totalForcePower: number;
+  militaryBudgetCoins: number;
   totalSpentCoins: number;
+  totalSalariesPaid: number;
+  totalMaintenancePaid: number;
+  totalPurchasesCount: number;
   totalMissilesFired: number;
   totalEnemiesNeutralized: number;
   totalSoldiersLost: number;
   totalGearLostValue: number;
+  militarySfxVolume: number;
+  militarySfxMuted: boolean;
+  cyclePayrollCost: number;
   depot: MilitaryDepotInventory;
+  playerHoldings: MilitaryArmoryHoldings;
+  armoryOrder: MilitaryArmoryOrganization;
+  consumption: MilitaryConsumptionStats;
+  facilities: MilitaryFacilityState[];
   soldiers: MilitarySoldierState[];
   shadowAssignments: MilitaryShadowAssignment[];
   buildings: MilitaryBuildingHealthState[];
   targets: MilitaryTargetRegionState[];
+  incomingThreats: MilitaryIncomingThreat[];
+  missionResults: MilitaryMissionResultEntry[];
   selectedTargetId: MilitaryTargetRegionId;
+  selectedCityZoneId: MilitaryBuildingId;
   selectedMissileId: MilitaryMissileId;
   logs: MilitaryEventLogEntry[];
 }
@@ -1337,6 +1460,7 @@ export type BuildingInteractionKind =
   | 'city_conquest_admin_shop'
   | 'city_management_office'
   | 'military_command_room'
+  | 'military_missile_desk'
   | 'military_armory_shop'
   | 'military_training_yard'
   | 'military_base_gate'

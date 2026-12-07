@@ -2499,6 +2499,10 @@ export default function App() {
     engineRef.current?.setMode('paused');
   }, []);
 
+  const handleSetOpenMilitaryDrawer = useCallback((drawerId: string | null) => {
+    engineRef.current?.setOpenMilitaryArmoryDrawer(drawerId);
+  }, []);
+
   const worldModeLabel = useMemo(() => {
     if (activeWorldSession.kind === 'private_map') {
       return `خريطة خاصة · ${activeWorldSession.entry.preview.ownerName} (${activeWorldSession.entry.preview.publishedVersion})`;
@@ -3584,6 +3588,18 @@ export default function App() {
             engineRef.current?.reequipMilitarySoldier(sId, wId, gId);
             performSave(true, true);
           }}
+          onTrainSoldierManual={(sId) => {
+            engineRef.current?.trainMilitarySoldierManual(sId);
+            performSave(true, true);
+          }}
+          onDeploySoldiers={(ids, mType, tId) => {
+            engineRef.current?.deployMilitarySoldiers(ids, mType, tId);
+            performSave(true, true);
+          }}
+          onRecallSoldiers={(ids) => {
+            engineRef.current?.recallMilitarySoldiers(ids);
+            performSave(true, true);
+          }}
           onAssignShadow={(shId, post) => {
             engineRef.current?.assignMilitaryShadow(shId, post);
             performSave(true, true);
@@ -3596,8 +3612,8 @@ export default function App() {
             engineRef.current?.launchMilitaryMissile(mId, tId);
             performSave(true, true);
           }}
-          onFireDefenseMissile={() => {
-            engineRef.current?.fireDefenseMissileAtThreat();
+          onLaunchManualDefense={(mId, opts) => {
+            engineRef.current?.launchManualDefenseMissile(mId, opts);
             performSave(true, true);
           }}
           onTriggerAttackEvent={(bId) => {
@@ -3616,18 +3632,65 @@ export default function App() {
             engineRef.current?.setMilitaryAutoDefense(en);
             performSave(true, true);
           }}
-          onSetAutoIntercept={(en) => {
-            engineRef.current?.setMilitaryAutoIntercept(en);
+          onSelectTarget={(tId) => engineRef.current?.selectMilitaryTarget(tId)}
+          onSelectCityZone={(bId) => engineRef.current?.selectMilitaryCityZone(bId)}
+          onSelectMissile={(mId) => engineRef.current?.selectMilitaryMissile(mId)}
+          onSetAudioSettings={(vol, muted) => {
+            engineRef.current?.setMilitaryAudioSettings(vol, muted);
+            performSave(true, false);
+          }}
+          onToggleEvacuation={(active) => {
+            engineRef.current?.toggleMilitaryEvacuation(active);
             performSave(true, true);
           }}
-          onSelectTarget={(tId) => engineRef.current?.selectMilitaryTarget(tId)}
-          onSelectMissile={(mId) => engineRef.current?.selectMilitaryMissile(mId)}
+          onSetOpenDrawer={handleSetOpenMilitaryDrawer}
+          onTakeArmoryItem={(kind, id, qty) => {
+            engineRef.current?.takeMilitaryArmoryItem(kind, id, qty);
+            performSave(true, true);
+          }}
+          onReturnArmoryItem={(kind, id, qty) => {
+            engineRef.current?.returnMilitaryArmoryItem(kind, id, qty);
+            performSave(true, true);
+          }}
+          onReorderArmoryItem={(kind, id, dir) => {
+            engineRef.current?.reorderMilitaryArmoryItem(kind, id, dir);
+            performSave(true, false);
+          }}
+          onAutoSortArmory={(kind) => {
+            engineRef.current?.autoSortMilitaryArmory(kind);
+            performSave(true, false);
+          }}
+          onPinDrawer={(drawerId) => {
+            engineRef.current?.pinMilitaryArmoryDrawer(drawerId);
+            performSave(true, false);
+          }}
+          onBuildOrUpgradeFacility={(fId) => {
+            engineRef.current?.buildOrUpgradeMilitaryFacility(fId);
+            performSave(true, true);
+          }}
+          onAdjustFacilityStaff={(fId, delta) => {
+            engineRef.current?.adjustMilitaryFacilityStaff(fId, delta);
+            performSave(true, false);
+          }}
+          onToggleFacilityActive={(fId) => {
+            engineRef.current?.toggleMilitaryFacilityActive(fId);
+            performSave(true, true);
+          }}
+          onPayPayroll={() => {
+            engineRef.current?.payMilitaryPayroll();
+            performSave(true, true);
+          }}
+          onDepositBudget={(amount) => {
+            engineRef.current?.depositMilitaryBudget(amount);
+            performSave(true, true);
+          }}
           onClearAlarm={() => {
             engineRef.current?.clearMilitaryAlarm();
             performSave(true, true);
           }}
           onClose={() => {
             setShowMilitaryBase(false);
+            engineRef.current?.setOpenMilitaryArmoryDrawer(null);
             engineRef.current?.setMilitaryBaseDashboardOpen(false);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
