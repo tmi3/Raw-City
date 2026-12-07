@@ -2,8 +2,11 @@ import {
   MilitaryArmoryHoldings,
   MilitaryArmoryOrganization,
   MilitaryBaseSaveState,
+  MilitaryBombardmentCityScope,
   MilitaryBuildingHealthState,
   MilitaryBuildingId,
+  MilitaryBuildingMaterialId,
+  MilitaryBuildingMaterialsStock,
   MilitaryConsumptionStats,
   MilitaryDefenseSystemId,
   MilitaryDefenseSystemSpec,
@@ -14,6 +17,7 @@ import {
   MilitaryGearId,
   MilitaryGearSpec,
   MilitaryIncomingThreat,
+  MilitaryManualStrikeTarget,
   MilitaryMissileId,
   MilitaryMissileSpec,
   MilitaryMissionResultEntry,
@@ -312,10 +316,66 @@ export const MILITARY_DEFENSE_SYSTEMS_CATALOG: Record<
   },
 };
 
+export interface MilitaryBuildingMaterialSpec {
+  id: MilitaryBuildingMaterialId;
+  nameAr: string;
+  unitAr: string;
+  pricePerUnit: number;
+  descriptionAr: string;
+  accentHex: string;
+}
+
+export const MILITARY_BUILDING_MATERIALS_CATALOG: Record<
+  MilitaryBuildingMaterialId,
+  MilitaryBuildingMaterialSpec
+> = {
+  stone: {
+    id: 'stone',
+    nameAr: 'حجر بناء محصّن',
+    unitAr: 'طوبة حجرية',
+    pricePerUnit: 25,
+    descriptionAr: 'لترميم الجدران التراثية والأسوار والقلاع.',
+    accentHex: '#cbd5e1',
+  },
+  wood: {
+    id: 'wood',
+    nameAr: 'خشب هندسي معالج',
+    unitAr: 'لوح خشبي',
+    pricePerUnit: 20,
+    descriptionAr: 'لدعم الأسقف والأبواب والسقالات الميدانية.',
+    accentHex: '#f59e0b',
+  },
+  steel: {
+    id: 'steel',
+    nameAr: 'فولاذ تدريع ثقيل',
+    unitAr: 'سبيكة فولاذ',
+    pricePerUnit: 45,
+    descriptionAr: 'لإعادة بناء الثكنات والأبراج وترقية التدريع.',
+    accentHex: '#38bdf8',
+  },
+  cement: {
+    id: 'cement',
+    nameAr: 'إسمنت خرساني مسلّح',
+    unitAr: 'كيس إسمنت',
+    pricePerUnit: 30,
+    descriptionAr: 'لإغلاق الشقوق والانهيارات وإعادة صب القواعد.',
+    accentHex: '#94a3b8',
+  },
+};
+
+export function createDefaultBuildingMaterials(): MilitaryBuildingMaterialsStock {
+  return {
+    stone: 24,
+    wood: 20,
+    steel: 12,
+    cement: 18,
+  };
+}
+
 export const DEFAULT_MILITARY_BUILDINGS: ReadonlyArray<{
   id: MilitaryBuildingId;
   nameAr: string;
-  zone: 'base' | 'city';
+  zone: 'base' | 'city' | 'city_conquest';
   maxHp: number;
   x: number;
   z: number;
@@ -329,7 +389,65 @@ export const DEFAULT_MILITARY_BUILDINGS: ReadonlyArray<{
   { id: 'city-souq-harir', nameAr: 'سوق الحرير التجاري', zone: 'city', maxHp: 3400, x: -38, z: 14, repairCostPer100Hp: 32 },
   { id: 'city-citadel', nameAr: 'مرتفعات قلعة حلب', zone: 'city', maxHp: 4600, x: -62, z: -50, repairCostPer100Hp: 36 },
   { id: 'city-jalaa', nameAr: 'أبراج جادة الجلاء الحديثة', zone: 'city', maxHp: 3800, x: 25, z: -46, repairCostPer100Hp: 34 },
+  { id: 'cc-main-gate', nameAr: 'بوابة مملكة CITY CONQUEST', zone: 'city_conquest', maxHp: 5000, x: 0, z: 124, repairCostPer100Hp: 45 },
+  { id: 'cc-palace-bastion', nameAr: 'القصر الملكي في CITY CONQUEST', zone: 'city_conquest', maxHp: 7500, x: 0, z: 241, repairCostPer100Hp: 55 },
+  { id: 'cc-citadel-walls', nameAr: 'أسوار وأبراج CITY CONQUEST', zone: 'city_conquest', maxHp: 6000, x: -68, z: 196, repairCostPer100Hp: 42 },
+  { id: 'cc-commercial-quarter', nameAr: 'الأحياء والمتاجر — CITY CONQUEST', zone: 'city_conquest', maxHp: 4200, x: 34, z: 172, repairCostPer100Hp: 38 },
 ];
+
+export function computeBuildingRepairCost(
+  building: MilitaryBuildingHealthState,
+  workshopLevel = 0,
+): { coins: number; materials: MilitaryBuildingMaterialsStock; isRebuild: boolean } {
+  const missingHp = Math.max(0, building.maxHp - building.hp);
+  if (missingHp <= 0 && !building.collapsed) {
+    return {
+      coins: 0,
+      materials: { stone: 0, wood: 0, steel: 0, cement: 0 },
+      isRebuild: false,
+    };
+  }
+  const discountMult = Math.max(0.5, 1 - workshopLevel * 0.1);
+  const rebuildMult = building.collapsed ? 1.25 : 1.0;
+  const coins = Math.max(
+    45,
+    Math.round(((missingHp / 100) * building.repairCostPer100Hp * rebuildMult + (building.collapsed ? 260 : 0)) * discountMult),
+  );
+  const dmgRatio = Math.max(0.05, missingHp / Math.max(1, building.maxHp));
+  const scale = Math.ceil(dmgRatio * (building.collapsed ? 18 : 12) * discountMult);
+  return {
+    coins,
+    materials: {
+      stone: Math.max(1, Math.ceil(scale * (building.zone === 'base' ? 0.7 : 1.0))),
+      wood: Math.max(1, Math.ceil(scale * (building.zone === 'city' ? 0.9 : 0.6))),
+      steel: Math.max(building.collapsed ? 2 : 1, Math.ceil(scale * (building.zone === 'base' ? 0.9 : 0.45))),
+      cement: Math.max(1, Math.ceil(scale * 0.85)),
+    },
+    isRebuild: building.collapsed,
+  };
+}
+
+export function computeBuildingUpgradeCost(
+  building: MilitaryBuildingHealthState,
+): { coins: number; materials: MilitaryBuildingMaterialsStock; nextLevel: number; maxHpAfter: number } {
+  const curLevel = Math.max(1, Math.min(5, building.level || 1));
+  const nextLevel = Math.min(5, curLevel + 1);
+  const baseSpec = DEFAULT_MILITARY_BUILDINGS.find((b) => b.id === building.id);
+  const baseHp = baseSpec?.maxHp ?? building.maxHp;
+  const maxHpAfter = Math.round(baseHp * (1 + (nextLevel - 1) * 0.25));
+  const mult = curLevel;
+  return {
+    coins: Math.round((850 + baseHp * 0.18) * mult),
+    materials: {
+      stone: 8 * mult,
+      wood: 6 * mult,
+      steel: 5 * mult,
+      cement: 7 * mult,
+    },
+    nextLevel,
+    maxHpAfter,
+  };
+}
 
 export const DEFAULT_MILITARY_TARGETS: ReadonlyArray<{
   id: MilitaryTargetRegionId;
@@ -676,6 +794,8 @@ export function createDefaultMilitaryBuildings(): MilitaryBuildingHealthState[] 
     hp: b.maxHp,
     maxHp: b.maxHp,
     collapsed: false,
+    level: 1,
+    lastHitAtMs: 0,
     x: b.x,
     z: b.z,
     repairCostPer100Hp: b.repairCostPer100Hp,
@@ -756,6 +876,7 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
     depot: createDefaultDepotInventory(),
     playerHoldings: createDefaultHoldings(),
     armoryOrder: createDefaultArmoryOrganization(),
+    buildingMaterials: createDefaultBuildingMaterials(),
     consumption: createDefaultConsumptionStats(),
     facilities: createDefaultFacilities(),
     soldiers: [initialSoldier],
@@ -767,6 +888,13 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
     selectedTargetId: 'frontier-raiders',
     selectedCityZoneId: 'city-al-yasmin',
     selectedMissileId: 'viper-tac',
+    manualStrikeTarget: {
+      cityScope: 'raw_city',
+      worldX: 0,
+      worldZ: 10,
+      labelAr: 'حي باب السلام وساحة الياسمين — RAW CITY',
+      buildingId: 'city-al-yasmin',
+    },
     eventSeq: 2,
     logs: [
       {
@@ -948,11 +1076,16 @@ export function normalizeMilitaryBaseState(
   const buildings: MilitaryBuildingHealthState[] = defaultBuildings.map((def) => {
     const found = rawBuildings.find((b) => b && b.id === def.id);
     if (!found) return def;
-    const hp = Math.floor(num(found.hp, def.maxHp, 0, def.maxHp));
+    const level = Math.floor(num(found.level, 1, 1, 5));
+    const maxHp = Math.round(def.maxHp * (1 + (level - 1) * 0.25));
+    const hp = Math.floor(num(found.hp, maxHp, 0, maxHp));
     return {
       ...def,
+      level,
+      maxHp,
       hp,
       collapsed: Boolean(found.collapsed) || hp <= 0,
+      lastHitAtMs: Math.floor(num(found.lastHitAtMs, 0, 0)),
     };
   });
 
@@ -1041,6 +1174,44 @@ export function normalizeMilitaryBaseState(
       ? raw.selectedMissileId
       : base.selectedMissileId;
 
+  const rawMats = (raw.buildingMaterials && typeof raw.buildingMaterials === 'object'
+    ? raw.buildingMaterials
+    : {}) as Partial<MilitaryBuildingMaterialsStock>;
+  const buildingMaterials: MilitaryBuildingMaterialsStock = {
+    stone: Math.floor(num(rawMats.stone, base.buildingMaterials.stone, 0, 99999)),
+    wood: Math.floor(num(rawMats.wood, base.buildingMaterials.wood, 0, 99999)),
+    steel: Math.floor(num(rawMats.steel, base.buildingMaterials.steel, 0, 99999)),
+    cement: Math.floor(num(rawMats.cement, base.buildingMaterials.cement, 0, 99999)),
+  };
+
+  const validScopes = new Set<MilitaryBombardmentCityScope>([
+    'raw_city',
+    'city_conquest',
+    'military_base',
+    'all_world',
+  ]);
+  const rawTarget = raw.manualStrikeTarget;
+  const manualStrikeTarget: MilitaryManualStrikeTarget =
+    rawTarget && typeof rawTarget === 'object'
+      ? {
+          cityScope: validScopes.has(rawTarget.cityScope) ? rawTarget.cityScope : 'raw_city',
+          worldX: num(rawTarget.worldX, 0, -280, 280),
+          worldZ: num(rawTarget.worldZ, 10, -280, 320),
+          labelAr:
+            typeof rawTarget.labelAr === 'string' && rawTarget.labelAr.trim()
+              ? rawTarget.labelAr.slice(0, 90)
+              : 'ساحة الياسمين — RAW CITY',
+          buildingId:
+            rawTarget.buildingId && buildings.some((b) => b.id === rawTarget.buildingId)
+              ? rawTarget.buildingId
+              : undefined,
+          targetRegionId:
+            rawTarget.targetRegionId && targets.some((t) => t.id === rawTarget.targetRegionId)
+              ? rawTarget.targetRegionId
+              : undefined,
+        }
+      : { ...base.manualStrikeTarget };
+
   const facilityBonusLvl = facilities.reduce((acc, f) => acc + (f.level > 0 ? 1 : 0), 0);
 
   return {
@@ -1071,6 +1242,7 @@ export function normalizeMilitaryBaseState(
     depot,
     playerHoldings,
     armoryOrder,
+    buildingMaterials,
     consumption,
     facilities,
     soldiers,
@@ -1082,6 +1254,7 @@ export function normalizeMilitaryBaseState(
     selectedTargetId,
     selectedCityZoneId,
     selectedMissileId,
+    manualStrikeTarget,
     eventSeq: Math.floor(num(raw.eventSeq, logs.length + 1, 1, 1e9)),
     logs,
   };

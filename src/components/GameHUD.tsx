@@ -88,7 +88,7 @@ interface GameHUDProps {
   onOpenCityConquestCommand?: () => void;
   onOpenCityConquestEconomy?: () => void;
   onOpenMilitaryBase?: (
-    tab?: 'command' | 'missiles' | 'armory' | 'soldiers' | 'shadows' | 'expansion' | 'shop' | 'buildings' | 'logs',
+    tab?: 'command' | 'missiles' | 'armory' | 'soldiers' | 'shadows' | 'expansion' | 'build_repair' | 'shop' | 'buildings' | 'logs',
   ) => void;
 }
 

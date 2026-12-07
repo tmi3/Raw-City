@@ -100,6 +100,7 @@ export class RawCityLifeSystem {
   private wageAccumSec = 0;
   private shopAccumSec = 0;
   private taxAccumSec = 0;
+  private serviceAccumSec = 0;
   private scheduleRollAccumSec = 0;
   private citizenShopPick = new Map<string, string>();
   private citizenSocialPick = new Map<string, number>();
@@ -186,21 +187,74 @@ export class RawCityLifeSystem {
     return this.state.extraBuiltHouses < RAW_CITY_MAX_EXTRA_HOUSES;
   }
 
-  public collectTreasury(nowMs = Date.now()): { collected: number } {
-    const amount = Math.floor(Math.max(0, this.state.treasuryAvailable));
-    if (amount <= 0) return { collected: 0 };
-    this.state.treasuryAvailable = Math.max(0, this.state.treasuryAvailable - amount);
-    this.state.treasuryCollectedByPlayer += amount;
+  public setTaxRatePct(ratePct: number, nowMs = Date.now()): number {
+    const clamped = Math.max(0, Math.min(300, Math.round(Number.isFinite(ratePct) ? ratePct : 15)));
+    if (clamped !== this.state.taxRatePct) {
+      this.state.taxRatePct = clamped;
+      this.appendLedgerEntry(
+        'tax',
+        `تعديل نسبة الضرائب يدوياً إلى ${clamped}%`,
+        0,
+        'مكتب الضرائب والاقتصاد',
+        nowMs,
+      );
+      this.hudDirty = true;
+    }
+    return this.state.taxRatePct;
+  }
+
+  public withdrawTreasuryToPlayer(
+    amountOrAll: number | 'all',
+    nowMs = Date.now(),
+  ): { withdrawn: number } {
+    const avail = Math.floor(Math.max(0, this.state.treasuryAvailable));
+    if (avail <= 0) return { withdrawn: 0 };
+    const req = amountOrAll === 'all' ? avail : Math.floor(Math.max(0, amountOrAll));
+    const withdrawn = Math.min(avail, req);
+    if (withdrawn <= 0) return { withdrawn: 0 };
+
+    this.state.treasuryAvailable = Math.max(0, this.state.treasuryAvailable - withdrawn);
+    this.state.treasuryCollectedByPlayer += withdrawn;
     this.appendLedgerEntry(
       'treasury_collect',
-      'تحصيل خزينة المدينة إلى حسابك',
-      amount,
-      'مكتب إدارة المدينة',
+      `سحب أموال من خزينة المدينة إلى الرصيد الشخصي (${withdrawn.toLocaleString()} عملة)`,
+      withdrawn,
+      'مكتب الضرائب والاقتصاد',
       nowMs,
     );
     this.recomputeAggregateMetrics();
     this.hudDirty = true;
-    return { collected: amount };
+    return { withdrawn };
+  }
+
+  public collectTreasury(nowMs = Date.now()): { collected: number } {
+    const res = this.withdrawTreasuryToPlayer('all', nowMs);
+    return { collected: res.withdrawn };
+  }
+
+  public recordFinancialOperation(
+    category: RawCityLedgerCategory,
+    titleAr: string,
+    amount: number,
+    isExpense: boolean,
+    sourceAr: string,
+    nowMs = Date.now(),
+  ): void {
+    const safeAmt = Math.max(0, Math.round(amount));
+    if (isExpense) {
+      this.state.totalExpenses += safeAmt;
+      this.state.todayExpenses += safeAmt;
+    } else {
+      this.state.treasuryAvailable += safeAmt;
+      this.state.todayIncome += safeAmt;
+      if (category === 'service_fee') this.state.totalServiceFees += safeAmt;
+      else if (category === 'resource_prod') this.state.totalResourceIncome += safeAmt;
+      else if (category === 'tax') this.state.totalTaxesCollected += safeAmt;
+      else if (category === 'shop_profit') this.state.totalShopProfits += safeAmt;
+    }
+    this.appendLedgerEntry(category, titleAr, safeAmt, sourceAr, nowMs);
+    this.recomputeAggregateMetrics();
+    this.hudDirty = true;
   }
 
   public buildExtraHouse(
@@ -230,6 +284,8 @@ export class RawCityLifeSystem {
       this.state.houses.push(spec);
     }
     this.state.extraBuiltHouses = this.state.houses.filter((h) => h.builtByPlayer).length;
+    this.state.totalExpenses += cost;
+    this.state.todayExpenses += cost;
     this.appendLedgerEntry(
       'investment',
       `إنشاء وحدة سكنية: ${spec.nameAr}`,
@@ -278,6 +334,10 @@ export class RawCityLifeSystem {
       if (nextHour >= 24) {
         this.state.cityClockHour = nextHour % 24;
         this.state.cityDay += 1;
+        this.state.lastDayIncome = Math.round(this.state.todayIncome);
+        this.state.lastDayExpenses = Math.round(this.state.todayExpenses);
+        this.state.todayIncome = 0;
+        this.state.todayExpenses = 0;
         this.hudDirty = true;
       } else {
         this.state.cityClockHour = nextHour;
@@ -310,9 +370,15 @@ export class RawCityLifeSystem {
       }
 
       this.taxAccumSec += clampedDelta;
-      if (this.taxAccumSec >= 28) {
-        this.taxAccumSec -= 28;
+      if (this.taxAccumSec >= 24) {
+        this.taxAccumSec -= 24;
         this.runTaxCollectionCycle(nowMs);
+      }
+
+      this.serviceAccumSec += clampedDelta;
+      if (this.serviceAccumSec >= 19) {
+        this.serviceAccumSec -= 19;
+        this.runResourceAndServiceCycle(nowMs);
       }
 
       if (nowMs >= this.state.nextGrowthCheckAtMs) {
@@ -381,6 +447,15 @@ export class RawCityLifeSystem {
       totalCityIncome: Math.round(this.state.totalCityIncome),
       treasuryAvailable: Math.round(this.state.treasuryAvailable),
       treasuryCollectedByPlayer: Math.round(this.state.treasuryCollectedByPlayer),
+      taxRatePct: this.state.taxRatePct,
+      totalServiceFees: Math.round(this.state.totalServiceFees),
+      totalResourceIncome: Math.round(this.state.totalResourceIncome),
+      totalExpenses: Math.round(this.state.totalExpenses),
+      todayIncome: Math.round(this.state.todayIncome),
+      todayExpenses: Math.round(this.state.todayExpenses),
+      lastDayIncome: Math.round(this.state.lastDayIncome),
+      lastDayExpenses: Math.round(this.state.lastDayExpenses),
+      netProfit: Math.round(this.state.netProfit),
       commercialResources: Math.round(this.state.commercialResources),
       populationGrowthPct: this.state.populationGrowthPct,
       incomeGrowthPct: this.state.incomeGrowthPct,
@@ -583,7 +658,8 @@ export class RawCityLifeSystem {
       if (spend <= 0) continue;
 
       const shopProfit = Math.max(4, Math.round(spend * 0.52));
-      const salesTax = Math.max(2, Math.round(spend * 0.18));
+      const taxScale = Math.max(0, this.state.taxRatePct / 15);
+      const salesTax = Math.max(0, Math.round(spend * 0.16 * taxScale));
       const producedRes = 1 + (this.state.families.length >= 9 ? 1 : 0);
 
       buyer.walletCoins -= spend;
@@ -599,7 +675,7 @@ export class RawCityLifeSystem {
       this.state.totalShopRevenue += spend;
       this.state.totalShopProfits += shopProfit;
       this.state.totalTaxesCollected += salesTax;
-      this.state.totalCityIncome += shopProfit + salesTax;
+      this.state.todayIncome += shopProfit + salesTax;
       this.state.treasuryAvailable += shopProfit + salesTax;
       this.state.commercialResources += producedRes;
 
@@ -611,14 +687,14 @@ export class RawCityLifeSystem {
 
     // Steady background wholesale commerce scaled by population & active businesses
     const popFactor = Math.max(1, this.state.citizens.length / 24);
-    const passiveCommercialProfit = Math.round(10 * popFactor);
+    const passiveCommercialProfit = Math.round(12 * popFactor);
     const mainShop = this.state.shops[this.seqCounter % this.state.shops.length];
     mainShop.totalRevenue += Math.round(passiveCommercialProfit * 1.8);
     mainShop.totalProfit += passiveCommercialProfit;
     mainShop.resourceUnits += 1;
     this.state.totalShopRevenue += Math.round(passiveCommercialProfit * 1.8);
     this.state.totalShopProfits += passiveCommercialProfit;
-    this.state.totalCityIncome += passiveCommercialProfit;
+    this.state.todayIncome += passiveCommercialProfit;
     this.state.treasuryAvailable += passiveCommercialProfit;
     this.state.commercialResources += 1;
     this.state.lastCycleIncome = batchProfit + batchTax + passiveCommercialProfit;
@@ -644,43 +720,98 @@ export class RawCityLifeSystem {
   }
 
   private runTaxCollectionCycle(nowMs: number): void {
+    const ratePct = Math.max(0, Math.min(300, this.state.taxRatePct));
+    const rateMult = ratePct / 15;
     let citizenTaxes = 0;
     let propertyTaxes = 0;
 
-    for (const c of this.state.citizens) {
-      if (c.isChild || c.walletCoins < 25) continue;
-      const tax = Math.min(Math.floor(c.walletCoins * 0.08), Math.max(4, Math.round(c.walletCoins * 0.06)));
-      if (tax <= 0) continue;
-      c.walletCoins -= tax;
-      c.taxesPaid += tax;
-      citizenTaxes += tax;
+    if (ratePct > 0) {
+      for (const c of this.state.citizens) {
+        if (c.isChild || c.walletCoins < 18) continue;
+        const maxTake = Math.floor(c.walletCoins * Math.min(0.45, 0.08 * Math.max(0.5, rateMult)));
+        const rawTax = Math.max(2, Math.round(c.walletCoins * 0.06 * rateMult));
+        const tax = Math.min(maxTake, rawTax);
+        if (tax <= 0) continue;
+        c.walletCoins -= tax;
+        c.taxesPaid += tax;
+        citizenTaxes += tax;
 
-      const fam = this.state.families.find((f) => f.id === c.familyId);
-      if (fam) fam.taxesPaidTotal += tax;
-    }
+        const fam = this.state.families.find((f) => f.id === c.familyId);
+        if (fam) fam.taxesPaidTotal += tax;
+      }
 
-    for (const h of this.state.houses) {
-      if (!h.occupied) continue;
-      propertyTaxes += Math.max(4, Math.round(h.monthlyRentCoins * 0.14));
+      for (const h of this.state.houses) {
+        if (!h.occupied) continue;
+        propertyTaxes += Math.max(2, Math.round(h.monthlyRentCoins * 0.14 * rateMult));
+      }
     }
 
     const totalTax = citizenTaxes + propertyTaxes;
     if (totalTax > 0) {
       this.state.totalTaxesCollected += totalTax;
-      this.state.totalCityIncome += totalTax;
+      this.state.todayIncome += totalTax;
       this.state.treasuryAvailable += totalTax;
       this.state.lastTaxCollectionDay = this.state.cityDay;
       this.state.lastCycleIncome = Math.max(this.state.lastCycleIncome, totalTax);
 
       this.appendLedgerEntry(
         'tax',
-        `ضرائب السكان والعقارات (اليوم ${this.state.cityDay})`,
+        `جباية ضرائب (${ratePct}%) — اليوم ${this.state.cityDay}`,
         totalTax,
-        'جباية RAW CITY الدورية',
+        'مكتب الضرائب والاقتصاد',
         nowMs,
       );
       this.hudDirty = true;
     }
+  }
+
+  private runResourceAndServiceCycle(nowMs: number): void {
+    const occupiedCount = this.state.houses.filter((h) => h.occupied).length;
+    const popCount = this.state.citizens.length;
+    const resourceGain = this.emergency ? 0 : Math.round(14 + this.state.shops.length * 6 + popCount * 0.6);
+    const serviceFees = Math.round(10 + occupiedCount * 4 + popCount * 0.45);
+    const cityUpkeepExpense = Math.round(8 + this.state.houses.length * 1.6 + this.state.shops.length * 2.2);
+
+    if (resourceGain > 0) {
+      this.state.totalResourceIncome += resourceGain;
+      this.state.todayIncome += resourceGain;
+      this.state.treasuryAvailable += resourceGain;
+      this.state.commercialResources += 2;
+      this.appendLedgerEntry(
+        'resource_prod',
+        'عوائد إنتاج الموارد والتجارة',
+        resourceGain,
+        'منشآت الإنتاج والأسواق',
+        nowMs,
+      );
+    }
+
+    if (serviceFees > 0) {
+      this.state.totalServiceFees += serviceFees;
+      this.state.todayIncome += serviceFees;
+      this.state.treasuryAvailable += serviceFees;
+      this.appendLedgerEntry(
+        'service_fee',
+        'رسوم الخدمات البلدية والمرافق',
+        serviceFees,
+        'بلدية RAW CITY',
+        nowMs,
+      );
+    }
+
+    if (cityUpkeepExpense > 0) {
+      this.state.totalExpenses += cityUpkeepExpense;
+      this.state.todayExpenses += cityUpkeepExpense;
+      this.appendLedgerEntry(
+        'expense',
+        'مصاريف تشغيل المرافق والخدمات',
+        cityUpkeepExpense,
+        'صيانة وتشغيل المدينة',
+        nowMs,
+      );
+    }
+
+    this.hudDirty = true;
   }
 
   private tryOrganicPopulationGrowth(nowMs: number): void {
@@ -911,7 +1042,13 @@ export class RawCityLifeSystem {
     }
 
     this.state.citizensTotalMoneyCollected = Math.round(totalCitizenWallet);
-    this.state.totalCityIncome = Math.round(this.state.totalTaxesCollected + this.state.totalShopProfits);
+    this.state.totalCityIncome = Math.round(
+      this.state.totalTaxesCollected +
+        this.state.totalShopProfits +
+        this.state.totalServiceFees +
+        this.state.totalResourceIncome,
+    );
+    this.state.netProfit = Math.round(this.state.totalCityIncome - this.state.totalExpenses);
     this.state.commercialResources = Math.round(
       this.state.shops.reduce((sum, s) => sum + s.resourceUnits, 0),
     );

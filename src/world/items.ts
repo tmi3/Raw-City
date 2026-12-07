@@ -695,6 +695,7 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
     };
   }
   if (item.id !== DARKNESS_KING_HOODIE_ID) {
@@ -721,6 +722,7 @@ export function normalizeSavedItem(item: GameItem): GameItem {
     sellPrice: item.sellPrice ?? DARKNESS_KING_HOODIE_ITEM.sellPrice,
     maxUpgradeLevel: item.maxUpgradeLevel ?? DARKNESS_KING_HOODIE_ITEM.maxUpgradeLevel,
     upgradeLevel,
+    ...(mult ? { powerMultiplier: mult } : {}),
   };
 }
 
@@ -2255,6 +2257,54 @@ export function getAllCatalogItems(): GameItem[] {
   return collected;
 }
 
+function coalesceInventoryDuplicates(items: GameItem[]): { items: GameItem[]; changed: boolean } {
+  const ownedById = new Map<string, GameItem>();
+  const result: GameItem[] = [];
+  let changed = false;
+
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || item.id.length === 0) continue;
+    const isStack = isStackableResourceCategory(item.category);
+    const existing = ownedById.get(item.id);
+    if (!existing) {
+      const copy: GameItem = {
+        ...item,
+        stats: { ...item.stats },
+        specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
+        quantity: isStack
+          ? Math.max(1, Math.min(9999, Math.floor(item.quantity ?? 1)))
+          : 1,
+      };
+      ownedById.set(copy.id, copy);
+      result.push(copy);
+      continue;
+    }
+
+    changed = true;
+    existing.upgradeLevel = Math.max(existing.upgradeLevel ?? 0, item.upgradeLevel ?? 0);
+    const bestMult = Math.max(existing.powerMultiplier ?? 1, item.powerMultiplier ?? 1);
+    if (bestMult > 1) {
+      existing.powerMultiplier = bestMult;
+    }
+    if (typeof item.stats?.damage === 'number' || typeof existing.stats.damage === 'number') {
+      existing.stats.damage = Math.max(existing.stats.damage ?? 0, item.stats?.damage ?? 0);
+    }
+    if (typeof item.stats?.defense === 'number' || typeof existing.stats.defense === 'number') {
+      existing.stats.defense = Math.max(existing.stats.defense ?? 0, item.stats?.defense ?? 0);
+    }
+    if (isStack) {
+      existing.quantity = Math.min(
+        9999,
+        Math.max(1, Math.floor(existing.quantity ?? 1)) + Math.max(1, Math.floor(item.quantity ?? 1)),
+      );
+    } else {
+      existing.quantity = 1;
+    }
+  }
+
+  return { items: result, changed };
+}
+
 /**
  * Automatically grants every current and future game item & resource to the verified OWNER
  * without removing or overwriting any existing owned/upgraded equipment.
@@ -2265,16 +2315,11 @@ export function syncOwnerCatalogInventory(existingInventory: GameItem[]): {
   syncedIds: string[];
   changed: boolean;
 } {
-  const next = existingInventory.map((item) => ({
-    ...item,
-    stats: { ...item.stats },
-    specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
-  }));
+  const coalesced = coalesceInventoryDuplicates(existingInventory);
+  const next = coalesced.items;
   const ownedById = new Map<string, GameItem>();
   for (const item of next) {
-    if (!ownedById.has(item.id)) {
-      ownedById.set(item.id, item);
-    }
+    ownedById.set(item.id, item);
   }
 
   const catalogItems = getAllCatalogItems();
@@ -2305,7 +2350,7 @@ export function syncOwnerCatalogInventory(existingInventory: GameItem[]): {
     inventory: next,
     addedItems,
     syncedIds,
-    changed: addedItems.length > 0 || updatedStackQty,
+    changed: coalesced.changed || addedItems.length > 0 || updatedStackQty,
   };
 }
 
@@ -2339,16 +2384,11 @@ export function syncShopCatalogInventory(existingInventory: GameItem[]): {
   syncedIds: string[];
   changed: boolean;
 } {
-  const next = existingInventory.map((item) => ({
-    ...item,
-    stats: { ...item.stats },
-    specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
-  }));
+  const coalesced = coalesceInventoryDuplicates(existingInventory);
+  const next = coalesced.items;
   const ownedById = new Map<string, GameItem>();
   for (const item of next) {
-    if (!ownedById.has(item.id)) {
-      ownedById.set(item.id, item);
-    }
+    ownedById.set(item.id, item);
   }
 
   const shopItems = getAllShopItems();
@@ -2386,7 +2426,7 @@ export function syncShopCatalogInventory(existingInventory: GameItem[]): {
     inventory: next,
     addedItems,
     syncedIds,
-    changed: addedItems.length > 0 || updatedStackQty,
+    changed: coalesced.changed || addedItems.length > 0 || updatedStackQty,
   };
 }
 

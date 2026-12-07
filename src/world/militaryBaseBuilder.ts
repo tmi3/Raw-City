@@ -55,6 +55,8 @@ export interface BuiltMilitaryBase {
       baseY: number;
       smokeGroup: THREE.Group;
       smokePuffs: THREE.Mesh[];
+      rubbleMeshes: Array<{ mesh: THREE.Mesh; baseY: number; rotX: number; rotZ: number }>;
+      crackMeshes: THREE.Mesh[];
       scorchMesh: THREE.Mesh;
       beaconMesh: THREE.Mesh;
     }
@@ -899,9 +901,20 @@ export function buildMilitaryBaseCompound(
     'base-armory-silos': armoryGroup,
   };
 
-  const smokeGeo = trackGeo(new THREE.SphereGeometry(0.95, 8, 6));
-  const scorchGeo = trackGeo(new THREE.CircleGeometry(4.2, 16));
-  const beaconGeo = trackGeo(new THREE.ConeGeometry(0.55, 1.8, 6));
+  const smokeGeo = trackGeo(new THREE.SphereGeometry(1.15, 8, 6));
+  const scorchGeo = trackGeo(new THREE.CircleGeometry(5.6, 18));
+  const beaconGeo = trackGeo(new THREE.ConeGeometry(0.65, 2.1, 6));
+  const rubbleBlockGeo = trackGeo(new THREE.BoxGeometry(1.65, 1.05, 1.35));
+  const crackStripGeo = trackGeo(new THREE.BoxGeometry(5.8, 0.14, 0.34));
+  const rubbleMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.94, metalness: 0.08 }),
+  );
+  const darkRubbleMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.96, metalness: 0.1 }),
+  );
+  const crackMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0x1c1917 }),
+  );
 
   for (const bSpec of DEFAULT_MILITARY_BUILDINGS) {
     const structuralRoot = structuralGroupMap[bSpec.id] ?? null;
@@ -920,16 +933,46 @@ export function buildMilitaryBaseCompound(
         }),
       );
       const puff = new THREE.Mesh(smokeGeo, smokeMat);
-      puff.position.set((i - 1.5) * 1.1, 1.5 + i * 1.4, i % 2 === 0 ? -0.6 : 0.6);
+      puff.position.set((i - 1.5) * 1.25, 1.5 + i * 1.4, i % 2 === 0 ? -0.8 : 0.8);
       smokeGroup.add(puff);
       smokePuffs.push(puff);
+    }
+
+    const rubbleMeshes: Array<{ mesh: THREE.Mesh; baseY: number; rotX: number; rotZ: number }> = [];
+    const radiusScale = bSpec.zone === 'city_conquest' ? 1.55 : bSpec.zone === 'city' ? 1.35 : 1.0;
+    for (let r = 0; r < 6; r++) {
+      const ang = (r / 6) * Math.PI * 2 + 0.35;
+      const dist = (2.6 + (r % 2) * 1.6) * radiusScale;
+      const rm = new THREE.Mesh(rubbleBlockGeo, r % 2 === 0 ? rubbleMat : darkRubbleMat);
+      const by = 0.45 + (r % 3) * 0.28;
+      const rx = (r % 2 === 0 ? 1 : -1) * (0.28 + r * 0.08);
+      const rz = (r % 3 === 0 ? -1 : 1) * (0.34 + r * 0.06);
+      rm.position.set(Math.cos(ang) * dist, by, Math.sin(ang) * dist);
+      rm.rotation.set(rx, ang, rz);
+      rm.castShadow = true;
+      rm.receiveShadow = true;
+      smokeGroup.add(rm);
+      rubbleMeshes.push({ mesh: rm, baseY: by, rotX: rx, rotZ: rz });
+    }
+
+    const crackMeshes: THREE.Mesh[] = [];
+    for (let cIdx = 0; cIdx < 4; cIdx++) {
+      const cm = new THREE.Mesh(crackStripGeo, crackMat);
+      cm.position.set(
+        ((cIdx % 2) - 0.5) * 2.8 * radiusScale,
+        0.12,
+        (Math.floor(cIdx / 2) - 0.5) * 2.8 * radiusScale,
+      );
+      cm.rotation.y = cIdx * 0.72 + 0.25;
+      smokeGroup.add(cm);
+      crackMeshes.push(cm);
     }
 
     const scorchMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x0f0d0c,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.68,
         depthWrite: false,
       }),
     );
@@ -947,7 +990,7 @@ export function buildMilitaryBaseCompound(
     );
     const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
     beaconMesh.rotation.x = Math.PI;
-    beaconMesh.position.y = 8.5;
+    beaconMesh.position.y = 9.0;
     smokeGroup.add(beaconMesh);
 
     root.add(smokeGroup);
@@ -956,6 +999,8 @@ export function buildMilitaryBaseCompound(
       baseY: structuralRoot ? structuralRoot.position.y : 0,
       smokeGroup,
       smokePuffs,
+      rubbleMeshes,
+      crackMeshes,
       scorchMesh,
       beaconMesh,
     });
@@ -1034,6 +1079,23 @@ export function buildMilitaryBaseCompound(
       c.fillStyle = '#f8fafc';
       c.font = 'bold 14px sans-serif';
       c.fillText(`${t.nameAr} (${Math.round((t.hp / Math.max(1, t.maxHp)) * 100)}%)`, tx, ty - 18);
+    }
+
+    if (snapshot.manualStrikeTarget) {
+      const mx = THREE.MathUtils.clamp(512 + snapshot.manualStrikeTarget.worldX * 2.2, 60, 960);
+      const my = THREE.MathUtils.clamp(190 + (snapshot.manualStrikeTarget.worldZ - 60) * 0.68, 72, 318);
+      c.strokeStyle = '#38bdf8';
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(mx, my, 16, 0, Math.PI * 2);
+      c.moveTo(mx - 22, my);
+      c.lineTo(mx + 22, my);
+      c.moveTo(mx, my - 22);
+      c.lineTo(mx, my + 22);
+      c.stroke();
+      c.fillStyle = '#bae6fd';
+      c.font = 'bold 14px sans-serif';
+      c.fillText(`إحداثي يدوي: ${snapshot.manualStrikeTarget.labelAr}`, mx, Math.max(76, my - 24));
     }
 
     // Budget footer bar inside panoramic screen
@@ -1200,20 +1262,31 @@ export function buildMilitaryBaseCompound(
       const vg = buildingVisualGroups.get(b.id);
       if (!vg) continue;
       const ratio = b.hp / Math.max(1, b.maxHp);
-      const showDamage = b.collapsed || ratio < 0.78;
+      const damageAmt = Math.max(0, 1 - ratio);
+      const showDamage = b.collapsed || ratio < 0.92;
       vg.smokeGroup.visible = showDamage;
       if (showDamage) {
         for (let i = 0; i < vg.smokePuffs.length; i++) {
           const puff = vg.smokePuffs[i];
           const cyc = (elapsed * 0.7 + i * 0.25) % 1;
-          puff.position.y = 1.2 + cyc * 5.2;
-          puff.scale.setScalar(0.65 + cyc * 0.85);
+          puff.position.y = 1.2 + cyc * (b.collapsed ? 7.2 : 4.8);
+          puff.scale.setScalar((b.collapsed ? 0.95 : 0.65) + cyc * 0.9);
         }
-        vg.beaconMesh.position.y = 7.5 + Math.sin(elapsed * 4.5) * 0.65;
+        const rubbleScale = b.collapsed ? 1.35 : 0.45 + damageAmt * 0.9;
+        for (const r of vg.rubbleMeshes) {
+          r.mesh.visible = b.collapsed || ratio < 0.85;
+          r.mesh.scale.setScalar(rubbleScale);
+          r.mesh.position.y = r.baseY * (b.collapsed ? 1.15 : 0.7);
+        }
+        for (const cr of vg.crackMeshes) {
+          cr.scale.set(0.65 + damageAmt * 0.9, 1, b.collapsed ? 1.85 : 0.8 + damageAmt * 0.9);
+        }
+        vg.scorchMesh.scale.setScalar(b.collapsed ? 1.55 : 0.7 + damageAmt * 0.75);
+        vg.beaconMesh.position.y = (b.collapsed ? 9.5 : 7.5) + Math.sin(elapsed * 4.5) * 0.65;
       }
       if (vg.structuralRoot) {
-        const targetY = b.collapsed ? vg.baseY - 2.35 : vg.baseY - (1 - ratio) * 0.35;
-        const targetTilt = b.collapsed ? 0.06 : 0;
+        const targetY = b.collapsed ? vg.baseY - 2.35 : vg.baseY - damageAmt * 0.45;
+        const targetTilt = b.collapsed ? 0.065 : damageAmt * 0.018;
         vg.structuralRoot.position.y = THREE.MathUtils.lerp(vg.structuralRoot.position.y, targetY, Math.min(1, delta * 3));
         vg.structuralRoot.rotation.z = THREE.MathUtils.lerp(vg.structuralRoot.rotation.z, targetTilt, Math.min(1, delta * 3));
       }

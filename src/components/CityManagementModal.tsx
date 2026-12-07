@@ -21,12 +21,15 @@ interface CityManagementModalProps {
   life: RawCityLifeHudSnapshot;
   playerCoins: number;
   infiniteCoins?: boolean;
+  militaryBudgetCoins?: number;
   onCollectTreasury: () => void;
+  onWithdrawTreasury?: (amountOrAll: number | 'all') => void;
+  onSetTaxRatePct?: (ratePct: number) => void;
   onBuildExtraHouse: () => void;
   onClose: () => void;
 }
 
-type DashboardTab = 'overview' | 'families' | 'properties';
+type DashboardTab = 'overview' | 'economy_tax' | 'families' | 'properties';
 type LedgerFilter = 'all' | RawCityLedgerCategory;
 
 function statusLabelAr(status: RawCityCitizenStatus): string {
@@ -68,6 +71,10 @@ function categoryLabelAr(cat: RawCityLedgerCategory): string {
       return 'ضرائب';
     case 'shop_profit':
       return 'أرباح متاجر';
+    case 'service_fee':
+      return 'رسوم خدمات';
+    case 'resource_prod':
+      return 'إنتاج موارد';
     case 'wage':
       return 'أجور السكان';
     case 'trade':
@@ -75,9 +82,13 @@ function categoryLabelAr(cat: RawCityLedgerCategory): string {
     case 'growth':
       return 'نمو سكاني';
     case 'treasury_collect':
-      return 'تحصيل خزينة';
+      return 'سحب خزينة';
     case 'investment':
       return 'بناء إسكان';
+    case 'build_repair':
+      return 'بناء وإصلاحات';
+    case 'expense':
+      return 'مصروفات';
   }
 }
 
@@ -85,13 +96,18 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
   life,
   playerCoins,
   infiniteCoins = false,
+  militaryBudgetCoins = 0,
   onCollectTreasury,
+  onWithdrawTreasury,
+  onSetTaxRatePct,
   onBuildExtraHouse,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [customTaxInput, setCustomTaxInput] = useState<number>(life.taxRatePct ?? 15);
+  const [withdrawInput, setWithdrawInput] = useState<string>('500');
 
   const filteredLedger = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -163,6 +179,7 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
           {(
             [
               { id: 'overview', label: 'الإحصائيات وسجل الإيرادات' },
+              { id: 'economy_tax', label: `مكتب الضرائب والاقتصاد (${life.taxRatePct}%)` },
               { id: 'families', label: `العائلات والسكان (${life.populationCount})` },
               { id: 'properties', label: `البيوت والمحلات (${life.totalHouses})` },
             ] as Array<{ id: DashboardTab; label: string }>
@@ -327,9 +344,11 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
                       { id: 'all', label: 'الكل' },
                       { id: 'tax', label: 'الضرائب' },
                       { id: 'shop_profit', label: 'أرباح المحلات' },
+                      { id: 'resource_prod', label: 'إنتاج الموارد' },
+                      { id: 'service_fee', label: 'رسوم الخدمات' },
+                      { id: 'build_repair', label: 'البناء والإصلاح' },
+                      { id: 'treasury_collect', label: 'السحب والتحويل' },
                       { id: 'wage', label: 'أجور السكان' },
-                      { id: 'growth', label: 'النمو' },
-                      { id: 'treasury_collect', label: 'التحصيل' },
                     ] as Array<{ id: LedgerFilter; label: string }>
                   ).map((flt) => (
                     <button
@@ -353,32 +372,303 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
                       لا توجد قيود مطابقة للتصفية الحالية.
                     </div>
                   ) : (
-                    filteredLedger.map((entry) => (
-                      <div
-                        key={entry.id}
-                        className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-[#211c16]"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-medium text-[#f5f0e8] truncate">
-                            {entry.titleAr}
-                          </div>
-                          <div className="text-[11px] text-[#9e9484] font-mono-tabular">
-                            {categoryLabelAr(entry.category)} · يوم {entry.dayNumber} ({entry.clockLabel}) · {entry.sourceAr}
-                          </div>
-                        </div>
+                    filteredLedger.map((entry) => {
+                      const isOutflow =
+                        entry.category === 'expense' ||
+                        entry.category === 'build_repair' ||
+                        entry.category === 'investment';
+                      return (
                         <div
-                          className={`font-mono-tabular font-bold whitespace-nowrap ${
-                            entry.amount > 0 ? 'text-[#86efac]' : 'text-[#cbd5e1]'
-                          }`}
+                          key={entry.id}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-[#211c16]"
                         >
-                          {entry.amount > 0 ? `+${entry.amount.toLocaleString('en-US')} د.س` : 'تحديث'}
+                          <div className="min-w-0">
+                            <div className="font-medium text-[#f5f0e8] truncate">
+                              {entry.titleAr}
+                            </div>
+                            <div className="text-[11px] text-[#9e9484] font-mono-tabular">
+                              {categoryLabelAr(entry.category)} · يوم {entry.dayNumber} ({entry.clockLabel}) · {entry.sourceAr}
+                            </div>
+                          </div>
+                          <div
+                            className={`font-mono-tabular font-bold whitespace-nowrap ${
+                              entry.amount <= 0
+                                ? 'text-[#cbd5e1]'
+                                : isOutflow
+                                  ? 'text-[#fda4af]'
+                                  : 'text-[#86efac]'
+                            }`}
+                          >
+                            {entry.amount > 0
+                              ? `${isOutflow ? '-' : '+'}${entry.amount.toLocaleString('en-US')} د.س`
+                              : 'تحديث'}
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
             </>
+          )}
+
+          {activeTab === 'economy_tax' && (
+            <div className="flex flex-col gap-4">
+              {/* Auto-Updating Financial Summary KPI Dashboard */}
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="p-3.5 rounded-xl bg-[#1c1813] border border-[#38bdf8]/30">
+                  <div className="text-[11px] text-[#94a3b8]">الدخل اليومي (اليوم)</div>
+                  <div className="text-lg font-extrabold font-mono-tabular text-[#7dd3fc] mt-1">
+                    +{life.todayIncome.toLocaleString('en-US')} د.س
+                  </div>
+                  <div className="text-[10px] text-[#9e9484] mt-0.5">
+                    أمس: +{life.lastDayIncome.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#1c1813] border border-[#10b981]/30">
+                  <div className="text-[11px] text-[#94a3b8]">إجمالي الدخل التراكمي</div>
+                  <div className="text-lg font-extrabold font-mono-tabular text-[#6ee7b7] mt-1">
+                    {life.totalCityIncome.toLocaleString('en-US')} د.س
+                  </div>
+                  <div className="text-[10px] text-[#9e9484] mt-0.5">
+                    ضرائب + متاجر + موارد + خدمات
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#1c1813] border border-[#f43f5e]/30">
+                  <div className="text-[11px] text-[#94a3b8]">إجمالي المصروفات</div>
+                  <div className="text-lg font-extrabold font-mono-tabular text-[#fda4af] mt-1">
+                    -{life.totalExpenses.toLocaleString('en-US')} د.س
+                  </div>
+                  <div className="text-[10px] text-[#9e9484] mt-0.5">
+                    اليوم: -{life.todayExpenses.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#1c1813] border border-[#d4a359]/35">
+                  <div className="text-[11px] text-[#fde68a]">خزينة المدينة والميزانية</div>
+                  <div className="text-lg font-extrabold font-mono-tabular text-[#fde68a] mt-1">
+                    {life.treasuryAvailable.toLocaleString('en-US')} د.س
+                  </div>
+                  <div className="text-[10px] text-[#9e9484] mt-0.5">
+                    القاعدة: {militaryBudgetCoins.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#1c1813] border border-[#a855f7]/35">
+                  <div className="text-[11px] text-[#e9d5ff]">صافي الأرباح</div>
+                  <div
+                    className={`text-lg font-extrabold font-mono-tabular mt-1 ${
+                      life.netProfit >= 0 ? 'text-[#86efac]' : 'text-[#fca5a5]'
+                    }`}
+                  >
+                    {life.netProfit >= 0 ? '+' : ''}
+                    {life.netProfit.toLocaleString('en-US')} د.س
+                  </div>
+                  <div className="text-[10px] text-[#9e9484] mt-0.5">
+                    محوّل لحسابك: {life.treasuryCollectedByPlayer.toLocaleString('en-US')}
+                  </div>
+                </div>
+              </div>
+
+              {/* Manual Tax Office + Treasury Withdrawal Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Manual Tax Rate Control (0%..300% + 200% Quick Option) */}
+                <div className="p-4 rounded-xl bg-[#1a1612] border border-[#d4a359]/30 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-[#fde68a]">
+                      مكتب إدارة الضرائب اليدوي
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded bg-[#2a2115] border border-[#d4a359]/45 text-xs font-mono-tabular font-bold text-[#fde68a]">
+                      النسبة الحالية: {life.taxRatePct}%
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-[#b8ae9e]">
+                    ارفع أو اخفض نسبة الضرائب يدوياً أو اختر نسبة 200% لزيادة الإيرادات الفورية لخزينة المدينة.
+                  </p>
+
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {[0, 15, 50, 100, 200].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => {
+                          setCustomTaxInput(pct);
+                          onSetTaxRatePct?.(pct);
+                        }}
+                        className={`py-2 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                          life.taxRatePct === pct
+                            ? pct === 200
+                              ? 'bg-[#991b1b] border-[#ef4444] text-white'
+                              : 'bg-[#d4a359] border-[#fde68a] text-[#14110d]'
+                            : 'bg-[#120f0c] border-[#f5f0e8]/15 text-[#cbd5e1] hover:bg-[#221c15]'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <input
+                      type="range"
+                      min={0}
+                      max={300}
+                      step={5}
+                      value={customTaxInput}
+                      onChange={(e) => setCustomTaxInput(Number(e.target.value))}
+                      className="flex-1 accent-[#d4a359] cursor-pointer"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={300}
+                      value={customTaxInput}
+                      onChange={(e) =>
+                        setCustomTaxInput(Math.max(0, Math.min(300, Number(e.target.value) || 0)))
+                      }
+                      className="w-20 px-2.5 py-1.5 rounded-md bg-[#120f0c] border border-[#f5f0e8]/20 text-xs font-mono-tabular text-center text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onSetTaxRatePct?.(customTaxInput)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d] text-xs font-extrabold cursor-pointer"
+                    >
+                      تطبيق
+                    </button>
+                  </div>
+                </div>
+
+                {/* Treasury Withdraw & Transfer to Personal Coins */}
+                <div className="p-4 rounded-xl bg-[#1a1612] border border-[#10b981]/30 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-extrabold text-[#6ee7b7]">
+                        خزينة المدينة والتحويل إلى الرصيد الشخصي
+                      </h3>
+                      <span className="text-xs font-mono-tabular font-bold text-[#fde68a]">
+                        {life.treasuryAvailable.toLocaleString('en-US')} د.س
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#b8ae9e] mt-1">
+                      تُضاف الضرائب وعوائد المحلات والموارد ورسوم الخدمات إلى خزينة المدينة، ويمكنك سحب أي مبلغ منها مباشرة إلى رصيدك الشخصي (
+                      {infiniteCoins ? '∞' : playerCoins.toLocaleString('en-US')} د.س).
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.max(1, life.treasuryAvailable)}
+                      value={withdrawInput}
+                      onChange={(e) => setWithdrawInput(e.target.value)}
+                      className="w-28 px-3 py-2 rounded-lg bg-[#120f0c] border border-[#f5f0e8]/20 text-xs font-mono-tabular text-white"
+                      placeholder="المبلغ"
+                    />
+                    <button
+                      type="button"
+                      disabled={life.treasuryAvailable <= 0}
+                      onClick={() => {
+                        const amt = Math.max(1, Math.floor(Number(withdrawInput) || 0));
+                        if (onWithdrawTreasury) onWithdrawTreasury(amt);
+                        else onCollectTreasury();
+                      }}
+                      className="px-3.5 py-2 rounded-lg bg-[#059669] hover:bg-[#10b981] disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      سحب المبلغ المحدد
+                    </button>
+                    <button
+                      type="button"
+                      disabled={life.treasuryAvailable <= 0}
+                      onClick={() => {
+                        if (onWithdrawTreasury) onWithdrawTreasury('all');
+                        else onCollectTreasury();
+                      }}
+                      className="flex-1 min-w-[140px] px-3.5 py-2 rounded-lg bg-[#d4a359] hover:bg-[#dfb26c] disabled:opacity-40 text-[#14110d] text-xs font-extrabold cursor-pointer"
+                    >
+                      سحب وتحويل الكل لحسابي
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Multi-Source Revenue Breakdown */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl bg-[#181410] border border-white/10">
+                  <div className="text-[11px] text-[#94a3b8]">إجمالي الضرائب المحصّلة</div>
+                  <div className="text-base font-extrabold font-mono-tabular text-[#fde68a] mt-1">
+                    +{life.totalTaxesCollected.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#181410] border border-white/10">
+                  <div className="text-[11px] text-[#94a3b8]">أرباح المحلات والأسواق</div>
+                  <div className="text-base font-extrabold font-mono-tabular text-[#86efac] mt-1">
+                    +{life.totalShopProfits.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#181410] border border-white/10">
+                  <div className="text-[11px] text-[#94a3b8]">إنتاج الموارد التجارية</div>
+                  <div className="text-base font-extrabold font-mono-tabular text-[#7dd3fc] mt-1">
+                    +{life.totalResourceIncome.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#181410] border border-white/10">
+                  <div className="text-[11px] text-[#94a3b8]">رسوم الخدمات البلدية</div>
+                  <div className="text-base font-extrabold font-mono-tabular text-[#c084fc] mt-1">
+                    +{life.totalServiceFees.toLocaleString('en-US')} د.س
+                  </div>
+                </div>
+              </div>
+
+              {/* Full Financial Operations Ledger */}
+              <div className="rounded-xl bg-[#181410] border border-[#f5f0e8]/12 overflow-hidden">
+                <div className="px-4 py-3 border-b border-[#f5f0e8]/10 flex items-center justify-between">
+                  <h4 className="text-xs font-extrabold text-[#f5f0e8]">
+                    سجل جميع العمليات المالية (يتحدث ويُحفظ تلقائياً)
+                  </h4>
+                  <span className="text-[11px] text-[#9e9484] font-mono-tabular">
+                    {life.ledger.length} عملية مسجلة
+                  </span>
+                </div>
+                <div className="max-h-56 overflow-y-auto divide-y divide-[#f5f0e8]/8">
+                  {life.ledger.map((entry) => {
+                    const isOutflow =
+                      entry.category === 'expense' ||
+                      entry.category === 'build_repair' ||
+                      entry.category === 'investment';
+                    return (
+                      <div
+                        key={entry.id}
+                        className="px-4 py-2 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#f5f0e8] truncate">{entry.titleAr}</div>
+                          <div className="text-[10px] text-[#9e9484] font-mono-tabular">
+                            {categoryLabelAr(entry.category)} · يوم {entry.dayNumber} ({entry.clockLabel}) · {entry.sourceAr}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono-tabular font-bold shrink-0 ${
+                            entry.amount <= 0
+                              ? 'text-[#cbd5e1]'
+                              : isOutflow
+                                ? 'text-[#fda4af]'
+                                : 'text-[#86efac]'
+                          }`}
+                        >
+                          {entry.amount > 0
+                            ? `${isOutflow ? '-' : '+'}${entry.amount.toLocaleString('en-US')} د.س`
+                            : 'تحديث'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           )}
 
           {activeTab === 'families' && (

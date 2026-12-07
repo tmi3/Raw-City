@@ -1,11 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Building2,
+  Camera,
   CheckCircle2,
   Coins,
+  Compass,
   Crosshair,
   Ghost,
   Hammer,
@@ -27,14 +31,19 @@ import {
   VolumeX,
   Wrench,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { getMilitaryItemThumbnail } from '../systems/militaryThumbnails';
 import {
   MilitaryBaseHudSnapshot,
+  MilitaryBombardmentCityScope,
   MilitaryBuildingId,
+  MilitaryBuildingMaterialId,
   MilitaryDefenseSystemId,
   MilitaryFacilityId,
   MilitaryGearId,
+  MilitaryManualStrikeTarget,
   MilitaryMissileId,
   MilitaryMissionType,
   MilitaryPostId,
@@ -44,9 +53,12 @@ import {
   ShadowCompanion,
 } from '../types/game';
 import {
+  computeBuildingRepairCost,
+  computeBuildingUpgradeCost,
   getMilitaryRankSpec,
   getSoldierXpForNextLevel,
   MILITARY_ARMORY_DRAWER_SPECS,
+  MILITARY_BUILDING_MATERIALS_CATALOG,
   MILITARY_DEFENSE_SYSTEMS_CATALOG,
   MILITARY_GEAR_CATALOG,
   MILITARY_MISSILES_CATALOG,
@@ -58,6 +70,7 @@ import {
 export type MilitaryBaseModalTab =
   | 'command'
   | 'missiles'
+  | 'build_repair'
   | 'armory'
   | 'soldiers'
   | 'shadows'
@@ -144,6 +157,22 @@ interface MilitaryCommandModalProps {
   onPayPayroll: () => void;
   onDepositBudget: (amount: number) => void;
   onClearAlarm: () => void;
+  onSetManualStrikeTarget?: (target: MilitaryManualStrikeTarget) => void;
+  onLaunchManualCoordinateStrike?: (
+    missileId: MilitaryMissileId,
+    target: MilitaryManualStrikeTarget,
+  ) => void;
+  registerMonitorCanvas?: (canvas: HTMLCanvasElement | null) => void;
+  onAdjustMonitorCamera?: (opts: {
+    panDx?: number;
+    panDz?: number;
+    yawDelta?: number;
+    zoomDelta?: number;
+    reset?: boolean;
+  }) => void;
+  onBuyBuildingMaterial?: (materialId: MilitaryBuildingMaterialId, qty: number) => void;
+  onRepairOrRebuildBuilding?: (buildingId: MilitaryBuildingId) => void;
+  onUpgradeBuilding?: (buildingId: MilitaryBuildingId) => void;
   onClose: () => void;
 }
 
@@ -152,8 +181,43 @@ const POST_OPTIONS = Object.entries(MILITARY_POST_ANCHORS).map(([id, spec]) => (
   nameAr: spec.nameAr,
 }));
 
-const MISSION_LIST = Object.values(MILITARY_MISSIONS_CATALOG);
 const MISSILE_LIST = Object.values(MILITARY_MISSILES_CATALOG);
+const MATERIAL_LIST = Object.values(MILITARY_BUILDING_MATERIALS_CATALOG);
+const MISSION_LIST = Object.values(MILITARY_MISSIONS_CATALOG);
+
+const CITY_SCOPE_BOUNDS: Record<
+  MilitaryBombardmentCityScope,
+  { labelAr: string; minX: number; maxX: number; minZ: number; maxZ: number }
+> = {
+  city_conquest: {
+    labelAr: 'مدينة الغزو (CITY CONQUEST)',
+    minX: -84,
+    maxX: 84,
+    minZ: 118,
+    maxZ: 274,
+  },
+  raw_city: {
+    labelAr: 'مدينة RAW CITY',
+    minX: -88,
+    maxX: 88,
+    minZ: -68,
+    maxZ: 68,
+  },
+  military_base: {
+    labelAr: 'القاعدة العسكرية',
+    minX: 14,
+    maxX: 70,
+    minZ: 68,
+    maxZ: 118,
+  },
+  all_world: {
+    labelAr: 'الأهداف الخارجية',
+    minX: -190,
+    maxX: 190,
+    minZ: -200,
+    maxZ: 240,
+  },
+};
 
 function normalizeModalTab(tab: MilitaryBaseModalTab): Exclude<MilitaryBaseModalTab, 'shop' | 'buildings'> {
   if (tab === 'shop') return 'armory';
@@ -164,7 +228,33 @@ function normalizeModalTab(tab: MilitaryBaseModalTab): Exclude<MilitaryBaseModal
 type PendingMissileConfirm =
   | { mode: 'offense'; targetId: MilitaryTargetRegionId; targetLabel: string }
   | { mode: 'defense_threat'; threatId: string; targetLabel: string }
-  | { mode: 'defense_zone'; buildingId: MilitaryBuildingId; targetLabel: string };
+  | { mode: 'defense_zone'; buildingId: MilitaryBuildingId; targetLabel: string }
+  | { mode: 'manual_coord'; target: MilitaryManualStrikeTarget };
+
+type PendingBuildConfirm =
+  | {
+      kind: 'buy_material';
+      materialId: MilitaryBuildingMaterialId;
+      nameAr: string;
+      qty: number;
+      coinsCost: number;
+    }
+  | {
+      kind: 'repair_building';
+      buildingId: MilitaryBuildingId;
+      nameAr: string;
+      collapsed: boolean;
+      coinsCost: number;
+      materials: Record<MilitaryBuildingMaterialId, number>;
+    }
+  | {
+      kind: 'upgrade_building';
+      buildingId: MilitaryBuildingId;
+      nameAr: string;
+      nextLevel: number;
+      coinsCost: number;
+      materials: Record<MilitaryBuildingMaterialId, number>;
+    };
 
 export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
   military,
@@ -207,6 +297,13 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
   onPayPayroll,
   onDepositBudget,
   onClearAlarm,
+  onSetManualStrikeTarget,
+  onLaunchManualCoordinateStrike,
+  registerMonitorCanvas,
+  onAdjustMonitorCamera,
+  onBuyBuildingMaterial,
+  onRepairOrRebuildBuilding,
+  onUpgradeBuilding,
   onClose,
 }) => {
   const [tab, setTab] = useState(() => normalizeModalTab(initialTab));
@@ -214,6 +311,10 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
     military.armoryOrder.pinnedDrawerId ?? 'drawer-weapons',
   );
   const [confirmLaunch, setConfirmLaunch] = useState<PendingMissileConfirm | null>(null);
+  const [pendingBuildConfirm, setPendingBuildConfirm] = useState<PendingBuildConfirm | null>(null);
+  const [bombardScope, setBombardScope] = useState<MilitaryBombardmentCityScope>(
+    military.manualStrikeTarget?.cityScope ?? 'city_conquest',
+  );
   const [impactVisualShake, setImpactVisualShake] = useState(false);
 
   // Recruit & squad states
@@ -253,6 +354,21 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
   useEffect(() => {
     onSetOpenDrawerRef.current(tab === 'armory' ? openDrawerId : null);
   }, [tab, openDrawerId]);
+
+  const registerMonitorRef = useRef(registerMonitorCanvas);
+  registerMonitorRef.current = registerMonitorCanvas;
+  const monitorCanvasCallback = useCallback((el: HTMLCanvasElement | null) => {
+    registerMonitorRef.current?.(el);
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'missiles') {
+      registerMonitorRef.current?.(null);
+    }
+    return () => {
+      registerMonitorRef.current?.(null);
+    };
+  }, [tab]);
 
   const selectedTarget = useMemo(
     () => military.targets.find((t) => t.id === military.selectedTargetId) ?? military.targets[0],
@@ -312,10 +428,45 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
       onLaunchMissile(military.selectedMissileId, confirmLaunch.targetId);
     } else if (confirmLaunch.mode === 'defense_threat') {
       onLaunchManualDefense(military.selectedMissileId, { threatId: confirmLaunch.threatId });
-    } else {
+    } else if (confirmLaunch.mode === 'defense_zone') {
       onLaunchManualDefense(military.selectedMissileId, { buildingId: confirmLaunch.buildingId });
+    } else if (confirmLaunch.mode === 'manual_coord') {
+      onLaunchManualCoordinateStrike?.(military.selectedMissileId, confirmLaunch.target);
     }
     setConfirmLaunch(null);
+  };
+
+  const activeManualTarget: MilitaryManualStrikeTarget = useMemo(() => {
+    if (military.manualStrikeTarget && military.manualStrikeTarget.cityScope === bombardScope) {
+      return military.manualStrikeTarget;
+    }
+    const b = CITY_SCOPE_BOUNDS[bombardScope];
+    return {
+      cityScope: bombardScope,
+      worldX: Number(((b.minX + b.maxX) * 0.5).toFixed(1)),
+      worldZ: Number(((b.minZ + b.maxZ) * 0.5).toFixed(1)),
+      labelAr: b.labelAr,
+    };
+  }, [military.manualStrikeTarget, bombardScope]);
+
+  const workshopLevel = useMemo(
+    () => military.facilities.find((f) => f.id === 'munitions-workshop')?.level ?? 0,
+    [military.facilities],
+  );
+
+  const handleMapSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    const bounds = CITY_SCOPE_BOUNDS[bombardScope];
+    const worldX = Number((bounds.minX + nx * (bounds.maxX - bounds.minX)).toFixed(1));
+    const worldZ = Number((bounds.minZ + ny * (bounds.maxZ - bounds.minZ)).toFixed(1));
+    onSetManualStrikeTarget?.({
+      cityScope: bombardScope,
+      worldX,
+      worldZ,
+      labelAr: `${bounds.labelAr} (${worldX}, ${worldZ})`,
+    });
   };
 
   const toggleSquadMember = (id: string) => {
@@ -393,9 +544,10 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
               { id: 'command', label: 'غرفة القيادة', Icon: Radio },
               {
                 id: 'missiles',
-                label: `مكتب القذائف${pendingThreats.length > 0 ? ` (${pendingThreats.length}!)` : ''}`,
+                label: `مكتب القذائف والمراقبة${pendingThreats.length > 0 ? ` (${pendingThreats.length}!)` : ''}`,
                 Icon: Rocket,
               },
+              { id: 'build_repair', label: 'BUILD & REPAIR · البناء والإصلاح', Icon: Hammer },
               { id: 'armory', label: 'مستودع الأسلحة 3D', Icon: PackageOpen },
               { id: 'soldiers', label: `المجندون والمهام (${military.aliveSoldiersCount})`, Icon: Users },
               { id: 'shadows', label: `الظلال (${military.assignedShadowsCount})`, Icon: Ghost },
@@ -551,7 +703,21 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                         <Building2 className="w-4 h-4" />
                       </div>
                       <p className="text-[11px] text-[#94a3b8] mt-1">
-                        منشآت مبنية: {builtFacilitiesCount}/5 · سلامة المباني وإصلاحها
+                        منشآت مبنية: {builtFacilitiesCount}/5 · الطاقم والتوسعة
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTab('build_repair')}
+                      className="sm:col-span-2 p-3 rounded-xl bg-[#0b1f1c] hover:bg-[#0f2c27] border border-[#10b981]/45 text-right cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-xs font-extrabold text-[#6ee7b7]">
+                        <span>متجر البناء والإصلاحات (BUILD & REPAIR)</span>
+                        <Hammer className="w-4 h-4" />
+                      </div>
+                      <p className="text-[11px] text-[#a7f3d0]/85 mt-1">
+                        شراء مواد البناء · إصلاح وإعادة بناء وترقية مباني القاعدة وRAW CITY وCITY CONQUEST
                       </p>
                     </button>
                   </div>
@@ -595,10 +761,14 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                     </span>
                   </div>
 
-                  {military.buildings.some((b) => b.hp < b.maxHp) && (
-                    <div className="p-2.5 rounded-lg bg-[#3f1d0b] border border-[#f59e0b]/50 text-xs text-[#fde68a]">
-                      يوجد مباني متضررة تحتاج صيانة في تبويب «تطوير القاعدة والمنشآت».
-                    </div>
+                  {military.buildings.some((b) => b.hp < b.maxHp || b.collapsed) && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('build_repair')}
+                      className="p-2.5 rounded-lg bg-[#3f1d0b] hover:bg-[#52260f] border border-[#f59e0b]/50 text-xs text-[#fde68a] text-right cursor-pointer"
+                    >
+                      يوجد مباني متضررة أو منهارة — اضغط للانتقال إلى BUILD & REPAIR للصيانة وإعادة البناء.
+                    </button>
                   )}
 
                   <div className="flex flex-col gap-2 max-h-60 overflow-y-auto">
@@ -669,8 +839,13 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                     </div>
                     <div className="text-xs text-white mt-1">
                       القذيفة: <span className="text-[#fdba74] font-bold">{selectedMissileSpec.nameAr}</span> ·
-                      الهدف: <span className="text-[#38bdf8] font-bold">{confirmLaunch.targetLabel}</span> ·
-                      التكلفة: <span className="text-[#fde68a] font-bold">{selectedMissileSpec.launchCost} د.س</span> ·
+                      الهدف:{' '}
+                      <span className="text-[#38bdf8] font-bold">
+                        {confirmLaunch.mode === 'manual_coord'
+                          ? confirmLaunch.target.labelAr
+                          : confirmLaunch.targetLabel}
+                      </span>{' '}
+                      · التكلفة: <span className="text-[#fde68a] font-bold">{selectedMissileSpec.launchCost} د.س</span> ·
                       المتاح بالمستودع: {military.depot.missiles[military.selectedMissileId] ?? 0}
                     </div>
                   </div>
@@ -734,20 +909,62 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                 </div>
               )}
 
+              {/* City Selector + Interactive Clickable Strike Map + Live Surveillance Camera Monitor */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Interactive World & RAW CITY Tactical Map */}
+                {/* Left 7 Cols: City Selector + Clickable Coordinate Map */}
                 <div className="lg:col-span-7 bg-[#09101b] border border-[#38bdf8]/30 rounded-xl p-4 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[#38bdf8]">
-                      خريطة RAW CITY والمناطق الخارجية التفاعلية
+                      اختيار المدينة وتحديد منطقة القصف يدوياً (بلا إطلاق تلقائي)
                     </span>
-                    <span className="text-[11px] text-[#94a3b8]">
-                      انقر على أي حي أو منطقة لتحديدها
+                    <span className="text-[10px] font-mono-tabular text-[#fde68a]">
+                      الإحداثي: X {activeManualTarget.worldX} · Z {activeManualTarget.worldZ}
                     </span>
                   </div>
 
+                  {/* City Scope Tabs (includes CITY CONQUEST + RAW CITY + Base + Outer Targets) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        'city_conquest',
+                        'raw_city',
+                        'military_base',
+                        'all_world',
+                      ] as MilitaryBombardmentCityScope[]
+                    ).map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        onClick={() => {
+                          setBombardScope(sc);
+                          const b = CITY_SCOPE_BOUNDS[sc];
+                          const defaultX = Number(((b.minX + b.maxX) * 0.5).toFixed(1));
+                          const defaultZ = Number(((b.minZ + b.maxZ) * 0.5).toFixed(1));
+                          onSetManualStrikeTarget?.({
+                            cityScope: sc,
+                            worldX: defaultX,
+                            worldZ: defaultZ,
+                            labelAr: b.labelAr,
+                          });
+                        }}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-extrabold border cursor-pointer ${
+                          bombardScope === sc
+                            ? 'bg-[#dc2626]/25 border-[#ef4444] text-white'
+                            : 'bg-[#0e1726] border-white/10 text-[#94a3b8] hover:text-white'
+                        }`}
+                      >
+                        {CITY_SCOPE_BOUNDS[sc].labelAr}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Interactive Clickable Tactical Map for Selected City */}
                   <div className="relative w-full aspect-[16/10] bg-[#060b13] rounded-xl border border-[#1e293b] overflow-hidden">
-                    <svg viewBox="0 0 100 100" className="w-full h-full">
+                    <svg
+                      viewBox="0 0 100 100"
+                      className="w-full h-full cursor-crosshair"
+                      onClick={handleMapSvgClick}
+                    >
                       <defs>
                         <pattern id="missile-desk-grid" width="10" height="10" patternUnits="userSpaceOnUse">
                           <path
@@ -760,108 +977,154 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                         </pattern>
                       </defs>
                       <rect width="100" height="100" fill="url(#missile-desk-grid)" />
-                      <circle cx="48" cy="54" r="22" fill="#082f49" fillOpacity="0.22" stroke="#38bdf8" strokeOpacity="0.4" strokeWidth="0.5" />
-                      <circle cx="48" cy="54" r="40" fill="none" stroke="#0ea5e9" strokeOpacity="0.18" strokeWidth="0.4" strokeDasharray="1.5 1.5" />
 
-                      {/* Trajectory to Selected Outer Target */}
-                      {selectedTarget && (
-                        <line
-                          x1="52"
-                          y1="63"
-                          x2={selectedTarget.mapX}
-                          y2={selectedTarget.mapY}
-                          stroke="#f97316"
-                          strokeWidth="0.85"
-                          strokeDasharray="2 1.2"
-                        />
-                      )}
+                      {/* Landmarks inside active city scope */}
+                      {bombardScope !== 'all_world'
+                        ? military.buildings
+                            .filter((b) =>
+                              bombardScope === 'city_conquest'
+                                ? b.zone === 'city_conquest'
+                                : bombardScope === 'raw_city'
+                                  ? b.zone === 'city'
+                                  : b.zone === 'base',
+                            )
+                            .map((b) => {
+                              const bounds = CITY_SCOPE_BOUNDS[bombardScope];
+                              const sx =
+                                ((b.x - bounds.minX) / Math.max(1, bounds.maxX - bounds.minX)) * 100;
+                              const sy =
+                                ((b.z - bounds.minZ) / Math.max(1, bounds.maxZ - bounds.minZ)) * 100;
+                              const damaged = b.hp < b.maxHp || b.collapsed;
+                              return (
+                                <g
+                                  key={b.id}
+                                  className="cursor-pointer"
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    onSelectCityZone(b.id);
+                                    onSetManualStrikeTarget?.({
+                                      cityScope: bombardScope,
+                                      worldX: b.x,
+                                      worldZ: b.z,
+                                      labelAr: b.nameAr,
+                                      buildingId: b.id,
+                                    });
+                                  }}
+                                >
+                                  <circle
+                                    cx={sx}
+                                    cy={sy}
+                                    r={3.2}
+                                    fill={b.collapsed ? '#ef4444' : damaged ? '#f59e0b' : '#0ea5e9'}
+                                    stroke="#f8fafc"
+                                    strokeWidth="0.5"
+                                  />
+                                  <text
+                                    x={sx}
+                                    y={Math.min(96, sy + 6)}
+                                    textAnchor="middle"
+                                    fontSize="2.7"
+                                    fill="#e2e8f0"
+                                    fontWeight="700"
+                                  >
+                                    {b.nameAr} ({Math.round((b.hp / Math.max(1, b.maxHp)) * 100)}%)
+                                  </text>
+                                </g>
+                              );
+                            })
+                        : military.targets.map((t) => {
+                            const isSel = t.id === military.selectedTargetId;
+                            const hpPct = Math.round((t.hp / Math.max(1, t.maxHp)) * 100);
+                            return (
+                              <g
+                                key={t.id}
+                                className="cursor-pointer"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  onSelectTarget(t.id);
+                                  const targetX =
+                                    t.id === 'city-conquest-bastion'
+                                      ? 0
+                                      : Number((42 + t.worldDirX * 145).toFixed(1));
+                                  const targetZ =
+                                    t.id === 'city-conquest-bastion'
+                                      ? 148
+                                      : Number((93 + t.worldDirZ * 145).toFixed(1));
+                                  onSetManualStrikeTarget?.({
+                                    cityScope: 'all_world',
+                                    worldX: targetX,
+                                    worldZ: targetZ,
+                                    labelAr: t.nameAr,
+                                    targetRegionId: t.id,
+                                  });
+                                }}
+                              >
+                                <circle
+                                  cx={t.mapX}
+                                  cy={t.mapY}
+                                  r="3.8"
+                                  fill={t.hp <= 0 ? '#334155' : isSel ? '#ef4444' : '#b91c1c'}
+                                  stroke={isSel ? '#fde047' : '#fca5a5'}
+                                  strokeWidth={isSel ? '0.85' : '0.45'}
+                                />
+                                <text
+                                  x={t.mapX}
+                                  y={Math.max(8, t.mapY - 5)}
+                                  textAnchor="middle"
+                                  fontSize="2.7"
+                                  fill={isSel ? '#fef08a' : '#f8fafc'}
+                                  fontWeight="700"
+                                >
+                                  {t.nameAr} ({hpPct}%)
+                                </text>
+                              </g>
+                            );
+                          })}
 
-                      {/* Clickable RAW CITY Zones */}
-                      {cityZonesOnMap.map((z) => {
-                        const bState = military.buildings.find((b) => b.id === z.id);
-                        const isSel = military.selectedCityZoneId === z.id;
-                        const damaged = bState && (bState.hp < bState.maxHp || bState.collapsed);
+                      {/* Active Manual Crosshair Marker */}
+                      {(() => {
+                        const bounds = CITY_SCOPE_BOUNDS[bombardScope];
+                        const cx = Math.max(
+                          4,
+                          Math.min(
+                            96,
+                            ((activeManualTarget.worldX - bounds.minX) /
+                              Math.max(1, bounds.maxX - bounds.minX)) *
+                              100,
+                          ),
+                        );
+                        const cy = Math.max(
+                          4,
+                          Math.min(
+                            96,
+                            ((activeManualTarget.worldZ - bounds.minZ) /
+                              Math.max(1, bounds.maxZ - bounds.minZ)) *
+                              100,
+                          ),
+                        );
                         return (
-                          <g
-                            key={z.id}
-                            className="cursor-pointer"
-                            onClick={() => onSelectCityZone(z.id)}
-                          >
-                            <circle
-                              cx={z.x}
-                              cy={z.y}
-                              r={isSel ? 3.2 : 2.4}
-                              fill={damaged ? '#f59e0b' : z.id === 'base-hq-barracks' ? '#22c55e' : '#0ea5e9'}
-                              stroke={isSel ? '#fde047' : '#e0f2fe'}
-                              strokeWidth={isSel ? '0.8' : '0.4'}
-                            />
-                            <text
-                              x={z.x}
-                              y={z.y + 5.2}
-                              textAnchor="middle"
-                              fontSize="2.4"
-                              fill={isSel ? '#fef08a' : '#bae6fd'}
-                              fontWeight="700"
-                            >
-                              {z.label}
-                            </text>
+                          <g pointerEvents="none">
+                            <circle cx={cx} cy={cy} r="5.5" fill="none" stroke="#f43f5e" strokeWidth="0.7" strokeDasharray="1.5 1" />
+                            <line x1={cx - 7} y1={cy} x2={cx + 7} y2={cy} stroke="#fde047" strokeWidth="0.55" />
+                            <line x1={cx} y1={cy - 7} x2={cx} y2={cy + 7} stroke="#fde047" strokeWidth="0.55" />
                           </g>
                         );
-                      })}
-
-                      {/* Clickable Outer Target Regions */}
-                      {military.targets.map((t) => {
-                        const isSel = t.id === military.selectedTargetId;
-                        const hpPct = Math.round((t.hp / Math.max(1, t.maxHp)) * 100);
-                        return (
-                          <g
-                            key={t.id}
-                            className="cursor-pointer"
-                            onClick={() => onSelectTarget(t.id)}
-                          >
-                            <circle
-                              cx={t.mapX}
-                              cy={t.mapY}
-                              r="3.4"
-                              fill={t.hp <= 0 ? '#334155' : isSel ? '#ef4444' : '#b91c1c'}
-                              stroke={isSel ? '#fde047' : '#fca5a5'}
-                              strokeWidth={isSel ? '0.8' : '0.45'}
-                            />
-                            <text
-                              x={t.mapX}
-                              y={t.mapY - 4.6}
-                              textAnchor="middle"
-                              fontSize="2.7"
-                              fill={isSel ? '#fef08a' : '#f8fafc'}
-                              fontWeight="700"
-                            >
-                              {t.nameAr} ({hpPct}%)
-                            </text>
-                          </g>
-                        );
-                      })}
+                      })()}
                     </svg>
                   </div>
 
-                  {/* Fictional Damage & Civilian Evacuation Controls */}
+                  {/* Evacuation & Manual Strike Zone Summary */}
                   <div className="p-3 rounded-xl bg-[#0e1726] border border-white/10 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="text-xs">
                       <div className="font-extrabold text-white">
-                        حالة السكان والمباني في {selectedCityZone?.nameAr}
+                        الهدف اليدوي: {activeManualTarget.labelAr}
                       </div>
                       <div className="text-[11px] text-[#94a3b8]">
-                        الإخلاء للملاجئ: {military.evacuatedCitizensCount} مواطن · إصابات خيالية: {military.fictionalInjuredCitizens}
+                        السكان بالملاجئ الآمنة: {military.evacuatedCitizensCount} · المنطقة: {CITY_SCOPE_BOUNDS[bombardScope].labelAr}
                       </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onTriggerAttackEvent(military.selectedCityZoneId)}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#991b1b] hover:bg-[#dc2626] text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        اختبار قصف على {selectedCityZone?.nameAr}
-                      </button>
                       <button
                         type="button"
                         onClick={() => onToggleEvacuation(!military.evacuationActive)}
@@ -871,20 +1134,132 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                             : 'bg-[#d97706] hover:bg-[#f59e0b] text-black'
                         }`}
                       >
-                        {military.evacuationActive ? 'إنهاء الإخلاء وإرجاع السكان' : 'إخلاء السكان إلى الملاجئ'}
+                        {military.evacuationActive ? 'إنهاء الإخلاء وعودة السكان' : 'إخلاء السكان للملاجئ'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTriggerAttackEvent(military.selectedCityZoneId)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#334155] hover:bg-[#475569] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        اختبار ضربة دفاعية
                       </button>
                     </div>
                   </div>
                 </div>
 
-                {/* Right Panel: Missile Catalog, Launch Cost & Dual Execute Buttons */}
+                {/* Right 5 Cols: Live 3D Surveillance Monitor + Missile Launch Control */}
                 <div className="lg:col-span-5 flex flex-col gap-3">
-                  <div className="bg-[#0e1726] border border-[#f97316]/35 rounded-xl p-4 flex flex-col gap-2.5">
-                    <div className="text-xs font-extrabold text-[#fdba74]">
-                      اختر نوع القذيفة (الكمية وتكلفة التشغيل)
+                  {/* Live Surveillance Camera Monitor */}
+                  <div className="bg-[#080f1a] border border-[#38bdf8]/40 rounded-xl p-3 flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-[#7dd3fc] flex items-center gap-1.5">
+                        <Camera className="w-4 h-4 text-[#ef4444]" />
+                        كاميرا المراقبة الحية · مكان التأثير
+                      </span>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-[#ef4444]/20 text-[#fca5a5] font-bold">
+                        بث مباشر 3D
+                      </span>
                     </div>
 
-                    <div className="flex flex-col gap-2">
+                    <div className="relative rounded-lg overflow-hidden border border-white/15 bg-black aspect-video">
+                      <canvas
+                        ref={monitorCanvasCallback}
+                        width={480}
+                        height={270}
+                        className="w-full h-full block"
+                      />
+                    </div>
+
+                    {/* Camera Pan, Orbit & Zoom Controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ panDz: -12 })}
+                          title="تحريك شمال"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-white cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ panDz: 12 })}
+                          title="تحريك جنوب"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-white cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ panDx: -12 })}
+                          title="تحريك غرب"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-white cursor-pointer"
+                        >
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ panDx: 12 })}
+                          title="تحريك شرق"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-white cursor-pointer"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ yawDelta: -0.4 })}
+                          title="تدوير يمين"
+                          className="px-2 py-1 rounded bg-[#162235] hover:bg-[#1e3250] text-[10px] font-bold text-[#7dd3fc] flex items-center gap-1 cursor-pointer"
+                        >
+                          <Compass className="w-3 h-3" />
+                          <span>يمين</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ yawDelta: 0.4 })}
+                          title="تدوير يسار"
+                          className="px-2 py-1 rounded bg-[#162235] hover:bg-[#1e3250] text-[10px] font-bold text-[#7dd3fc] cursor-pointer"
+                        >
+                          يسار
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ zoomDelta: -10 })}
+                          title="تكبير"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-[#6ee7b7] cursor-pointer"
+                        >
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ zoomDelta: 10 })}
+                          title="تصغير"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-[#fda4af] cursor-pointer"
+                        >
+                          <ZoomOut className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdjustMonitorCamera?.({ reset: true })}
+                          title="إعادة ضبط الكاميرا"
+                          className="p-1.5 rounded bg-[#162235] hover:bg-[#1e3250] text-[#cbd5e1] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Missile Selector & Manual Launch Trigger */}
+                  <div className="bg-[#0e1726] border border-[#f97316]/35 rounded-xl p-3.5 flex flex-col gap-2">
+                    <div className="text-xs font-extrabold text-[#fdba74]">
+                      اختر نوع القذيفة وأطلقها يدوياً على المنطقة المحددة
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {MISSILE_LIST.map((m) => {
                         const count = military.depot.missiles[m.id] ?? 0;
                         const active = m.id === military.selectedMissileId;
@@ -899,21 +1274,21 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                                 : 'bg-[#080d16] hover:bg-[#121c2c] border-white/10 text-[#cbd5e1]'
                             }`}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
                               <img
                                 src={getMilitaryItemThumbnail('missile', m.id)}
                                 alt={m.nameAr}
-                                className="w-10 h-10 rounded-lg border border-white/10 shrink-0"
+                                className="w-8 h-8 rounded border border-white/10 shrink-0"
                               />
                               <div className="min-w-0">
-                                <div className="text-xs font-bold truncate">{m.nameAr}</div>
+                                <div className="text-[11px] font-bold truncate">{m.nameAr}</div>
                                 <div className="text-[10px] text-[#94a3b8]">
-                                  ضرر {m.damage.toLocaleString()} · تكلفة الاستخدام: {m.launchCost} د.س
+                                  {m.damage.toLocaleString()} ضرر · {m.launchCost} د.س
                                 </div>
                               </div>
                             </div>
                             <span
-                              className={`px-2 py-0.5 rounded text-xs font-extrabold shrink-0 ${
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
                                 count > 0 ? 'bg-[#10b981]/20 text-[#6ee7b7]' : 'bg-[#ef4444]/20 text-[#fca5a5]'
                               }`}
                             >
@@ -929,14 +1304,13 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                         type="button"
                         onClick={() =>
                           setConfirmLaunch({
-                            mode: 'offense',
-                            targetId: military.selectedTargetId,
-                            targetLabel: selectedTarget?.nameAr ?? '',
+                            mode: 'manual_coord',
+                            target: activeManualTarget,
                           })
                         }
                         className="py-2.5 px-3 rounded-xl bg-gradient-to-l from-[#ea580c] to-[#dc2626] hover:brightness-110 text-white font-extrabold text-xs cursor-pointer"
                       >
-                        قصف {selectedTarget?.nameAr}
+                        قصف يدوي: {activeManualTarget.labelAr}
                       </button>
 
                       <button
@@ -945,7 +1319,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                           setConfirmLaunch({
                             mode: 'defense_zone',
                             buildingId: military.selectedCityZoneId,
-                            targetLabel: `دفاع عن ${selectedCityZone?.nameAr ?? ''}`,
+                            targetLabel: `حماية ${selectedCityZone?.nameAr ?? ''}`,
                           })
                         }
                         className="py-2.5 px-3 rounded-xl bg-[#0284c7] hover:bg-[#0ea5e9] text-white font-extrabold text-xs cursor-pointer"
@@ -954,6 +1328,264 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                       </button>
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== TAB 2B: BUILD & REPAIR STORE ==================== */}
+          {tab === 'build_repair' && (
+            <div className="flex flex-col gap-5">
+              {/* Budget & Materials Inventory Header */}
+              <div className="p-4 rounded-xl bg-[#0e1726] border border-[#f59e0b]/35 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#fde68a]">
+                    BUILD & REPAIR · متجر مواد البناء وإصلاح وتطوير المباني
+                  </h3>
+                  <p className="text-[11px] text-[#94a3b8] mt-0.5">
+                    يتم خصم العملات والمواد من مخزونك وميزانيتك فقط بعد تأكيدك الصريح للعملية.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#162235] border border-[#f59e0b]/40 text-[#fde68a] font-bold">
+                    الميزانية: {military.militaryBudgetCoins.toLocaleString()} د.س
+                  </span>
+                  {MATERIAL_LIST.map((mat) => (
+                    <span
+                      key={mat.id}
+                      className="px-2.5 py-1 rounded-lg bg-[#09101b] border border-white/10 text-[#e2e8f0]"
+                    >
+                      {mat.nameAr}: <strong className="text-[#7dd3fc]">{military.buildingMaterials[mat.id] ?? 0}</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Mandatory Confirmation Panel before deducting coins/materials */}
+              {pendingBuildConfirm && (
+                <div className="p-4 rounded-xl bg-[#27170a] border-2 border-[#f59e0b] shadow-lg flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-extrabold text-[#fef08a]">
+                      تأكيد العملية والخصم المالي والمادي
+                    </div>
+                    {pendingBuildConfirm.kind === 'buy_material' ? (
+                      <div className="text-xs text-white mt-1">
+                        شراء <strong className="text-[#7dd3fc]">{pendingBuildConfirm.qty}</strong> من{' '}
+                        <strong>{pendingBuildConfirm.nameAr}</strong> · التكلفة الإجمالية:{' '}
+                        <strong className="text-[#fde68a]">{pendingBuildConfirm.coinsCost.toLocaleString()} د.س</strong>
+                      </div>
+                    ) : (
+                      <div className="text-xs text-white mt-1">
+                        {pendingBuildConfirm.kind === 'repair_building'
+                          ? `${pendingBuildConfirm.collapsed ? 'إعادة بناء' : 'إصلاح'} ${pendingBuildConfirm.nameAr}`
+                          : `ترقية دفاعات ${pendingBuildConfirm.nameAr} إلى المستوى ${pendingBuildConfirm.nextLevel}`}{' '}
+                        · العملات: <strong className="text-[#fde68a]">{pendingBuildConfirm.coinsCost.toLocaleString()} د.س</strong> ·
+                        حجر {pendingBuildConfirm.materials.stone} · خشب {pendingBuildConfirm.materials.wood} · فولاذ{' '}
+                        {pendingBuildConfirm.materials.steel} · أسمنت {pendingBuildConfirm.materials.cement}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pendingBuildConfirm.kind === 'buy_material') {
+                          onBuyBuildingMaterial?.(pendingBuildConfirm.materialId, pendingBuildConfirm.qty);
+                        } else if (pendingBuildConfirm.kind === 'repair_building') {
+                          if (onRepairOrRebuildBuilding) onRepairOrRebuildBuilding(pendingBuildConfirm.buildingId);
+                          else onRepairBuilding(pendingBuildConfirm.buildingId);
+                        } else {
+                          onUpgradeBuilding?.(pendingBuildConfirm.buildingId);
+                        }
+                        setPendingBuildConfirm(null);
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[#059669] hover:bg-[#10b981] text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      تأكيد التنفيذ والخصم
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingBuildConfirm(null)}
+                      className="px-3 py-2 rounded-lg bg-[#1e293b] hover:bg-[#334155] text-[#cbd5e1] text-xs font-bold cursor-pointer"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Building Materials Market */}
+              <div>
+                <h4 className="text-xs font-extrabold text-[#7dd3fc] mb-2.5">
+                  شراء مواد البناء الأساسية (تُحفظ في المخزون وتُستخدم للإصلاح والترقية)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {MATERIAL_LIST.map((mat) => {
+                    const stock = military.buildingMaterials[mat.id] ?? 0;
+                    return (
+                      <div
+                        key={mat.id}
+                        className="p-3.5 rounded-xl bg-[#0e1726] border border-white/10 flex flex-col justify-between gap-2.5"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-extrabold text-white">{mat.nameAr}</span>
+                            <span className="text-xs font-mono-tabular font-bold text-[#7dd3fc]">
+                              المخزون: {stock}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-[#94a3b8] mt-1">{mat.descriptionAr}</p>
+                          <div className="text-[11px] text-[#fde68a] font-bold mt-1">
+                            سعر الوحدة: {mat.pricePerUnit} د.س
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[10, 25, 50].map((qty) => (
+                            <button
+                              key={qty}
+                              type="button"
+                              onClick={() =>
+                                setPendingBuildConfirm({
+                                  kind: 'buy_material',
+                                  materialId: mat.id,
+                                  nameAr: mat.nameAr,
+                                  qty,
+                                  coinsCost: qty * mat.pricePerUnit,
+                                })
+                              }
+                              className="py-1.5 rounded-lg bg-[#162235] hover:bg-[#0284c7] text-white text-[11px] font-extrabold cursor-pointer"
+                            >
+                              +{qty}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Buildings Repair, Rebuild & Upgrade Directory (Base + RAW CITY + CITY CONQUEST) */}
+              <div>
+                <h4 className="text-xs font-extrabold text-[#6ee7b7] mb-2.5">
+                  إصلاح وإعادة بناء وتطوير المباني (القاعدة + RAW CITY + CITY CONQUEST)
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {military.buildings.map((b) => {
+                    const pct = Math.max(0, Math.min(100, Math.round((b.hp / Math.max(1, b.maxHp)) * 100)));
+                    const damaged = b.hp < b.maxHp || b.collapsed;
+                    const repairCost = computeBuildingRepairCost(b, workshopLevel);
+                    const upgradeCost = computeBuildingUpgradeCost(b);
+                    const zoneLabel =
+                      b.zone === 'city_conquest'
+                        ? 'CITY CONQUEST'
+                        : b.zone === 'city'
+                          ? 'RAW CITY'
+                          : 'القاعدة العسكرية';
+                    return (
+                      <div
+                        key={b.id}
+                        className={`p-3.5 rounded-xl border flex flex-col gap-2.5 ${
+                          b.collapsed
+                            ? 'bg-[#2a0c10] border-[#ef4444]/65'
+                            : damaged
+                              ? 'bg-[#1f190c] border-[#f59e0b]/45'
+                              : 'bg-[#0b1320] border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                              <span>{b.nameAr}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1e293b] text-[#7dd3fc]">
+                                م.{b.level ?? 1}/5
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-[#94a3b8]">{zoneLabel}</div>
+                          </div>
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded ${
+                              b.collapsed
+                                ? 'bg-[#dc2626] text-white'
+                                : damaged
+                                  ? 'bg-[#d97706] text-black'
+                                  : 'bg-[#065f46] text-[#a7f3d0]'
+                            }`}
+                          >
+                            {b.collapsed ? 'منهار بالكامل!' : damaged ? `متضرر (${pct}%)` : 'سليم 100%'}
+                          </span>
+                        </div>
+
+                        <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full ${b.collapsed ? 'bg-[#ef4444]' : pct < 55 ? 'bg-[#f59e0b]' : 'bg-[#10b981]'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+
+                        <div className="text-[11px] font-mono-tabular text-[#cbd5e1] flex items-center justify-between">
+                          <span>
+                            المتانة: {b.hp.toLocaleString()} / {b.maxHp.toLocaleString()} HP
+                          </span>
+                          {damaged && (
+                            <span className="text-[#fde68a]">
+                              إصلاح: {repairCost.coins.toLocaleString()} د.س
+                            </span>
+                          )}
+                        </div>
+
+                        {damaged && (
+                          <div className="text-[10px] text-[#cbd5e1] bg-[#080d16] px-2.5 py-1.5 rounded border border-white/5">
+                            مواد مطلوبة: حجر {repairCost.materials.stone} · خشب {repairCost.materials.wood} · فولاذ{' '}
+                            {repairCost.materials.steel} · أسمنت {repairCost.materials.cement}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-2">
+                          {damaged && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingBuildConfirm({
+                                  kind: 'repair_building',
+                                  buildingId: b.id,
+                                  nameAr: b.nameAr,
+                                  collapsed: b.collapsed,
+                                  coinsCost: repairCost.coins,
+                                  materials: repairCost.materials,
+                                })
+                              }
+                              className="flex-1 py-2 px-3 rounded-lg bg-[#0ea5e9] hover:bg-[#38bdf8] text-[#04101d] font-extrabold text-xs cursor-pointer flex items-center justify-center gap-1"
+                            >
+                              <Wrench className="w-3.5 h-3.5" />
+                              <span>{b.collapsed ? 'إعادة البناء' : 'إصلاح المبنى'}</span>
+                            </button>
+                          )}
+
+                          {(b.level ?? 1) < 5 && (
+                            <button
+                              type="button"
+                              disabled={b.collapsed}
+                              onClick={() =>
+                                setPendingBuildConfirm({
+                                  kind: 'upgrade_building',
+                                  buildingId: b.id,
+                                  nameAr: b.nameAr,
+                                  nextLevel: (b.level ?? 1) + 1,
+                                  coinsCost: upgradeCost.coins,
+                                  materials: upgradeCost.materials,
+                                })
+                              }
+                              className="flex-1 py-2 px-3 rounded-lg bg-[#059669] hover:bg-[#10b981] disabled:opacity-40 text-white font-extrabold text-xs cursor-pointer"
+                            >
+                              تطوير م.{(b.level ?? 1) + 1} ({upgradeCost.coins.toLocaleString()} د.س)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

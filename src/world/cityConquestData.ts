@@ -295,6 +295,12 @@ export const TAX_RATE_CONFIG: Record<
     noteAr: 'أقصى إيرادات ضريبية للخزينة من السكان',
     perCitizenPerMin: 38,
   },
+  extreme_200: {
+    labelAr: 'تعبئة قصوى (200%)',
+    multiplier: 2.0,
+    noteAr: 'رفع الضرائب بنسبة 200% لتعظيم موارد الخزينة الملكية فوراً',
+    perCitizenPerMin: 56,
+  },
 };
 
 export interface WallTierSpec {

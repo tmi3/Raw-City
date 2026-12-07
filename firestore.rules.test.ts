@@ -27,6 +27,7 @@ import {
   buildMutableCloudSavePayload,
   buildPlayerProfileRoleFields,
   cloudDocToSaveData,
+  CloudSaveCoordinator,
   computeSaveContentFingerprint,
   type CloudUserIdentity,
 } from './src/systems/cloudSave.ts';
@@ -44,8 +45,12 @@ import {
   clearActiveSessionIfBelongsToUid,
   clearSaveData,
   createFreshSave,
+  deduplicateInventoryItems,
+  deduplicateShadows,
   DEFAULT_SETTINGS,
   getOrCreateStableLocalPlayerId,
+  getUidBackupStorageKey,
+  getUidHealthyCheckpointStorageKey,
   hasRealProgress,
   isUntouchedDefaultSave,
   loadBackupSaveForUid,
@@ -69,6 +74,7 @@ import {
   getAllShopItems,
   ITEM_CATALOG,
   JASMINE_TONIC_ID,
+  normalizeSavedItem,
   ODO_SWORD_ID,
   PRO_HOODIE_ID,
   SASUKE_SWORD_ID,
@@ -79,7 +85,7 @@ import {
   VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL,
   VOID_DESTROYER_SWORD_ID,
 } from './src/world/items.ts';
-import { STARTER_S_SHADOW_ID, STARTER_SUPPORT_SHADOW_ID } from './src/world/shadows.ts';
+import { RAGNA_SHADOW_ID, STARTER_S_SHADOW_ID, STARTER_SUPPORT_SHADOW_ID } from './src/world/shadows.ts';
 import { verifyGoogleOwnerFirebaseIdToken } from './server/auth.ts';
 
 const MOCK_SERVER_TS = { _sentinel: 'request.time' } as unknown as FieldValue;
@@ -954,8 +960,201 @@ async function runSuite(): Promise<void> {
     delete ITEM_CATALOG[futureShopSwordId];
   }
 
+  // 23. Full Preservation of powerMultiplier (Ragna Token x2/x4) Across Swords, Hoodies & Shadows
+  const boostedSave: SaveData = {
+    ...richSave,
+    inventory: [
+      { ...ITEM_CATALOG[VOID_DESTROYER_SWORD_ID], upgradeLevel: 4, powerMultiplier: 4, quantity: 1 },
+      { ...ITEM_CATALOG[BROOKS_SWORD_ID], upgradeLevel: 2, powerMultiplier: 2, quantity: 1 },
+      { ...ITEM_CATALOG[DARKNESS_KING_HOODIE_ID], upgradeLevel: 3, powerMultiplier: 2, quantity: 1 },
+      { ...ITEM_CATALOG[PRO_HOODIE_ID], upgradeLevel: 2, powerMultiplier: 2, quantity: 1 },
+    ],
+    shadows: [
+      ...(richSave.shadows ?? []),
+      {
+        id: RAGNA_SHADOW_ID,
+        sourceEnemyId: 'ragna-boss',
+        nameEn: 'RAGNA SHADOW M+',
+        nameAr: 'ظل راغنا M+',
+        roleAr: 'زعيم سري',
+        rank: 'M+',
+        rankAr: 'الرتبة M+',
+        kind: 'extracted',
+        isBossShadow: true,
+        attackPower: 1_500_000,
+        powerMultiplier: 4,
+        hp: 25_000_000,
+        maxHp: 25_000_000,
+        level: 6,
+        extractedAt: 1733300000000,
+        accentHex: 0xf43f5e,
+      },
+    ],
+  };
+  const normBoosted = normalizeSaveData(boostedSave)!;
+  assert.equal(normBoosted.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.powerMultiplier, 4);
+  assert.equal(normBoosted.inventory.find((i) => i.id === BROOKS_SWORD_ID)?.powerMultiplier, 2);
+  assert.equal(normBoosted.inventory.find((i) => i.id === DARKNESS_KING_HOODIE_ID)?.powerMultiplier, 2);
+  assert.equal(normBoosted.inventory.find((i) => i.id === PRO_HOODIE_ID)?.powerMultiplier, 2);
+  assert.equal(normBoosted.shadows?.find((s) => s.id === RAGNA_SHADOW_ID)?.powerMultiplier, 4);
+  const directNormDK = normalizeSavedItem(normBoosted.inventory.find((i) => i.id === DARKNESS_KING_HOODIE_ID)!);
+  assert.equal(directNormDK.powerMultiplier, 2, 'normalizeSavedItem must preserve powerMultiplier on Darkness King Hoodie');
+
+  // 24. Game Update / Catalog Isolation (Removed/Legacy Item IDs Stay Owned & Upgraded)
+  const retiredLegacyItem: SaveData['inventory'][number] = {
+    id: 'retired-season-1-eclipse-blade',
+    name: 'Eclipse Legacy Blade',
+    nameAr: 'نصل الكسوف القديم',
+    rarity: 'Legendary',
+    rarityAr: 'أسطوري',
+    category: 'sword',
+    description: 'Legacy item from earlier patch',
+    descriptionAr: 'سيف حصري من تحديث قديم',
+    sellPrice: 45000,
+    quantity: 1,
+    upgradeLevel: 7,
+    maxUpgradeLevel: 10,
+    powerMultiplier: 2,
+    stats: { damage: 8800, weightKg: 2.1 },
+    specialAbility: null,
+  };
+  const updatedWorldSave = normalizeSaveData({
+    ...richSave,
+    inventory: [...richSave.inventory, retiredLegacyItem],
+  })!;
+  const afterShopSyncUpdate = syncShopCatalogInventory(updatedWorldSave.inventory);
+  const preservedRetired = afterShopSyncUpdate.inventory.find((i) => i.id === 'retired-season-1-eclipse-blade');
+  assert.ok(preservedRetired, 'Game catalog updates MUST NEVER remove legacy/retired player items');
+  assert.equal(preservedRetired.upgradeLevel, 7);
+  assert.equal(preservedRetired.powerMultiplier, 2);
+  assert.equal(preservedRetired.stats.damage, 8800);
+
+  // 25. Zero Duplication on Backup Restore, Import, and Sync (Items & Shadows)
+  const duplicatedSave: SaveData = {
+    ...richSave,
+    inventory: [
+      { ...ITEM_CATALOG[VOID_DESTROYER_SWORD_ID], upgradeLevel: 1, quantity: 1 },
+      { ...ITEM_CATALOG[VOID_DESTROYER_SWORD_ID], upgradeLevel: 4, powerMultiplier: 2, quantity: 1 },
+      { ...ITEM_CATALOG[DARKNESS_KING_HOODIE_ID], upgradeLevel: 0, quantity: 1 },
+      { ...ITEM_CATALOG[DARKNESS_KING_HOODIE_ID], upgradeLevel: 3, quantity: 1 },
+      { ...ITEM_CATALOG[SHARINGAN_EYE_ID], quantity: 3 },
+      { ...ITEM_CATALOG[SHARINGAN_EYE_ID], quantity: 5 },
+    ],
+    shadows: [
+      {
+        ...richSave.shadows![2], // darkness-king-shadow-1, rank K, lvl 10
+        level: 4,
+        rank: 'SSS',
+        attackPower: 1800,
+      },
+      {
+        ...richSave.shadows![2], // stronger copy of same ID
+        level: 10,
+        rank: 'K',
+        attackPower: 2500,
+        powerMultiplier: 2,
+      },
+    ],
+  };
+  const dedupedNorm = normalizeSaveData(duplicatedSave)!;
+  const voidMatches = dedupedNorm.inventory.filter((i) => i.id === VOID_DESTROYER_SWORD_ID);
+  assert.equal(voidMatches.length, 1, 'Unique swords MUST NOT duplicate on normalize/restore');
+  assert.equal(voidMatches[0].upgradeLevel, 4, 'Deduplication must retain highest upgradeLevel');
+  assert.equal(voidMatches[0].powerMultiplier, 2, 'Deduplication must retain highest powerMultiplier');
+  assert.equal(dedupedNorm.inventory.find((i) => i.id === SHARINGAN_EYE_ID)?.quantity, 8, 'Stackable materials coalesce cleanly');
+  const dkShadowMatches = (dedupedNorm.shadows ?? []).filter((s) => s.id === 'darkness-king-shadow-1');
+  assert.equal(dkShadowMatches.length, 1, 'Shadows MUST NOT duplicate on normalize/restore');
+  assert.equal(dkShadowMatches[0].rank, 'K');
+  assert.equal(dkShadowMatches[0].level, 10);
+  assert.equal(dkShadowMatches[0].powerMultiplier, 2);
+
+  // Also test direct utility exports + syncShopCatalogInventory coalescing
+  const coalescedDirect = deduplicateInventoryItems(duplicatedSave.inventory);
+  assert.equal(coalescedDirect.filter((i) => i.id === VOID_DESTROYER_SWORD_ID).length, 1);
+  assert.equal(deduplicateShadows(duplicatedSave.shadows!).length, 1);
+  assert.equal(
+    syncShopCatalogInventory(duplicatedSave.inventory).inventory.filter((i) => i.id === VOID_DESTROYER_SWORD_ID).length,
+    1,
+  );
+
+  // 26. Auto-Populated Shop-Sync Baseline Fresh Save Must Not Beat Cloud Progress on Remix/Reload
+  const freshWithShopSync: SaveData = {
+    ...createFreshSave(),
+    inventory: syncShopCatalogInventory(createFreshSave().inventory).inventory,
+  };
+  assert.equal(
+    isUntouchedDefaultSave(freshWithShopSync),
+    true,
+    'Untouched fresh game populated with baseline shop items must still count as untouched default',
+  );
+  assert.equal(hasRealProgress(freshWithShopSync), false);
+  const earlyCloudSave: SaveData = {
+    ...createFreshSave(),
+    playerId: uidA,
+    level: 2,
+    coins: 450,
+    playTimeSeconds: 180,
+    saveRevision: 2,
+  };
+  const remixVsShopBaseline = chooseSafestSave(freshWithShopSync, earlyCloudSave);
+  assert.equal(
+    remixVsShopBaseline?.source,
+    'remote',
+    'Early progressed cloud save MUST win over untouched Remix local save with baseline shop items',
+  );
+
+  // 27. Healthy Checkpoint Double-Fault Recovery & UID Persistence
+  localStorageShim.clear();
+  const uidProtectedSave: SaveData = { ...boostedSave, playerId: uidA, saveRevision: 9, coins: 123456 };
+  assert.equal(persistSaveData(uidProtectedSave), true);
+  // Corrupt BOTH active UID save and primary UID backup, leaving only healthy checkpoint intact
+  localStorageShim.removeItem('raw_city_save_v1');
+  localStorageShim.removeItem('raw_city_save_backup_v1');
+  localStorageShim.setItem(`raw_city_save_uid_v1_${uidA}`, '{corrupt');
+  localStorageShim.setItem(getUidBackupStorageKey(uidA), '{corrupt');
+  assert.ok(localStorageShim.getItem(getUidHealthyCheckpointStorageKey(uidA)), 'Healthy checkpoint must exist');
+  const recoveredUid = loadSaveDataForUid(uidA);
+  assert.ok(recoveredUid, 'UID save must recover from healthy checkpoint when primary & backup fail');
+  assert.equal(recoveredUid.coins, 123456);
+  assert.equal(recoveredUid.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.powerMultiplier, 4);
+  const recoveredBackupViaUid = loadBackupSaveForUid(uidA);
+  assert.equal(recoveredBackupViaUid?.coins, 123456);
+
+  // 28. CloudSaveCoordinator Retains Pending Work on Offline/Unreachable Errors Without Data Loss
+  const origNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true,
+    });
+    const coordinator = new CloudSaveCoordinator();
+    coordinator.setSession(
+      {
+        uid: uidA,
+        displayName: 'Test Player',
+        email: 'player@example.com',
+        emailVerified: true,
+        photoURL: null,
+        providerId: 'google.com',
+        isVerifiedOwner: false,
+      },
+      true,
+      5,
+      richSave,
+    );
+    const unsyncedProgress: SaveData = { ...boostedSave, playerId: uidA, coins: 222222, pendingCloudSync: true };
+    coordinator.scheduleSave(unsyncedProgress, 'autosave', false);
+    assert.equal(coordinator.hasPendingSave(), true);
+    assert.equal(coordinator.getPendingSaveSnapshot()?.coins, 222222);
+    coordinator.dispose();
+  } finally {
+    if (origNavigatorDesc) {
+      Object.defineProperty(globalThis, 'navigator', origNavigatorDesc);
+    }
+  }
+
   console.log(
-    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE & FIRESTORE RULES CONTRACT TESTS PASSED (22/22).',
+    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE, PLAYER DATA PROTECTION & FIRESTORE RULES CONTRACT TESTS PASSED (28/28).',
   );
 }
 

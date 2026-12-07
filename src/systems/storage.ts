@@ -45,12 +45,15 @@ import {
   DARKNESS_KING_HOODIE_ID,
   DARKNESS_KING_HOODIE_ITEM,
   DARKNESS_KING_HOODIE_MAX_HP,
+  getAllShopItems,
   getLevelGatedSwordSpec,
   ITEM_CATALOG,
   ODO_SWORD_DAMAGE_BY_LEVEL,
   ODO_SWORD_ID,
   PRO_HOODIE_ID,
   PRO_HOODIE_SECOND_UPGRADE_CONFIG,
+  RAGNA_TOKEN_ID,
+  RINNEGAN_EYE_ID,
   VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL,
   VOID_DESTROYER_SWORD_HP_BONUS_PCT,
   VOID_DESTROYER_SWORD_ID,
@@ -82,8 +85,10 @@ export const CURRENT_SAVE_SCHEMA_VERSION = 5;
 const SETTINGS_KEY = 'raw_city_settings_v1';
 const SAVE_KEY = 'raw_city_save_v1';
 const SAVE_BACKUP_KEY = 'raw_city_save_backup_v1';
+const SAVE_HEALTHY_CHECKPOINT_KEY = 'raw_city_save_healthy_checkpoint_v1';
 const UID_SAVE_KEY_PREFIX = 'raw_city_save_uid_v1_';
 const UID_BACKUP_KEY_PREFIX = 'raw_city_save_uid_backup_v1_';
+const UID_HEALTHY_CHECKPOINT_KEY_PREFIX = 'raw_city_save_uid_healthy_checkpoint_v1_';
 const LEGACY_SAVE_KEYS = [
   'raw_city_save_v4',
   'raw_city_save_v3',
@@ -125,6 +130,10 @@ export function getUidSaveStorageKey(uid: string): string {
 
 export function getUidBackupStorageKey(uid: string): string {
   return `${UID_BACKUP_KEY_PREFIX}${uid}`;
+}
+
+export function getUidHealthyCheckpointStorageKey(uid: string): string {
+  return `${UID_HEALTHY_CHECKPOINT_KEY_PREFIX}${uid}`;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -544,6 +553,12 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       ? Math.max(0, Math.floor(raw.upgradeLevel))
       : 0;
   const upgradeLevel = rawUpgrade;
+  const powerMult =
+    typeof raw.powerMultiplier === 'number' &&
+    Number.isFinite(raw.powerMultiplier) &&
+    raw.powerMultiplier > 1
+      ? Math.max(1, Math.round(raw.powerMultiplier))
+      : undefined;
 
   if (raw.id === DARKNESS_KING_HOODIE_ID) {
     const baseDef = DARKNESS_KING_HOODIE_ITEM.stats.defense ?? 35;
@@ -576,11 +591,12 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       quantity: Math.max(1, Math.floor(typeof raw.quantity === 'number' && Number.isFinite(raw.quantity) ? raw.quantity : 1)),
       upgradeLevel,
       maxUpgradeLevel: raw.maxUpgradeLevel ?? DARKNESS_KING_HOODIE_ITEM.maxUpgradeLevel,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
 
   // Upgrade existing Guardian Hunter Hoodie & Guardian Slayer Sword saves to Ultimate specs
-  // while preserving player's earned upgradeLevel bonuses.
+  // while preserving player's earned upgradeLevel bonuses and powerMultiplier.
   if (raw.id === VOID_DESTROYER_SWORD_ID && catalogMatch) {
     const maxLvl = VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL.length - 1;
     const clampedLevel = Math.max(0, Math.min(maxLvl, Math.floor(upgradeLevel)));
@@ -600,6 +616,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       quantity: 1,
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
   if (raw.id === ODO_SWORD_ID && catalogMatch) {
@@ -616,6 +633,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
   const gatedSpec = raw.id ? getLevelGatedSwordSpec(raw.id) : undefined;
@@ -635,6 +653,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
   if (raw.id === BROOKS_SWORD_ID && catalogMatch) {
@@ -647,9 +666,10 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
         damage: dmg,
       },
       specialAbility: catalogMatch.specialAbility ? { ...catalogMatch.specialAbility } : null,
-      quantity: raw.quantity ?? 1,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: 2,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
   if (raw.id === PRO_HOODIE_ID && catalogMatch) {
@@ -666,37 +686,48 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
         defense: def,
       },
       specialAbility: null,
-      quantity: raw.quantity ?? 1,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: 2,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
   if (raw.id === 'guardian-hunter-hoodie' && catalogMatch) {
     const bonusPerLvl = catalogMatch.rarity === 'Legendary' ? 5 : 4;
+    const rawDef =
+      typeof raw.stats?.defense === 'number' && Number.isFinite(raw.stats.defense)
+        ? raw.stats.defense
+        : 0;
     return {
       ...catalogMatch,
       stats: {
         ...catalogMatch.stats,
-        defense: (catalogMatch.stats.defense ?? 14) + upgradeLevel * bonusPerLvl,
+        defense: Math.max((catalogMatch.stats.defense ?? 14) + upgradeLevel * bonusPerLvl, rawDef),
       },
       specialAbility: null,
-      quantity: raw.quantity ?? 1,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel,
       maxUpgradeLevel: catalogMatch.maxUpgradeLevel ?? 5,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
   if (raw.id === 'guardian-slayer-sword' && catalogMatch) {
     const bonusPerLvl = catalogMatch.rarity === 'Legendary' ? 6 : 5;
+    const rawDmg =
+      typeof raw.stats?.damage === 'number' && Number.isFinite(raw.stats.damage)
+        ? raw.stats.damage
+        : 0;
     return {
       ...catalogMatch,
       stats: {
         ...catalogMatch.stats,
-        damage: (catalogMatch.stats.damage ?? 34) + upgradeLevel * bonusPerLvl,
+        damage: Math.max((catalogMatch.stats.damage ?? 34) + upgradeLevel * bonusPerLvl, rawDmg),
       },
       specialAbility: catalogMatch.specialAbility ? { ...catalogMatch.specialAbility } : null,
-      quantity: raw.quantity ?? 1,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel,
       maxUpgradeLevel: catalogMatch.maxUpgradeLevel ?? 5,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
 
@@ -742,13 +773,140 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
     buyPrice: raw.buyPrice ?? catalogMatch?.buyPrice,
     sellPrice: raw.sellPrice ?? catalogMatch?.sellPrice ?? (isHoodie ? 18 : 25),
     requiredLevel: raw.requiredLevel ?? catalogMatch?.requiredLevel,
-    quantity: raw.quantity ?? 1,
+    quantity: Math.max(1, Math.floor(typeof raw.quantity === 'number' && Number.isFinite(raw.quantity) ? raw.quantity : 1)),
     upgradeLevel,
     maxUpgradeLevel: raw.maxUpgradeLevel ?? catalogMatch?.maxUpgradeLevel,
-    ...(typeof raw.powerMultiplier === 'number' && Number.isFinite(raw.powerMultiplier) && raw.powerMultiplier > 1
-      ? { powerMultiplier: Math.max(1, Math.round(raw.powerMultiplier)) }
-      : {}),
+    ...(powerMult ? { powerMultiplier: powerMult } : {}),
   };
+}
+
+const UNIQUE_EQUIPMENT_CATEGORIES = new Set<GameItem['category']>([
+  'sword',
+  'hoodie',
+  'crown',
+  'shirt',
+  'pants',
+  'shoes',
+]);
+
+/**
+ * Deduplicates inventory entries by item ID so restoring backups or syncing saves
+ * never creates duplicate swords, hoodies, or stackable resources while always
+ * keeping the highest upgrade level, powerMultiplier, and stats.
+ */
+export function deduplicateInventoryItems(items: GameItem[]): GameItem[] {
+  const byId = new Map<string, GameItem>();
+  const ordered: GameItem[] = [];
+
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || item.id.length === 0) continue;
+    const existing = byId.get(item.id);
+    if (!existing) {
+      const cloned: GameItem = {
+        ...item,
+        stats: { ...item.stats },
+        specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
+        quantity: UNIQUE_EQUIPMENT_CATEGORIES.has(item.category)
+          ? 1
+          : Math.max(1, Math.min(9999, Math.floor(item.quantity ?? 1))),
+      };
+      byId.set(item.id, cloned);
+      ordered.push(cloned);
+      continue;
+    }
+
+    const bestUpgrade = Math.max(existing.upgradeLevel ?? 0, item.upgradeLevel ?? 0);
+    const bestMult = Math.max(existing.powerMultiplier ?? 1, item.powerMultiplier ?? 1);
+    existing.upgradeLevel = bestUpgrade;
+    if (bestMult > 1) {
+      existing.powerMultiplier = bestMult;
+    }
+    if (item.maxUpgradeLevel !== undefined) {
+      existing.maxUpgradeLevel = Math.max(existing.maxUpgradeLevel ?? 0, item.maxUpgradeLevel);
+    }
+    existing.stats = {
+      ...existing.stats,
+      ...item.stats,
+      ...(typeof existing.stats.damage === 'number' || typeof item.stats.damage === 'number'
+        ? { damage: Math.max(existing.stats.damage ?? 0, item.stats.damage ?? 0) }
+        : {}),
+      ...(typeof existing.stats.defense === 'number' || typeof item.stats.defense === 'number'
+        ? { defense: Math.max(existing.stats.defense ?? 0, item.stats.defense ?? 0) }
+        : {}),
+      ...(typeof existing.stats.bonusHp === 'number' || typeof item.stats.bonusHp === 'number'
+        ? { bonusHp: Math.max(existing.stats.bonusHp ?? 0, item.stats.bonusHp ?? 0) }
+        : {}),
+      ...(typeof existing.stats.speedBonusPct === 'number' || typeof item.stats.speedBonusPct === 'number'
+        ? { speedBonusPct: Math.max(existing.stats.speedBonusPct ?? 0, item.stats.speedBonusPct ?? 0) }
+        : {}),
+      ...(typeof existing.stats.maxHpBonusPct === 'number' || typeof item.stats.maxHpBonusPct === 'number'
+        ? { maxHpBonusPct: Math.max(existing.stats.maxHpBonusPct ?? 0, item.stats.maxHpBonusPct ?? 0) }
+        : {}),
+    };
+    if (!UNIQUE_EQUIPMENT_CATEGORIES.has(existing.category)) {
+      const addQty = Math.max(1, Math.floor(item.quantity ?? 1));
+      existing.quantity = Math.min(9999, Math.max(1, Math.floor(existing.quantity ?? 1)) + addQty);
+    } else {
+      existing.quantity = 1;
+    }
+  }
+
+  return ordered;
+}
+
+/**
+ * Deduplicates shadow companions by ID so restoring backups or syncing saves
+ * never clones shadows while always retaining the stronger rank, level, and multiplier.
+ */
+export function deduplicateShadows(shadows: ShadowCompanion[]): ShadowCompanion[] {
+  const byId = new Map<string, ShadowCompanion>();
+  const ordered: ShadowCompanion[] = [];
+
+  for (const sh of shadows) {
+    if (!sh || typeof sh.id !== 'string' || sh.id.length === 0) continue;
+    const existing = byId.get(sh.id);
+    if (!existing) {
+      const copy: ShadowCompanion = {
+        ...sh,
+        ...(Array.isArray(sh.abilities) ? { abilities: [...sh.abilities] } : {}),
+      };
+      byId.set(sh.id, copy);
+      ordered.push(copy);
+      continue;
+    }
+
+    const existingRankW = SHADOW_RANK_WEIGHT[existing.rank] ?? 1;
+    const incomingRankW = SHADOW_RANK_WEIGHT[sh.rank] ?? 1;
+    const keepIncomingRank = incomingRankW > existingRankW;
+    if (keepIncomingRank) {
+      existing.rank = sh.rank;
+      existing.rankAr = sh.rankAr;
+    }
+    existing.level = Math.max(existing.level ?? 1, sh.level ?? 1);
+    const bestMult = Math.max(existing.powerMultiplier ?? 1, sh.powerMultiplier ?? 1);
+    if (bestMult > 1) {
+      existing.powerMultiplier = bestMult;
+    }
+    existing.attackPower = Math.max(existing.attackPower ?? 1, sh.attackPower ?? 1);
+    existing.maxHp = Math.max(existing.maxHp ?? 1, sh.maxHp ?? 1);
+    existing.hp = Math.min(
+      existing.maxHp,
+      Math.max(existing.hp ?? existing.maxHp, sh.hp ?? sh.maxHp),
+    );
+    existing.isBossShadow = Boolean(existing.isBossShadow || sh.isBossShadow);
+    if (sh.evolvedToKAt && (!existing.evolvedToKAt || sh.evolvedToKAt < existing.evolvedToKAt)) {
+      existing.evolvedToKAt = sh.evolvedToKAt;
+    }
+    const mergedAbilities = new Set<string>([
+      ...(existing.abilities ?? []),
+      ...(sh.abilities ?? []),
+    ]);
+    if (mergedAbilities.size > 0) {
+      existing.abilities = Array.from(mergedAbilities);
+    }
+  }
+
+  return ordered;
 }
 
 function mergeStarterShadows(
@@ -765,7 +923,7 @@ function mergeStarterShadows(
   const retiredIds = new Set(
     Array.isArray(rawRetired) ? (rawRetired as unknown[]).filter((x): x is string => typeof x === 'string') : [],
   );
-  const list: ShadowCompanion[] = Array.isArray(rawShadows)
+  const rawList: ShadowCompanion[] = Array.isArray(rawShadows)
     ? rawShadows
         .filter((s): s is ShadowCompanion => Boolean(s && typeof s === 'object' && typeof (s as ShadowCompanion).id === 'string' && (s as ShadowCompanion).id.length > 0))
         .map((s) => {
@@ -821,6 +979,7 @@ function mergeStarterShadows(
           return copy;
         })
     : [];
+  const list = deduplicateShadows(rawList);
   const rawSummonedList: string[] = Array.isArray(rawSummoned)
     ? (rawSummoned as unknown[]).filter((x): x is string => typeof x === 'string')
     : [];
@@ -1276,7 +1435,7 @@ const VALID_CC_STATIONS = new Set<CityConquestStationId>([
   'follow_player',
   'attack_mission',
 ]);
-const VALID_CC_TAX = new Set<CityConquestTaxRate>(['low', 'normal', 'high']);
+const VALID_CC_TAX = new Set<CityConquestTaxRate>(['low', 'normal', 'high', 'extreme_200']);
 const VALID_CC_WALL_TIERS = new Set<CityConquestWallTier>([
   'none',
   'stone',
@@ -1572,12 +1731,13 @@ export function normalizeSaveData(
     parsed.retiredStarterShadowIds,
   );
 
-  const normalizedInventory = Array.isArray(parsed.inventory)
+  const rawInventory = Array.isArray(parsed.inventory)
     ? (parsed.inventory as unknown[])
         .filter((i): i is Partial<GameItem> => Boolean(i && typeof i === 'object' && !Array.isArray(i)))
         .slice(0, 250)
         .map((i) => migrateLegacyItem(i))
     : [];
+  const normalizedInventory = deduplicateInventoryItems(rawInventory);
 
   const discovered = dedupeStrings(parsed.discoveredLandmarks, 100);
   const finalDiscovered = discovered.length > 0 ? discovered : fresh.discoveredLandmarks;
@@ -1779,6 +1939,38 @@ export function normalizeSaveData(
   };
 }
 
+function isShopSyncBaselineOnlyInventory(inventory: GameItem[] | null | undefined): boolean {
+  if (!Array.isArray(inventory) || inventory.length === 0) return true;
+  // Auto-synced starter shop baseline only occurs when syncShopCatalogInventory populates >= 15 un-upgraded items
+  const defaultShopIds = new Set(
+    getAllShopItems()
+      .filter(
+        (t) =>
+          (t.requiredLevel ?? 0) <= 0 &&
+          t.id !== RINNEGAN_EYE_ID &&
+          t.id !== RAGNA_TOKEN_ID,
+      )
+      .map((t) => t.id),
+  );
+  if (inventory.length < defaultShopIds.size || inventory.length > defaultShopIds.size) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const item of inventory) {
+    if (!item || !defaultShopIds.has(item.id) || seen.has(item.id)) return false;
+    seen.add(item.id);
+    if ((item.upgradeLevel ?? 0) > 0 || (item.powerMultiplier ?? 1) > 1) return false;
+    const isStack =
+      item.category === 'food' || item.category === 'material' || item.category === 'other';
+    if (isStack) {
+      if ((item.quantity ?? 1) !== 10) return false;
+    } else if ((item.quantity ?? 1) !== 1) {
+      return false;
+    }
+  }
+  return seen.size === defaultShopIds.size;
+}
+
 export function isUntouchedDefaultSave(save: SaveData | null | undefined): boolean {
   if (!save) return true;
   const level = save.level ?? 1;
@@ -1786,10 +1978,18 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
   const coins = save.coins ?? 120;
   const shards = save.shadowShards ?? 0;
   const playTime = save.playTimeSeconds ?? 0;
-  const invLen = Array.isArray(save.inventory) ? save.inventory.length : 0;
+  const inventoryBaselineOnly = isShopSyncBaselineOnlyInventory(save.inventory);
   const missionsLen = Array.isArray(save.completedMissionIds) ? save.completedMissionIds.length : 0;
   const achievementsLen = Array.isArray(save.unlockedAchievements) ? save.unlockedAchievements.length : 0;
   const landmarksLen = Array.isArray(save.discoveredLandmarks) ? save.discoveredLandmarks.length : 1;
+  const hasAnyEquipped = Boolean(
+    save.equipped?.swordId ||
+      save.equipped?.hoodieId ||
+      save.equipped?.crownId ||
+      save.equipped?.shirtId ||
+      save.equipped?.pantsId ||
+      save.equipped?.shoesId,
+  );
   const hasNonStarterShadow = Array.isArray(save.shadows)
     ? save.shadows.some(
         (s) =>
@@ -1800,6 +2000,7 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
   const starterShadowUpgraded = Array.isArray(save.shadows)
     ? save.shadows.some(
         (s) =>
+          (s.powerMultiplier ?? 1) > 1 ||
           (s.id === STARTER_S_SHADOW_ID && (s.level > 1 || s.rank !== 'S')) ||
           (s.id === STARTER_SUPPORT_SHADOW_ID && (s.level > 1 || s.rank !== 'E')),
       )
@@ -1811,12 +2012,15 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     coins === 120 &&
     shards === 0 &&
     playTime <= 0 &&
-    invLen === 0 &&
+    inventoryBaselineOnly &&
+    !hasAnyEquipped &&
     missionsLen === 0 &&
     achievementsLen === 0 &&
     landmarksLen <= 1 &&
     !hasNonStarterShadow &&
     !starterShadowUpgraded &&
+    (save.claimedBossShardRewardIds?.length ?? 0) === 0 &&
+    (save.bossRewardRunSeq ?? 0) === 0 &&
     !save.starterChestOpened &&
     !save.starterChestClaimed &&
     !save.arsenalChestClaimed &&
@@ -2068,19 +2272,49 @@ function readSaveFromKey(storageKey: string, isLegacyKey = false): SaveData | nu
   }
 }
 
+function pickBestValidSave(candidates: Array<SaveData | null | undefined>): SaveData | null {
+  let best: SaveData | null = null;
+  for (const c of candidates) {
+    if (!c) continue;
+    if (!best) {
+      best = c;
+      continue;
+    }
+    const picked = chooseSafestSave(best, c);
+    if (picked) {
+      best = picked.chosen;
+    }
+  }
+  return best;
+}
+
 export function loadLocalBackupSave(): SaveData | null {
-  return readSaveFromKey(SAVE_BACKUP_KEY);
+  const backup = readSaveFromKey(SAVE_BACKUP_KEY);
+  const checkpoint = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
+  return pickBestValidSave([backup, checkpoint]);
 }
 
 export function loadBackupSaveForUid(uid: string | null | undefined): SaveData | null {
   if (isFirebaseUid(uid)) {
     const uidBackup = readSaveFromKey(getUidBackupStorageKey(uid));
-    if (uidBackup) return uidBackup;
-    const globalBackup = loadLocalBackupSave();
-    if (globalBackup && (globalBackup.playerId === uid || isGuestOrUnclaimedPlayerId(globalBackup.playerId))) {
-      return globalBackup;
-    }
-    return null;
+    const uidCheckpoint = readSaveFromKey(getUidHealthyCheckpointStorageKey(uid));
+    const globalBackup = readSaveFromKey(SAVE_BACKUP_KEY);
+    const globalCheckpoint = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
+    const matchingGlobalBackup =
+      globalBackup && (globalBackup.playerId === uid || isGuestOrUnclaimedPlayerId(globalBackup.playerId))
+        ? globalBackup
+        : null;
+    const matchingGlobalCheckpoint =
+      globalCheckpoint &&
+      (globalCheckpoint.playerId === uid || isGuestOrUnclaimedPlayerId(globalCheckpoint.playerId))
+        ? globalCheckpoint
+        : null;
+    return pickBestValidSave([
+      uidBackup,
+      uidCheckpoint,
+      matchingGlobalBackup,
+      matchingGlobalCheckpoint,
+    ]);
   }
   return loadLocalBackupSave();
 }
@@ -2089,6 +2323,7 @@ export function loadSaveDataForUid(uid: string): SaveData | null {
   if (!isFirebaseUid(uid)) return null;
   const uidPrimary = readSaveFromKey(getUidSaveStorageKey(uid));
   const uidBackup = readSaveFromKey(getUidBackupStorageKey(uid));
+  const uidCheckpoint = readSaveFromKey(getUidHealthyCheckpointStorageKey(uid));
   const globalPrimary = readSaveFromKey(SAVE_KEY);
   const matchingGlobal =
     globalPrimary && globalPrimary.playerId === uid ? globalPrimary : null;
@@ -2099,8 +2334,54 @@ export function loadSaveDataForUid(uid: string): SaveData | null {
   }
   if (uidPrimary) return uidPrimary;
   if (matchingGlobal) return matchingGlobal;
-  if (uidBackup && uidBackup.playerId === uid) return uidBackup;
-  return null;
+  const recoverable = pickBestValidSave([
+    uidBackup && uidBackup.playerId === uid ? uidBackup : null,
+    uidCheckpoint && uidCheckpoint.playerId === uid ? uidCheckpoint : null,
+  ]);
+  if (recoverable && hasRealProgress(recoverable)) {
+    try {
+      localStorage.setItem(getUidSaveStorageKey(uid), JSON.stringify(recoverable));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  return recoverable;
+}
+
+function archiveHealthyCheckpoint(data: SaveData | null | undefined, force = false): void {
+  if (!data || !hasRealProgress(data)) return;
+  const payload: SaveData = {
+    ...data,
+    lastSavedAt: data.lastSavedAt || Date.now(),
+  };
+  const newScore = computeSaveProgressScore(payload);
+  try {
+    const existingGlobal = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
+    if (
+      force ||
+      !existingGlobal ||
+      !hasRealProgress(existingGlobal) ||
+      newScore >= computeSaveProgressScore(existingGlobal)
+    ) {
+      localStorage.setItem(SAVE_HEALTHY_CHECKPOINT_KEY, JSON.stringify(payload));
+      void mirrorSaveToIndexedDb('healthy_checkpoint', payload);
+    }
+    if (isFirebaseUid(payload.playerId)) {
+      const uidKey = getUidHealthyCheckpointStorageKey(payload.playerId);
+      const existingUid = readSaveFromKey(uidKey);
+      if (
+        force ||
+        !existingUid ||
+        !hasRealProgress(existingUid) ||
+        newScore >= computeSaveProgressScore(existingUid)
+      ) {
+        localStorage.setItem(uidKey, JSON.stringify(payload));
+        void mirrorSaveToIndexedDb(`uid_healthy_checkpoint_${payload.playerId}`, payload);
+      }
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function archiveLocalBackupSave(data: SaveData | null | undefined): void {
@@ -2121,6 +2402,7 @@ export function archiveLocalBackupSave(data: SaveData | null | undefined): void 
   if (isFirebaseUid(data.playerId)) {
     void mirrorSaveToIndexedDb(`uid_backup_${data.playerId}`, payload);
   }
+  archiveHealthyCheckpoint(payload, false);
 }
 
 function openSavesDb(): Promise<IDBDatabase | null> {
@@ -2191,20 +2473,30 @@ export async function loadSaveFromIndexedDbForUid(
   uid: string | null | undefined,
 ): Promise<SaveData | null> {
   if (isFirebaseUid(uid)) {
-    const uidSave = await loadSaveFromIndexedDb(`uid_${uid}`);
-    if (uidSave) return uidSave;
-    const mainSave = await loadSaveFromIndexedDb('main');
-    if (mainSave && (mainSave.playerId === uid || isGuestOrUnclaimedPlayerId(mainSave.playerId))) {
-      return mainSave;
-    }
-    return null;
+    const [uidSave, uidBackup, uidCheckpoint, mainSave] = await Promise.all([
+      loadSaveFromIndexedDb(`uid_${uid}`),
+      loadSaveFromIndexedDb(`uid_backup_${uid}`),
+      loadSaveFromIndexedDb(`uid_healthy_checkpoint_${uid}`),
+      loadSaveFromIndexedDb('main'),
+    ]);
+    const matchingMain =
+      mainSave && (mainSave.playerId === uid || isGuestOrUnclaimedPlayerId(mainSave.playerId))
+        ? mainSave
+        : null;
+    return pickBestValidSave([uidSave, matchingMain, uidBackup, uidCheckpoint]);
   }
-  return loadSaveFromIndexedDb('main');
+  const [mainSave, backupSave, checkpointSave] = await Promise.all([
+    loadSaveFromIndexedDb('main'),
+    loadSaveFromIndexedDb('backup'),
+    loadSaveFromIndexedDb('healthy_checkpoint'),
+  ]);
+  return pickBestValidSave([mainSave, backupSave, checkpointSave]);
 }
 
 export function loadSaveData(): SaveData | null {
   const primary = readSaveFromKey(SAVE_KEY);
   const backup = readSaveFromKey(SAVE_BACKUP_KEY);
+  const checkpoint = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
 
   // If primary is valid & has progress, return it directly
   if (primary && hasRealProgress(primary)) {
@@ -2227,15 +2519,16 @@ export function loadSaveData(): SaveData | null {
     return bestLegacy;
   }
 
-  // If primary was corrupted (null) or accidentally reset to empty default while backup has progress,
-  // recover from backup only when primary is missing/corrupt.
-  if (!primary && backup) {
+  // If primary was missing or corrupted JSON (null) while backup or healthy checkpoint has progress,
+  // automatically recover the healthiest available copy and repair primary storage.
+  const recovered = pickBestValidSave([backup, checkpoint]);
+  if (!primary && recovered) {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(backup));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(recovered));
     } catch {
       // Ignore quota errors
     }
-    return backup;
+    return recovered;
   }
 
   return primary;
@@ -2299,6 +2592,7 @@ export function persistSaveData(
         } catch {
           // Ignore quota errors
         }
+        archiveHealthyCheckpoint(current, false);
         void mirrorSaveToIndexedDb(`uid_${current.playerId}`, current);
       }
     }
@@ -2312,6 +2606,11 @@ export function persistSaveData(
       } catch {
         // Ignore backup quota error; still write primary
       }
+      void mirrorSaveToIndexedDb('backup', current);
+      if (isFirebaseUid(current.playerId)) {
+        void mirrorSaveToIndexedDb(`uid_backup_${current.playerId}`, current);
+      }
+      archiveHealthyCheckpoint(current, false);
     }
 
     const serialized = JSON.stringify(toStore);
@@ -2320,6 +2619,9 @@ export function persistSaveData(
     if (uidTargetKey && isFirebaseUid(toStore.playerId)) {
       localStorage.setItem(uidTargetKey, serialized);
       void mirrorSaveToIndexedDb(`uid_${toStore.playerId}`, toStore);
+    }
+    if (hasRealProgress(toStore)) {
+      archiveHealthyCheckpoint(toStore, false);
     }
     return true;
   } catch {
@@ -2399,6 +2701,7 @@ export function clearActiveSessionIfBelongsToUid(uid: string): SaveData | null {
         localStorage.setItem(getUidBackupStorageKey(uid), JSON.stringify(current));
         void mirrorSaveToIndexedDb(`uid_${uid}`, current);
         void mirrorSaveToIndexedDb(`uid_backup_${uid}`, current);
+        archiveHealthyCheckpoint(current, false);
       }
       localStorage.removeItem(SAVE_KEY);
     }
@@ -2409,6 +2712,14 @@ export function clearActiveSessionIfBelongsToUid(uid: string): SaveData | null {
         void mirrorSaveToIndexedDb(`uid_backup_${uid}`, backup);
       }
       localStorage.removeItem(SAVE_BACKUP_KEY);
+    }
+    const checkpoint = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
+    if (checkpoint && checkpoint.playerId === uid) {
+      if (hasRealProgress(checkpoint)) {
+        localStorage.setItem(getUidHealthyCheckpointStorageKey(uid), JSON.stringify(checkpoint));
+        void mirrorSaveToIndexedDb(`uid_healthy_checkpoint_${uid}`, checkpoint);
+      }
+      localStorage.removeItem(SAVE_HEALTHY_CHECKPOINT_KEY);
     }
   } catch {
     // Ignore storage errors

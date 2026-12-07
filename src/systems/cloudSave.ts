@@ -338,7 +338,7 @@ function boundRawCityLife(raw: RawCityLifeSaveState | undefined): Record<string,
     families: (base.families ?? []).slice(0, 24),
     citizens: (base.citizens ?? []).slice(0, 40),
     shops: (base.shops ?? []).slice(0, 12),
-    ledger: (base.ledger ?? []).slice(0, 45),
+    ledger: (base.ledger ?? []).slice(0, 60),
   };
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
 }
@@ -349,7 +349,7 @@ function boundMilitaryBase(raw: MilitaryBaseSaveState | undefined): Record<strin
     ...base,
     soldiers: (base.soldiers ?? []).slice(0, 32),
     shadowAssignments: (base.shadowAssignments ?? []).slice(0, 20),
-    buildings: (base.buildings ?? []).slice(0, 12),
+    buildings: (base.buildings ?? []).slice(0, 16),
     targets: (base.targets ?? []).slice(0, 10),
     facilities: (base.facilities ?? []).slice(0, 5),
     missionResults: (base.missionResults ?? []).slice(-20),
@@ -1467,6 +1467,39 @@ export async function resetMainCloudSaveWithBackup(
   }
 }
 
+export async function syncCloudBackupSnapshot(
+  identity: CloudUserIdentity,
+  save: SaveData,
+  options?: {
+    knownExists?: boolean;
+    knownRevision?: number;
+  },
+): Promise<{ saved: boolean; revision: number }> {
+  if (!db || !isFirebaseConfigured || !identity.emailVerified) {
+    return { saved: false, revision: options?.knownRevision ?? 0 };
+  }
+  const normalized = normalizeSaveData(save);
+  if (!normalized || !hasRealProgress(normalized)) {
+    return { saved: false, revision: options?.knownRevision ?? 0 };
+  }
+
+  let knownExists = options?.knownExists;
+  let knownRevision = options?.knownRevision ?? 0;
+  if (knownExists === undefined || knownRevision <= 0) {
+    const existingBackup = await loadCloudSaveSlot(identity.uid, 'backup');
+    knownExists = existingBackup.exists;
+    knownRevision = Math.max(knownRevision, existingBackup.revision);
+  }
+
+  const res = await writeCloudSaveSlot(identity, normalized, {
+    slotId: 'backup',
+    writeKind: 'backup',
+    knownExists,
+    knownRevision,
+  });
+  return { saved: res.saved, revision: res.revision };
+}
+
 export async function restoreMainSaveFromCloudBackup(
   identity: CloudUserIdentity,
   knownMainRevision = 0,
@@ -1649,12 +1682,24 @@ export async function reconcileMainSaveOnSignIn(
         },
       );
       persistSaveData(res.save, { skipBackupArchive: false });
+      let finalHasCloudBackup = hasCloudBackup;
+      if (!finalHasCloudBackup && hasRealProgress(res.save)) {
+        try {
+          const bkpRes = await syncCloudBackupSnapshot(identity, res.save, {
+            knownExists: backupSlot.exists,
+            knownRevision: backupSlot.revision,
+          });
+          if (bkpRes.saved) finalHasCloudBackup = true;
+        } catch {
+          // Non-fatal: main save is already persisted
+        }
+      }
       return {
         save: res.save,
         source: decision.source === 'remote' ? 'remote' : 'local',
         revision: res.revision,
         mainExistsInCloud: true,
-        hasCloudBackup,
+        hasCloudBackup: finalHasCloudBackup,
         migratedLocalToCloud: !mainSlot.exists,
         settings: res.save.settings ?? mergedSettings,
         messageAr: ownerCatalogChanged
@@ -1681,6 +1726,18 @@ export async function reconcileMainSaveOnSignIn(
         saveSettings(syncedRemote.settings);
       }
       persistSaveData(syncedRemote, { allowOverwriteWithDefault: false });
+      let finalHasCloudBackup = hasCloudBackup;
+      if (!finalHasCloudBackup && hasRealProgress(syncedRemote)) {
+        try {
+          const bkpRes = await syncCloudBackupSnapshot(identity, syncedRemote, {
+            knownExists: backupSlot.exists,
+            knownRevision: backupSlot.revision,
+          });
+          if (bkpRes.saved) finalHasCloudBackup = true;
+        } catch {
+          // Non-fatal: remote main save is already healthy
+        }
+      }
       return {
         save: syncedRemote,
         source: 'remote',
@@ -1689,7 +1746,7 @@ export async function reconcileMainSaveOnSignIn(
           profileInfo.activeSaveRevision,
         ),
         mainExistsInCloud: true,
-        hasCloudBackup,
+        hasCloudBackup: finalHasCloudBackup,
         migratedLocalToCloud: false,
         settings: syncedRemote.settings ?? null,
         messageAr: `تمت استعادة تقدمك السحابي (المستوى ${syncedRemote.level ?? 1})`,
@@ -1700,6 +1757,18 @@ export async function reconcileMainSaveOnSignIn(
     if (syncedSettings) {
       saveSettings(syncedSettings);
     }
+    let finalHasCloudBackup = hasCloudBackup;
+    if (!finalHasCloudBackup && hasRealProgress(resolvedChosen)) {
+      try {
+        const bkpRes = await syncCloudBackupSnapshot(identity, resolvedChosen, {
+          knownExists: backupSlot.exists,
+          knownRevision: backupSlot.revision,
+        });
+        if (bkpRes.saved) finalHasCloudBackup = true;
+      } catch {
+        // Non-fatal
+      }
+    }
     return {
       save: resolvedChosen,
       source: decision.source,
@@ -1709,7 +1778,7 @@ export async function reconcileMainSaveOnSignIn(
         resolvedChosen.saveRevision ?? 0,
       ),
       mainExistsInCloud: mainSlot.exists,
-      hasCloudBackup,
+      hasCloudBackup: finalHasCloudBackup,
       migratedLocalToCloud: false,
       settings: syncedSettings,
       messageAr: 'تم ربط الحفظ السحابي بنجاح',
@@ -1745,25 +1814,36 @@ export interface CloudFlushResult {
  * Serialized, debounced cloud save writer with content-hash deduplication,
  * offline queueing, and automatic bidirectional cross-device conflict resolution.
  */
+const CLOUD_RETRY_BACKOFF_MS = [4000, 8000, 16000, 32000, 60000] as const;
+const CLOUD_BACKUP_MIN_INTERVAL_MS = 3 * 60 * 1000;
+
 export class CloudSaveCoordinator {
   private identity: CloudUserIdentity | null = null;
   private mainExists: boolean | undefined = false;
   private mainRevision = 0;
   private pendingSave: SaveData | null = null;
   private pendingKind: CloudWriteKind = 'autosave';
-  private debounceTimer: number | null = null;
+  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private consecutiveErrorCount = 0;
   private inFlight: Promise<CloudFlushResult> | null = null;
   private lastCloudWriteAt = 0;
   private lastSyncedFingerprint: string | null = null;
+  private backupExistsInCloud = false;
+  private lastCloudBackupAt = 0;
+  private lastBackupFingerprint: string | null = null;
   private onStateChange?: (status: CloudSyncStatus, revision: number, lastSavedAt?: number) => void;
   private onSaveStamped?: (stamped: SaveData, origin: 'pushed' | 'pulled_remote') => void;
+  private onBackupStateChange?: (hasBackup: boolean) => void;
 
   constructor(callbacks?: {
     onStateChange?: (status: CloudSyncStatus, revision: number, lastSavedAt?: number) => void;
     onSaveStamped?: (stamped: SaveData, origin: 'pushed' | 'pulled_remote') => void;
+    onBackupStateChange?: (hasBackup: boolean) => void;
   }) {
     this.onStateChange = callbacks?.onStateChange;
     this.onSaveStamped = callbacks?.onSaveStamped;
+    this.onBackupStateChange = callbacks?.onBackupStateChange;
   }
 
   public setSession(
@@ -1771,18 +1851,28 @@ export class CloudSaveCoordinator {
     mainExists: boolean | undefined,
     revision: number,
     initialSyncedSave?: SaveData | null,
+    hasCloudBackup = false,
   ): void {
     this.identity = identity;
     this.mainExists = mainExists;
     this.mainRevision = revision;
+    this.consecutiveErrorCount = 0;
+    this.backupExistsInCloud = hasCloudBackup;
     this.lastSyncedFingerprint = initialSyncedSave
       ? computeSaveContentFingerprint(initialSyncedSave)
       : null;
+    if (this.retryTimer !== null) {
+      globalThis.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
     if (!identity) {
       this.pendingSave = null;
       this.lastSyncedFingerprint = null;
+      this.backupExistsInCloud = false;
+      this.lastBackupFingerprint = null;
+      this.lastCloudBackupAt = 0;
       if (this.debounceTimer !== null) {
-        window.clearTimeout(this.debounceTimer);
+        globalThis.clearTimeout(this.debounceTimer);
         this.debounceTimer = null;
       }
       this.onStateChange?.(isFirebaseConfigured ? 'signed_out' : 'unconfigured', 0);
@@ -1809,6 +1899,64 @@ export class CloudSaveCoordinator {
     return Boolean(this.pendingSave || this.inFlight);
   }
 
+  public getPendingSaveSnapshot(): SaveData | null {
+    return this.pendingSave;
+  }
+
+  public getConsecutiveErrorCount(): number {
+    return this.consecutiveErrorCount;
+  }
+
+  private clearTimers(): void {
+    if (this.debounceTimer !== null) {
+      globalThis.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    if (this.retryTimer !== null) {
+      globalThis.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private scheduleTransientRetry(): void {
+    if (!this.pendingSave || !this.identity) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (this.consecutiveErrorCount >= CLOUD_RETRY_BACKOFF_MS.length) return;
+    const delayMs = CLOUD_RETRY_BACKOFF_MS[this.consecutiveErrorCount];
+    this.consecutiveErrorCount += 1;
+    if (this.retryTimer !== null) {
+      globalThis.clearTimeout(this.retryTimer);
+    }
+    const actorUid = this.identity.uid;
+    this.retryTimer = globalThis.setTimeout(() => {
+      this.retryTimer = null;
+      if (this.identity?.uid === actorUid && this.pendingSave) {
+        void this.flushNow();
+      }
+    }, delayMs);
+  }
+
+  private maybeTriggerBackgroundCloudBackup(actor: CloudUserIdentity, saved: SaveData, contentFp: string): void {
+    if (!hasRealProgress(saved)) return;
+    if (this.lastBackupFingerprint === contentFp && this.backupExistsInCloud) return;
+    const now = Date.now();
+    if (this.backupExistsInCloud && now - this.lastCloudBackupAt < CLOUD_BACKUP_MIN_INTERVAL_MS) {
+      return;
+    }
+    this.lastCloudBackupAt = now;
+    void syncCloudBackupSnapshot(actor, saved, { knownExists: this.backupExistsInCloud ? true : undefined })
+      .then((bkpRes) => {
+        if (bkpRes.saved && this.identity?.uid === actor.uid) {
+          this.backupExistsInCloud = true;
+          this.lastBackupFingerprint = contentFp;
+          this.onBackupStateChange?.(true);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: primary save already succeeded and local backups are intact
+      });
+  }
+
   public scheduleSave(save: SaveData, kind: CloudWriteKind = 'autosave', immediate = false): void {
     if (!this.identity || !isFirebaseConfigured) return;
     if (!this.identity.emailVerified) return;
@@ -1825,6 +1973,7 @@ export class CloudSaveCoordinator {
     }
 
     this.pendingSave = save;
+    this.consecutiveErrorCount = 0;
     // Preserve higher-priority write kind if coalescing
     if (kind === 'manual' || kind === 'migration' || kind === 'restore') {
       this.pendingKind = kind;
@@ -1832,10 +1981,7 @@ export class CloudSaveCoordinator {
       this.pendingKind = kind;
     }
 
-    if (this.debounceTimer !== null) {
-      window.clearTimeout(this.debounceTimer);
-      this.debounceTimer = null;
-    }
+    this.clearTimers();
 
     if (immediate) {
       void this.flushNow();
@@ -1846,7 +1992,7 @@ export class CloudSaveCoordinator {
     // and enforce a minimum 6s spacing for background autosaves to stay quota-friendly.
     const elapsed = Date.now() - this.lastCloudWriteAt;
     const delayMs = Math.max(2500, elapsed < 6000 ? 6000 - elapsed : 2500);
-    this.debounceTimer = window.setTimeout(() => {
+    this.debounceTimer = globalThis.setTimeout(() => {
       this.debounceTimer = null;
       void this.flushNow();
     }, delayMs);
@@ -1856,10 +2002,7 @@ export class CloudSaveCoordinator {
     if (!this.identity || !isFirebaseConfigured || !this.identity.emailVerified) {
       return { ok: false, outcome: 'error', revision: this.mainRevision };
     }
-    if (this.debounceTimer !== null) {
-      window.clearTimeout(this.debounceTimer);
-      this.debounceTimer = null;
-    }
+    this.clearTimers();
     if (this.inFlight) {
       const prior = await this.inFlight;
       if (!this.pendingSave) return prior;
@@ -1878,6 +2021,7 @@ export class CloudSaveCoordinator {
     ) {
       this.pendingSave = null;
       this.pendingKind = 'autosave';
+      this.consecutiveErrorCount = 0;
       const { pendingCloudSync: _drop, ...clean } = saveToWrite;
       persistSaveData({ ...clean, playerId: this.identity.uid, saveRevision: this.mainRevision || undefined }, { skipBackupArchive: true });
       this.onStateChange?.('synced', this.mainRevision, saveToWrite.lastSavedAt);
@@ -1917,6 +2061,7 @@ export class CloudSaveCoordinator {
               }
               persistSaveData(syncedRemote, { skipBackupArchive: true });
               this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedRemote);
+              this.consecutiveErrorCount = 0;
               this.onSaveStamped?.(syncedRemote, 'pulled_remote');
               this.onStateChange?.('synced', this.mainRevision, syncedRemote.lastSavedAt);
               return {
@@ -1941,11 +2086,14 @@ export class CloudSaveCoordinator {
         this.mainExists = true;
         this.mainRevision = Math.max(this.mainRevision, res.revision);
         this.lastCloudWriteAt = Date.now();
+        this.consecutiveErrorCount = 0;
         if (res.saved) {
-          this.lastSyncedFingerprint = computeSaveContentFingerprint(res.save);
+          const savedFp = computeSaveContentFingerprint(res.save);
+          this.lastSyncedFingerprint = savedFp;
           persistSaveData(res.save, { skipBackupArchive: true });
           this.onSaveStamped?.(res.save, 'pushed');
           this.onStateChange?.('synced', this.mainRevision, res.save.lastSavedAt);
+          this.maybeTriggerBackgroundCloudBackup(actor, res.save, savedFp);
           return { ok: true, outcome: 'pushed', save: res.save, revision: this.mainRevision };
         }
         // Guard prevented default overwrite — remote was preserved & returned
@@ -1972,7 +2120,7 @@ export class CloudSaveCoordinator {
           return { ok: false, outcome: 'offline', revision: this.mainRevision };
         }
 
-        // Only retry when a real cross-device revision conflict or concurrent creation occurred
+        // Only retry immediately when a real cross-device revision conflict or concurrent creation occurred
         try {
           const remote = await loadCloudSaveSlot(actor.uid, 'main');
           const hasRevisionConflict =
@@ -1989,10 +2137,13 @@ export class CloudSaveCoordinator {
               this.mainExists = true;
               this.mainRevision = Math.max(this.mainRevision, retryRes.revision);
               this.lastCloudWriteAt = Date.now();
+              this.consecutiveErrorCount = 0;
               if (retryRes.saved) {
-                this.lastSyncedFingerprint = computeSaveContentFingerprint(retryRes.save);
+                const retryFp = computeSaveContentFingerprint(retryRes.save);
+                this.lastSyncedFingerprint = retryFp;
                 persistSaveData(retryRes.save, { skipBackupArchive: true });
                 this.onSaveStamped?.(retryRes.save, 'pushed');
+                this.maybeTriggerBackgroundCloudBackup(actor, retryRes.save, retryFp);
               }
               this.onStateChange?.('synced', this.mainRevision, retryRes.save.lastSavedAt);
               return {
@@ -2005,6 +2156,7 @@ export class CloudSaveCoordinator {
             if (safe && safe.source === 'remote' && remote.save) {
               this.mainExists = true;
               this.mainRevision = remote.revision;
+              this.consecutiveErrorCount = 0;
               const { pendingCloudSync: _dropPending, ...cleanRemote } = remote.save;
               const syncedRemote: SaveData = {
                 ...cleanRemote,
@@ -2040,9 +2192,11 @@ export class CloudSaveCoordinator {
             return { ok: false, outcome: 'offline', revision: this.mainRevision };
           }
         }
+        // Keep last healthy pending save intact and schedule bounded automatic retry
         this.pendingSave = this.pendingSave ?? saveToWrite;
         this.pendingKind = writeKind;
         this.onStateChange?.('error', this.mainRevision);
+        this.scheduleTransientRetry();
         return { ok: false, outcome: 'error', revision: this.mainRevision };
       } finally {
         this.inFlight = null;
@@ -2058,10 +2212,7 @@ export class CloudSaveCoordinator {
   }
 
   public dispose(): void {
-    if (this.debounceTimer !== null) {
-      window.clearTimeout(this.debounceTimer);
-      this.debounceTimer = null;
-    }
+    this.clearTimers();
     this.pendingSave = null;
   }
 }

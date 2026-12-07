@@ -251,15 +251,17 @@ export const CityConquestEconomyModal: React.FC<CityConquestEconomyModalProps> =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-lg bg-[#1b1611] border border-[#f5f0e8]/10 flex flex-col gap-2">
                   <span className="text-xs font-bold text-[#fde68a]">سياسة ضرائب السكان</span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['low', 'normal', 'high'] as CityConquestTaxRate[]).map((rate) => (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(['low', 'normal', 'high', 'extreme_200'] as CityConquestTaxRate[]).map((rate) => (
                       <button
                         key={rate}
                         disabled={!conquest.conquered}
                         onClick={() => onSetTaxRate(rate)}
                         className={`min-h-[42px] px-2 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer disabled:opacity-45 ${
                           conquest.taxRate === rate
-                            ? 'bg-[#78350f] border-[#fbbf24] text-[#fef3c7]'
+                            ? rate === 'extreme_200'
+                              ? 'bg-[#7f1d1d] border-[#ef4444] text-[#fecaca]'
+                              : 'bg-[#78350f] border-[#fbbf24] text-[#fef3c7]'
                             : 'bg-[#14110e] border-[#f5f0e8]/10 text-[#cbd5e1]'
                         }`}
                       >

@@ -1101,6 +1101,15 @@ export function createDefaultRawCityLifeState(nowMs = Date.now()): RawCityLifeSa
     totalCityIncome: 0,
     treasuryAvailable: 0,
     treasuryCollectedByPlayer: 0,
+    taxRatePct: 15,
+    totalServiceFees: 0,
+    totalResourceIncome: 0,
+    totalExpenses: 0,
+    todayIncome: 0,
+    todayExpenses: 0,
+    lastDayIncome: 0,
+    lastDayExpenses: 0,
+    netProfit: 0,
     commercialResources: shops.reduce((sum, s) => sum + s.resourceUnits, 0),
     baselinePopulation: citizens.length,
     baselineIncomePerCycle: 120,
@@ -1150,6 +1159,10 @@ const VALID_LEDGER_CATEGORIES = new Set<RawCityLedgerCategory>([
   'growth',
   'treasury_collect',
   'investment',
+  'service_fee',
+  'resource_prod',
+  'expense',
+  'build_repair',
 ]);
 
 export function makeExtraHouseSpec(index: number): RawCityHouseState {
@@ -1462,10 +1475,23 @@ export function normalizeRawCityLifeState(
 
   const computedTotalTaxes = clampNum(raw.totalTaxesCollected, 0, 0, 1e11);
   const computedShopProfits = clampNum(raw.totalShopProfits, 0, 0, 1e11);
+  const computedServiceFees = clampNum(raw.totalServiceFees, 0, 0, 1e11);
+  const computedResourceIncome = clampNum(raw.totalResourceIncome, 0, 0, 1e11);
+  const computedExpenses = clampNum(raw.totalExpenses, 0, 0, 1e11);
   const computedCityIncome = Math.max(
-    clampNum(raw.totalCityIncome, computedTotalTaxes + computedShopProfits, 0, 1e11),
-    computedTotalTaxes + computedShopProfits,
+    clampNum(
+      raw.totalCityIncome,
+      computedTotalTaxes + computedShopProfits + computedServiceFees + computedResourceIncome,
+      0,
+      1e11,
+    ),
+    computedTotalTaxes + computedShopProfits + computedServiceFees + computedResourceIncome,
   );
+  const taxRatePct = clampInt(raw.taxRatePct, 15, 0, 300);
+  const todayIncome = clampNum(raw.todayIncome, 0, 0, 1e11);
+  const todayExpenses = clampNum(raw.todayExpenses, 0, 0, 1e11);
+  const lastDayIncome = clampNum(raw.lastDayIncome, 0, 0, 1e11);
+  const lastDayExpenses = clampNum(raw.lastDayExpenses, 0, 0, 1e11);
 
   return {
     cityDay: clampInt(raw.cityDay, 1, 1, 1e6),
@@ -1478,6 +1504,15 @@ export function normalizeRawCityLifeState(
     totalCityIncome: Math.round(computedCityIncome),
     treasuryAvailable: Math.round(clampNum(raw.treasuryAvailable, 0, 0, 1e11)),
     treasuryCollectedByPlayer: Math.round(clampNum(raw.treasuryCollectedByPlayer, 0, 0, 1e11)),
+    taxRatePct,
+    totalServiceFees: Math.round(computedServiceFees),
+    totalResourceIncome: Math.round(computedResourceIncome),
+    totalExpenses: Math.round(computedExpenses),
+    todayIncome: Math.round(todayIncome),
+    todayExpenses: Math.round(todayExpenses),
+    lastDayIncome: Math.round(lastDayIncome),
+    lastDayExpenses: Math.round(lastDayExpenses),
+    netProfit: Math.round(computedCityIncome - computedExpenses),
     commercialResources: Math.round(
       Math.max(
         clampNum(raw.commercialResources, 0, 0, 1e9),

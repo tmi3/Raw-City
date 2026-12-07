@@ -583,7 +583,7 @@ export type CityConquestStationId =
   | 'plaza'
   | 'follow_player'
   | 'attack_mission';
-export type CityConquestTaxRate = 'low' | 'normal' | 'high';
+export type CityConquestTaxRate = 'low' | 'normal' | 'high' | 'extreme_200';
 export type CityConquestWallTier = 'none' | 'stone' | 'reinforced' | 'royal_armored' | 'legendary';
 export type CityConquestHouseSubtype =
   | 'small_house'
@@ -783,7 +783,11 @@ export type RawCityLedgerCategory =
   | 'trade'
   | 'growth'
   | 'treasury_collect'
-  | 'investment';
+  | 'investment'
+  | 'service_fee'
+  | 'resource_prod'
+  | 'expense'
+  | 'build_repair';
 
 export interface RawCityHouseState {
   id: string;
@@ -879,6 +883,15 @@ export interface RawCityLifeSaveState {
   totalCityIncome: number;
   treasuryAvailable: number;
   treasuryCollectedByPlayer: number;
+  taxRatePct: number;
+  totalServiceFees: number;
+  totalResourceIncome: number;
+  totalExpenses: number;
+  todayIncome: number;
+  todayExpenses: number;
+  lastDayIncome: number;
+  lastDayExpenses: number;
+  netProfit: number;
   commercialResources: number;
   baselinePopulation: number;
   baselineIncomePerCycle: number;
@@ -935,7 +948,29 @@ export type MilitaryBuildingId =
   | 'city-al-yasmin'
   | 'city-souq-harir'
   | 'city-citadel'
-  | 'city-jalaa';
+  | 'city-jalaa'
+  | 'cc-main-gate'
+  | 'cc-palace-bastion'
+  | 'cc-citadel-walls'
+  | 'cc-commercial-quarter';
+
+export type MilitaryBuildingMaterialId = 'stone' | 'wood' | 'steel' | 'cement';
+export type MilitaryBuildingMaterialsStock = Record<MilitaryBuildingMaterialId, number>;
+
+export type MilitaryBombardmentCityScope =
+  | 'raw_city'
+  | 'city_conquest'
+  | 'military_base'
+  | 'all_world';
+
+export interface MilitaryManualStrikeTarget {
+  cityScope: MilitaryBombardmentCityScope;
+  worldX: number;
+  worldZ: number;
+  labelAr: string;
+  buildingId?: MilitaryBuildingId;
+  targetRegionId?: MilitaryTargetRegionId;
+}
 
 export type MilitaryTargetRegionId =
   | 'frontier-raiders'
@@ -1037,10 +1072,12 @@ export interface MilitaryShadowAssignment {
 export interface MilitaryBuildingHealthState {
   id: MilitaryBuildingId;
   nameAr: string;
-  zone: 'base' | 'city';
+  zone: 'base' | 'city' | 'city_conquest';
   hp: number;
   maxHp: number;
   collapsed: boolean;
+  level: number;
+  lastHitAtMs: number;
   x: number;
   z: number;
   repairCostPer100Hp: number;
@@ -1150,6 +1187,7 @@ export type MilitaryLogCategory =
   | 'alarm'
   | 'shadow'
   | 'repair'
+  | 'build_repair'
   | 'mission'
   | 'facility'
   | 'armory';
@@ -1192,6 +1230,7 @@ export interface MilitaryBaseSaveState {
   depot: MilitaryDepotInventory;
   playerHoldings: MilitaryArmoryHoldings;
   armoryOrder: MilitaryArmoryOrganization;
+  buildingMaterials: MilitaryBuildingMaterialsStock;
   consumption: MilitaryConsumptionStats;
   facilities: MilitaryFacilityState[];
   soldiers: MilitarySoldierState[];
@@ -1203,6 +1242,7 @@ export interface MilitaryBaseSaveState {
   selectedTargetId: MilitaryTargetRegionId;
   selectedCityZoneId: MilitaryBuildingId;
   selectedMissileId: MilitaryMissileId;
+  manualStrikeTarget: MilitaryManualStrikeTarget;
   eventSeq: number;
   logs: MilitaryEventLogEntry[];
 }
@@ -1242,6 +1282,7 @@ export interface MilitaryBaseHudSnapshot {
   depot: MilitaryDepotInventory;
   playerHoldings: MilitaryArmoryHoldings;
   armoryOrder: MilitaryArmoryOrganization;
+  buildingMaterials: MilitaryBuildingMaterialsStock;
   consumption: MilitaryConsumptionStats;
   facilities: MilitaryFacilityState[];
   soldiers: MilitarySoldierState[];
@@ -1253,6 +1294,7 @@ export interface MilitaryBaseHudSnapshot {
   selectedTargetId: MilitaryTargetRegionId;
   selectedCityZoneId: MilitaryBuildingId;
   selectedMissileId: MilitaryMissileId;
+  manualStrikeTarget: MilitaryManualStrikeTarget;
   logs: MilitaryEventLogEntry[];
 }
 
@@ -1284,6 +1326,15 @@ export interface RawCityLifeHudSnapshot {
   totalCityIncome: number;
   treasuryAvailable: number;
   treasuryCollectedByPlayer: number;
+  taxRatePct: number;
+  totalServiceFees: number;
+  totalResourceIncome: number;
+  totalExpenses: number;
+  todayIncome: number;
+  todayExpenses: number;
+  lastDayIncome: number;
+  lastDayExpenses: number;
+  netProfit: number;
   commercialResources: number;
   populationGrowthPct: number;
   incomeGrowthPct: number;

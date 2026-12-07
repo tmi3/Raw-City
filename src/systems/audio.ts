@@ -5345,6 +5345,64 @@ export class AudioEngine {
     sub.stop(now + 0.78);
   }
 
+  public playBuildingCollapse(fullCollapse = false): void {
+    const out = this.getMilitaryOut();
+    if (!this.ctx || !out || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Sharp concrete/stone fracture cracks (3 staggered bursts)
+    const crackOffsets = fullCollapse ? [0, 0.14, 0.31, 0.49] : [0, 0.16];
+    for (let i = 0; i < crackOffsets.length; i++) {
+      const t0 = now + crackOffsets[i];
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1650 - i * 240, t0);
+      bp.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(fullCollapse ? 0.32 : 0.2, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.19);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      src.start(t0);
+      src.stop(t0 + 0.21);
+    }
+
+    // 2. Heavy structural crumbling & masonry collapse thud
+    const dur = fullCollapse ? 1.45 : 0.72;
+    const rumble = this.ctx.createBufferSource();
+    rumble.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(fullCollapse ? 680 : 520, now + 0.05);
+    lp.frequency.exponentialRampToValueAtTime(55, now + dur);
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.001, now);
+    rg.gain.linearRampToValueAtTime(fullCollapse ? 0.44 : 0.26, now + 0.08);
+    rg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    rumble.connect(lp);
+    lp.connect(rg);
+    rg.connect(out);
+    rumble.start(now);
+    rumble.stop(now + dur + 0.04);
+
+    if (fullCollapse) {
+      const thud = this.ctx.createOscillator();
+      const tg = this.ctx.createGain();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(92, now + 0.12);
+      thud.frequency.exponentialRampToValueAtTime(28, now + 0.85);
+      tg.gain.setValueAtTime(0.32, now + 0.12);
+      tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.88);
+      thud.connect(tg);
+      tg.connect(out);
+      thud.start(now + 0.12);
+      thud.stop(now + 0.9);
+    }
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.stopIntroCinematicAudio();

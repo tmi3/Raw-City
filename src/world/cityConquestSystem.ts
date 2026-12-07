@@ -12,6 +12,7 @@ import {
   CityConquestStationId,
   CityConquestTaxRate,
   CityConquestWallTier,
+  MilitaryBuildingHealthState,
   NpcHealthBarSnapshot,
   ShadowCompanion,
 } from '../types/game';
@@ -86,6 +87,7 @@ export class CityConquestSystem {
   private inCity = false;
   private economyAccumSec = 0;
   private repopulationAccumSec = 0;
+  private bombardmentEmergencyUntilMs = 0;
   private cachedOutsideHudKey = '';
   private cachedOutsideHudSnapshot: CityConquestHudSnapshot | null = null;
 
@@ -322,7 +324,8 @@ export class CityConquestSystem {
       }
     }
 
-    if (!this.inCity) {
+    const bombardmentActive = Date.now() < this.bombardmentEmergencyUntilMs;
+    if (!this.inCity && !bombardmentActive) {
       if (nearCityGate) {
         this.actors.stepGarrisonIdle(elapsed);
       }
@@ -339,6 +342,7 @@ export class CityConquestSystem {
       armyOrder: this.state.armyOrder,
       customTarget: this.state.customTarget,
       purchasedBuildings: this.state.purchasedBuildings,
+      bombardmentActive: Date.now() < this.bombardmentEmergencyUntilMs,
       onPlayerDamaged: cb.onPlayerDamaged,
       onFloatingDamage: cb.onFloatingDamage,
       onKingPhaseChanged: (_phase, msgAr) => {
@@ -355,6 +359,48 @@ export class CityConquestSystem {
         cb.onStateDirty();
       },
     });
+  }
+
+  public triggerBombardmentImpact(
+    damage: number,
+    worldPos: THREE.Vector3,
+    cb?: CityConquestSystemCallbacks,
+  ): void {
+    this.bombardmentEmergencyUntilMs = Date.now() + 26_000;
+    if (!this.state.conquered && !this.actors.king.defeated && cb) {
+      const distKing = Math.hypot(
+        this.actors.king.position.x - worldPos.x,
+        this.actors.king.position.z - worldPos.z,
+      );
+      if (distKing <= 45) {
+        const applied = this.actors.applyDamageToKing(damage * 1.4, {
+          physics: cb.physics,
+          playerPos: cb.playerPos,
+          conquered: this.state.conquered,
+          palaceLevel: this.state.palaceLevel,
+          armyFormation: this.state.armyFormation,
+          armyOrder: this.state.armyOrder,
+          customTarget: this.state.customTarget,
+          purchasedBuildings: this.state.purchasedBuildings,
+          onPlayerDamaged: cb.onPlayerDamaged,
+          onFloatingDamage: cb.onFloatingDamage,
+          onKingPhaseChanged: (_p, msgAr) => {
+            cb.onToast(msgAr);
+            cb.onStateDirty();
+          },
+          onKingDefeated: () => this.handleKingConquered(cb),
+        });
+        if (applied > 0) {
+          cb.onFloatingDamage(this.actors.king.position, applied, 'قصف صاروخي!', 'special');
+        }
+      }
+      for (const s of this.actors.soldiers) {
+        if (s.state.hp <= 0) continue;
+        if (Math.hypot(s.position.x - worldPos.x, s.position.z - worldPos.z) <= 28) {
+          this.actors.applyDamageToSoldier(s.state.id, damage * 0.9);
+        }
+      }
+    }
   }
 
   private handleKingConquered(cb: CityConquestSystemCallbacks): void {
@@ -1220,6 +1266,10 @@ export class CityConquestSystem {
       this.cachedOutsideHudSnapshot = snapshot;
     }
     return snapshot;
+  }
+
+  public syncDestructionVisuals(buildings: readonly MilitaryBuildingHealthState[]): void {
+    this.builder.syncBuildingDestruction(buildings);
   }
 
   public getPortalWorldPos(): { x: number; y: number; z: number } {

@@ -333,6 +333,8 @@ export default function App() {
   const existingSaveRef = useRef<SaveData | null>(existingSave);
   existingSaveRef.current = existingSave;
   const needsInitialReconcileUidRef = useRef<string | null>(null);
+  const reconcileRetryTimerRef = useRef<number>(0);
+  const reconcileRetryCountRef = useRef<number>(0);
   const privateCloudRevRef = useRef<Record<string, { exists: boolean; rev: number }>>({});
 
   const toastTimerRef = useRef<number>(0);
@@ -600,7 +602,15 @@ export default function App() {
           return { synced: false, liveOwner };
         }
         needsInitialReconcileUidRef.current = null;
-        coordinator.setSession(identity, result.mainExistsInCloud, result.revision, result.save);
+        reconcileRetryCountRef.current = 0;
+        window.clearTimeout(reconcileRetryTimerRef.current);
+        coordinator.setSession(
+          identity,
+          result.mainExistsInCloud,
+          result.revision,
+          result.save,
+          result.hasCloudBackup,
+        );
         setHasCloudBackup(result.hasCloudBackup);
         setHasLocalBackup(Boolean(loadBackupSaveForUid(identity.uid)));
         setCloudStatus('synced');
@@ -684,6 +694,30 @@ export default function App() {
         } else {
           setCloudStatus('error');
           showSaveToast('تعذر الاتصال بالحفظ السحابي حالياً — تقدمك محفوظ محلياً');
+          const retryDelays = [5000, 10000, 20000, 40000];
+          const attempt = reconcileRetryCountRef.current;
+          if (
+            attempt < retryDelays.length &&
+            (typeof navigator === 'undefined' || navigator.onLine !== false)
+          ) {
+            reconcileRetryCountRef.current = attempt + 1;
+            window.clearTimeout(reconcileRetryTimerRef.current);
+            reconcileRetryTimerRef.current = window.setTimeout(() => {
+              if (
+                !isCancelled() &&
+                cloudUserRef.current?.uid === identity.uid &&
+                needsInitialReconcileUidRef.current === identity.uid
+              ) {
+                void runInitialReconcileForIdentity(identity, coordinator, isCancelled).then(
+                  ({ synced }) => {
+                    if (synced) {
+                      attachMainSubRef.current?.(identity.uid);
+                    }
+                  },
+                );
+              }
+            }, retryDelays[attempt]);
+          }
         }
         return { synced: false, liveOwner };
       }
@@ -696,6 +730,9 @@ export default function App() {
     const coordinator = new CloudSaveCoordinator({
       onStateChange: (status) => {
         setCloudStatus(status);
+      },
+      onBackupStateChange: (hasBackup) => {
+        setHasCloudBackup(hasBackup);
       },
       onSaveStamped: (stamped, origin) => {
         setExistingSave(stamped);
@@ -811,6 +848,8 @@ export default function App() {
 
       if (!identity) {
         needsInitialReconcileUidRef.current = null;
+        reconcileRetryCountRef.current = 0;
+        window.clearTimeout(reconcileRetryTimerRef.current);
         setHasCloudBackup(false);
         setShowOwnerAdmin(false);
         engineRef.current?.setOwnerPrivileges(false);
@@ -838,6 +877,8 @@ export default function App() {
       }
 
       needsInitialReconcileUidRef.current = identity.uid;
+      reconcileRetryCountRef.current = 0;
+      window.clearTimeout(reconcileRetryTimerRef.current);
       void runInitialReconcileForIdentity(identity, coordinator, () => cancelled).then(
         ({ synced }) => {
           if (synced) {
@@ -851,6 +892,7 @@ export default function App() {
       cancelled = true;
       window.removeEventListener('online', handleOnline);
       window.clearTimeout(settingsCloudSyncTimerRef.current);
+      window.clearTimeout(reconcileRetryTimerRef.current);
       unsubscribeMainDocRef.current?.();
       unsubscribeMainDocRef.current = null;
       attachMainSubRef.current = null;
@@ -2437,6 +2479,11 @@ export default function App() {
       engineRef.current?.registerWatcherFeedCanvas(canvas),
     [],
   );
+  const handleRegisterMilitaryMonitor = useCallback(
+    (canvas: HTMLCanvasElement | null) =>
+      engineRef.current?.registerMilitaryMonitorCanvas(canvas),
+    [],
+  );
   const handleSurveillanceFocusMode = useCallback(
     (mode: 'auto' | 'north' | 'east' | 'south' | 'west') =>
       engineRef.current?.setSurveillanceFocusMode(mode),
@@ -3541,8 +3588,17 @@ export default function App() {
           life={hud.rawCityLife}
           playerCoins={hud.coins}
           infiniteCoins={hud.infiniteCoins}
+          militaryBudgetCoins={hud.militaryBase?.militaryBudgetCoins ?? 0}
           onCollectTreasury={() => {
             engineRef.current?.collectRawCityTreasury();
+            performSave(true, true);
+          }}
+          onWithdrawTreasury={(amountOrAll) => {
+            engineRef.current?.withdrawRawCityTreasury(amountOrAll);
+            performSave(true, true);
+          }}
+          onSetTaxRatePct={(pct) => {
+            engineRef.current?.setRawCityTaxRatePct(pct);
             performSave(true, true);
           }}
           onBuildExtraHouse={() => {
@@ -3686,6 +3742,30 @@ export default function App() {
           }}
           onClearAlarm={() => {
             engineRef.current?.clearMilitaryAlarm();
+            performSave(true, true);
+          }}
+          onSetManualStrikeTarget={(target) => {
+            engineRef.current?.setMilitaryManualStrikeTarget(target);
+            performSave(true, false);
+          }}
+          onLaunchManualCoordinateStrike={(mId, target) => {
+            engineRef.current?.launchMilitaryManualCoordinateStrike(mId, target);
+            performSave(true, true);
+          }}
+          registerMonitorCanvas={handleRegisterMilitaryMonitor}
+          onAdjustMonitorCamera={(opts) => {
+            engineRef.current?.adjustMilitaryMonitorCamera(opts);
+          }}
+          onBuyBuildingMaterial={(matId, qty) => {
+            engineRef.current?.buyMilitaryBuildingMaterial(matId, qty);
+            performSave(true, true);
+          }}
+          onRepairOrRebuildBuilding={(bId) => {
+            engineRef.current?.repairOrRebuildMilitaryBuilding(bId);
+            performSave(true, true);
+          }}
+          onUpgradeBuilding={(bId) => {
+            engineRef.current?.upgradeMilitaryBuilding(bId);
             performSave(true, true);
           }}
           onClose={() => {

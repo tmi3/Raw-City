@@ -249,6 +249,7 @@ export interface ActorsStepCallbacks {
   armyOrder: CityConquestArmyOrder;
   customTarget: { x: number; z: number } | null;
   purchasedBuildings?: readonly CityConquestPurchasedBuilding[];
+  bombardmentActive?: boolean;
   onPlayerDamaged: (damage: number, labelAr: string, knockDir: THREE.Vector3) => void;
   onFloatingDamage: (
     worldPos: THREE.Vector3,
@@ -2366,10 +2367,37 @@ export class CityConquestActors {
       this.animateHumanoid(sh.rig, moving, sh.swingTimer, elapsed, sh.patrolPhase);
     });
 
-    // 4. Update Dynamic Realistic Civilians (strolling, shopping, conversing, returning home, bowing, fleeing, dying in crossfire)
+    // 4. Update Dynamic Realistic Civilians (strolling, shopping, conversing, returning home, bowing, fleeing, sheltering during bombardment)
+    const bombardmentEmergency = Boolean(cb.bombardmentActive);
     for (let i = 0; i < this.civilians.length; i++) {
       const c = this.civilians[i];
       if (c.hurtCooldown > 0) c.hurtCooldown = Math.max(0, c.hurtCooldown - delta);
+
+      if (bombardmentEmergency) {
+        c.activity = 'fleeing';
+        const sx = ccWorldX(c.homeX);
+        const sz = ccWorldZ(c.homeZ);
+        const dxS = sx - c.position.x;
+        const dzS = sz - c.position.z;
+        const distShelter = Math.hypot(dxS, dzS);
+        if (distShelter <= 2.4) {
+          c.rig.root.visible = false;
+        } else {
+          c.rig.root.visible = true;
+          const runSpd = 6.4;
+          c.position.x += (dxS / distShelter) * runSpd * delta;
+          c.position.z += (dzS / distShelter) * runSpd * delta;
+          physics.resolveHorizontal(c.position, 0.38, 1.8);
+          c.yaw = Math.atan2(dxS, dzS);
+          c.rig.root.rotation.y = c.yaw;
+          this.animateHumanoid(c.rig, true, 0, elapsed, c.phase);
+        }
+        continue;
+      }
+
+      if (!c.rig.root.visible) {
+        c.rig.root.visible = true;
+      }
 
       const dPlayer = Math.hypot(playerPos.x - c.position.x, playerPos.z - c.position.z);
       const battleNear = !conquered && (this.king.engaged || dPlayer < 13);

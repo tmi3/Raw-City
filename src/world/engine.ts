@@ -33,8 +33,10 @@ import {
   ImpactFrameSnapshot,
   LandmarkInfo,
   MilitaryBuildingId,
+  MilitaryBuildingMaterialId,
   MilitaryFacilityId,
   MilitaryGearId,
+  MilitaryManualStrikeTarget,
   MilitaryMissileId,
   MilitaryMissionType,
   MilitaryPostId,
@@ -475,6 +477,14 @@ export class RawCityEngine {
   }
   private watcherCamera = new THREE.PerspectiveCamera(56, 16 / 9, 0.3, 440);
   private watcherFeedCanvas: HTMLCanvasElement | null = null;
+  private militaryMonitorCamera = new THREE.PerspectiveCamera(52, 16 / 9, 0.4, 540);
+  private militaryMonitorCanvas: HTMLCanvasElement | null = null;
+  private militaryMonitorTargetX = 0;
+  private militaryMonitorTargetZ = 196;
+  private militaryMonitorPanX = 0;
+  private militaryMonitorPanZ = 0;
+  private militaryMonitorYaw = 0.62;
+  private militaryMonitorDist = 54;
   private defenseAudioCooldown = 0;
   private readonly bossCallbacks: BossUpdateCallbacks;
   private readonly darknessCallbacks: DarknessKingCallbacks;
@@ -826,6 +836,7 @@ export class RawCityEngine {
     this.militaryBase = new MilitaryBaseSystem(this.materials, this.physics, {
       onMissileLaunchSfx: (orbital) => this.audio.playMissileLaunch(orbital),
       onMissileExplosionSfx: (heavy) => this.audio.playMissileExplosion(heavy),
+      onBuildingCollapseSfx: (fullCollapse) => this.audio.playBuildingCollapse(fullCollapse),
       onAlarmSirenSfx: () => this.audio.playMilitarySiren(),
       onTerminalBeepSfx: () => this.audio.playCommandTerminalBeep(),
       onArmoryDrawerSfx: (open) => this.audio.playArmoryDrawer(open),
@@ -838,17 +849,36 @@ export class RawCityEngine {
         this.combatVfx.spawnBossShockwave(pos, colorHex, Math.max(3.5, Math.min(18, radius * 0.65)));
       },
       onDamageHostile: (targetId, damage) => this.applyMilitaryHostileDamage(targetId, damage),
-      onDamageConquestTarget: (damage) => {
-        if (this.inCityConquest) {
-          this.cityConquest.applyPlayerOrShadowAttack(
-            this.playerPos,
-            240,
-            damage,
-            true,
-            'قصف ودعم القاعدة العسكرية',
+      onDamageConquestTarget: (damage, worldPos) => {
+        this.cityConquest.triggerBombardmentImpact(
+          damage,
+          worldPos ?? new THREE.Vector3(0, 0, 196),
+          this.cityConquestCallbacks,
+        );
+      },
+      onBombardmentEvacuation: (_reasonAr, worldPos) => {
+        if (
+          worldPos.z >= 106 &&
+          worldPos.z <= 286 &&
+          Math.abs(worldPos.x) <= 92
+        ) {
+          this.cityConquest.triggerBombardmentImpact(
+            0,
+            worldPos,
             this.cityConquestCallbacks,
           );
         }
+        this.stepRawCityLife(0);
+      },
+      onRecordEconomyExpense: (titleAr, amount, sourceAr) => {
+        this.rawCityLife.recordFinancialOperation(
+          'build_repair',
+          titleAr,
+          amount,
+          true,
+          sourceAr,
+          Date.now(),
+        );
       },
       onGrantCoins: (amount) => {
         if (amount > 0) {
@@ -5097,6 +5127,103 @@ export class RawCityEngine {
     this.emitHud();
   }
 
+  public setMilitaryManualStrikeTarget(target: MilitaryManualStrikeTarget): void {
+    this.militaryBase.setManualStrikeTarget(target);
+    this.setMilitaryMonitorTarget(target.worldX, target.worldZ);
+    this.emitHud();
+  }
+
+  public launchMilitaryManualCoordinateStrike(
+    missileId: MilitaryMissileId,
+    target: MilitaryManualStrikeTarget,
+  ): void {
+    this.audio.resume();
+    this.setMilitaryMonitorTarget(target.worldX, target.worldZ);
+    const res = this.militaryBase.launchManualCoordinateStrike(
+      missileId,
+      target,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public buyMilitaryBuildingMaterial(
+    materialId: MilitaryBuildingMaterialId,
+    qty: number,
+  ): void {
+    this.audio.resume();
+    const res = this.militaryBase.buyBuildingMaterial(
+      materialId,
+      qty,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playCoin();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public repairOrRebuildMilitaryBuilding(buildingId: MilitaryBuildingId): void {
+    this.audio.resume();
+    const res = this.militaryBase.repairOrRebuildBuilding(
+      buildingId,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.cityConquest.syncDestructionVisuals(
+        this.militaryBase.getHudSnapshot(this.playerPos).buildings,
+      );
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
+  public upgradeMilitaryBuilding(buildingId: MilitaryBuildingId): void {
+    this.audio.resume();
+    const res = this.militaryBase.upgradeBuildingDefense(
+      buildingId,
+      this.coins,
+      this.hasInfiniteCoins(),
+    );
+    if (res.ok) {
+      if (res.cost > 0 && !this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+  }
+
   public setOpenMilitaryArmoryDrawer(drawerId: string | null): void {
     if (this.militaryBase.setOpenArmoryDrawer(drawerId)) {
       this.emitHud();
@@ -5244,20 +5371,33 @@ export class RawCityEngine {
     this.emitHud();
   }
 
-  public collectRawCityTreasury(): { collected: number } {
-    const res = this.rawCityLife.collectTreasury(Date.now());
-    if (res.collected > 0) {
-      this.coins += res.collected;
+  public setRawCityTaxRatePct(ratePct: number): void {
+    const applied = this.rawCityLife.setTaxRatePct(ratePct);
+    this.audio.playCommandTerminalBeep();
+    this.callbacks.onToast(`تم تحديث نسبة الضرائب في مكتب الاقتصاد إلى ${applied}% بنجاح.`);
+    this.emitHud();
+    this.callbacks.onProgressChanged(true);
+  }
+
+  public withdrawRawCityTreasury(amountOrAll: number | 'all'): { withdrawn: number } {
+    const res = this.rawCityLife.withdrawTreasuryToPlayer(amountOrAll, Date.now());
+    if (res.withdrawn > 0) {
+      this.coins += res.withdrawn;
       this.audio.playCoin();
       this.callbacks.onToast(
-        `تم تحصيل ${res.collected.toLocaleString('en-US')} د.س من خزينة RAW CITY إلى حسابك!`,
+        `تم سحب وتحويل ${res.withdrawn.toLocaleString('en-US')} عملة من خزينة المدينة إلى رصيدك الشخصي!`,
       );
       this.emitHud();
       this.callbacks.onProgressChanged(true);
     } else {
-      this.callbacks.onToast('خزينة RAW CITY فارغة حالياً');
+      this.callbacks.onToast('خزينة المدينة فارغة حالياً ولا يوجد مبلغ للسحب.');
     }
     return res;
+  }
+
+  public collectRawCityTreasury(): { collected: number } {
+    const res = this.withdrawRawCityTreasury('all');
+    return { collected: res.withdrawn };
   }
 
   public buildRawCityExtraHouse(): { ok: boolean; cost: number; houseNameAr?: string; reasonAr?: string } {
@@ -8001,6 +8141,65 @@ export class RawCityEngine {
     this.watcherFeedCanvas = canvas;
   }
 
+  public registerMilitaryMonitorCanvas(canvas: HTMLCanvasElement | null): void {
+    this.militaryMonitorCanvas = canvas;
+    if (canvas) {
+      const target = this.militaryBase.getHudSnapshot(this.playerPos).manualStrikeTarget;
+      if (target) {
+        this.militaryMonitorTargetX = target.worldX;
+        this.militaryMonitorTargetZ = target.worldZ;
+      }
+      this.renderMilitaryMonitorFrame();
+    }
+  }
+
+  public setMilitaryMonitorTarget(worldX: number, worldZ: number): void {
+    this.militaryMonitorTargetX = THREE.MathUtils.clamp(worldX, -280, 280);
+    this.militaryMonitorTargetZ = THREE.MathUtils.clamp(worldZ, -280, 320);
+    this.militaryMonitorPanX = 0;
+    this.militaryMonitorPanZ = 0;
+  }
+
+  public adjustMilitaryMonitorCamera(opts: {
+    panDx?: number;
+    panDz?: number;
+    yawDelta?: number;
+    zoomDelta?: number;
+    reset?: boolean;
+  }): void {
+    if (opts.reset) {
+      this.militaryMonitorPanX = 0;
+      this.militaryMonitorPanZ = 0;
+      this.militaryMonitorYaw = 0.62;
+      this.militaryMonitorDist = 54;
+      return;
+    }
+    if (opts.panDx) {
+      this.militaryMonitorPanX = THREE.MathUtils.clamp(
+        this.militaryMonitorPanX + opts.panDx,
+        -85,
+        85,
+      );
+    }
+    if (opts.panDz) {
+      this.militaryMonitorPanZ = THREE.MathUtils.clamp(
+        this.militaryMonitorPanZ + opts.panDz,
+        -85,
+        85,
+      );
+    }
+    if (opts.yawDelta) {
+      this.militaryMonitorYaw += opts.yawDelta;
+    }
+    if (opts.zoomDelta) {
+      this.militaryMonitorDist = THREE.MathUtils.clamp(
+        this.militaryMonitorDist + opts.zoomDelta,
+        18,
+        125,
+      );
+    }
+  }
+
   public dismissSurveillanceAlert(): void {
     this.defense.dismissAlert();
     this.emitHud();
@@ -9975,14 +10174,18 @@ export class RawCityEngine {
       this.stepSimulation(delta, elapsed);
 
       this.watcherFeedAccum += rawDelta;
-      const watcherInterval = this.activeTvCameraId !== 'watcher-auto'
-        ? 0.095
-        : this.perfController.getProfile().lowPowerLights
-          ? 0.24
-          : 0.16;
+      const watcherInterval =
+        this.militaryMonitorCanvas !== null
+          ? 0.08
+          : this.activeTvCameraId !== 'watcher-auto'
+            ? 0.095
+            : this.perfController.getProfile().lowPowerLights
+              ? 0.24
+              : 0.16;
       if (this.watcherFeedAccum >= watcherInterval) {
         this.watcherFeedAccum = 0;
         this.renderWatcherFeedFrame();
+        this.renderMilitaryMonitorFrame();
       }
 
       if (this.renderer.shadowMap.enabled && this.shadowCadence > 1) {
@@ -10160,6 +10363,10 @@ export class RawCityEngine {
               !this.inRagnaArena &&
               !this.inRandomGateWorld &&
               !this.inCityConquest,
+          );
+          this.cityConquest.update(delta, elapsed, this.cityConquestCallbacks);
+          this.cityConquest.syncDestructionVisuals(
+            this.militaryBase.getHudSnapshot(this.playerPos).buildings,
           );
         }
         this.rawCityDashboardHudAccum += delta;
@@ -11539,6 +11746,9 @@ export class RawCityEngine {
       this.shadows.getOwnedShadows(),
       inSurfaceCity ? this.collectMilitaryHostiles() : [],
       inSurfaceCity,
+    );
+    this.cityConquest.syncDestructionVisuals(
+      this.militaryBase.getHudSnapshot(this.playerPos).buildings,
     );
     if (this.militaryBase.consumeHudDirty()) {
       this.emitHud();
@@ -13100,6 +13310,82 @@ export class RawCityEngine {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, fullW, fullH);
       this.defense.setWatcherVisible(true);
+    }
+  }
+
+  private renderMilitaryMonitorFrame(): void {
+    const monCanvas = this.militaryMonitorCanvas;
+    if (
+      !monCanvas ||
+      !monCanvas.isConnected ||
+      (this.mode !== 'playing' && this.mode !== 'paused') ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inRandomGateWorld
+    ) {
+      return;
+    }
+    const dom = this.renderer.domElement;
+    if (monCanvas.width < 1 || monCanvas.height < 1 || dom.width < 1 || dom.height < 1) return;
+    const ctx2d = monCanvas.getContext('2d');
+    if (!ctx2d) return;
+
+    const fullW = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const fullH = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const cssMonW = Math.max(200, Math.min(380, Math.floor(fullW * 0.42)));
+    const cssMonH = Math.max(112, Math.min(fullH, Math.round(cssMonW * (9 / 16))));
+
+    const focusX = this.militaryMonitorTargetX + this.militaryMonitorPanX;
+    const focusZ = this.militaryMonitorTargetZ + this.militaryMonitorPanZ;
+    const dist = this.militaryMonitorDist;
+    const camHeight = Math.max(10, dist * 0.56);
+    const camX = focusX + Math.sin(this.militaryMonitorYaw) * dist * 0.72;
+    const camZ = focusZ + Math.cos(this.militaryMonitorYaw) * dist * 0.72;
+
+    this.militaryMonitorCamera.aspect = cssMonW / cssMonH;
+    this.militaryMonitorCamera.updateProjectionMatrix();
+    this.militaryMonitorCamera.position.set(camX, camHeight, camZ);
+    this.militaryMonitorCamera.lookAt(focusX, 2.5, focusZ);
+
+    const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
+    const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
+    try {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = false;
+      this.renderer.setScissorTest(true);
+      this.renderer.setScissor(0, 0, cssMonW, cssMonH);
+      this.renderer.setViewport(0, 0, cssMonW, cssMonH);
+      this.renderer.render(this.scene, this.militaryMonitorCamera);
+
+      const dpr = this.renderer.getPixelRatio();
+      const srcW = Math.min(dom.width, Math.max(1, Math.round(cssMonW * dpr)));
+      const srcH = Math.min(dom.height, Math.max(1, Math.round(cssMonH * dpr)));
+      const srcY = Math.max(0, dom.height - srcH);
+      ctx2d.drawImage(dom, 0, srcY, srcW, srcH, 0, 0, monCanvas.width, monCanvas.height);
+
+      // Draw crisp tactical surveillance reticle overlay
+      const cx = monCanvas.width * 0.5;
+      const cy = monCanvas.height * 0.5;
+      ctx2d.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+      ctx2d.lineWidth = 2;
+      ctx2d.beginPath();
+      ctx2d.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx2d.moveTo(cx - 28, cy);
+      ctx2d.lineTo(cx - 8, cy);
+      ctx2d.moveTo(cx + 8, cy);
+      ctx2d.lineTo(cx + 28, cy);
+      ctx2d.moveTo(cx, cy - 28);
+      ctx2d.lineTo(cx, cy - 8);
+      ctx2d.moveTo(cx, cy + 8);
+      ctx2d.lineTo(cx, cy + 28);
+      ctx2d.stroke();
+    } finally {
+      this.renderer.shadowMap.autoUpdate = prevShadowAuto;
+      this.renderer.shadowMap.needsUpdate = prevShadowNeeds;
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, fullW, fullH);
     }
   }
 

@@ -4,12 +4,14 @@ import {
   MilitaryBaseHudSnapshot,
   MilitaryBaseSaveState,
   MilitaryBuildingId,
+  MilitaryBuildingMaterialId,
   MilitaryDefenseSystemId,
   MilitaryEventLogEntry,
   MilitaryFacilityId,
   MilitaryGearId,
   MilitaryIncomingThreat,
   MilitaryLogCategory,
+  MilitaryManualStrikeTarget,
   MilitaryMissileId,
   MilitaryMissionResultEntry,
   MilitaryMissionType,
@@ -23,12 +25,15 @@ import {
 import { MaterialLibrary } from './materials';
 import { buildMilitaryBaseCompound, BuiltMilitaryBase } from './militaryBaseBuilder';
 import {
+  computeBuildingRepairCost,
+  computeBuildingUpgradeCost,
   createDefaultMilitaryBaseState,
   getMilitaryRankSpec,
   getSoldierXpForNextLevel,
   MILITARY_ARMORY_TERMINAL_POS,
   MILITARY_BASE_BOUNDS,
   MILITARY_BASE_GATE_POS,
+  MILITARY_BUILDING_MATERIALS_CATALOG,
   MILITARY_COMMAND_ROOM_POS,
   MILITARY_DEFENSE_SYSTEMS_CATALOG,
   MILITARY_GEAR_CATALOG,
@@ -55,6 +60,7 @@ export interface MilitaryHostileTarget {
 export interface MilitarySystemCallbacks {
   onMissileLaunchSfx: (orbital: boolean) => void;
   onMissileExplosionSfx: (heavy: boolean) => void;
+  onBuildingCollapseSfx?: (fullCollapse: boolean) => void;
   onAlarmSirenSfx: () => void;
   onTerminalBeepSfx: () => void;
   onArmoryDrawerSfx?: (open: boolean) => void;
@@ -62,7 +68,9 @@ export interface MilitarySystemCallbacks {
   onCameraShake: (intensity: number) => void;
   onExplosionVfx: (pos: THREE.Vector3, colorHex: number, radius: number) => void;
   onDamageHostile: (targetId: string, damage: number) => boolean;
-  onDamageConquestTarget: (damage: number) => void;
+  onDamageConquestTarget: (damage: number, worldPos?: THREE.Vector3) => void;
+  onBombardmentEvacuation?: (reasonAr: string, worldPos: THREE.Vector3) => void;
+  onRecordEconomyExpense?: (titleAr: string, amount: number, sourceAr: string) => void;
   onGrantCoins?: (amount: number) => void;
   onToast: (messageAr: string) => void;
   onStateDirty: (immediateCloud?: boolean) => void;
@@ -279,6 +287,7 @@ export class MilitaryBaseSystem {
         defensesOrder: [...this.state.armoryOrder.defensesOrder],
         pinnedDrawerId: this.state.armoryOrder.pinnedDrawerId,
       },
+      buildingMaterials: { ...this.state.buildingMaterials },
       consumption: { ...this.state.consumption },
       facilities: this.state.facilities.map((f) => ({ ...f })),
       soldiers: this.state.soldiers.map((s) => ({ ...s })),
@@ -291,6 +300,7 @@ export class MilitaryBaseSystem {
         squadNamesAr: [...mr.squadNamesAr],
         gearLostAr: [...mr.gearLostAr],
       })),
+      manualStrikeTarget: { ...this.state.manualStrikeTarget },
       logs: this.state.logs.map((l) => ({ ...l })),
     });
   }
@@ -470,6 +480,24 @@ export class MilitaryBaseSystem {
     if (!(missileId in MILITARY_MISSILES_CATALOG)) return;
     this.state.selectedMissileId = missileId;
     this.callbacks.onTerminalBeepSfx();
+    this.hudDirty = true;
+  }
+
+  public setManualStrikeTarget(target: MilitaryManualStrikeTarget): void {
+    this.state.manualStrikeTarget = {
+      cityScope: target.cityScope,
+      worldX: Math.max(-280, Math.min(280, Number(target.worldX.toFixed(1)))),
+      worldZ: Math.max(-280, Math.min(320, Number(target.worldZ.toFixed(1)))),
+      labelAr: target.labelAr.slice(0, 90),
+      buildingId: target.buildingId,
+      targetRegionId: target.targetRegionId,
+    };
+    if (target.buildingId && this.state.buildings.some((b) => b.id === target.buildingId)) {
+      this.state.selectedCityZoneId = target.buildingId;
+    }
+    if (target.targetRegionId && this.state.targets.some((t) => t.id === target.targetRegionId)) {
+      this.state.selectedTargetId = target.targetRegionId;
+    }
     this.hudDirty = true;
   }
 
@@ -1330,6 +1358,113 @@ export class MilitaryBaseSystem {
   }
 
   /**
+   * Manual launch of a ballistic strike to exact player-selected coordinates in any city (RAW CITY, CITY CONQUEST, Base, or world sector).
+   * Strictly manual — never triggers automatically.
+   */
+  public launchManualCoordinateStrike(
+    missileId: MilitaryMissileId,
+    target: MilitaryManualStrikeTarget,
+    playerCoins = 0,
+    hasInfiniteCoins = true,
+  ): { ok: boolean; cost: number; messageAr: string } {
+    const stock = this.state.depot.missiles[missileId] ?? 0;
+    const spec = MILITARY_MISSILES_CATALOG[missileId];
+    if (!spec) {
+      return { ok: false, cost: 0, messageAr: 'نوع القذيفة غير صالح.' };
+    }
+    if (stock < 1) {
+      return {
+        ok: false,
+        cost: 0,
+        messageAr: `نفد مخزون ${spec.nameAr}! اشترِ المزيد من مستودع الأسلحة.`,
+      };
+    }
+
+    const armoryBldg = this.state.buildings.find((b) => b.id === 'base-armory-silos');
+    if (armoryBldg?.collapsed) {
+      return {
+        ok: false,
+        cost: 0,
+        messageAr: 'منصات الصواريخ منهارة! أصلح مستودع الذخيرة ومنصات الصواريخ من قسم BUILD & REPAIR أولاً.',
+      };
+    }
+
+    const pay = this.resolveFundsPayment(spec.launchCost, playerCoins, hasInfiniteCoins);
+    if (!pay.ok) {
+      return { ok: false, cost: 0, messageAr: pay.messageAr ?? 'رصيد غير كافٍ لتكلفة الإطلاق.' };
+    }
+
+    this.setManualStrikeTarget(target);
+    this.state.depot.missiles[missileId] -= 1;
+    this.state.totalMissilesFired += 1;
+    this.state.consumption.missilesFired += 1;
+    this.state.totalSpentCoins += spec.launchCost;
+    this.state.selectedMissileId = missileId;
+    this.compound.syncArmoryVisuals(this.state.depot);
+
+    const radarFac = this.state.facilities.find((f) => f.id === 'radar-array' && f.active);
+    const dmgMultiplier = 1 + (radarFac?.level ?? 0) * 0.12;
+    const warheads = spec.warheads;
+
+    for (let w = 0; w < warheads; w++) {
+      const siloIdx = (this.nextSiloIdx + w) % MILITARY_SILO_POSITIONS.length;
+      this.siloTimers[siloIdx] = 2.6;
+      const silo = MILITARY_SILO_POSITIONS[siloIdx];
+      const spreadX = warheads > 1 ? (w - 1) * 5.5 : 0;
+      const spreadZ = warheads > 1 ? (w % 2 === 0 ? -3.5 : 3.5) : 0;
+      const endVec = new THREE.Vector3(
+        target.worldX + spreadX,
+        1.1,
+        target.worldZ + spreadZ,
+      );
+
+      this.spawnMissileArc({
+        isIncomingEnemy: false,
+        isInterceptor: false,
+        missileId,
+        start: new THREE.Vector3(silo.x, 1.4, silo.z),
+        end: endVec,
+        peakY: spec.category === 'orbital' ? 68 : 42 + w * 4,
+        duration: spec.flightDurationSec + w * 0.22,
+        colorHex: spec.accentHex,
+        damage: Math.round(spec.damage * dmgMultiplier),
+        blastRadius: spec.blastRadius,
+        targetBuildingId: target.buildingId,
+        targetRegionId: target.targetRegionId,
+      });
+    }
+    this.nextSiloIdx = (this.nextSiloIdx + 1) % MILITARY_SILO_POSITIONS.length;
+
+    const evacReason = `إنذار قصف يدوي على ${target.labelAr} — إخلاء السكان إلى الأماكن الآمنة!`;
+    this.activateAlarm(evacReason, 28);
+    this.callbacks.onBombardmentEvacuation?.(
+      evacReason,
+      new THREE.Vector3(target.worldX, 0, target.worldZ),
+    );
+    this.callbacks.onRecordEconomyExpense?.(
+      `تكلفة إطلاق صاروخ (${spec.nameAr})`,
+      spec.launchCost,
+      'مكتب القذائف العسكري',
+    );
+
+    this.lastImpactFlashAtMs = Date.now();
+    this.callbacks.onMissileLaunchSfx(spec.category === 'orbital');
+    this.callbacks.onCameraShake(spec.category === 'orbital' ? 0.52 : 0.36);
+    this.appendLog(
+      'missile_launch',
+      `قصف يدوي: ${spec.nameAr} -> ${target.labelAr}`,
+      `إحداثيات الهدف (${Math.round(target.worldX)}, ${Math.round(target.worldZ)}) · التكلفة ${spec.launchCost} عملة.`,
+    );
+    this.hudDirty = true;
+    this.callbacks.onStateDirty(true);
+    return {
+      ok: true,
+      cost: pay.fromPlayerCoins,
+      messageAr: `🚀 تم إطلاق ${spec.nameAr} يدوياً نحو ${target.labelAr}!`,
+    };
+  }
+
+  /**
    * Manual launch from the Missile Management Desk against a RAW CITY zone or active incoming threat.
    */
   public launchManualDefenseStrike(
@@ -1578,7 +1713,45 @@ export class MilitaryBaseSystem {
     this.callbacks.onStateDirty(true);
   }
 
-  public repairBuilding(
+  public buyBuildingMaterial(
+    materialId: MilitaryBuildingMaterialId,
+    quantity: number,
+    playerCoins: number,
+    hasInfiniteCoins: boolean,
+  ): { ok: boolean; cost: number; messageAr: string } {
+    const spec = MILITARY_BUILDING_MATERIALS_CATALOG[materialId];
+    if (!spec) return { ok: false, cost: 0, messageAr: 'مادة البناء غير معروفة.' };
+    const qty = Math.max(1, Math.min(200, Math.floor(quantity)));
+    const totalCost = spec.pricePerUnit * qty;
+    const pay = this.resolveFundsPayment(totalCost, playerCoins, hasInfiniteCoins);
+    if (!pay.ok) {
+      return { ok: false, cost: 0, messageAr: pay.messageAr ?? 'الرصيد غير كافٍ لشراء مواد البناء.' };
+    }
+
+    this.state.buildingMaterials[materialId] += qty;
+    this.state.totalSpentCoins += totalCost;
+    this.state.totalPurchasesCount += 1;
+    this.callbacks.onTerminalBeepSfx();
+    this.callbacks.onRecordEconomyExpense?.(
+      `شراء مواد بناء: ${spec.nameAr} (×${qty})`,
+      totalCost,
+      'متجر البناء والإصلاحات',
+    );
+    this.appendLog(
+      'build_repair',
+      `شراء مواد بناء: ${spec.nameAr}`,
+      `أُضيف ×${qty} للمخزون بتكلفة ${totalCost.toLocaleString()} عملة.`,
+    );
+    this.hudDirty = true;
+    this.callbacks.onStateDirty(true);
+    return {
+      ok: true,
+      cost: pay.fromPlayerCoins,
+      messageAr: `✅ تم شراء ×${qty} من ${spec.nameAr} وإضافتها إلى مخزون البناء.`,
+    };
+  }
+
+  public repairOrRebuildBuilding(
     buildingId: MilitaryBuildingId,
     playerCoins: number,
     hasInfiniteCoins: boolean,
@@ -1591,32 +1764,151 @@ export class MilitaryBaseSystem {
     }
 
     const workshop = this.state.facilities.find((f) => f.id === 'munitions-workshop' && f.active);
-    const discount = Math.max(0.5, 1 - (workshop?.level ?? 0) * 0.1);
-    const cost = Math.max(100, Math.ceil((missing / 100) * b.repairCostPer100Hp * discount));
+    const quote = computeBuildingRepairCost(b, workshop?.level ?? 0);
 
-    const pay = this.resolveFundsPayment(cost, playerCoins, hasInfiniteCoins);
-    if (!pay.ok) {
-      return { ok: false, cost: 0, messageAr: pay.messageAr ?? `تكلفة الإصلاح ${cost.toLocaleString()} عملة.` };
+    // Check required materials stock BEFORE deducting coins
+    const missingMats: string[] = [];
+    (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
+      const req = quote.materials[matId];
+      const have = this.state.buildingMaterials[matId] ?? 0;
+      if (have < req) {
+        missingMats.push(`${MILITARY_BUILDING_MATERIALS_CATALOG[matId].nameAr} (${have}/${req})`);
+      }
+    });
+    if (missingMats.length > 0) {
+      return {
+        ok: false,
+        cost: 0,
+        messageAr: `مواد البناء غير كافية: ${missingMats.join(' · ')}. اشترِ المواد من متجر BUILD & REPAIR أولاً.`,
+      };
     }
+
+    const pay = this.resolveFundsPayment(quote.coins, playerCoins, hasInfiniteCoins);
+    if (!pay.ok) {
+      return { ok: false, cost: 0, messageAr: pay.messageAr ?? `تكلفة العملية ${quote.coins.toLocaleString()} عملة.` };
+    }
+
+    (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
+      this.state.buildingMaterials[matId] = Math.max(
+        0,
+        (this.state.buildingMaterials[matId] ?? 0) - quote.materials[matId],
+      );
+    });
+
+    const wasCollapsed = b.collapsed;
     b.hp = b.maxHp;
     b.collapsed = false;
-    this.state.totalSpentCoins += cost;
+    b.lastHitAtMs = 0;
+    this.state.totalSpentCoins += quote.coins;
+    this.state.totalMaintenancePaid += quote.coins;
     this.callbacks.onTerminalBeepSfx();
+    this.callbacks.onRecordEconomyExpense?.(
+      wasCollapsed ? `إعادة بناء ${b.nameAr}` : `إصلاح أضرار ${b.nameAr}`,
+      quote.coins,
+      'قسم BUILD & REPAIR',
+    );
     this.appendLog(
-      'repair',
-      `إعادة إعمار ${b.nameAr}`,
-      `تمت استعادة صحة المبنى 100% بتكلفة ${cost.toLocaleString()} عملة.`,
+      'build_repair',
+      wasCollapsed ? `إعادة بناء ${b.nameAr}` : `ترميم وإصلاح ${b.nameAr}`,
+      `استعادة 100% بتكلفة ${quote.coins.toLocaleString()} عملة ومواد بناء (حجر ${quote.materials.stone} · خشب ${quote.materials.wood} · فولاذ ${quote.materials.steel} · إسمنت ${quote.materials.cement}).`,
     );
     this.hudDirty = true;
     this.callbacks.onStateDirty(true);
-    return { ok: true, cost: pay.fromPlayerCoins, messageAr: `تم إصلاح ${b.nameAr} وعاد للعمل بنسبة 100%.` };
+    return {
+      ok: true,
+      cost: pay.fromPlayerCoins,
+      messageAr: wasCollapsed
+        ? `🏗️ تمت إعادة بناء ${b.nameAr} بالكامل وعادت للخدمة 100%!`
+        : `🛠️ تم إصلاح ${b.nameAr} بالكامل بنسبة 100%!`,
+    };
   }
 
-  public applyBuildingDamage(buildingId: MilitaryBuildingId, rawDamage: number): void {
+  public upgradeBuildingDefense(
+    buildingId: MilitaryBuildingId,
+    playerCoins: number,
+    hasInfiniteCoins: boolean,
+  ): { ok: boolean; cost: number; messageAr: string } {
+    const b = this.state.buildings.find((x) => x.id === buildingId);
+    if (!b) return { ok: false, cost: 0, messageAr: 'المبنى غير موجود.' };
+    if (b.collapsed) {
+      return { ok: false, cost: 0, messageAr: `أعد بناء ${b.nameAr} أولاً قبل التطوير!` };
+    }
+    if ((b.level || 1) >= 5) {
+      return { ok: false, cost: 0, messageAr: `${b.nameAr} في الحد الأقصى للتطوير (المستوى 5).` };
+    }
+
+    const quote = computeBuildingUpgradeCost(b);
+    const missingMats: string[] = [];
+    (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
+      const req = quote.materials[matId];
+      const have = this.state.buildingMaterials[matId] ?? 0;
+      if (have < req) {
+        missingMats.push(`${MILITARY_BUILDING_MATERIALS_CATALOG[matId].nameAr} (${have}/${req})`);
+      }
+    });
+    if (missingMats.length > 0) {
+      return {
+        ok: false,
+        cost: 0,
+        messageAr: `مواد التطوير غير كافية: ${missingMats.join(' · ')}.`,
+      };
+    }
+
+    const pay = this.resolveFundsPayment(quote.coins, playerCoins, hasInfiniteCoins);
+    if (!pay.ok) {
+      return { ok: false, cost: 0, messageAr: pay.messageAr ?? `تكلفة التطوير ${quote.coins.toLocaleString()} عملة.` };
+    }
+
+    (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
+      this.state.buildingMaterials[matId] = Math.max(
+        0,
+        (this.state.buildingMaterials[matId] ?? 0) - quote.materials[matId],
+      );
+    });
+
+    const gainedHp = Math.max(0, quote.maxHpAfter - b.maxHp);
+    b.level = quote.nextLevel;
+    b.maxHp = quote.maxHpAfter;
+    b.hp = Math.min(b.maxHp, b.hp + gainedHp + Math.round(b.maxHp * 0.25));
+    this.state.totalSpentCoins += quote.coins;
+    this.callbacks.onTerminalBeepSfx();
+    this.callbacks.onRecordEconomyExpense?.(
+      `تطوير مبنى ${b.nameAr} إلى م.${b.level}`,
+      quote.coins,
+      'قسم BUILD & REPAIR',
+    );
+    this.appendLog(
+      'build_repair',
+      `تطوير ${b.nameAr} -> م.${b.level}`,
+      `ارتفعت المتانة القصوى إلى ${b.maxHp.toLocaleString()} HP بتكلفة ${quote.coins.toLocaleString()} عملة.`,
+    );
+    this.hudDirty = true;
+    this.callbacks.onStateDirty(true);
+    return {
+      ok: true,
+      cost: pay.fromPlayerCoins,
+      messageAr: `⬆️ تم تطوير ${b.nameAr} إلى المستوى ${b.level} (متانة ${b.maxHp.toLocaleString()} HP)!`,
+    };
+  }
+
+  public repairBuilding(
+    buildingId: MilitaryBuildingId,
+    playerCoins: number,
+    hasInfiniteCoins: boolean,
+  ): { ok: boolean; cost: number; messageAr: string } {
+    return this.repairOrRebuildBuilding(buildingId, playerCoins, hasInfiniteCoins);
+  }
+
+  public applyBuildingDamage(
+    buildingId: MilitaryBuildingId,
+    rawDamage: number,
+    emitExplosionSfx = false,
+  ): void {
     const b = this.state.buildings.find((x) => x.id === buildingId);
     if (!b) return;
 
-    let finalDmg = rawDamage;
+    const armorMult = Math.max(0.62, 1 - Math.max(0, (b.level || 1) - 1) * 0.08);
+    let finalDmg = Math.round(rawDamage * armorMult);
     const shelter = this.state.facilities.find((f) => f.id === 'bunker-shelter' && f.active);
     if (shelter && shelter.level > 0) {
       finalDmg = Math.round(finalDmg * Math.max(0.45, 1 - shelter.level * 0.1));
@@ -1631,6 +1923,7 @@ export class MilitaryBaseSystem {
 
     const wasCollapsed = b.collapsed;
     b.hp = Math.max(0, b.hp - finalDmg);
+    b.lastHitAtMs = Date.now();
     if (b.hp <= 0) {
       b.collapsed = true;
     }
@@ -1638,14 +1931,17 @@ export class MilitaryBaseSystem {
     // Fictional civilian injury calculation (mitigated by active evacuation & bunker shelter)
     const evacMitigation = this.state.evacuationActive ? 0.25 : 1.0;
     const shelterMitigation = shelter && shelter.level > 0 ? Math.max(0.3, 1 - shelter.level * 0.14) : 1.0;
-    const zoneFactor = b.zone === 'city' ? 1.5 : 0.4;
+    const zoneFactor = b.zone === 'base' ? 0.4 : 1.4;
     const newInjured = Math.round((finalDmg / 140) * evacMitigation * shelterMitigation * zoneFactor);
     if (newInjured > 0) {
       this.state.fictionalInjuredCitizens = Math.min(5000, this.state.fictionalInjuredCitizens + newInjured);
     }
 
     this.lastImpactFlashAtMs = Date.now();
-    this.callbacks.onMissileExplosionSfx(finalDmg >= 800);
+    if (emitExplosionSfx) {
+      this.callbacks.onMissileExplosionSfx(finalDmg >= 800);
+    }
+    this.callbacks.onBuildingCollapseSfx?.(b.collapsed && !wasCollapsed);
     this.callbacks.onCameraShake(0.65);
 
     this.appendLog(
@@ -1655,7 +1951,7 @@ export class MilitaryBaseSystem {
     );
     this.callbacks.onToast(
       b.collapsed
-        ? `💥 انهار ${b.nameAr} تحت القصف! افتح غرفة القيادة للإصلاح!`
+        ? `💥 انهار ${b.nameAr} تحت القصف! افتح BUILD & REPAIR لإعادة بنائه!`
         : `⚠️ تضرر ${b.nameAr} (-${finalDmg} HP).`,
     );
     this.hudDirty = true;
@@ -2312,8 +2608,11 @@ export class MilitaryBaseSystem {
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - r) * 0.78;
     }
 
-    // 10. Update 3D Compound Dynamic Visuals
-    if (inRawCity) {
+    // 10. Update 3D Compound Dynamic Visuals (runs in RAW CITY & whenever CITY CONQUEST damage or monitor is visible)
+    const hasConquestDamage = this.state.buildings.some(
+      (b) => b.zone === 'city_conquest' && (b.collapsed || b.hp < b.maxHp),
+    );
+    if (inRawCity || hasConquestDamage || this.root.visible) {
       const snap = this.getHudSnapshot(playerPos);
       const siloRatios: [number, number, number] = [
         Math.min(1, this.siloTimers[0] > 0.3 ? 1 : this.siloTimers[0] / 0.3),
@@ -2334,11 +2633,12 @@ export class MilitaryBaseSystem {
   private resolveMissileImpact(m: ActiveMissileProjectile): void {
     this.lastImpactFlashAtMs = Date.now();
     this.callbacks.onExplosionVfx(m.endPos, m.colorHex, m.blastRadius);
+    // Single synchronized explosion sound at impact
     this.callbacks.onMissileExplosionSfx(m.blastRadius >= 14);
     this.callbacks.onCameraShake(m.blastRadius >= 18 ? 0.85 : 0.48);
 
     if (m.isIncomingEnemy && m.targetBuildingId) {
-      this.applyBuildingDamage(m.targetBuildingId, m.damage);
+      this.applyBuildingDamage(m.targetBuildingId, m.damage, false);
       return;
     }
 
@@ -2355,6 +2655,36 @@ export class MilitaryBaseSystem {
       return;
     }
 
+    // Apply physical structural damage to buildings near manual strike impact coordinates
+    if (!m.isInterceptor && m.damage > 0) {
+      const impactRadius = Math.max(26, m.blastRadius + 24);
+      let anyBuildingHit = false;
+      for (const b of this.state.buildings) {
+        const dist = Math.hypot(b.x - m.endPos.x, b.z - m.endPos.z);
+        const isDirect = m.targetBuildingId === b.id;
+        if (isDirect || dist <= impactRadius) {
+          const falloff = isDirect ? 1.0 : Math.max(0.28, 1 - dist / (impactRadius + 6));
+          const dmg = Math.max(80, Math.round(m.damage * falloff));
+          this.applyBuildingDamage(b.id, dmg, false);
+          anyBuildingHit = true;
+        }
+      }
+      if (anyBuildingHit) {
+        this.callbacks.onBombardmentEvacuation?.(
+          'إخلاء طارئ للسكان إلى الملاجئ بعد القصف الصاروخي!',
+          m.endPos,
+        );
+      }
+      // Also hit CITY CONQUEST defenders/king when impact lands within CITY CONQUEST bounds
+      const inCcBounds =
+        m.endPos.z >= 106 &&
+        m.endPos.z <= 286 &&
+        Math.abs(m.endPos.x) <= 92;
+      if (inCcBounds && m.targetRegionId !== 'city-conquest-bastion') {
+        this.callbacks.onDamageConquestTarget(m.damage, m.endPos);
+      }
+    }
+
     if (m.targetRegionId) {
       const target = this.state.targets.find((t) => t.id === m.targetRegionId);
       if (!target) return;
@@ -2362,7 +2692,7 @@ export class MilitaryBaseSystem {
       target.strikesReceived += 1;
 
       if (m.targetRegionId === 'city-conquest-bastion') {
-        this.callbacks.onDamageConquestTarget(m.damage);
+        this.callbacks.onDamageConquestTarget(m.damage, m.endPos);
       }
 
       if (target.hp <= 0) {
@@ -2448,6 +2778,7 @@ export class MilitaryBaseSystem {
         defensesOrder: [...this.state.armoryOrder.defensesOrder],
         pinnedDrawerId: this.state.armoryOrder.pinnedDrawerId,
       },
+      buildingMaterials: { ...this.state.buildingMaterials },
       consumption: { ...this.state.consumption },
       facilities: this.state.facilities.map((f) => ({ ...f })),
       soldiers: this.state.soldiers.map((s) => ({ ...s })),
@@ -2459,6 +2790,7 @@ export class MilitaryBaseSystem {
       selectedTargetId: this.state.selectedTargetId,
       selectedCityZoneId: this.state.selectedCityZoneId,
       selectedMissileId: this.state.selectedMissileId,
+      manualStrikeTarget: { ...this.state.manualStrikeTarget },
       logs: [...this.state.logs].reverse(),
     };
   }

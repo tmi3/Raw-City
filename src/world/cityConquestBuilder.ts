@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   CityConquestPurchasedBuilding,
   CityConquestWallTier,
+  MilitaryBuildingHealthState,
 } from '../types/game';
 import {
   CITY_ADMIN_BUILDING_SPOT,
@@ -204,6 +205,16 @@ export class CityConquestBuilder {
   private readonly crystalOrbMeshes: THREE.Mesh[] = [];
   private fountainWaterMesh: THREE.Mesh | null = null;
   private adminCrystalMesh: THREE.Mesh | null = null;
+
+  private readonly destructibleParts: Record<
+    'cc-main-gate' | 'cc-palace-bastion' | 'cc-citadel-walls' | 'cc-commercial-quarter',
+    Array<{ mesh: THREE.Object3D; baseY: number; tiltSign: number }>
+  > = {
+    'cc-main-gate': [],
+    'cc-palace-bastion': [],
+    'cc-citadel-walls': [],
+    'cc-commercial-quarter': [],
+  };
 
   private bannerMatPre!: THREE.MeshStandardMaterial;
   private bannerMatConquered!: THREE.MeshStandardMaterial;
@@ -580,8 +591,12 @@ export class CityConquestBuilder {
     this.addBox(41, wallH + 0.12, 72, 68, 0.24, 4.1, trimMat);
 
     // Monumental Main Gatehouse overhead bridge (open clearance y = 0..6.8m)
-    this.addBox(0, 8.2, 72, 16.5, 2.8, 4.6, trimMat);
-    this.addBox(0, 9.85, 72, 17.5, 0.65, 5.0, goldMat);
+    const gateBridge = this.addBox(0, 8.2, 72, 16.5, 2.8, 4.6, trimMat);
+    gateBridge.userData.noStaticBatch = true;
+    this.destructibleParts['cc-main-gate'].push({ mesh: gateBridge, baseY: 8.2, tiltSign: 1 });
+    const gateGoldCap = this.addBox(0, 9.85, 72, 17.5, 0.65, 5.0, goldMat);
+    gateGoldCap.userData.noStaticBatch = true;
+    this.destructibleParts['cc-main-gate'].push({ mesh: gateGoldCap, baseY: 9.85, tiltSign: -1 });
     // Raised iron portcullis spikes & heraldic crown crest high above the 6.8m clearance
     for (let px = -5.4; px <= 5.41; px += 1.35) {
       this.addBox(px, 6.72, 74.1, 0.2, 0.72, 0.2, ironMat);
@@ -589,7 +604,9 @@ export class CityConquestBuilder {
     this.addBox(0, 7.05, 74.1, 12.2, 0.24, 0.24, ironMat);
     const gateCrest = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.95, 0)), goldMat);
     gateCrest.position.set(0, 11.15, 72);
+    gateCrest.userData.noStaticBatch = true;
     this.root.add(gateCrest);
+    this.destructibleParts['cc-main-gate'].push({ mesh: gateCrest, baseY: 11.15, tiltSign: 1 });
     // Gatehouse flanking guard lanterns & iron braziers
     for (const dir of [-1, 1] as const) {
       this.addBox(dir * 8.6, 1.3, 74.8, 0.9, 2.6, 0.9, ablaqMat);
@@ -678,10 +695,22 @@ export class CityConquestBuilder {
         );
         turret.position.set(tw.x, tw.height + 2.2, tw.z);
         turret.castShadow = true;
+        turret.userData.noStaticBatch = true;
         this.root.add(turret);
+        this.destructibleParts['cc-citadel-walls'].push({
+          mesh: turret,
+          baseY: tw.height + 2.2,
+          tiltSign: tw.x < 0 ? 1 : -1,
+        });
         const finial = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.42, 0)), goldMat);
         finial.position.set(tw.x, tw.height + 4.05, tw.z);
+        finial.userData.noStaticBatch = true;
         this.root.add(finial);
+        this.destructibleParts['cc-citadel-walls'].push({
+          mesh: finial,
+          baseY: tw.height + 4.05,
+          tiltSign: tw.x < 0 ? -1 : 1,
+        });
       } else {
         const sconce = new THREE.Mesh(
           this.trackGeo(new THREE.OctahedronGeometry(0.32, 0)),
@@ -798,7 +827,8 @@ export class CityConquestBuilder {
       { x: -34, z: 54, w: 12, h: 7.8, d: 11, matIdx: 0 },
       { x: 34, z: 54, w: 12, h: 7.8, d: 11, matIdx: 2 },
     ];
-    for (const hc of houseCoords) {
+    for (let hIdx = 0; hIdx < houseCoords.length; hIdx++) {
+      const hc = houseCoords[hIdx];
       this.addBox(hc.x, hc.h * 0.5, hc.z, hc.w, hc.h, hc.d, plasterList[hc.matIdx], physics, 'cc-townhouse');
       const roof = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(hc.w + 0.9, 0.75, hc.d + 0.9)),
@@ -806,7 +836,13 @@ export class CityConquestBuilder {
       );
       roof.position.set(hc.x, hc.h + 0.35, hc.z);
       roof.castShadow = true;
+      roof.userData.noStaticBatch = true;
       this.root.add(roof);
+      this.destructibleParts['cc-commercial-quarter'].push({
+        mesh: roof,
+        baseY: hc.h + 0.35,
+        tiltSign: hIdx % 2 === 0 ? 1 : -1,
+      });
     }
 
     // West Resource Yard: Royal Lumber Mill (x: -54, z: 46)
@@ -900,10 +936,14 @@ export class CityConquestBuilder {
     const roof = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(54, 1.0, 42)), marbleMat);
     roof.position.set(0, 11.5, -45);
     roof.castShadow = true;
+    roof.userData.noStaticBatch = true;
     this.root.add(roof);
+    this.destructibleParts['cc-palace-bastion'].push({ mesh: roof, baseY: 11.5, tiltSign: 1 });
     const roofTrim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(55, 0.45, 43)), goldMat);
     roofTrim.position.set(0, 12.1, -45);
+    roofTrim.userData.noStaticBatch = true;
     this.root.add(roofTrim);
+    this.destructibleParts['cc-palace-bastion'].push({ mesh: roofTrim, baseY: 12.1, tiltSign: -1 });
 
     // Ornate Guard Courtyard (ساحة الحراسة الملكية) in front of the Palace (x: -26..26, z: -25..-19.5)
     const courtyardSlab = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(54, 0.14, 6.2)), darkMarbleMat);
@@ -1938,6 +1978,28 @@ export class CityConquestBuilder {
   public setPalaceLevel(level: 1 | 2 | 3): void {
     this.lv2Group.visible = level >= 2;
     this.lv3Group.visible = level >= 3;
+  }
+
+  public syncBuildingDestruction(buildings: readonly MilitaryBuildingHealthState[]): void {
+    const keys = [
+      'cc-main-gate',
+      'cc-palace-bastion',
+      'cc-citadel-walls',
+      'cc-commercial-quarter',
+    ] as const;
+    for (const k of keys) {
+      const b = buildings.find((x) => x.id === k);
+      const parts = this.destructibleParts[k];
+      if (!b || !parts || parts.length === 0) continue;
+      const damageRatio = Math.max(0, 1 - b.hp / Math.max(1, b.maxHp));
+      const dropY = b.collapsed ? 3.1 : damageRatio * 1.15;
+      const tilt = b.collapsed ? 0.21 : damageRatio * 0.08;
+      for (const p of parts) {
+        p.mesh.position.y = p.baseY - dropY;
+        p.mesh.rotation.z = tilt * p.tiltSign;
+        p.mesh.rotation.x = tilt * 0.55;
+      }
+    }
   }
 
   public setZoneVisibility(_inCityConquest: boolean, onSurface: boolean): void {
