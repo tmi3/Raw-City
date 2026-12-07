@@ -56,7 +56,8 @@ export interface SwordAbilitySpec {
     | 'iron-chain-tempest'
     | 'dimension-cutter-rift'
     | 'sasuke-amaterasu-chidori'
-    | 'ragna-heaven-inversion';
+    | 'ragna-heaven-inversion'
+    | 'toji-inverted-spear';
   nameAr: string;
   descriptionAr: string;
   cooldownSec: number;
@@ -557,11 +558,44 @@ export interface SaveData {
   cityConquest?: CityConquestSaveState;
   rawCityLife?: RawCityLifeSaveState;
   militaryBase?: MilitaryBaseSaveState;
+  tojiInvasion?: TojiInvasionSaveState;
   settings?: GameSettings;
   saveRevision?: number;
   playerId?: string;
   migratedFromLegacy?: boolean;
   pendingCloudSync?: boolean;
+  explicitResetAt?: number;
+}
+
+export interface TojiInvasionSaveState {
+  triggered: boolean;
+  active: boolean;
+  defeated: boolean;
+  rewardClaimed: boolean;
+  savedHp: number;
+  maxHp: number;
+  elapsedSec: number;
+  escalationLevel: number;
+  wallBreached: boolean;
+  pos: Vec3Tuple;
+}
+
+export interface TojiInvasionHudSnapshot {
+  active: boolean;
+  triggered: boolean;
+  defeated: boolean;
+  rewardClaimed: boolean;
+  hp: number;
+  maxHp: number;
+  elapsedSec: number;
+  escalationLevel: number;
+  wallBreached: boolean;
+  currentTargetLabelAr: string;
+  specialPhase: 'none' | 'windup' | 'flash_slashes' | 'finisher';
+  distance: number;
+  screenX: number;
+  screenY: number;
+  onScreen: boolean;
 }
 
 export type CityConquestArmyRole = 'knight' | 'archer' | 'elite' | 'soldier';
@@ -1575,7 +1609,7 @@ export type BossPhase = 1 | 2 | 3;
 export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
 
 export interface BossHudSnapshot {
-  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss';
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss';
   status: BossStatus;
   nameEn: string;
   nameAr: string;
@@ -1657,11 +1691,12 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss';
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
   footerSummaryAr?: string;
+  shadowRewardNameAr?: string;
   guaranteedCoins: number;
   bonusCoinsWon: boolean;
   bonusCoins10kWon?: boolean;
@@ -1778,4 +1813,5 @@ export interface HudSnapshot {
   rawCityLife?: RawCityLifeHudSnapshot | null;
   militaryBase?: MilitaryBaseHudSnapshot | null;
   militaryBaseBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  tojiInvasion?: TojiInvasionHudSnapshot | null;
 }

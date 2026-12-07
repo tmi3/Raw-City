@@ -869,7 +869,8 @@ export class AudioEngine {
       | 'iron-chain-tempest'
       | 'dimension-cutter-rift'
       | 'ragna-heaven-inversion'
-      | 'sasuke-amaterasu-chidori',
+      | 'sasuke-amaterasu-chidori'
+      | 'toji-inverted-spear',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
@@ -977,6 +978,32 @@ export class AudioEngine {
         g.connect(this.masterGain);
         osc.start(t);
         osc.stop(t + 0.52);
+      });
+      return;
+    }
+    if (kind === 'toji-inverted-spear') {
+      this.playComboFinisher();
+      const nowToji = this.ctx.currentTime;
+      [110, 310, 620, 980].forEach((freq, idx) => {
+        if (!this.ctx || !this.masterGain) return;
+        const t = nowToji + idx * 0.04;
+        const osc = this.ctx.createOscillator();
+        const f = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(2200, t);
+        f.frequency.exponentialRampToValueAtTime(340, t + 0.34);
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.5, t + 0.34);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.16 : 0.11, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.4);
       });
       return;
     }

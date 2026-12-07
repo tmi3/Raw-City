@@ -48,6 +48,11 @@ import {
   resolveMilitaryRankForLevel,
 } from './militaryBaseData';
 import { CollisionWorld } from './physics';
+import type {
+  TojiBuildingStatus,
+  TojiCombatShadowTarget,
+  TojiCombatSoldierTarget,
+} from './tojiInvasion';
 
 export interface MilitaryHostileTarget {
   id: string;
@@ -2721,6 +2726,58 @@ export class MilitaryBaseSystem {
       }
       this.hudDirty = true;
       this.callbacks.onStateDirty(true);
+    }
+  }
+
+  public getSoldierTargetsForInvasion(): TojiCombatSoldierTarget[] {
+    const list: TojiCombatSoldierTarget[] = [];
+    for (const s of this.state.soldiers) {
+      if (!s.alive || s.activeMission) continue;
+      const rig = this.soldierRigs.get(s.id);
+      if (!rig) continue;
+      list.push({
+        id: s.id,
+        x: rig.root.position.x,
+        y: rig.root.position.y,
+        z: rig.root.position.z,
+      });
+    }
+    return list;
+  }
+
+  public getShadowPostTargetsForInvasion(): TojiCombatShadowTarget[] {
+    return this.state.shadowAssignments.map((sa) => ({
+      id: sa.shadowId,
+      x: sa.x,
+      y: MILITARY_POST_ANCHORS[sa.post].y,
+      z: sa.z,
+      isBasePost: true,
+    }));
+  }
+
+  public getBuildingStatusesForInvasion(): TojiBuildingStatus[] {
+    return this.state.buildings.map((b) => ({
+      id: b.id,
+      hp: b.hp,
+      maxHp: b.maxHp,
+      collapsed: b.collapsed,
+    }));
+  }
+
+  public damageStationedShadow(shadowId: string, rawDamage: number): void {
+    const rig = this.shadowRigs.get(shadowId);
+    const sa = this.state.shadowAssignments.find((x) => x.shadowId === shadowId);
+    if (!rig || !sa) return;
+    const anchorY = MILITARY_POST_ANCHORS[sa.post].y;
+    const hitPos = _tmpVec.set(sa.x, anchorY + 1.0, sa.z);
+    this.callbacks.onExplosionVfx(hitPos, 0xe11d48, 3.2);
+    if (rawDamage >= 220) {
+      this.appendLog(
+        'shadow',
+        'اشتباك ظل القاعدة مع TOJI',
+        `تعرّض الظل المتمركز في ${sa.post} لضغط هجومي عنيف (${Math.round(rawDamage)} ضرر) مع بقائه صامداً في موقعه.`,
+      );
+      this.hudDirty = true;
     }
   }
 

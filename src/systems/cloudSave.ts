@@ -22,6 +22,7 @@ import type {
   RandomGateSaveState,
   RawCityLifeSaveState,
   SaveData,
+  TojiInvasionSaveState,
 } from '../types/game';
 import {
   auth,
@@ -42,6 +43,7 @@ import {
   createDefaultCityConquestState,
   createDefaultKingdomDefenseState,
   createDefaultKingdomWarState,
+  createDefaultTojiInvasionState,
   createFreshSave,
   CURRENT_SAVE_SCHEMA_VERSION,
   DEFAULT_SETTINGS,
@@ -52,6 +54,7 @@ import {
   normalizeCityConquestState,
   normalizeSaveData,
   normalizeSettings,
+  normalizeTojiInvasionState,
   persistSaveData,
   saveSettings,
 } from './storage';
@@ -359,11 +362,17 @@ function boundMilitaryBase(raw: MilitaryBaseSaveState | undefined): Record<strin
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
 }
 
+function boundTojiInvasion(raw: TojiInvasionSaveState | undefined): Record<string, unknown> {
+  const base = raw ? normalizeTojiInvasionState(raw) : createDefaultTojiInvasionState();
+  return stripUndefinedForFirestore(base) as unknown as Record<string, unknown>;
+}
+
 function boundRandomGates(
   raw: RandomGateSaveState | undefined,
   cityConquest?: CityConquestSaveState,
   rawCityLife?: RawCityLifeSaveState,
   militaryBase?: MilitaryBaseSaveState,
+  tojiInvasion?: TojiInvasionSaveState,
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -380,6 +389,7 @@ function boundRandomGates(
   out.__cityConquest = boundCityConquest(cityConquest);
   out.__rawCityLife = boundRawCityLife(rawCityLife);
   out.__militaryBase = boundMilitaryBase(militaryBase);
+  out.__tojiInvasion = boundTojiInvasion(tojiInvasion);
   return out;
 }
 
@@ -427,6 +437,10 @@ const HOUSE_OWNED_MASTER = 'house:owned:master-house';
 const HOUSE_ACTIVE_PREFIX = 'house:active:';
 const HOUSE_GUARD0_PREFIX = 'house:guard0:';
 const HOUSE_GUARD1_PREFIX = 'house:guard1:';
+const TOJI_FLAG_TRIGGERED = 'flag:toji-invasion-triggered';
+const TOJI_FLAG_DEFEATED = 'flag:toji-invasion-defeated';
+const TOJI_FLAG_REWARD = 'flag:toji-invasion-reward-claimed';
+const ALL_TOJI_FLAGS = new Set([TOJI_FLAG_TRIGGERED, TOJI_FLAG_DEFEATED, TOJI_FLAG_REWARD]);
 
 /**
  * Builds the exact mutable Firestore payload adhering strictly to
@@ -511,12 +525,18 @@ export function buildMutableCloudSavePayload(
     claimedBossShardRewardIds: normalizeStrList(
       [
         ...(normalized.claimedBossShardRewardIds ?? []).filter(
-          (id) => !ALL_ASTRAL_FLAG_IDS.has(id) && !id.startsWith(HOUSE_TOKEN_PREFIX),
+          (id) =>
+            !ALL_ASTRAL_FLAG_IDS.has(id) &&
+            !ALL_TOJI_FLAGS.has(id) &&
+            !id.startsWith(HOUSE_TOKEN_PREFIX),
         ),
         ...(normalized.astralTitanDefeated ? [ASTRAL_FLAG_DEFEATED] : []),
         ...(normalized.astralTitanRewardClaimed ? [ASTRAL_FLAG_REWARD] : []),
         ...(normalized.astralTitanShadowExtracted ? [ASTRAL_FLAG_EXTRACTED] : []),
         ...(normalized.astralTitanPortalUnlocked ? [ASTRAL_FLAG_PORTAL] : []),
+        ...(normalized.tojiInvasion?.triggered ? [TOJI_FLAG_TRIGGERED] : []),
+        ...(normalized.tojiInvasion?.defeated ? [TOJI_FLAG_DEFEATED] : []),
+        ...(normalized.tojiInvasion?.rewardClaimed ? [TOJI_FLAG_REWARD] : []),
         ...(normalized.ownedHouses?.includes('medium-house') ? [HOUSE_OWNED_MEDIUM] : []),
         ...(normalized.ownedHouses?.includes('master-house') ? [HOUSE_OWNED_MASTER] : []),
         ...(normalized.activeHomeId ? [`${HOUSE_ACTIVE_PREFIX}${normalized.activeHomeId}`] : []),
@@ -576,6 +596,7 @@ export function buildMutableCloudSavePayload(
       normalized.cityConquest,
       normalized.rawCityLife,
       normalized.militaryBase,
+      normalized.tojiInvasion,
     ),
   };
 }
@@ -626,6 +647,13 @@ export function computeSaveContentFingerprint(save: SaveData): string {
       }));
     }
     rg.__militaryBase = mb;
+  }
+  if (rg.__tojiInvasion && typeof rg.__tojiInvasion === 'object') {
+    const ti = { ...(rg.__tojiInvasion as Record<string, unknown>) };
+    ti.elapsedSec = Math.floor(Number(ti.elapsedSec) || 0);
+    ti.savedHp = Math.floor((Number(ti.savedHp) || 0) / 1000) * 1000;
+    ti.pos = { x: 0, y: 0, z: 0 };
+    rg.__tojiInvasion = ti;
   }
   const stable = {
     ...payload,
@@ -766,7 +794,10 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
     shadowShards: rawDoc.shadowShards as number,
     claimedBossShardRewardIds: Array.isArray(rawDoc.claimedBossShardRewardIds)
       ? (rawDoc.claimedBossShardRewardIds as string[]).filter(
-          (id) => !ALL_ASTRAL_FLAG_IDS.has(id) && !id.startsWith(HOUSE_TOKEN_PREFIX),
+          (id) =>
+            !ALL_ASTRAL_FLAG_IDS.has(id) &&
+            !ALL_TOJI_FLAGS.has(id) &&
+            !id.startsWith(HOUSE_TOKEN_PREFIX),
         )
       : undefined,
     ownedHouses: Array.isArray(rawDoc.claimedBossShardRewardIds)
@@ -825,6 +856,7 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__cityConquest;
       delete clone.__rawCityLife;
       delete clone.__militaryBase;
+      delete clone.__tojiInvasion;
       return clone as unknown as RandomGateSaveState;
     })(),
     cityConquest: (() => {
@@ -856,6 +888,28 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
         return rg.__militaryBase as MilitaryBaseSaveState;
       }
       return undefined;
+    })(),
+    tojiInvasion: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      const base =
+        rg && rg.__tojiInvasion && typeof rg.__tojiInvasion === 'object'
+          ? normalizeTojiInvasionState(rg.__tojiInvasion)
+          : createDefaultTojiInvasionState();
+      const flagsList = Array.isArray(rawDoc.claimedBossShardRewardIds)
+        ? (rawDoc.claimedBossShardRewardIds as string[])
+        : [];
+      if (flagsList.includes(TOJI_FLAG_DEFEATED)) {
+        base.triggered = true;
+        base.defeated = true;
+        base.active = false;
+        base.savedHp = 0;
+      } else if (flagsList.includes(TOJI_FLAG_TRIGGERED)) {
+        base.triggered = true;
+      }
+      if (flagsList.includes(TOJI_FLAG_REWARD)) {
+        base.rewardClaimed = true;
+      }
+      return base;
     })(),
     ...(rawDoc.settings && typeof rawDoc.settings === 'object'
       ? { settings: normalizeSettings(rawDoc.settings) }
@@ -1085,6 +1139,7 @@ export interface LoadedCloudSlot {
   exists: boolean;
   save: SaveData | null;
   revision: number;
+  lastWriteKind?: CloudWriteKind;
 }
 
 export async function loadCloudSaveSlot(
@@ -1104,7 +1159,8 @@ export async function loadCloudSaveSlot(
     const raw = snap.data() as Record<string, unknown>;
     const save = cloudDocToSaveData(raw);
     const revision = toSafeInt(raw.saveRevision, 1, 1);
-    return { exists: true, save, revision };
+    const rawKind = typeof raw.lastWriteKind === 'string' ? (raw.lastWriteKind as CloudWriteKind) : undefined;
+    return { exists: true, save, revision, lastWriteKind: rawKind };
   } catch (error) {
     if (isOfflineError(error) || isQuotaExceededError(error)) {
       throw error;
@@ -1182,6 +1238,16 @@ export async function writeCloudSaveSlot(
   let knownProfileRev = options.knownProfileRevision ?? 0;
   const resolvedSettings = normalizeSettings(normalized.settings ?? loadSettings());
   let ensuredProfile: { exists: boolean; activeSaveRevision: number; settings: GameSettings | null } | null = null;
+
+  // Never let an untouched default write skip the remote-existence check on an existing main slot
+  if (
+    safeSlot === 'main' &&
+    isUntouchedDefaultSave(normalized) &&
+    options.writeKind !== 'explicit_reset' &&
+    exists === true
+  ) {
+    exists = undefined;
+  }
 
   // Verify current remote doc when existence is unknown so we never overwrite valid data with empty defaults
   if (exists === undefined) {
@@ -1579,7 +1645,25 @@ export async function reconcileMainSaveOnSignIn(
     const hasCloudBackup = Boolean(
       backupSlot.exists && backupSlot.save && hasRealProgress(backupSlot.save),
     );
-    const decision = chooseSafestSave(safeLocalSave, mainSlot.save);
+    const mainIsExplicitReset =
+      mainSlot.exists &&
+      mainSlot.lastWriteKind === 'explicit_reset' &&
+      !hasRealProgress(mainSlot.save);
+
+    // Auto-recover from cloud backup if main slot is missing/corrupted or accidentally untouched without explicit_reset
+    const recoveredFromCloudBackup = Boolean(
+      hasCloudBackup &&
+        backupSlot.save &&
+        !mainIsExplicitReset &&
+        (!mainSlot.exists || !mainSlot.save || !hasRealProgress(mainSlot.save)),
+    );
+    const effectiveRemoteSave: SaveData | null = recoveredFromCloudBackup
+      ? backupSlot.save
+      : mainIsExplicitReset && mainSlot.save
+        ? { ...mainSlot.save, explicitResetAt: mainSlot.save.lastSavedAt || Date.now() }
+        : mainSlot.save;
+
+    const decision = chooseSafestSave(safeLocalSave, effectiveRemoteSave);
 
     const isOwnerSession =
       identity.isVerifiedOwner &&
@@ -1659,18 +1743,23 @@ export async function reconcileMainSaveOnSignIn(
       }
     }
 
-    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged) {
+    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged || (decision.source === 'remote' && recoveredFromCloudBackup)) {
       const mergedSettings = normalizeSettings(
         decision.source === 'local'
           ? (resolvedChosen.settings ?? fallbackSettings)
-          : (mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings),
+          : (effectiveRemoteSave?.settings ?? mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings),
       );
       const baseRev = Math.max(
         mainSlot.revision,
         profileInfo.activeSaveRevision,
         resolvedChosen.saveRevision ?? 0,
       );
-      const writeKind: CloudWriteKind = mainSlot.exists ? 'autosave' : 'migration';
+      const writeKind: CloudWriteKind =
+        decision.source === 'remote' && recoveredFromCloudBackup
+          ? 'restore'
+          : mainSlot.exists
+            ? 'autosave'
+            : 'migration';
       const res = await writeCloudSaveSlot(
         identity,
         { ...resolvedChosen, settings: mergedSettings },
@@ -1681,7 +1770,10 @@ export async function reconcileMainSaveOnSignIn(
           knownRevision: baseRev,
         },
       );
-      persistSaveData(res.save, { skipBackupArchive: false });
+      persistSaveData(res.save, {
+        skipBackupArchive: false,
+        allowOverwriteWithDefault: Boolean(res.save.explicitResetAt),
+      });
       let finalHasCloudBackup = hasCloudBackup;
       if (!finalHasCloudBackup && hasRealProgress(res.save)) {
         try {
@@ -1706,9 +1798,11 @@ export async function reconcileMainSaveOnSignIn(
           ? ownerCatalogAddedCount > 0
             ? `تمت مزامنة حساب المالك وإضافة ${ownerCatalogAddedCount} عنصر ومورد إلى الحقيبة`
             : 'تمت مزامنة موارد وعناصر حساب المالك في الحقيبة'
-          : !mainSlot.exists
-            ? 'تم نقل تقدمك الحالي إلى الحفظ السحابي الدائم بنجاح'
-            : 'تمت مزامنة أحدث تقدمك إلى السحابة',
+          : recoveredFromCloudBackup
+            ? `تمت استعادة تقدمك تلقائياً من النسخة السحابية (المستوى ${res.save.level ?? 1})`
+            : !mainSlot.exists
+              ? 'تم نقل تقدمك الحالي إلى الحفظ السحابي الدائم بنجاح'
+              : 'تمت مزامنة أحدث تقدمك إلى السحابة',
       };
     }
 
@@ -1725,7 +1819,9 @@ export async function reconcileMainSaveOnSignIn(
       if (syncedRemote.settings) {
         saveSettings(syncedRemote.settings);
       }
-      persistSaveData(syncedRemote, { allowOverwriteWithDefault: false });
+      persistSaveData(syncedRemote, {
+        allowOverwriteWithDefault: Boolean(syncedRemote.explicitResetAt),
+      });
       let finalHasCloudBackup = hasCloudBackup;
       if (!finalHasCloudBackup && hasRealProgress(syncedRemote)) {
         try {
@@ -2016,6 +2112,7 @@ export class CloudSaveCoordinator {
     const contentFp = computeSaveContentFingerprint(saveToWrite);
     if (
       writeKind === 'autosave' &&
+      this.mainExists === true &&
       this.lastSyncedFingerprint !== null &&
       contentFp === this.lastSyncedFingerprint
     ) {

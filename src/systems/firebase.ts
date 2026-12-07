@@ -1,5 +1,11 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
@@ -60,6 +66,9 @@ if (isFirebaseConfigured) {
   appInstance = initializeApp(firebaseConfig);
   dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
   authInstance = getAuth(appInstance);
+  if (typeof window !== 'undefined') {
+    void setPersistence(authInstance, browserLocalPersistence).catch(() => {});
+  }
   googleProviderInstance = new GoogleAuthProvider();
   googleProviderInstance.setCustomParameters({ prompt: 'select_account' });
 }

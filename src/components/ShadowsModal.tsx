@@ -41,6 +41,8 @@ import {
   SASUKE_SHADOW_ID,
   SASUKE_SHADOW_SWORD_REQ,
   SHADOW_TEMPLATES,
+  TOJI_BOSS_SOURCE_ID,
+  TOJI_SHADOW_ID,
   VARKON_SHADOW_ID,
 } from '../world/shadows';
 
@@ -439,6 +441,9 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isRagnaShadow =
                   shadow.id === RAGNA_SHADOW_ID ||
                   shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID;
+                const isTojiShadow =
+                  shadow.id === TOJI_SHADOW_ID ||
+                  shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID;
                 const effectiveAttackPower = Math.round(
                   shadow.attackPower * Math.max(1, shadow.powerMultiplier ?? 1),
                 );
@@ -452,6 +457,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isWarBossShadow = shadow.sourceEnemyId.startsWith('war-boss-');
                 const isFoundingShadow =
                   !isRagnaShadow &&
+                  !isTojiShadow &&
                   !isAstralTitanShadow &&
                   !isSasukeShadow &&
                   !isDarknessKingShadow &&
@@ -461,6 +467,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     shadow.id.startsWith(`${VARKON_SHADOW_ID}-`));
                 const isAnyBossShadow =
                   isRagnaShadow ||
+                  isTojiShadow ||
                   isAstralTitanShadow ||
                   isSasukeShadow ||
                   isFoundingShadow ||
@@ -609,6 +616,12 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     {isRagnaShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#2d0a16] border border-[#f43f5e]/60 text-[11px] text-[#ffe4e6] font-bold">
                         RAGNA SHADOW M+ · مجاني من الزعيم السري · ضرر أساسي 1,000,000 وقابل للتطوير
+                      </div>
+                    )}
+
+                    {isTojiShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#2b0814] border border-[#f43f5e]/65 text-[11px] text-[#ffe4e6] font-bold">
+                        TOJI SHADOW · ظل حدث TOJI INVASION · ضرر أساسي 350,000 (+90,000 كل مستوى) وقابل للتطوير
                       </div>
                     )}
 

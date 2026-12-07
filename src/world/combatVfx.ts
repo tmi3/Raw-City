@@ -500,6 +500,7 @@ export class CombatVfxSystem {
       | 'dimension-combo-hit'
       | 'ragna-heaven-inversion'
       | 'sasuke-amaterasu-chidori'
+      | 'toji-inverted-spear'
       | null,
   ): void {
     const slot = this.allocArc();
@@ -623,6 +624,31 @@ export class CombatVfxSystem {
         slot2.baseOpacity = 0.92;
         slot2.mesh.visible = true;
         mat2.opacity = 0.92;
+      }
+    } else if (abilityId === 'toji-inverted-spear') {
+      mat.color.setHex(0xe11d48);
+      slot.mesh.position.set(origin.x, origin.y + 1.24, origin.z);
+      slot.mesh.rotation.set(Math.PI * 0.38, yaw, 0.28);
+      slot.mesh.scale.set(1.88, 1.88, 2.25);
+      slot.maxLife = 0.36;
+      slot.spinSpeed = 14.5;
+      slot.expandSpeed = 4.2;
+      slot.baseOpacity = 0.98;
+
+      const slot2 = this.arcs.find((a) => a !== slot && a.life <= 0);
+      if (slot2) {
+        const mat2 = slot2.mesh.material as THREE.MeshBasicMaterial;
+        mat2.color.setHex(0x18181b);
+        slot2.mesh.position.set(origin.x, origin.y + 1.15, origin.z);
+        slot2.mesh.rotation.set(Math.PI * 0.24, yaw + 0.35, -0.34);
+        slot2.mesh.scale.set(2.05, 2.05, 2.35);
+        slot2.maxLife = 0.4;
+        slot2.life = 0.4;
+        slot2.spinSpeed = -13.0;
+        slot2.expandSpeed = 4.0;
+        slot2.baseOpacity = 0.9;
+        slot2.mesh.visible = true;
+        mat2.opacity = 0.9;
       }
     } else if (abilityId === 'darkness-king-combo') {
       mat.color.setHex(0xff1e42);

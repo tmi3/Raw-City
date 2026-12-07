@@ -1703,6 +1703,87 @@ export function getItemImageUrl(itemId: string): string {
       ctx.fillText('×2', 80, 82);
       break;
     }
+    case 'toji-cursed-sword': {
+      drawBackdrop(ctx, '#2b0d14');
+      ctx.save();
+      ctx.translate(80, 80);
+      ctx.rotate(-Math.PI / 5);
+      // Crimson speed aura
+      const sAura = ctx.createRadialGradient(0, -14, 4, 0, -14, 58);
+      sAura.addColorStop(0, 'rgba(225, 29, 72, 0.36)');
+      sAura.addColorStop(0.5, 'rgba(56, 189, 248, 0.22)');
+      sAura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sAura;
+      ctx.fillRect(-60, -70, 120, 130);
+
+      // Inverted Spear of Heaven serrated forked blade
+      ctx.fillStyle = '#c2cddb';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(4, -64);
+      ctx.lineTo(14, -36);
+      ctx.lineTo(11, -10);
+      ctx.lineTo(18, 6);
+      ctx.lineTo(11, 14);
+      ctx.lineTo(-11, 14);
+      ctx.lineTo(-19, 3);
+      ctx.lineTo(-10, -10);
+      ctx.lineTo(-17, -26);
+      ctx.lineTo(-7, -42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Luminous blue curse-nullification slot
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-2.8, -36, 5.6, 36);
+
+      // Brass habaki collar, dark circular tsuba, wrapped grip & chain ring
+      ctx.fillStyle = '#d9a94e';
+      ctx.fillRect(-9, 13, 18, 4.5);
+      ctx.fillStyle = '#18181f';
+      ctx.fillRect(-16, 17, 32, 6);
+      ctx.fillStyle = '#111318';
+      ctx.fillRect(-3.8, 23, 7.6, 23);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 51, 6.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'toji-hoodie': {
+      drawBackdrop(ctx, '#260c13');
+      drawHoodie(ctx, '#11131a', '#2b1325', false);
+      const tAura = ctx.createRadialGradient(80, 70, 6, 80, 70, 56);
+      tAura.addColorStop(0, 'rgba(225, 29, 72, 0.35)');
+      tAura.addColorStop(1, 'rgba(225, 29, 72, 0)');
+      ctx.fillStyle = tAura;
+      ctx.fillRect(14, 18, 132, 118);
+
+      // Crimson shoulder trim + diagonal Inventory Curse silhouette sash
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(47, 50);
+      ctx.lineTo(25, 99);
+      ctx.moveTo(113, 50);
+      ctx.lineTo(135, 99);
+      ctx.moveTo(50, 117);
+      ctx.lineTo(110, 117);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#3f2c4e';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(52, 54);
+      ctx.quadraticCurveTo(80, 76, 106, 102);
+      ctx.stroke();
+      break;
+    }
     case 'damascus-silk':
     default:
       drawBackdrop(ctx, '#382c1a');
@@ -1774,11 +1855,13 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
 
   // Glowing twin eyes
   ctx.fillStyle =
-    sourceId === 'ragna-boss'
-      ? '#fb7185'
-      : sourceId === 'sasuke-boss'
-        ? '#ef4444'
-        : '#e9d5ff';
+    sourceId === 'toji-boss'
+      ? '#e11d48'
+      : sourceId === 'ragna-boss'
+        ? '#fb7185'
+        : sourceId === 'sasuke-boss'
+          ? '#ef4444'
+          : '#e9d5ff';
   ctx.shadowColor = hex;
   ctx.shadowBlur = 10;
   ctx.beginPath();

@@ -67,6 +67,7 @@ import {
   chooseSafestSave,
   clearActiveSessionIfBelongsToUid,
   clearSaveData,
+  computeSaveProgressScore,
   createFreshSave,
   getOrCreateStableLocalPlayerId,
   hasRealProgress,
@@ -622,12 +623,19 @@ export default function App() {
         if (result.save) {
           setExistingSave(result.save);
           if (
-            (result.source === 'remote' || accountSwitched) &&
             screenRef.current === 'playing' &&
             activeWorldSessionRef.current.kind === 'offline' &&
             engineRef.current
           ) {
-            engineRef.current.loadSave(result.save);
+            const liveSave = engineRef.current.exportSaveData();
+            const liveLacksRealProgress = !hasRealProgress(liveSave);
+            const resolvedIsRicher =
+              hasRealProgress(result.save) &&
+              (liveLacksRealProgress ||
+                computeSaveProgressScore(result.save) > computeSaveProgressScore(liveSave) + 1);
+            if (result.source === 'remote' || accountSwitched || resolvedIsRicher) {
+              engineRef.current.loadSave(result.save);
+            }
           }
         } else {
           // Brand-new account with neither cloud nor UID-matching local save: never expose another UID's save
@@ -810,6 +818,14 @@ export default function App() {
         persistSaveData(idbSave, { skipBackupArchive: false });
         setExistingSave(idbSave);
         setHasLocalBackup(Boolean(loadBackupSaveForUid(activeUid)));
+        if (
+          screenRef.current === 'playing' &&
+          activeWorldSessionRef.current.kind === 'offline' &&
+          engineRef.current &&
+          !hasRealProgress(engineRef.current.exportSaveData())
+        ) {
+          engineRef.current.loadSave(idbSave);
+        }
       }
     });
 
@@ -1721,6 +1737,7 @@ export default function App() {
       ...baseFresh,
       inventory: initialInventory,
       playerId: user?.uid ?? stableLocalPlayerId,
+      explicitResetAt: Date.now(),
     };
 
     if (previousSave && hasRealProgress(previousSave)) {

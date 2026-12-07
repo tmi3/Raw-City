@@ -166,6 +166,10 @@ import {
   SHARINGAN_EYE_ITEM,
   syncOwnerCatalogInventory,
   syncShopCatalogInventory,
+  TOJI_CURSED_SWORD_ID,
+  TOJI_CURSED_SWORD_ITEM,
+  TOJI_HOODIE_ID,
+  TOJI_HOODIE_ITEM,
   VOID_DESTROYER_SHOP_NOTIFICATION,
   VOID_DESTROYER_SWORD_ID,
 } from './items';
@@ -229,6 +233,7 @@ import {
   SASUKE_SHADOW_SWORD_REQ,
   SHADOW_SHOP_CATALOG,
   ShadowSystem,
+  TOJI_SHADOW_ID,
   VARKON_BOSS_SOURCE_ID,
 } from './shadows';
 import {
@@ -277,6 +282,11 @@ import { CityConquestSystem, CityConquestSystemCallbacks } from './cityConquestS
 import { MILITARY_BASE_BEACON_WORLD } from './militaryBaseData';
 import { MilitaryBaseSystem, MilitaryHostileTarget } from './militaryBaseSystem';
 import { RawCityLifeSystem } from './rawCityLife';
+import {
+  TOJI_INVASION_MAX_HP,
+  TOJI_TRIGGER_LEVEL,
+  TojiInvasionSystem,
+} from './tojiInvasion';
 
 export interface EngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -336,6 +346,7 @@ const _brooksBladeWorldTmp = new THREE.Vector3();
 const _sasukePosTmp = new THREE.Vector3();
 const _astralPosTmp = new THREE.Vector3();
 const _ragnaPosTmp = new THREE.Vector3();
+const _tojiPosTmp = new THREE.Vector3();
 const _astralBgColor = new THREE.Color(0x090414);
 const _ragnaBgColor = new THREE.Color(0x0b040a);
 const _npcPlayerCtx: NpcPlayerContext = {
@@ -441,6 +452,8 @@ export class RawCityEngine {
   private astralTitan: AstralTitanBoss;
   private ragnaArena: RagnaUndergroundArena;
   private ragnaBoss: RagnaBoss;
+  private tojiInvasion: TojiInvasionSystem;
+  private tojiLastSavedHp = TOJI_INVASION_MAX_HP;
   private giantInvasion: GiantInvasionManager;
   private shadows: ShadowSystem;
   private customMap: CustomMapRuntime;
@@ -600,18 +613,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -920,6 +933,7 @@ export class RawCityEngine {
     this.scene.add(this.ragnaArena.root);
 
     this.ragnaBoss = new RagnaBoss(this.scene);
+    this.tojiInvasion = new TojiInvasionSystem(this.scene);
 
     this.astralHitCallbacks = {
       onPortalTransitionStart: (remainingHp) => {
@@ -1656,6 +1670,7 @@ export class RawCityEngine {
     this.randomGates?.setZoneVisibility(onSurface, this.inRandomGateWorld);
     this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface);
     if (this.militaryBase?.root) this.militaryBase.root.visible = onSurface;
+    if (this.tojiInvasion?.root) this.tojiInvasion.root.visible = onSurface && !this.inCityConquest;
   }
 
   public subscribePerfTelemetry(listener: (snap: PerfTelemetrySnapshot) => void): () => void {
@@ -2365,6 +2380,11 @@ export class RawCityEngine {
     this.rawCityLife.loadState(save.rawCityLife);
     this.militaryBase.loadState(save.militaryBase);
     this.militaryBase.syncShadowRigs(this.shadows.getOwnedShadows());
+    this.tojiInvasion.loadState(save.tojiInvasion, this.physics);
+    this.tojiLastSavedHp = this.tojiInvasion.hp;
+    if (this.tojiInvasion.isFightable()) {
+      this.militaryBase.activateAlarm('تحذير: غزو TOJI في المدينة والقاعدة العسكرية!', 28);
+    }
     this.rawCityLastEmergencyState = false;
     this.npcs.syncPopulationDirectives(
       this.rawCityLife.update(0, Date.now(), {
@@ -2510,6 +2530,7 @@ export class RawCityEngine {
       cityConquest: this.cityConquest.exportState(),
       rawCityLife: this.rawCityLife.exportState(),
       militaryBase: this.militaryBase.exportState(),
+      tojiInvasion: this.tojiInvasion.exportState(),
       settings: { ...this.settings },
     };
   }
@@ -3251,10 +3272,153 @@ export class RawCityEngine {
     if (this.level >= 10) {
       this.unlockedAchievements.add('ach-level-10');
     }
+    if (this.level >= TOJI_TRIGGER_LEVEL) {
+      this.tryAutoTriggerTojiInvasion();
+    }
     if (leveledUp && !suppressLevelUpSave) {
       this.callbacks.onProgressChanged(true);
     }
     return leveledUp;
+  }
+
+  private tryAutoTriggerTojiInvasion(): boolean {
+    const inSurfaceCity =
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inAstralDimension &&
+      !this.inRagnaArena &&
+      !this.inRandomGateWorld &&
+      !this.inCityConquest;
+    const triggeredNow = this.tojiInvasion.tryAutoTriggerAtLevel(
+      this.level,
+      inSurfaceCity,
+      this.physics,
+    );
+    if (!triggeredNow) return false;
+
+    this.tojiLastSavedHp = TOJI_INVASION_MAX_HP;
+    this.militaryBase.activateAlarm('تحذير: غزو TOJI INVASION في المدينة والقاعدة العسكرية!', 32);
+    this.audio.playWarHorn();
+    this.audio.playBossSlam();
+    this.triggerImpactFrame('execution', 'تحذير أحمر: غزو TOJI INVASION!', 0.45);
+    this.cameraShake = Math.max(this.cameraShake, 0.72);
+    this.stepRawCityLife(0);
+    this.callbacks.onToast(
+      'تحذير! وصلت للمستوى 20 وبدأ غزو TOJI (75,000,000 HP) — يهاجم المدينة والقاعدة والجنود، والسكان يهربون للملاجئ!',
+    );
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+    return true;
+  }
+
+  private handleTojiInvasionDefeated(): void {
+    if (this.tojiInvasion.rewardClaimed) return;
+    this.tojiInvasion.rewardClaimed = true;
+    this.tojiLastSavedHp = 0;
+
+    // Immediately stop invasion & alarm, while leaving building/wall damage intact for BUILD & REPAIR
+    this.militaryBase.clearAlarm();
+    this.stepRawCityLife(0);
+
+    this.combatVfx.spawnBossShockwave(this.tojiInvasion.position.clone(), 0xe11d48, 15.0);
+    this.cameraShake = Math.max(this.cameraShake, 0.85);
+    this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري — إيقاف غزو TOJI!', 0.48);
+    this.audio.playVictoryFanfare();
+
+    const xpEarned = 3_500;
+    const shadowShardsEarned = 10;
+    this.shadowShards += shadowShardsEarned;
+    const leveledUp = this.grantXp(xpEarned, true);
+
+    const dropEntries: BossVictoryRewards['dropEntries'] = [];
+
+    // 1. TOJI CURSED SWORD (100% guaranteed, upgradable, prevent duplicate)
+    const hadSword = this.inventory.some((i) => i.id === TOJI_CURSED_SWORD_ID);
+    if (!hadSword) {
+      const addedSword = this.addItemToInventory(TOJI_CURSED_SWORD_ITEM, 1);
+      this.callbacks.onItemCollected(addedSword, 1);
+    }
+    dropEntries.push({
+      item: TOJI_CURSED_SWORD_ITEM,
+      obtained: !hadSword,
+      chanceLabelAr: hadSword
+        ? '100% مضمون · مملوك مسبقاً'
+        : '100% مضمون · سيف توجي اللعناتي (قابل للتطوير)',
+    });
+
+    // 2. TOJI HOODIE (100% guaranteed Rare hoodie, upgradable, prevent duplicate)
+    const hadHoodie = this.inventory.some((i) => i.id === TOJI_HOODIE_ID);
+    if (!hadHoodie) {
+      const addedHoodie = this.addItemToInventory(TOJI_HOODIE_ITEM, 1);
+      this.callbacks.onItemCollected(addedHoodie, 1);
+    }
+    dropEntries.push({
+      item: TOJI_HOODIE_ITEM,
+      obtained: !hadHoodie,
+      chanceLabelAr: hadHoodie
+        ? '100% مضمون · مملوك مسبقاً'
+        : '100% مضمون · هودي توجي نادر (قابل للتطوير)',
+    });
+
+    // 3. TOJI SHADOW (100% guaranteed, upgradable Lv.1..10, prevent duplicate)
+    const hadShadow = this.shadows.hasTojiShadow();
+    if (!hadShadow) {
+      this.shadows.grantTojiShadowFree(this.playerPos, false, this.playerRotY);
+    }
+    const tojiShadowItem: GameItem = {
+      id: TOJI_SHADOW_ID,
+      name: 'TOJI SHADOW',
+      nameAr: 'TOJI SHADOW (ظل توجي)',
+      rarity: 'Legendary',
+      rarityAr: 'رتبة K · قاتل السحرة',
+      category: 'other',
+      description: 'Guaranteed TOJI SHADOW from stopping the TOJI INVASION (upgradable).',
+      descriptionAr: 'ظل توجي الحصري من حدث غزو TOJI — قابل للتطوير حتى المستوى 10.',
+      buyPrice: 0,
+      sellPrice: 0,
+      quantity: 1,
+      stats: {
+        damage: 350_000,
+        weightKg: 0,
+      },
+      specialAbility: null,
+    };
+    if (!hadShadow) {
+      this.callbacks.onItemCollected(tojiShadowItem, 1);
+    }
+    dropEntries.push({
+      item: tojiShadowItem,
+      obtained: !hadShadow,
+      chanceLabelAr: hadShadow
+        ? '100% مضمون · مملوك مسبقاً'
+        : '100% مضمون · ظل TOJI قابل للتطوير',
+    });
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'toji-boss',
+      isFirstClear: true,
+      titleAr: 'هزيمة TOJI — إيقاف الغزو الأسطوري!',
+      accentTheme: 'crimson',
+      shadowRewardNameAr: 'TOJI SHADOW (ظل توجي · قابل للتطوير)',
+      footerSummaryAr:
+        'توقف الغزو فوراً وعاد السكان بأمان — جميع الأضرار في الأسوار والمباني قابلة للإصلاح عبر قسم BUILD & REPAIR داخل القاعدة العسكرية.',
+      guaranteedCoins: 0,
+      bonusCoinsWon: false,
+      bonusCoinsAmount: 0,
+      totalCoinsEarned: 0,
+      xpEarned,
+      newLevel: this.level,
+      leveledUp,
+      shadowShardsEarned,
+      dropEntries,
+    };
+
+    this.callbacks.onBossVictory(rewards);
+    this.callbacks.onToast(
+      'تمت هزيمة TOJI وإيقاف الغزو للأبد! (+3,500 XP · +10 شظايا · TOJI SHADOW · TOJI CURSED SWORD · TOJI HOODIE)',
+    );
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
   }
 
   private syncCharacterEquipment(): void {
@@ -4882,6 +5046,16 @@ export class RawCityEngine {
         damagePerSec: e.baseDamage,
       });
     }
+    if (this.tojiInvasion.isFightable()) {
+      const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+      out.push({
+        id: 'toji:invasion',
+        x: tPos.x,
+        y: tPos.y,
+        z: tPos.z,
+        damagePerSec: 48,
+      });
+    }
     return out;
   }
 
@@ -4915,6 +5089,19 @@ export class RawCityEngine {
         (pos) => this.combatVfx.spawnHitSparks(pos, 'special', 0x38bdf8),
       );
       return res.defeatedNow;
+    }
+    if (targetId === 'toji:invasion' && this.tojiInvasion.isFightable()) {
+      const hitRes = this.tojiInvasion.applyHit(
+        damage,
+        this.playerPos,
+        this.combatVfx,
+        () => this.handleTojiInvasionDefeated(),
+      );
+      if (hitRes.hitApplied) {
+        const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+        this.emitProjectedDamage(tPos, hitRes.finalDamage, 'دفاع القاعدة', 'normal');
+      }
+      return hitRes.defeatedNow;
     }
     return false;
   }
@@ -5452,6 +5639,21 @@ export class RawCityEngine {
       return {
         isEmergency: true,
         reasonAr: 'اشتباك مع أعداء في شوارع RAW CITY — المدنيون يبتعدون عن القتال',
+      };
+    }
+
+    if (
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inAstralDimension &&
+      !this.inRandomGateWorld &&
+      !this.inRagnaArena &&
+      !this.inCityConquest &&
+      this.tojiInvasion.isFightable()
+    ) {
+      return {
+        isEmergency: true,
+        reasonAr: 'غزو TOJI INVASION نشط في RAW CITY — السكان يهرعون إلى الملاجئ الآمنة',
       };
     }
 
@@ -7105,15 +7307,17 @@ export class RawCityEngine {
       const isVoidSword = sword.id === VOID_DESTROYER_SWORD_ID;
       const isInfinitySword = sword.id === INFINITY_SWORD_ID;
       const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
+      const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
       const isFinisherStep =
         (isVoidSword && res.comboStep === 2) ||
         (isInfinitySword && res.comboStep === 10) ||
-        ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID) && res.comboStep === 4) ||
+        ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID || isTojiSword) && res.comboStep === 4) ||
         (!isVoidSword &&
           !isInfinitySword &&
           !isIronChainSword &&
           !isDimensionCutterSword &&
           sword.id !== RAGNA_SWORD_ID &&
+          !isTojiSword &&
           res.comboStep === 3);
       if (isFinisherStep) {
         this.audio.playComboFinisher();
@@ -7130,7 +7334,9 @@ export class RawCityEngine {
             ? 'iron-chain-swing'
             : isDimensionCutterSword
               ? 'dimension-combo-hit'
-              : null;
+              : isTojiSword
+                ? 'toji-inverted-spear'
+                : null;
       this.combatVfx.spawnSlashTrail(
         this.playerPos,
         this.playerRotY,
@@ -7153,13 +7359,13 @@ export class RawCityEngine {
   private findCombatTarget(
     maxRange: number,
   ): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
   } | null {
     let bestTarget: {
-      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
       id?: string;
       pos: THREE.Vector3;
       dist: number;
@@ -7334,13 +7540,24 @@ export class RawCityEngine {
           };
         }
       }
+      if (this.tojiInvasion.isFightable()) {
+        const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+        const dToji = Math.hypot(tPos.x - this.playerPos.x, tPos.z - this.playerPos.z);
+        if (dToji <= maxRange + this.tojiInvasion.getCombatRadius() && (!bestTarget || dToji < bestTarget.dist)) {
+          bestTarget = {
+            kind: 'toji_boss',
+            pos: tPos.clone(),
+            dist: dToji,
+          };
+        }
+      }
     }
 
     return bestTarget;
   }
 
   private resolveCombatTargetPos(
-    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
+    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
     if (target.kind === 'boss') {
@@ -7354,6 +7571,10 @@ export class RawCityEngine {
     if (target.kind === 'ragna_boss') {
       if (!this.ragnaBoss.isFightable(this.inRagnaArena)) return null;
       return this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+    }
+    if (target.kind === 'toji_boss') {
+      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.tojiInvasion.isFightable()) return null;
+      return this.tojiInvasion.getCombatPosition(_tojiPosTmp);
     }
     if (target.kind === 'sasuke_boss') {
       if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.sasukeBoss.isAlive()) return null;
@@ -7503,7 +7724,8 @@ export class RawCityEngine {
         ability.id === 'infinity-ten-slash' ||
         ability.id === 'iron-chain-tempest' ||
         ability.id === 'dimension-cutter-rift' ||
-        ability.id === 'ragna-heaven-inversion'
+        ability.id === 'ragna-heaven-inversion' ||
+        ability.id === 'toji-inverted-spear'
       ) {
         const bestTarget = this.findCombatTarget(16.0);
         if (bestTarget) {
@@ -7663,7 +7885,8 @@ export class RawCityEngine {
       equippedSwordId === ODO_SWORD_ID ||
       equippedSwordId === VOID_DESTROYER_SWORD_ID ||
       equippedSwordId === ASTRAL_TITAN_SWORD_ID ||
-      equippedSwordId === RAGNA_SWORD_ID;
+      equippedSwordId === RAGNA_SWORD_ID ||
+      equippedSwordId === TOJI_CURSED_SWORD_ID;
     if (this.thunderTarget?.kind === 'boss' && this.inBossArena && this.firstGuardian.status === 'fighting') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -7757,6 +7980,27 @@ export class RawCityEngine {
         const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
         this.combatVfx.spawnHitSparks(rPos, 'special', 0xf43f5e);
         this.emitProjectedDamage(rPos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.thunderTarget?.kind === 'toji_boss' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inAstralDimension &&
+      !this.inRagnaArena &&
+      !this.inCityConquest &&
+      this.tojiInvasion.isFightable()
+    ) {
+      const hitRes = this.tojiInvasion.applyHit(
+        finalDamage,
+        this.playerPos,
+        this.combatVfx,
+        () => this.handleTojiInvasionDefeated(),
+      );
+      if (hitRes.hitApplied) {
+        const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+        this.combatVfx.spawnHitSparks(tPos, 'special', 0xe11d48);
+        this.emitProjectedDamage(tPos, hitRes.finalDamage, labelAr, 'special');
       }
     } else if (
       this.thunderTarget?.kind === 'astral_boss' &&
@@ -7904,7 +8148,8 @@ export class RawCityEngine {
       eqSwordId === ODO_SWORD_ID ||
       eqSwordId === VOID_DESTROYER_SWORD_ID ||
       eqSwordId === ASTRAL_TITAN_SWORD_ID ||
-      eqSwordId === RAGNA_SWORD_ID;
+      eqSwordId === RAGNA_SWORD_ID ||
+      eqSwordId === TOJI_CURSED_SWORD_ID;
     if (this.animeComboTarget?.kind === 'boss') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -8005,6 +8250,22 @@ export class RawCityEngine {
         this.combatVfx.spawnHitSparks(rPos, 'special', 0xf43f5e);
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(rPos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.animeComboTarget?.kind === 'toji_boss' &&
+      this.tojiInvasion.isFightable()
+    ) {
+      const hitRes = this.tojiInvasion.applyHit(
+        finalDamage,
+        this.playerPos,
+        this.combatVfx,
+        () => this.handleTojiInvasionDefeated(),
+      );
+      if (hitRes.hitApplied) {
+        const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+        this.combatVfx.spawnHitSparks(tPos, 'special', 0xe11d48);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(tPos, hitRes.finalDamage, labelAr, 'special');
       }
     } else if (
       this.animeComboTarget?.kind === 'astral_boss' &&
@@ -9038,18 +9299,22 @@ export class RawCityEngine {
     const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
     const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
     const isRagnaSword = sword.id === RAGNA_SWORD_ID;
+    const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
       sword.id === ASTRAL_TITAN_SWORD_ID ||
       isRagnaSword ||
+      isTojiSword ||
       isVoidSword ||
       isDimensionCutterSword;
 
     const maxRange =
       specialId === 'ragna-heaven-inversion'
         ? 6.2
-        : specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
+        : specialId === 'toji-inverted-spear'
+          ? 5.9
+          : specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
         ? 5.8
         : specialId === 'void-destroyer-cataclysm'
           ? 5.6
@@ -9081,7 +9346,7 @@ export class RawCityEngine {
                                     ? 3.1
                                     : isRagnaSword
                                       ? 4.8
-                                      : isIronChainSword
+                                      : isTojiSword || isIronChainSword
                                         ? 4.6
                                         : isDimensionCutterSword
                                           ? 3.8
@@ -9157,9 +9422,10 @@ export class RawCityEngine {
       comboStep === 3 ||
       (isVoidSword && comboStep === 2) ||
       (isInfinitySword && comboStep === 10) ||
-      ((isIronChainSword || isDimensionCutterSword || isRagnaSword) && comboStep === 4);
+      ((isIronChainSword || isDimensionCutterSword || isRagnaSword || isTojiSword) && comboStep === 4);
     const isAoe =
       specialId === 'ragna-heaven-inversion' ||
+      specialId === 'toji-inverted-spear' ||
       specialId === 'void-destroyer-cataclysm' ||
       specialId === 'odo-sovereign-slash' ||
       specialId === 'darkness-king-combo' ||
@@ -9171,14 +9437,14 @@ export class RawCityEngine {
       specialId === 'seismic-lava-smash' ||
       specialId === 'abyssal-void-cleave' ||
       (isVoidSword && comboStep === 2) ||
-      ((isIronChainSword || isRagnaSword) && (comboStep === 3 || comboStep === 4)) ||
+      ((isIronChainSword || isRagnaSword || isTojiSword) && (comboStep === 3 || comboStep === 4)) ||
       (isDimensionCutterSword && comboStep === 4) ||
       (isInfinitySword && comboStep === 10);
     const isExecution = specialId === 'guardian-execution';
     const isBrooksCombo = specialId === 'brooks-fire-combo';
     const minDotRequired = isExecution || isBrooksCombo ? 0.12 : 0.08;
     const sparkHex =
-      specialId === 'ragna-heaven-inversion' || isRagnaSword
+      specialId === 'ragna-heaven-inversion' || isRagnaSword || specialId === 'toji-inverted-spear' || isTojiSword
         ? 0xf43f5e
         : specialId === 'dimension-cutter-rift' || isDimensionCutterSword
         ? 0x22d3ee
@@ -9501,6 +9767,31 @@ export class RawCityEngine {
           }
         }
       }
+
+      if (this.tojiInvasion.isFightable()) {
+        const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+        const tdx = tPos.x - this.playerPos.x;
+        const tdz = tPos.z - this.playerPos.z;
+        const tDist = Math.hypot(tdx, tdz);
+        const tReach = maxRange + this.tojiInvasion.getCombatRadius() + 0.65;
+        const tDot = (tdx / Math.max(0.01, tDist)) * fwdX + (tdz / Math.max(0.01, tDist)) * fwdZ;
+        if (tDist <= tReach && (isAoe || tDist <= 2.9 || tDot >= (isExecution ? 0.14 : -0.1))) {
+          const hitRes = this.tojiInvasion.applyHit(
+            finalDamage,
+            this.playerPos,
+            this.combatVfx,
+            () => this.handleTojiInvasionDefeated(),
+          );
+          if (hitRes.hitApplied) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? tPos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(tPos, attackKind, 0xe11d48);
+            }
+            this.emitProjectedDamage(tPos, hitRes.finalDamage, labelAr, attackKind);
+          }
+        }
+      }
     }
 
     // 2. Enemy Bots check (grants coin reward on defeat, never triggers civilian penalty)
@@ -9694,6 +9985,11 @@ export class RawCityEngine {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf43f5e, 13.0);
         this.triggerImpactFrame('execution', 'انقلاب السماء — ضربة راغنا!', 0.24);
         this.cameraShake = Math.max(this.cameraShake, 0.7);
+        this.audio.playSwordHit('special');
+      } else if (specialId === 'toji-inverted-spear') {
+        this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xe11d48, 12.2);
+        this.triggerImpactFrame('execution', 'نصل السماء المعكوس — ضربة توجي!', 0.24);
+        this.cameraShake = Math.max(this.cameraShake, 0.68);
         this.audio.playSwordHit('special');
       } else if (specialId === 'dimension-cutter-rift') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x22d3ee, 11.8);
@@ -11747,6 +12043,115 @@ export class RawCityEngine {
       inSurfaceCity ? this.collectMilitaryHostiles() : [],
       inSurfaceCity,
     );
+
+    if (
+      this.mode === 'playing' &&
+      inSurfaceCity &&
+      this.level >= TOJI_TRIGGER_LEVEL &&
+      !this.tojiInvasion.triggered &&
+      !this.tojiInvasion.defeated
+    ) {
+      this.tryAutoTriggerTojiInvasion();
+    }
+
+    if (this.tojiInvasion.isFightable()) {
+      const activeShadowsForToji = inSurfaceCity
+        ? this.shadows.getActiveShadowTargetPositions().map((st) => ({
+            id: st.id,
+            x: st.pos.x,
+            y: st.pos.y,
+            z: st.pos.z,
+            isBasePost: false,
+          }))
+        : [];
+      const postShadowsForToji = inSurfaceCity
+        ? this.militaryBase.getShadowPostTargetsForInvasion()
+        : [];
+      const tojiLoopRes = this.tojiInvasion.update({
+        dt: this.mode === 'playing' ? delta : 0,
+        elapsed,
+        inSurfaceCity,
+        playerPos: this.playerPos,
+        playerAlive: this.mode === 'playing' && this.hp > 0 && !rescueActive,
+        physics: this.physics,
+        combatVfx: this.combatVfx,
+        soldiers: inSurfaceCity ? this.militaryBase.getSoldierTargetsForInvasion() : [],
+        shadows: [...activeShadowsForToji, ...postShadowsForToji],
+        buildings: this.militaryBase.getBuildingStatusesForInvasion(),
+        onDamagePlayer: (amount, knockPos) => {
+          if (this.dodgeTimer > 0) return;
+          const kdx = this.playerPos.x - knockPos.x;
+          const kdz = this.playerPos.z - knockPos.z;
+          const kLen = Math.max(0.1, Math.hypot(kdx, kdz));
+          this.playerVel.x += (kdx / kLen) * 6.5;
+          this.playerVel.z += (kdz / kLen) * 6.5;
+          this.applyPlayerDamage(amount, 'ضربة TOJI الخاطفة!');
+        },
+        onDamageSoldier: (soldierId, amount) => {
+          this.militaryBase.damageSoldier(soldierId, amount);
+        },
+        onDamageShadow: (shadowId, amount, isBasePost) => {
+          if (isBasePost) {
+            this.militaryBase.damageStationedShadow(shadowId, amount);
+          } else {
+            this.shadows.applyDamageToActiveShadow(shadowId, amount, this.combatVfx);
+          }
+        },
+        onDamageBuilding: (buildingId, amount, _worldPos, isWallBreach) => {
+          this.militaryBase.applyBuildingDamage(buildingId, amount, isWallBreach);
+        },
+        onSpecialCue: (phase) => {
+          if (phase === 'windup') {
+            this.audio.playBossParry();
+            this.cameraShake = Math.max(this.cameraShake, 0.25);
+          } else if (phase === 'slash') {
+            this.audio.playSwordSwing(3);
+            this.cameraShake = Math.max(this.cameraShake, 0.22);
+          } else {
+            this.audio.playMissileExplosion(true);
+            this.audio.playBossSlam();
+            this.cameraShake = Math.max(this.cameraShake, 0.72);
+          }
+        },
+        onWallBreached: () => {
+          this.audio.playMilitarySiren();
+          this.audio.playBuildingCollapse(true);
+          this.cameraShake = Math.max(this.cameraShake, 0.78);
+          this.callbacks.onToast(
+            '⚠️ اخترق TOJI أسوار القاعدة العسكرية! قاتله سريعاً قبل ازدياد التدمير (يمكن إصلاح الأسوار لاحقاً عبر BUILD & REPAIR).',
+          );
+          this.callbacks.onProgressChanged(false);
+        },
+        onEscalated: (tier) => {
+          this.audio.playWarHorn();
+          this.cameraShake = Math.max(this.cameraShake, 0.42);
+          this.callbacks.onToast(
+            `🚨 تصعيد TOJI INVASION إلى المستوى ${tier}! تسارع تدمير المباني والأسوار!`,
+          );
+        },
+        onDefeated: () => this.handleTojiInvasionDefeated(),
+      });
+      if (tojiLoopRes.refreshAlarmReason && inSurfaceCity && this.mode === 'playing') {
+        this.militaryBase.activateAlarm(tojiLoopRes.refreshAlarmReason, 22);
+      }
+      if (!skipPlayerPush && inSurfaceCity && this.tojiInvasion.isFightable()) {
+        const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+        const dxT = this.playerPos.x - tPos.x;
+        const dzT = this.playerPos.z - tPos.z;
+        const distT = Math.hypot(dxT, dzT);
+        const minDistT = this.tojiInvasion.getCombatRadius();
+        if (distT < minDistT && distT > 0.001) {
+          const overlap = minDistT - distT;
+          this.playerPos.x += (dxT / distT) * overlap;
+          this.playerPos.z += (dzT / distT) * overlap;
+        }
+      }
+      if (Math.abs(this.tojiInvasion.hp - this.tojiLastSavedHp) >= 500_000) {
+        this.tojiLastSavedHp = Math.round(this.tojiInvasion.hp);
+        this.callbacks.onProgressChanged(false);
+      }
+    }
+
     this.cityConquest.syncDestructionVisuals(
       this.militaryBase.getHudSnapshot(this.playerPos).buildings,
     );
@@ -11816,6 +12221,26 @@ export class RawCityEngine {
           this.emitProjectedDamage(rPos, applied, labelAr, 'combo');
         }
       },
+      tojiInvasion: inSurfaceCity
+        ? {
+            isFightable: () => this.tojiInvasion.isFightable(),
+            getCombatPosition: (out) => this.tojiInvasion.getCombatPosition(out),
+            getCombatRadius: () => this.tojiInvasion.getCombatRadius(),
+            applyHit: (rawDamage, attackerPos, labelAr) => {
+              if (!this.tojiInvasion.isFightable()) return;
+              const res = this.tojiInvasion.applyHit(
+                rawDamage,
+                attackerPos,
+                this.combatVfx,
+                () => this.handleTojiInvasionDefeated(),
+              );
+              if (res.hitApplied) {
+                const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+                this.emitProjectedDamage(tPos, res.finalDamage, labelAr, 'combo');
+              }
+            },
+          }
+        : undefined,
       onAstralExtractionComplete: (companion) => {
         this.astralTitanShadowExtracted = true;
         this.unlockedAchievements.add('ach-astral-titan-shadow');
@@ -13250,6 +13675,7 @@ export class RawCityEngine {
       activeTvCameraId: this.activeTvCameraId,
       rawCityLife: this.rawCityLife.getHudSnapshot(),
       militaryBase: this.militaryBase.getHudSnapshot(this.playerPos),
+      tojiInvasion: this.tojiInvasion.getHudSnapshot(this.playerPos, this.camera, w, h),
     });
   }
 
@@ -13435,6 +13861,7 @@ export class RawCityEngine {
     this.astralEyeTex.dispose();
     this.ragnaBoss.dispose();
     this.ragnaArena.dispose();
+    this.tojiInvasion.dispose();
     this.giantInvasion.dispose();
     this.shadows.dispose();
     this.customMap.dispose();

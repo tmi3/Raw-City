@@ -174,6 +174,24 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   const mainGiantHpPct = mainGiant
     ? Math.max(0, Math.min(100, (mainGiant.hp / Math.max(1, mainGiant.maxHp)) * 100))
     : 0;
+  const tojiInvasion = hud.tojiInvasion ?? null;
+  const tojiInvasionActive = Boolean(
+    tojiInvasion?.active &&
+      !tojiInvasion.defeated &&
+      !hud.inBossArena &&
+      !hud.inSecondBossWorld &&
+      !hud.inRandomGateWorld &&
+      !hud.inAstralDimension &&
+      !hud.inRagnaArena &&
+      !hud.inCityConquest,
+  );
+  const tojiHpPct = tojiInvasion
+    ? Math.max(0, Math.min(100, (tojiInvasion.hp / Math.max(1, tojiInvasion.maxHp)) * 100))
+    : 0;
+  const damagedAfterTojiCount =
+    tojiInvasion?.defeated && hud.militaryBase?.buildings
+      ? hud.militaryBase.buildings.filter((b) => b.collapsed || b.hp < b.maxHp).length
+      : 0;
 
   const cinematicHidden = Boolean(hud.inBossGateCinematic || hud.astralPortalTransition?.active);
 
@@ -409,6 +427,26 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </span>
               </div>
             )}
+
+          {tojiInvasionActive && tojiInvasion && tojiInvasion.onScreen && (
+            <div
+              data-testid="toji-invasion-marker"
+              style={{
+                left: `${Math.max(54, Math.min(window.innerWidth - 54, tojiInvasion.screenX))}px`,
+                top: `${Math.max(64, Math.min(window.innerHeight - 84, tojiInvasion.screenY))}px`,
+                transform: 'translate(-50%, -100%)',
+              }}
+              className="absolute px-2.5 py-1 rounded-full border bg-[#29050e]/92 border-[#f43f5e]/90 text-[#ffe4e6] flex items-center gap-1.5 shadow-[0_0_20px_rgba(225,29,72,0.6)]"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-[#e11d48] border border-white/80 animate-pulse shrink-0" />
+              <span className="text-[10px] font-black whitespace-nowrap">
+                TOJI · الغزو
+              </span>
+              <span className="text-[10px] font-mono-tabular text-[#fda4af] whitespace-nowrap">
+                {Math.round(tojiInvasion.distance)}م
+              </span>
+            </div>
+          )}
           {hud.speechBubbles.map((sb) => (
             <div
               key={sb.id}
@@ -1028,6 +1066,71 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 كمين مفاجئ من الخلف · راغنا يطاردك في الممر السري!
               </div>
             )}
+
+            {tojiInvasionActive && tojiInvasion && (
+              <div
+                data-testid="toji-invasion-hud"
+                className="w-68 sm:w-96 flex flex-col gap-1 items-center"
+              >
+                <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                  <span className="font-black text-[#ffe4e6] flex items-center gap-1.5 truncate">
+                    <span className="px-1.5 py-0.5 rounded bg-[#be123c] text-white text-[9px] font-black">
+                      غزو TOJI · تصعيد T{tojiInvasion.escalationLevel}
+                    </span>
+                    <span>TOJI INVASION</span>
+                  </span>
+                  <span className="font-mono-tabular text-[#fda4af] shrink-0">
+                    {tojiInvasion.hp.toLocaleString('en-US')}/{tojiInvasion.maxHp.toLocaleString('en-US')}
+                  </span>
+                </div>
+                <div className="relative w-full h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/85 rounded-full overflow-hidden shadow-[0_0_18px_rgba(225,29,72,0.55)]">
+                  <div
+                    className="h-full transition-all duration-150 bg-gradient-to-l from-[#fb7185] via-[#e11d48] to-[#7f1d1d]"
+                    style={{ width: `${tojiHpPct}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
+                  <span className="px-2 py-0.5 rounded bg-[#2b0610]/94 border border-[#f43f5e]/75 text-[#ffe4e6] font-bold">
+                    {tojiInvasion.currentTargetLabelAr} ({Math.round(tojiInvasion.distance)}م)
+                  </span>
+                  {tojiInvasion.wallBreached && (
+                    <span className="px-2 py-0.5 rounded bg-[#450a0a]/95 border border-[#ef4444]/85 text-[#fecaca] font-extrabold">
+                      تم اختراق الأسوار!
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded bg-[#0c1d33]/92 border border-[#38bdf8]/60 text-[#bae6fd] font-bold">
+                    إخلاء السكان نشط
+                  </span>
+                </div>
+                {tojiInvasion.specialPhase !== 'none' && (
+                  <span className="px-3 py-0.5 rounded bg-[#3b0714]/95 border border-[#fb7185] text-[10px] font-black text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.65)]">
+                    {tojiInvasion.specialPhase === 'finisher'
+                      ? '⚡ هجوم TOJI الخاص: نصل السماء المعكوس + طلقة مسدس!'
+                      : '⚠️ هجوم TOJI الخاص السريع — استعد للمراوغة!'}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {!tojiInvasionActive &&
+              damagedAfterTojiCount > 0 &&
+              !hud.inBossArena &&
+              !hud.inSecondBossWorld &&
+              !hud.inRandomGateWorld &&
+              !hud.inAstralDimension &&
+              !hud.inRagnaArena &&
+              !hud.inCityConquest && (
+                <button
+                  type="button"
+                  onClick={() => onOpenMilitaryBase?.('build_repair')}
+                  className="pointer-events-auto px-3 py-1 rounded-lg bg-[#1c1308]/92 hover:bg-[#2b1d0b] border border-[#f59e0b]/70 text-[10px] font-extrabold text-[#fde68a] flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
+                >
+                  <Hammer className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  <span>
+                    توقف غزو TOJI · {damagedAfterTojiCount} منشأة/سور متضرر — افتح BUILD &amp; REPAIR للإصلاح
+                  </span>
+                </button>
+              )}
 
             {/* Minimal Thin Short Boss Health Bar (Titan Boss, Darkness King, Sasuke, Astral Titan & RAGNA) */}
             {bossActive && hud.boss && !invasionActive && (() => {

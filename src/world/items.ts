@@ -262,6 +262,33 @@ export const RAGNA_SWORD_UPGRADE_COSTS = [
   2_000_000,
 ] as const;
 
+// TOJI INVASION Guaranteed Rewards (exclusively awarded 1x upon defeating TOJI)
+export const TOJI_CURSED_SWORD_ID = 'toji-cursed-sword';
+export const TOJI_HOODIE_ID = 'toji-hoodie';
+export const TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL = [
+  180_000,
+  240_000,
+  320_000,
+  420_000,
+  540_000,
+  700_000,
+] as const;
+export const TOJI_CURSED_SWORD_UPGRADE_COSTS = [
+  180_000,
+  300_000,
+  460_000,
+  680_000,
+  960_000,
+] as const;
+export const TOJI_HOODIE_DEFENSE_BY_LEVEL = [32, 42, 54, 68, 84, 105] as const;
+export const TOJI_HOODIE_UPGRADE_COSTS = [
+  35_000,
+  65_000,
+  105_000,
+  160_000,
+  240_000,
+] as const;
+
 export function getEffectiveSwordDamage(item: GameItem | null | undefined): number {
   if (!item) return 0;
   const base = Math.max(0, item.stats?.damage ?? 0);
@@ -640,6 +667,52 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLevel,
       powerMultiplier: mult,
+    };
+  }
+  if (item.id === TOJI_CURSED_SWORD_ID) {
+    const maxLevel = TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...TOJI_CURSED_SWORD_ITEM,
+      ...item,
+      name: TOJI_CURSED_SWORD_ITEM.name,
+      nameAr: TOJI_CURSED_SWORD_ITEM.nameAr,
+      description: TOJI_CURSED_SWORD_ITEM.description,
+      descriptionAr: TOJI_CURSED_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...TOJI_CURSED_SWORD_ITEM.stats,
+        damage: TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: TOJI_CURSED_SWORD_ITEM.specialAbility
+        ? { ...TOJI_CURSED_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      powerMultiplier: mult,
+    };
+  }
+  if (item.id === TOJI_HOODIE_ID) {
+    const maxLevel = TOJI_HOODIE_DEFENSE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...TOJI_HOODIE_ITEM,
+      ...item,
+      name: TOJI_HOODIE_ITEM.name,
+      nameAr: TOJI_HOODIE_ITEM.nameAr,
+      rarity: TOJI_HOODIE_ITEM.rarity,
+      rarityAr: TOJI_HOODIE_ITEM.rarityAr,
+      description: TOJI_HOODIE_ITEM.description,
+      descriptionAr: TOJI_HOODIE_ITEM.descriptionAr,
+      stats: {
+        ...TOJI_HOODIE_ITEM.stats,
+        defense: TOJI_HOODIE_DEFENSE_BY_LEVEL[clampedLevel] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0],
+      },
+      specialAbility: null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
     };
   }
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
@@ -2060,6 +2133,63 @@ export const RAGNA_TOKEN_ITEM: GameItem = {
   quantity: 1,
 };
 
+export const TOJI_CURSED_SWORD_ITEM: GameItem = {
+  id: TOJI_CURSED_SWORD_ID,
+  name: 'TOJI CURSED SWORD',
+  nameAr: 'نصل توجي الملعون (TOJI CURSED SWORD)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · غزو توجي',
+  category: 'sword',
+  description:
+    'Inverted Spear of Heaven wielded by Toji Fushiguro. Jagged forked cursed blade with luminous blue nullification slot, high combo speed, and crimson flash-step special finisher. Upgradable up to +5.',
+  descriptionAr:
+    'الرمح المقلوب للسماء الذي استخدمه توجي فوشيغورو؛ نصل ملعون مسنن بنقوش متوهجة يمزق الدفاعات بسرعة خاطفة مع ضربة وميض قرمزية خاصة. قابل للتطوير حتى +5.',
+  stats: {
+    damage: 180_000,
+    attackSpeed: 1.65,
+    speedBonusPct: 26,
+    swordDamagePct: 20,
+    weightKg: 1.1,
+  },
+  specialAbility: {
+    id: 'toji-inverted-spear',
+    nameAr: 'ومضة الرمح المقلوب القرمزية',
+    descriptionAr: 'انقضاض خاطف بسرعة توجي مع سلاسل قاطعة قرمزية وضربة اختراق نهائية مدمرة.',
+    cooldownSec: 6.5,
+    damageMultiplier: 2.85,
+  },
+  sellPrice: 140_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const TOJI_HOODIE_ITEM: GameItem = {
+  id: TOJI_HOODIE_ID,
+  name: 'TOJI HOODIE',
+  nameAr: 'سترة توجي النادرة (TOJI HOODIE)',
+  rarity: 'Rare',
+  rarityAr: 'نادر',
+  category: 'hoodie',
+  description:
+    'Rare black athletic compression gear worn by Toji during the city invasion. Grants +28% Movement Speed, +35% Attack Power, +40% Sword Damage, and +1,200 Max HP.',
+  descriptionAr:
+    'سترة توجي التكتيكية النادرة باللون الأسود الداكن؛ تمنح +1,200 صحة قصوى، +28% سرعة حركة، +35% قوة هجوم، و+40% ضرر سيوف، وقابلة للتطوير.',
+  stats: {
+    defense: 32,
+    bonusHp: 1200,
+    speedBonusPct: 28,
+    attackPowerPct: 35,
+    swordDamagePct: 40,
+    weightKg: 0.55,
+  },
+  specialAbility: null,
+  sellPrice: 65_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
@@ -2117,6 +2247,8 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [RINNEGAN_EYE_ID]: RINNEGAN_EYE_ITEM,
   [RAGNA_SWORD_ID]: RAGNA_SWORD_ITEM,
   [RAGNA_TOKEN_ID]: RAGNA_TOKEN_ITEM,
+  [TOJI_CURSED_SWORD_ID]: TOJI_CURSED_SWORD_ITEM,
+  [TOJI_HOODIE_ID]: TOJI_HOODIE_ITEM,
   [ALEPPO_WHETSTONE_ID]: ALEPPO_WHETSTONE_ITEM,
   [DAMASCUS_SILK_ID]: DAMASCUS_SILK_ITEM,
   [JASMINE_TONIC_ID]: JASMINE_TONIC_ITEM,
@@ -2209,7 +2341,9 @@ export function getAllCatalogSwordsAndHoodies(): GameItem[] {
     if (
       item.id === SASUKE_SWORD_ID ||
       item.id === SASUKE_DEVELOPED_SWORD_ID ||
-      item.id === RAGNA_SWORD_ID
+      item.id === RAGNA_SWORD_ID ||
+      item.id === TOJI_CURSED_SWORD_ID ||
+      item.id === TOJI_HOODIE_ID
     ) {
       return;
     }
@@ -2240,7 +2374,14 @@ export function getAllCatalogItems(): GameItem[] {
 
   const register = (item: GameItem | undefined) => {
     if (!item || seen.has(item.id)) return;
-    if (item.id === RAGNA_SWORD_ID || item.id === RAGNA_TOKEN_ID) return;
+    if (
+      item.id === RAGNA_SWORD_ID ||
+      item.id === RAGNA_TOKEN_ID ||
+      item.id === TOJI_CURSED_SWORD_ID ||
+      item.id === TOJI_HOODIE_ID
+    ) {
+      return;
+    }
     seen.add(item.id);
     collected.push(item);
   };
@@ -2664,6 +2805,45 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  if (item.id === TOJI_CURSED_SWORD_ID) {
+    const maxLevel = TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL[level] ?? TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? TOJI_CURSED_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? TOJI_CURSED_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  if (item.id === TOJI_HOODIE_ID) {
+    const maxLevel = TOJI_HOODIE_DEFENSE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = TOJI_HOODIE_DEFENSE_BY_LEVEL[level] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? TOJI_HOODIE_DEFENSE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? TOJI_HOODIE_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'الدفاع',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
   if (gatedSpec) {
     const maxLevel = gatedSpec.damageByLevel.length - 1;
@@ -2798,6 +2978,10 @@ export interface EquipmentMaterialSet {
   ironChainHoodieRib: THREE.MeshStandardMaterial;
   dimensionHoodieFabric: THREE.MeshStandardMaterial;
   dimensionHoodieRib: THREE.MeshStandardMaterial;
+  tojiHoodieFabric: THREE.MeshStandardMaterial;
+  tojiHoodieRib: THREE.MeshStandardMaterial;
+  tojiSpearSteel: THREE.MeshStandardMaterial;
+  tojiSpearSlotGlow: THREE.MeshStandardMaterial;
   guardSteel: THREE.MeshStandardMaterial;
   guardBrass: THREE.MeshStandardMaterial;
   gripLeather: THREE.MeshStandardMaterial;
@@ -3408,6 +3592,40 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
+  const tojiHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x0f1117,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.024,
+    roughness: 0.72,
+    metalness: 0.16,
+    emissive: new THREE.Color(0x1f070c),
+    emissiveIntensity: 0.25,
+  });
+  const tojiHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0x2a1426,
+    emissive: new THREE.Color(0xe11d48),
+    emissiveIntensity: 0.65,
+    roughness: 0.35,
+    metalness: 0.3,
+  });
+  const tojiSpearSteel = new THREE.MeshStandardMaterial({
+    color: 0xc2cddb,
+    roughness: 0.18,
+    metalness: 0.94,
+    emissive: new THREE.Color(0x0c2438),
+    emissiveIntensity: 0.32,
+    envMapIntensity: 1.85,
+  });
+  const tojiSpearSlotGlow = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: new THREE.Color(0x0284c7),
+    emissiveIntensity: 1.95,
+    roughness: 0.14,
+    metalness: 0.15,
+    toneMapped: false,
+  });
+
   return {
     hoodieFabric,
     hoodieRib,
@@ -3470,6 +3688,10 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     ironChainHoodieRib,
     dimensionHoodieFabric,
     dimensionHoodieRib,
+    tojiHoodieFabric,
+    tojiHoodieRib,
+    tojiSpearSteel,
+    tojiSpearSlotGlow,
     guardSteel,
     guardBrass,
     gripLeather,
@@ -3537,6 +3759,10 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       ironChainHoodieRib.dispose();
       dimensionHoodieFabric.dispose();
       dimensionHoodieRib.dispose();
+      tojiHoodieFabric.dispose();
+      tojiHoodieRib.dispose();
+      tojiSpearSteel.dispose();
+      tojiSpearSlotGlow.dispose();
       guardSteel.dispose();
       guardBrass.dispose();
       gripLeather.dispose();
@@ -3675,6 +3901,72 @@ export function createSwordModelById(
     darkSword.userData.voidLightningArcs = undefined;
     darkSword.add(grip, pommel, guard, blade, runeCore, tip, voidLight);
     return darkSword;
+  }
+
+  if (swordId === TOJI_CURSED_SWORD_ID) {
+    // Inverted Spear of Heaven: jagged forked cursed steel blade with glowing curse-breaking slot,
+    // brass habaki collar, dark rounded tsuba guard, dark grip, and pommel chain ring.
+    const spear = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.017, 0.017, 0.24, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    const pommelRing = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.027, 0.0055, 8, 16)),
+      mats.tojiSpearSteel,
+    );
+    pommelRing.position.y = -0.142;
+
+    const tsuba = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.048, 0.048, 0.018, 16)),
+      mats.sasukeObsidianMat,
+    );
+    tsuba.scale.set(1.25, 1, 0.85);
+    tsuba.position.y = 0.115;
+
+    const habaki = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.025, 0.023, 0.032, 12)),
+      mats.guardBrass,
+    );
+    habaki.position.y = 0.14;
+
+    const spearShape = new THREE.Shape();
+    spearShape.moveTo(-0.048, 0);
+    spearShape.lineTo(-0.076, 0.15);
+    spearShape.lineTo(-0.044, 0.26);
+    spearShape.lineTo(-0.066, 0.37);
+    spearShape.lineTo(-0.028, 0.5);
+    spearShape.lineTo(0.016, 0.72);
+    spearShape.lineTo(0.056, 0.46);
+    spearShape.lineTo(0.046, 0.23);
+    spearShape.lineTo(0.072, 0.12);
+    spearShape.lineTo(0.046, 0);
+    spearShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(spearShape, {
+        depth: 0.014,
+        bevelEnabled: true,
+        bevelThickness: 0.0045,
+        bevelSize: 0.005,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.155, -0.007);
+    const blade = new THREE.Mesh(bladeGeo, mats.tojiSpearSteel);
+    blade.castShadow = true;
+
+    const slot = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.015, 0.31, 0.024)),
+      mats.tojiSpearSlotGlow,
+    );
+    slot.position.set(0, 0.38, 0);
+
+    const spearLight = new THREE.PointLight(0x38bdf8, 1.55, 3.8, 1.8);
+    spearLight.position.set(0, 0.44, 0.05);
+    spear.add(grip, pommelRing, tsuba, habaki, blade, slot, spearLight);
+    return spear;
   }
 
   if (swordId === SASUKE_SWORD_ID) {
@@ -5309,6 +5601,9 @@ export function createHoodieDisplayModel(
   } else if (hoodieId === DIMENSION_CUTTER_HOODIE_ID) {
     fabricMat = mats.dimensionHoodieFabric;
     ribMat = mats.dimensionHoodieRib;
+  } else if (hoodieId === TOJI_HOODIE_ID) {
+    fabricMat = mats.tojiHoodieFabric;
+    ribMat = mats.tojiHoodieRib;
   }
 
   const hoodie = new THREE.Group();

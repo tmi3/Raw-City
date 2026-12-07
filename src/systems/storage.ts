@@ -35,6 +35,7 @@ import {
   SaveData,
   ShadowCompanion,
   ShadowRank,
+  TojiInvasionSaveState,
   Vec3Tuple,
   WarBossId,
   WarMonsterType,
@@ -48,6 +49,7 @@ import {
   getAllShopItems,
   getLevelGatedSwordSpec,
   ITEM_CATALOG,
+  normalizeSavedItem,
   ODO_SWORD_DAMAGE_BY_LEVEL,
   ODO_SWORD_ID,
   PRO_HOODIE_ID,
@@ -191,6 +193,59 @@ export function createDefaultKingdomDefenseState(): KingdomDefenseSaveState {
     interceptedProjectiles: 0,
     raiders: [],
     frontierProjectiles: [],
+  };
+}
+
+export const TOJI_INVASION_MAX_HP = 75_000_000;
+
+export function createDefaultTojiInvasionState(): TojiInvasionSaveState {
+  return {
+    triggered: false,
+    active: false,
+    defeated: false,
+    rewardClaimed: false,
+    savedHp: TOJI_INVASION_MAX_HP,
+    maxHp: TOJI_INVASION_MAX_HP,
+    elapsedSec: 0,
+    escalationLevel: 1,
+    wallBreached: false,
+    pos: { x: 18, y: 0.12, z: 124 },
+  };
+}
+
+export function normalizeTojiInvasionState(raw: unknown): TojiInvasionSaveState {
+  const def = createDefaultTojiInvasionState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const r = raw as Partial<TojiInvasionSaveState>;
+  const defeated = Boolean(r.defeated);
+  const triggered = defeated || Boolean(r.triggered);
+  const active = defeated ? false : Boolean(r.active && triggered);
+  const rewardClaimed = Boolean(r.rewardClaimed);
+  const maxHp = TOJI_INVASION_MAX_HP;
+  const savedHp = defeated
+    ? 0
+    : typeof r.savedHp === 'number' && Number.isFinite(r.savedHp)
+      ? Math.max(1, Math.min(maxHp, Math.round(r.savedHp)))
+      : maxHp;
+  const elapsedSec =
+    typeof r.elapsedSec === 'number' && Number.isFinite(r.elapsedSec)
+      ? Math.max(0, Math.min(86400, Number(r.elapsedSec.toFixed(2))))
+      : 0;
+  const escalationLevel =
+    typeof r.escalationLevel === 'number' && Number.isFinite(r.escalationLevel)
+      ? Math.max(1, Math.min(6, Math.floor(r.escalationLevel)))
+      : 1;
+  return {
+    triggered,
+    active,
+    defeated,
+    rewardClaimed,
+    savedHp,
+    maxHp,
+    elapsedSec,
+    escalationLevel,
+    wallBreached: Boolean(r.wallBreached),
+    pos: normalizeVec3(r.pos, def.pos),
   };
 }
 
@@ -445,6 +500,7 @@ export function createFreshSave(): SaveData {
     cityConquest: createDefaultCityConquestState(),
     rawCityLife: createDefaultRawCityLifeState(),
     militaryBase: createDefaultMilitaryBaseState(),
+    tojiInvasion: createDefaultTojiInvasionState(),
   };
 }
 
@@ -731,7 +787,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
     };
   }
 
-  return {
+  const fallbackItem: GameItem = {
     id: raw.id ?? (isHoodie ? 'basic-hoodie' : 'basic-sword'),
     name: raw.name ?? catalogMatch?.name ?? (isHoodie ? 'Basic Hoodie' : 'Basic Sword'),
     nameAr:
@@ -778,6 +834,12 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
     maxUpgradeLevel: raw.maxUpgradeLevel ?? catalogMatch?.maxUpgradeLevel,
     ...(powerMult ? { powerMultiplier: powerMult } : {}),
   };
+
+  const normalized = normalizeSavedItem(fallbackItem);
+  if (normalized.powerMultiplier === undefined) {
+    delete normalized.powerMultiplier;
+  }
+  return normalized;
 }
 
 const UNIQUE_EQUIPMENT_CATEGORIES = new Set<GameItem['category']>([
@@ -1695,6 +1757,7 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (parsed.cityConquest !== undefined && typeof parsed.cityConquest === 'object') ||
     (parsed.rawCityLife !== undefined && typeof parsed.rawCityLife === 'object') ||
     (parsed.militaryBase !== undefined && typeof parsed.militaryBase === 'object') ||
+    (parsed.tojiInvasion !== undefined && typeof parsed.tojiInvasion === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
     (typeof parsed.ragnaClearCount === 'number' && parsed.ragnaClearCount > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
@@ -1929,6 +1992,7 @@ export function normalizeSaveData(
     cityConquest: normalizeCityConquestState(parsed.cityConquest),
     rawCityLife: normalizeRawCityLifeState(parsed.rawCityLife),
     militaryBase: normalizeMilitaryBaseState(parsed.militaryBase),
+    tojiInvasion: normalizeTojiInvasionState(parsed.tojiInvasion),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -1936,12 +2000,18 @@ export function normalizeSaveData(
     ...(playerId !== undefined ? { playerId } : {}),
     ...(parsed.migratedFromLegacy || isLegacy ? { migratedFromLegacy: true } : {}),
     ...(parsed.pendingCloudSync === true ? { pendingCloudSync: true } : {}),
+    ...(typeof parsed.explicitResetAt === 'number' &&
+    Number.isFinite(parsed.explicitResetAt) &&
+    parsed.explicitResetAt > 0
+      ? { explicitResetAt: Math.floor(parsed.explicitResetAt) }
+      : {}),
   };
 }
 
 function isShopSyncBaselineOnlyInventory(inventory: GameItem[] | null | undefined): boolean {
   if (!Array.isArray(inventory) || inventory.length === 0) return true;
-  // Auto-synced starter shop baseline only occurs when syncShopCatalogInventory populates >= 15 un-upgraded items
+  // Auto-synced starter shop baseline contains only un-upgraded starter shop items at default qty.
+  // Checking subset + unmodified specs ensures future shop catalog additions do not break baseline detection.
   const defaultShopIds = new Set(
     getAllShopItems()
       .filter(
@@ -1952,7 +2022,7 @@ function isShopSyncBaselineOnlyInventory(inventory: GameItem[] | null | undefine
       )
       .map((t) => t.id),
   );
-  if (inventory.length < defaultShopIds.size || inventory.length > defaultShopIds.size) {
+  if (inventory.length > defaultShopIds.size) {
     return false;
   }
   const seen = new Set<string>();
@@ -1968,7 +2038,7 @@ function isShopSyncBaselineOnlyInventory(inventory: GameItem[] | null | undefine
       return false;
     }
   }
-  return seen.size === defaultShopIds.size;
+  return seen.size > 0 && seen.size <= defaultShopIds.size;
 }
 
 export function isUntouchedDefaultSave(save: SaveData | null | undefined): boolean {
@@ -2005,6 +2075,9 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
           (s.id === STARTER_SUPPORT_SHADOW_ID && (s.level > 1 || s.rank !== 'E')),
       )
     : false;
+  const militaryBudget = save.militaryBase?.militaryBudgetCoins;
+  const militaryBudgetUntouched =
+    militaryBudget === undefined || militaryBudget <= 0 || militaryBudget === 5000;
 
   return (
     level <= 1 &&
@@ -2041,6 +2114,9 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.cityConquest?.palaceLevel ?? 1) <= 1 &&
     (save.cityConquest?.kingHp ?? CITY_CONQUEST_KING_MAX_HP) >= CITY_CONQUEST_KING_MAX_HP &&
     (save.cityConquest?.shadowAssignments?.length ?? 0) === 0 &&
+    (save.cityConquest?.purchasedBuildings?.length ?? 0) === 0 &&
+    (save.cityConquest?.ownedWallTiers?.length ?? 0) === 0 &&
+    (save.cityConquest?.treasuryGold ?? 5000) === 5000 &&
     (!save.rawCityLife ||
       ((save.rawCityLife.totalTaxesCollected ?? 0) <= 0 &&
         (save.rawCityLife.totalShopProfits ?? 0) <= 0 &&
@@ -2048,12 +2124,20 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
         (save.rawCityLife.extraBuiltHouses ?? 0) <= 0)) &&
     (!save.militaryBase ||
       ((save.militaryBase.totalSpentCoins ?? 0) <= 0 &&
+        (save.militaryBase.totalPurchasesCount ?? 0) <= 0 &&
+        (save.militaryBase.totalSalariesPaid ?? 0) <= 0 &&
+        (save.militaryBase.totalMaintenancePaid ?? 0) <= 0 &&
         (save.militaryBase.totalMissilesFired ?? 0) <= 0 &&
+        (save.militaryBase.totalEnemiesNeutralized ?? 0) <= 0 &&
         (save.militaryBase.soldiers?.length ?? 1) <= 1 &&
         (save.militaryBase.shadowAssignments?.length ?? 0) === 0 &&
         (save.militaryBase.missionResults?.length ?? 0) === 0 &&
-        (save.militaryBase.militaryBudgetCoins ?? 0) <= 0 &&
+        militaryBudgetUntouched &&
         !(save.militaryBase.facilities ?? []).some((f) => f.level > 0))) &&
+    !save.tojiInvasion?.triggered &&
+    !save.tojiInvasion?.defeated &&
+    !save.tojiInvasion?.rewardClaimed &&
+    (save.tojiInvasion?.savedHp ?? TOJI_INVASION_MAX_HP) >= TOJI_INVASION_MAX_HP &&
     (save.astralTitanClearCount ?? 0) === 0 &&
     (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
   );
@@ -2106,7 +2190,15 @@ export function computeSaveProgressScore(save: SaveData): number {
     (save.astralTitanDefeated ? 6000 : 0) +
     (save.astralTitanShadowExtracted ? 4000 : 0) +
     (save.astralTitanPortalUnlocked ? 1200 : 0) +
-    (save.astralTitanClearCount ?? 0) * 2000;
+    (save.astralTitanClearCount ?? 0) * 2000 +
+    (save.tojiInvasion?.defeated ? 7500 : 0) +
+    (save.tojiInvasion?.rewardClaimed ? 3500 : 0) +
+    (save.tojiInvasion?.triggered && !save.tojiInvasion?.defeated
+      ? Math.round(
+          Math.max(0, TOJI_INVASION_MAX_HP - (save.tojiInvasion.savedHp ?? TOJI_INVASION_MAX_HP)) /
+            1_000_000,
+        ) * 25
+      : 0);
   const chestScore =
     (save.starterChestClaimed ? 120 : 0) +
     (save.arsenalChestClaimed ? 250 : 0) +
@@ -2319,33 +2411,92 @@ export function loadBackupSaveForUid(uid: string | null | undefined): SaveData |
   return loadLocalBackupSave();
 }
 
+function readRawSaveVersion(storageKey: string): number | null {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SaveData>;
+    return typeof parsed?.version === 'number' && Number.isFinite(parsed.version)
+      ? Math.floor(parsed.version)
+      : 1;
+  } catch {
+    return null;
+  }
+}
+
 export function loadSaveDataForUid(uid: string): SaveData | null {
   if (!isFirebaseUid(uid)) return null;
-  const uidPrimary = readSaveFromKey(getUidSaveStorageKey(uid));
+  const uidKey = getUidSaveStorageKey(uid);
+  const uidPrimaryRawVer = readRawSaveVersion(uidKey);
+  const uidPrimary = readSaveFromKey(uidKey);
   const uidBackup = readSaveFromKey(getUidBackupStorageKey(uid));
   const uidCheckpoint = readSaveFromKey(getUidHealthyCheckpointStorageKey(uid));
   const globalPrimary = readSaveFromKey(SAVE_KEY);
   const matchingGlobal =
     globalPrimary && globalPrimary.playerId === uid ? globalPrimary : null;
+  const globalBackup = readSaveFromKey(SAVE_BACKUP_KEY);
+  const matchingGlobalBackup =
+    globalBackup && globalBackup.playerId === uid ? globalBackup : null;
+  const globalCheckpoint = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
+  const matchingGlobalCheckpoint =
+    globalCheckpoint && globalCheckpoint.playerId === uid ? globalCheckpoint : null;
 
-  if (uidPrimary && matchingGlobal) {
-    const picked = chooseSafestSave(matchingGlobal, uidPrimary);
-    return picked?.chosen ?? uidPrimary;
+  // Archive pre-migration snapshot before schema upgrades modify primary
+  if (
+    uidPrimary &&
+    hasRealProgress(uidPrimary) &&
+    uidPrimaryRawVer !== null &&
+    uidPrimaryRawVer < CURRENT_SAVE_SCHEMA_VERSION
+  ) {
+    archiveLocalBackupSave(uidPrimary);
   }
-  if (uidPrimary) return uidPrimary;
-  if (matchingGlobal) return matchingGlobal;
-  const recoverable = pickBestValidSave([
-    uidBackup && uidBackup.playerId === uid ? uidBackup : null,
-    uidCheckpoint && uidCheckpoint.playerId === uid ? uidCheckpoint : null,
+
+  // Respect explicit New Game reset ONLY when primary is intentionally stamped with explicitResetAt
+  // and no newer progressed save exists after that reset timestamp.
+  const activePrimary = pickBestValidSave([uidPrimary, matchingGlobal]);
+  if (
+    activePrimary &&
+    !hasRealProgress(activePrimary) &&
+    activePrimary.explicitResetAt
+  ) {
+    const allProgressed = [
+      uidBackup,
+      uidCheckpoint,
+      matchingGlobalBackup,
+      matchingGlobalCheckpoint,
+    ].filter((c): c is SaveData => Boolean(c && hasRealProgress(c) && (c.lastSavedAt ?? 0) > (activePrimary.explicitResetAt ?? 0)));
+    if (allProgressed.length === 0) {
+      return activePrimary;
+    }
+  }
+
+  const bestCandidate = pickBestValidSave([
+    uidPrimary,
+    matchingGlobal,
+    uidBackup && (uidBackup.playerId === uid || isGuestOrUnclaimedPlayerId(uidBackup.playerId))
+      ? { ...uidBackup, playerId: uid }
+      : null,
+    uidCheckpoint &&
+    (uidCheckpoint.playerId === uid || isGuestOrUnclaimedPlayerId(uidCheckpoint.playerId))
+      ? { ...uidCheckpoint, playerId: uid }
+      : null,
+    matchingGlobalBackup,
+    matchingGlobalCheckpoint,
   ]);
-  if (recoverable && hasRealProgress(recoverable)) {
+
+  if (
+    bestCandidate &&
+    hasRealProgress(bestCandidate) &&
+    (!uidPrimary || !hasRealProgress(uidPrimary))
+  ) {
     try {
-      localStorage.setItem(getUidSaveStorageKey(uid), JSON.stringify(recoverable));
+      localStorage.setItem(uidKey, JSON.stringify(bestCandidate));
+      void mirrorSaveToIndexedDb(`uid_${uid}`, bestCandidate);
     } catch {
       // Ignore quota errors
     }
   }
-  return recoverable;
+  return bestCandidate;
 }
 
 function archiveHealthyCheckpoint(data: SaveData | null | undefined, force = false): void {
@@ -2494,12 +2645,33 @@ export async function loadSaveFromIndexedDbForUid(
 }
 
 export function loadSaveData(): SaveData | null {
+  const primaryRawVer = readRawSaveVersion(SAVE_KEY);
   const primary = readSaveFromKey(SAVE_KEY);
   const backup = readSaveFromKey(SAVE_BACKUP_KEY);
   const checkpoint = readSaveFromKey(SAVE_HEALTHY_CHECKPOINT_KEY);
 
-  // If primary is valid & has progress, return it directly
+  // If primary is valid & has progress, archive a pre-migration backup on version bumps and return it
   if (primary && hasRealProgress(primary)) {
+    if (primaryRawVer !== null && primaryRawVer < CURRENT_SAVE_SCHEMA_VERSION) {
+      archiveLocalBackupSave(primary);
+    }
+    if (isFirebaseUid(primary.playerId)) {
+      const uidSave = readSaveFromKey(getUidSaveStorageKey(primary.playerId));
+      const bestForUid = pickBestValidSave([primary, uidSave]);
+      if (bestForUid && bestForUid !== primary) {
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(bestForUid));
+        } catch {
+          // Ignore quota errors
+        }
+        return bestForUid;
+      }
+    }
+    return primary;
+  }
+
+  // Respect an explicit New Game reset if primary was intentionally reset and nothing newer was saved
+  if (primary && !hasRealProgress(primary) && primary.explicitResetAt) {
     return primary;
   }
 
@@ -2519,12 +2691,17 @@ export function loadSaveData(): SaveData | null {
     return bestLegacy;
   }
 
-  // If primary was missing or corrupted JSON (null) while backup or healthy checkpoint has progress,
-  // automatically recover the healthiest available copy and repair primary storage.
+  // If primary was missing, corrupted JSON, OR an accidental untouched default without explicitResetAt
+  // while backup or healthy checkpoint has real progress, automatically recover and repair primary storage.
   const recovered = pickBestValidSave([backup, checkpoint]);
-  if (!primary && recovered) {
+  if (recovered && hasRealProgress(recovered)) {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(recovered));
+      void mirrorSaveToIndexedDb('main', recovered);
+      if (isFirebaseUid(recovered.playerId)) {
+        localStorage.setItem(getUidSaveStorageKey(recovered.playerId), JSON.stringify(recovered));
+        void mirrorSaveToIndexedDb(`uid_${recovered.playerId}`, recovered);
+      }
     } catch {
       // Ignore quota errors
     }
@@ -2541,6 +2718,7 @@ export function persistSaveData(
   const normalized = normalizeSaveData(data);
   if (!normalized) return false;
 
+  const hasProgress = hasRealProgress(normalized);
   const toStore: SaveData = {
     ...normalized,
     lastSavedAt:
@@ -2548,6 +2726,9 @@ export function persistSaveData(
         ? Math.floor(data.lastSavedAt)
         : Date.now(),
   };
+  if (hasProgress) {
+    delete toStore.explicitResetAt;
+  }
 
   try {
     const current = readSaveFromKey(SAVE_KEY);
@@ -2556,7 +2737,7 @@ export function persistSaveData(
       : null;
     const currentUidSave = uidTargetKey ? readSaveFromKey(uidTargetKey) : null;
 
-    // Anti-default-overwrite guard: protect both global SAVE_KEY (same account/guest) and target UID slot
+    // Anti-default-overwrite guard: protect both global SAVE_KEY (same account/guest), target UID slot, and healthy backups
     if (
       currentUidSave &&
       hasRealProgress(currentUidSave) &&
@@ -2578,6 +2759,17 @@ export function persistSaveData(
     ) {
       // Critical anti-overwrite guard: never replace valid player progress with empty defaults
       return false;
+    }
+
+    if (isUntouchedDefaultSave(normalized) && !options?.allowOverwriteWithDefault) {
+      const existingBackup = loadBackupSaveForUid(toStore.playerId);
+      if (
+        existingBackup &&
+        hasRealProgress(existingBackup) &&
+        !isForeignFirebaseUid(existingBackup.playerId, toStore.playerId)
+      ) {
+        return false;
+      }
     }
 
     // Preserve previous account's active save in its own UID slot before switching SAVE_KEY
@@ -2620,7 +2812,7 @@ export function persistSaveData(
       localStorage.setItem(uidTargetKey, serialized);
       void mirrorSaveToIndexedDb(`uid_${toStore.playerId}`, toStore);
     }
-    if (hasRealProgress(toStore)) {
+    if (hasProgress) {
       archiveHealthyCheckpoint(toStore, false);
     }
     return true;

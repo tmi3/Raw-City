@@ -46,6 +46,8 @@ import {
   SHADOW_SWORD_ID,
   SILK_TUNIC_ID,
   SWIFT_SHOES_ID,
+  TOJI_CURSED_SWORD_ID,
+  TOJI_HOODIE_ID,
   VOID_DESTROYER_SWORD_ID,
 } from './items';
 import { ProceduralTextureSet } from './textures';
@@ -88,7 +90,8 @@ export type SwordSpecialAnimId =
   | 'iron-chain-tempest'
   | 'dimension-cutter-rift'
   | 'sasuke-amaterasu-chidori'
-  | 'ragna-heaven-inversion';
+  | 'ragna-heaven-inversion'
+  | 'toji-inverted-spear';
 
 export interface CharacterAnimResult {
   footstep: boolean;
@@ -1834,6 +1837,7 @@ export class PlayerCharacter {
       SASUKE_SWORD_ID,
       SASUKE_DEVELOPED_SWORD_ID,
       RAGNA_SWORD_ID,
+      TOJI_CURSED_SWORD_ID,
     ]) {
       const m = createSwordModelById(sId, equipMaterials, this.geometriesToDispose);
       m.visible = false;
@@ -2154,6 +2158,7 @@ export class PlayerCharacter {
     const isProHoodie = hoodieId === PRO_HOODIE_ID;
     const isDarknessKingHoodie =
       hoodieId === DARKNESS_KING_HOODIE_ID || hoodieId === ASTRAL_TITAN_HOODIE_ID;
+    const isTojiHoodie = hoodieId === TOJI_HOODIE_ID;
 
     let fabricMat: THREE.Material = this.defaultHoodieMat;
     let ribMat: THREE.Material = this.defaultRibMat;
@@ -2173,6 +2178,9 @@ export class PlayerCharacter {
     } else if (isDarknessKingHoodie) {
       fabricMat = this.equipMaterials.darknessHoodieFabric;
       ribMat = this.equipMaterials.darknessHoodieRib;
+    } else if (isTojiHoodie) {
+      fabricMat = this.equipMaterials.tojiHoodieFabric;
+      ribMat = this.equipMaterials.tojiHoodieRib;
     } else if (isProHoodie) {
       fabricMat = this.equipMaterials.proHoodieFabric;
       ribMat = this.equipMaterials.proHoodieRib;
@@ -2222,7 +2230,7 @@ export class PlayerCharacter {
       m.material = ribMat;
     }
 
-    const showRawSignature = !isGuardianHoodie && !isGuardianHunterHoodie && !isProHoodie && !isDarknessKingHoodie;
+    const showRawSignature = !isGuardianHoodie && !isGuardianHunterHoodie && !isProHoodie && !isDarknessKingHoodie && !isTojiHoodie;
     this.hoodRimMesh.material = showRawSignature ? this.rawTrimMat : fabricMat;
     for (const m of this.hoodieWaistbandMeshes) {
       m.material = showRawSignature ? this.plainRibMat : ribMat;
@@ -2263,6 +2271,13 @@ export class PlayerCharacter {
     } else if (hoodieId === DARKNESS_HOODIE_ID) {
       this.guardianAuraLight.color.setHex(0xe11d48);
       this.guardianAuraLight.intensity = 0.56;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0xbe123c);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xfb7185);
+      this.auraGroundMat.color.setHex(0xe11d48);
+      this.auraParticleMat.color.setHex(0xfda4af);
+    } else if (isTojiHoodie) {
+      this.guardianAuraLight.color.setHex(0xe11d48);
+      this.guardianAuraLight.intensity = 0.66;
       this.auraShaderMat.uniforms.uCoreColor.value.setHex(0xbe123c);
       this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xfb7185);
       this.auraGroundMat.color.setHex(0xe11d48);
@@ -2361,6 +2376,7 @@ export class PlayerCharacter {
     if (this.swordEquippedId === IRON_CHAIN_SWORD_ID) return 4;
     if (this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID) return 4;
     if (this.swordEquippedId === RAGNA_SWORD_ID) return 4;
+    if (this.swordEquippedId === TOJI_CURSED_SWORD_ID) return 4;
     if (this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID) return 4;
     if (this.swordEquippedId === VOID_DESTROYER_SWORD_ID) return 2;
     return 3;
@@ -2394,6 +2410,7 @@ export class PlayerCharacter {
     const isIronChain = this.swordEquippedId === IRON_CHAIN_SWORD_ID;
     const isDimensionCutter = this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID;
     const isRagna = this.swordEquippedId === RAGNA_SWORD_ID;
+    const isTojiSword = this.swordEquippedId === TOJI_CURSED_SWORD_ID;
     const isSasukeDev = this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID;
     this.comboStep = step;
     this.isAttacking = true;
@@ -2403,32 +2420,36 @@ export class PlayerCharacter {
       ? step === 10
         ? 0.38
         : 0.26
-      : isRagna
+      : isTojiSword
         ? step === 4
-          ? 0.42
-          : 0.29
-        : isSasukeDev
+          ? 0.38
+          : 0.26
+        : isRagna
           ? step === 4
-            ? 0.44
-            : 0.31
-          : isIronChain
+            ? 0.42
+            : 0.29
+          : isSasukeDev
             ? step === 4
-              ? 0.56
-              : 0.42
-            : isDimensionCutter
+              ? 0.44
+              : 0.31
+            : isIronChain
               ? step === 4
-                ? 0.5
-                : 0.38
-              : isVoid
-                ? step === 2
-                  ? 0.48
-                  : 0.38
-                : step === 3
+                ? 0.56
+                : 0.42
+              : isDimensionCutter
+                ? step === 4
                   ? 0.5
-                  : 0.36;
+                  : 0.38
+                : isVoid
+                  ? step === 2
+                    ? 0.48
+                    : 0.38
+                  : step === 3
+                    ? 0.5
+                    : 0.36;
     this.hitCheckedThisSwing = false;
     this.bufferedAttack = false;
-    this.comboResetTimer = isInfinity ? 1.45 : isIronChain || isDimensionCutter || isRagna || isSasukeDev ? 1.25 : 1.05;
+    this.comboResetTimer = isInfinity ? 1.45 : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev ? 1.25 : 1.05;
   }
 
   public triggerSpecialAttack(abilityId: SwordSpecialAnimId): boolean {
@@ -2448,7 +2469,7 @@ export class PlayerCharacter {
         ? 1.65
         : abilityId === 'brooks-fire-combo'
           ? 1.55
-          : abilityId === 'darkness-king-combo'
+          : abilityId === 'darkness-king-combo' || abilityId === 'toji-inverted-spear'
             ? 1.25
             : abilityId === 'void-destroyer-cataclysm'
               ? 1.2
@@ -4068,9 +4089,11 @@ export class PlayerCharacter {
                   this.activeSpecial === 'seismic-lava-smash' ||
                   this.activeSpecial === 'darkness-abyss-rend'
                 ? 0.62
-                : isVoidSword && this.comboStep === 2
-                  ? 0.46
-                  : 0.34;
+                : this.activeSpecial === 'toji-inverted-spear'
+                  ? 0.56
+                  : isVoidSword && this.comboStep === 2
+                    ? 0.46
+                    : 0.34;
 
         if (t >= hitThreshold && !this.hitCheckedThisSwing) {
           this.hitCheckedThisSwing = true;
@@ -4085,7 +4108,53 @@ export class PlayerCharacter {
         }
       }
 
-      if (
+      if (this.activeSpecial === 'toji-inverted-spear') {
+        if (t < 0.18) {
+          const ease = 1 - Math.pow(1 - t / 0.18, 2);
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 0.74, ease);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.04, 0.48, ease);
+          j.chest.rotation.y = THREE.MathUtils.lerp(0, -0.58, ease);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.28, -0.82, ease), -0.65 * ease, -0.45);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.62, -1.05, ease);
+          this.rightHandSocket.rotation.x = Math.PI * 0.3;
+          j.leftShoulder.rotation.set(-0.55 * ease, 0.25 * ease, 0.38);
+          j.leftHip.rotation.x = -0.56 * ease;
+          j.leftKnee.rotation.x = 0.92 * ease;
+        } else if (t < 0.54) {
+          const p = (t - 0.18) / 0.36;
+          const flick = Math.sin(p * Math.PI * 3);
+          this.visualRoot.rotation.y = p * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.74, 0.94, Math.sin(p * Math.PI));
+          j.spine.rotation.x = 0.34;
+          j.chest.rotation.y = flick * 0.65;
+          j.rightShoulder.rotation.set(-1.15 + flick * 0.85, flick * 0.9, -0.35 + flick * 0.55);
+          j.rightElbow.rotation.x = -0.18;
+          this.rightHandSocket.rotation.x = Math.PI * 0.92;
+          j.leftShoulder.rotation.set(-0.65, -flick * 0.4, 0.45);
+        } else if (t < 0.82) {
+          const p = (t - 0.54) / 0.28;
+          const slam = 1 - Math.pow(1 - Math.min(1, p * 1.55), 3);
+          this.visualRoot.rotation.y = 0;
+          j.hips.position.y = THREE.MathUtils.lerp(1.06, 0.78, slam);
+          j.spine.rotation.x = THREE.MathUtils.lerp(-0.18, 0.48, slam);
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.28, 0.38, slam);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.65, -0.95, slam), 0.18, 0.12);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.35, -0.08, slam);
+          this.rightHandSocket.rotation.x = Math.PI * 0.98;
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-1.95, -1.42, slam), 0, 0.18);
+          j.leftElbow.rotation.x = -0.1;
+        } else {
+          const r = (t - 0.82) / 0.18;
+          this.visualRoot.rotation.y = 0;
+          j.hips.position.y = THREE.MathUtils.lerp(0.78, 0.93, r);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.48, 0.04, r);
+          j.chest.rotation.y = THREE.MathUtils.lerp(0.38, 0, r);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.95, -0.28, r), 0, -0.18);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.08, -0.62, r);
+          this.rightHandSocket.rotation.x = THREE.MathUtils.lerp(Math.PI * 0.98, Math.PI * 0.44, r);
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-1.42, 0.04, r), 0, 0.09);
+        }
+      } else if (
         this.activeSpecial === 'darkness-king-combo' ||
         this.activeSpecial === 'odo-sovereign-slash' ||
         this.activeSpecial === 'void-destroyer-cataclysm'
@@ -4690,6 +4759,7 @@ export class PlayerCharacter {
           this.activeSpecial === 'infinity-ten-slash' ||
           this.activeSpecial === 'iron-chain-tempest' ||
           this.activeSpecial === 'dimension-cutter-rift' ||
+          this.activeSpecial === 'toji-inverted-spear' ||
           this.swordEquippedId === INFINITY_SWORD_ID ||
           this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID
         ) {

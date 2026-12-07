@@ -45,12 +45,14 @@ import {
   clearActiveSessionIfBelongsToUid,
   clearSaveData,
   createFreshSave,
+  CURRENT_SAVE_SCHEMA_VERSION,
   deduplicateInventoryItems,
   deduplicateShadows,
   DEFAULT_SETTINGS,
   getOrCreateStableLocalPlayerId,
   getUidBackupStorageKey,
   getUidHealthyCheckpointStorageKey,
+  getUidSaveStorageKey,
   hasRealProgress,
   isUntouchedDefaultSave,
   loadBackupSaveForUid,
@@ -77,15 +79,25 @@ import {
   normalizeSavedItem,
   ODO_SWORD_ID,
   PRO_HOODIE_ID,
+  RAGNA_SWORD_ID,
+  RAGNA_TOKEN_ID,
+  RINNEGAN_EYE_ID,
   SASUKE_SWORD_ID,
   SHARINGAN_EYE_ID,
   SHOP_INVENTORIES,
   syncOwnerCatalogInventory,
   syncShopCatalogInventory,
+  TOJI_CURSED_SWORD_ID,
+  TOJI_HOODIE_ID,
   VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL,
   VOID_DESTROYER_SWORD_ID,
 } from './src/world/items.ts';
-import { RAGNA_SHADOW_ID, STARTER_S_SHADOW_ID, STARTER_SUPPORT_SHADOW_ID } from './src/world/shadows.ts';
+import {
+  RAGNA_SHADOW_ID,
+  STARTER_S_SHADOW_ID,
+  STARTER_SUPPORT_SHADOW_ID,
+  TOJI_SHADOW_ID,
+} from './src/world/shadows.ts';
 import { verifyGoogleOwnerFirebaseIdToken } from './server/auth.ts';
 
 const MOCK_SERVER_TS = { _sentinel: 'request.time' } as unknown as FieldValue;
@@ -619,7 +631,11 @@ async function runSuite(): Promise<void> {
 
   // 12. Dynamic Current + Future Catalog Items & Resources Sync Preserving Upgraded Items
   const allCatalog = getAllCatalogItems();
-  assert.equal(allCatalog.length, Object.keys(ITEM_CATALOG).length);
+  const bossExclusiveIds = new Set([RAGNA_SWORD_ID, RAGNA_TOKEN_ID, TOJI_CURSED_SWORD_ID, TOJI_HOODIE_ID]);
+  assert.equal(
+    allCatalog.length,
+    Object.keys(ITEM_CATALOG).filter((id) => !bossExclusiveIds.has(id)).length,
+  );
   assert.ok(allCatalog.some((i) => i.id === VOID_DESTROYER_SWORD_ID));
   assert.ok(allCatalog.some((i) => i.id === DARKNESS_KING_HOODIE_ID));
   assert.ok(allCatalog.some((i) => i.id === SASUKE_SWORD_ID));
@@ -914,9 +930,14 @@ async function runSuite(): Promise<void> {
   const baseShopSync = syncShopCatalogInventory(preUpgraded);
   assert.equal(baseShopSync.changed, true);
   for (const shopItem of allShopItems) {
-    assert.ok(
+    const isExcluded =
+      (shopItem.requiredLevel ?? 0) > 0 ||
+      shopItem.id === RINNEGAN_EYE_ID ||
+      shopItem.id === RAGNA_TOKEN_ID;
+    assert.equal(
       baseShopSync.inventory.some((owned) => owned.id === shopItem.id),
-      `Shop sync missing item ${shopItem.id}`,
+      !isExcluded,
+      `Shop sync expectation mismatch for ${shopItem.id}`,
     );
   }
   assert.equal(
@@ -1136,6 +1157,7 @@ async function runSuite(): Promise<void> {
         emailVerified: true,
         photoURL: null,
         providerId: 'google.com',
+        googleVerifiedEmail: 'player@example.com',
         isVerifiedOwner: false,
       },
       true,
@@ -1153,8 +1175,212 @@ async function runSuite(): Promise<void> {
     }
   }
 
+  // 29. Full Possessions + TOJI Rewards Cloud Roundtrip, Doc Size & Bounds Verification
+  const tojiFullSave: SaveData = {
+    ...boostedSave,
+    playerId: uidA,
+    level: 25,
+    xp: 4850,
+    coins: 987654,
+    shadowShards: 77,
+    unlockedAchievements: ['ach-first-chest', 'ach-first-upgrade', 'ach-level-10'],
+    inventory: [
+      ...boostedSave.inventory,
+      { ...ITEM_CATALOG[TOJI_CURSED_SWORD_ID], upgradeLevel: 4, powerMultiplier: 2, quantity: 1 },
+      { ...ITEM_CATALOG[TOJI_HOODIE_ID], upgradeLevel: 3, quantity: 1 },
+    ],
+    shadows: [
+      ...(boostedSave.shadows ?? []),
+      {
+        id: TOJI_SHADOW_ID,
+        sourceEnemyId: 'toji-zenin-boss',
+        nameEn: 'TOJI SHADOW',
+        nameAr: 'ظل توجي',
+        roleAr: 'قاتل السحرة',
+        rank: 'K',
+        rankAr: 'رتبة K',
+        kind: 'extracted',
+        isBossShadow: true,
+        level: 5,
+        attackPower: 42000,
+        maxHp: 350000,
+        hp: 350000,
+        extractedAt: 1733300500000,
+        accentHex: 0x10b981,
+        powerMultiplier: 3,
+      },
+    ],
+    tojiInvasion: {
+      triggered: true,
+      active: false,
+      defeated: true,
+      rewardClaimed: true,
+      savedHp: 0,
+      maxHp: 75_000_000,
+      elapsedSec: 94.5,
+      escalationLevel: 3,
+      wallBreached: true,
+      pos: { x: 14, y: 0.12, z: 88 },
+    },
+  };
+  const fullCloudDoc = buildFullCloudSaveDoc(
+    uidA,
+    'main',
+    tojiFullSave,
+    12,
+    'manual',
+    MOCK_SERVER_TS,
+    MOCK_SERVER_TS,
+  );
+  assertNoUndefinedOrNonFinite(fullCloudDoc);
+  const encodedBytes = Buffer.byteLength(JSON.stringify(fullCloudDoc), 'utf8');
+  assert.ok(encodedBytes < 512 * 1024, `Cloud save doc size ${encodedBytes} must stay well below 1 MiB`);
+  assert.ok(Object.keys(fullCloudDoc.randomGates).length <= 30, 'randomGates keys must remain <= 30');
+  const restoredFull = cloudDocToSaveData(fullCloudDoc as unknown as Record<string, unknown>)!;
+  assert.ok(restoredFull);
+  assert.equal(restoredFull.level, 25);
+  assert.equal(restoredFull.xp, 4850);
+  assert.equal(restoredFull.coins, 987654);
+  assert.equal(restoredFull.shadowShards, 77);
+  assert.deepEqual(restoredFull.unlockedAchievements, ['ach-first-chest', 'ach-first-upgrade', 'ach-level-10']);
+  assert.equal(restoredFull.tojiInvasion?.defeated, true);
+  assert.equal(restoredFull.tojiInvasion?.rewardClaimed, true);
+  assert.equal(restoredFull.inventory.find((i) => i.id === TOJI_CURSED_SWORD_ID)?.upgradeLevel, 4);
+  assert.equal(restoredFull.inventory.find((i) => i.id === TOJI_CURSED_SWORD_ID)?.powerMultiplier, 2);
+  assert.equal(restoredFull.inventory.find((i) => i.id === TOJI_HOODIE_ID)?.upgradeLevel, 3);
+  assert.equal(restoredFull.shadows?.find((s) => s.id === TOJI_SHADOW_ID)?.level, 5);
+  assert.equal(restoredFull.shadows?.find((s) => s.id === TOJI_SHADOW_ID)?.rank, 'K');
+  assert.equal(restoredFull.shadows?.find((s) => s.id === TOJI_SHADOW_ID)?.powerMultiplier, 3);
+
+  // 30. Consecutive Multi-Edit + Catalog Addition + Restart + Login + Remix Simulation
+  localStorageShim.clear();
+  const initialStored: SaveData = { ...tojiFullSave, version: 3, saveRevision: 12 };
+  localStorageShim.setItem('raw_city_save_v1', JSON.stringify(initialStored));
+  localStorageShim.setItem(getUidSaveStorageKey(uidA), JSON.stringify(initialStored));
+  // Edit Round 1: Code update adds a new item to shop catalog + schema version check
+  const tempShopItemId = '__test_edit_round1_katana__';
+  try {
+    ITEM_CATALOG[tempShopItemId] = {
+      id: tempShopItemId,
+      name: 'Edit Round 1 Katana',
+      nameAr: 'كاتانا التحديث الأول',
+      category: 'sword',
+      description: 'New sword added in update',
+      descriptionAr: 'سيف مضاف في تحديث اللعبة',
+      rarity: 'Rare',
+      rarityAr: 'نادر',
+      stats: { damage: 65, weightKg: 1.5 },
+      specialAbility: null,
+      buyPrice: 350,
+      sellPrice: 120,
+      quantity: 1,
+      upgradeLevel: 0,
+      maxUpgradeLevel: 3,
+    };
+    SHOP_INVENTORIES.hoodie.push(tempShopItemId);
+
+    const afterEdit1 = loadSaveData()!;
+    assert.equal(afterEdit1.version, CURRENT_SAVE_SCHEMA_VERSION);
+    assert.ok(loadLocalBackupSave(), 'Schema bump on edit must archive pre-migration backup');
+    const syncedAfterEdit1 = {
+      ...afterEdit1,
+      inventory: syncShopCatalogInventory(afterEdit1.inventory).inventory,
+    };
+    assert.equal(persistSaveData(syncedAfterEdit1), true);
+
+    // Edit Round 2: Restart & UID reload preserves every upgraded sword, hoodie, shadow & new item
+    const afterEdit2 = loadSaveDataForUid(uidA)!;
+    assert.equal(afterEdit2.coins, 987654);
+    assert.equal(afterEdit2.shadowShards, 77);
+    assert.equal(afterEdit2.inventory.filter((i) => i.id === VOID_DESTROYER_SWORD_ID).length, 1);
+    assert.equal(afterEdit2.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.upgradeLevel, 4);
+    assert.equal(afterEdit2.inventory.find((i) => i.id === VOID_DESTROYER_SWORD_ID)?.powerMultiplier, 4);
+    assert.equal(afterEdit2.inventory.find((i) => i.id === TOJI_CURSED_SWORD_ID)?.upgradeLevel, 4);
+    assert.equal(afterEdit2.inventory.find((i) => i.id === TOJI_HOODIE_ID)?.upgradeLevel, 3);
+    assert.equal(afterEdit2.shadows?.filter((s) => s.id === TOJI_SHADOW_ID).length, 1);
+    assert.equal(afterEdit2.shadows?.find((s) => s.id === TOJI_SHADOW_ID)?.powerMultiplier, 3);
+
+    // Edit Round 3: Full Remix (brand-new origin with empty localStorage + baseline fresh save)
+    // followed by UID cloud login & restore
+    const cloudSnapshotDoc = buildFullCloudSaveDoc(
+      uidA,
+      'main',
+      afterEdit2,
+      13,
+      'autosave',
+      MOCK_SERVER_TS,
+      MOCK_SERVER_TS,
+    );
+    localStorageShim.clear();
+    const remixFreshBoot: SaveData = {
+      ...createFreshSave(),
+      inventory: syncShopCatalogInventory(createFreshSave().inventory).inventory,
+      playerId: getOrCreateStableLocalPlayerId(),
+    };
+    assert.equal(isUntouchedDefaultSave(remixFreshBoot), true, 'Remix boot with updated shop catalog is untouched');
+    const cloudRecoveredOnRemix = cloudDocToSaveData(cloudSnapshotDoc as unknown as Record<string, unknown>)!;
+    const remixMerge = chooseSafestSave(remixFreshBoot, cloudRecoveredOnRemix);
+    assert.equal(remixMerge?.source, 'remote', 'Remix must restore UID cloud save over fresh boot');
+    assert.equal(persistSaveData(remixMerge!.chosen), true);
+    const verifiedRemixLoad = loadSaveDataForUid(uidA)!;
+    assert.equal(verifiedRemixLoad.level, 25);
+    assert.equal(verifiedRemixLoad.coins, 987654);
+    assert.equal(verifiedRemixLoad.shadows?.find((s) => s.id === TOJI_SHADOW_ID)?.powerMultiplier, 3);
+    assert.equal(verifiedRemixLoad.inventory.find((i) => i.id === TOJI_CURSED_SWORD_ID)?.upgradeLevel, 4);
+  } finally {
+    delete ITEM_CATALOG[tempShopItemId];
+    const idx = SHOP_INVENTORIES.hoodie.indexOf(tempShopItemId);
+    if (idx !== -1) SHOP_INVENTORIES.hoodie.splice(idx, 1);
+  }
+
+  // 31. Accidental Untouched-Default Primary Overwrite Auto-Recovers vs Intentional Reset
+  localStorageShim.clear();
+  const healthyUidSave: SaveData = { ...tojiFullSave, playerId: uidA, coins: 654321, saveRevision: 20 };
+  assert.equal(persistSaveData(healthyUidSave), true);
+  // Simulate an external script/corrupt bug writing an untouched default WITHOUT explicitResetAt
+  const accidentalDefault: SaveData = { ...createFreshSave(), playerId: uidA, lastSavedAt: Date.now() + 99999 };
+  localStorageShim.setItem('raw_city_save_v1', JSON.stringify(accidentalDefault));
+  localStorageShim.setItem(getUidSaveStorageKey(uidA), JSON.stringify(accidentalDefault));
+  const recoveredGlobal = loadSaveData();
+  const recoveredForUid = loadSaveDataForUid(uidA);
+  assert.equal(recoveredGlobal?.coins, 654321, 'loadSaveData must auto-recover backup when primary is an un-reset default');
+  assert.equal(recoveredForUid?.coins, 654321, 'loadSaveDataForUid must auto-recover backup when primary is an un-reset default');
+
+  // Intentional New Game reset WITH explicitResetAt must be respected cleanly
+  const deliberateReset: SaveData = {
+    ...createFreshSave(),
+    playerId: uidA,
+    lastSavedAt: Date.now() + 200000,
+    explicitResetAt: Date.now() + 200000,
+  };
+  assert.equal(persistSaveData(deliberateReset, { allowOverwriteWithDefault: true, skipBackupArchive: true }), true);
+  assert.equal(hasRealProgress(loadSaveData()), false, 'Intentional explicitResetAt must stay fresh on reload');
+  assert.equal(hasRealProgress(loadSaveDataForUid(uidA)), false);
+  assert.equal(loadBackupSaveForUid(uidA)?.coins, 654321, 'Backup remains intact after intentional reset');
+
+  // 32. Pending Cloud Sync Never Skips Initial Push When mainExists === false
+  const coord2 = new CloudSaveCoordinator();
+  coord2.setSession(
+    {
+      uid: uidA,
+      displayName: 'Test Player',
+      email: 'player@example.com',
+      emailVerified: true,
+      photoURL: null,
+      providerId: 'google.com',
+      googleVerifiedEmail: 'player@example.com',
+      isVerifiedOwner: false,
+    },
+    false,
+    0,
+    tojiFullSave,
+  );
+  coord2.scheduleSave({ ...tojiFullSave, pendingCloudSync: true }, 'autosave', false);
+  assert.equal(coord2.hasPendingSave(), true);
+  coord2.dispose();
+
   console.log(
-    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE, PLAYER DATA PROTECTION & FIRESTORE RULES CONTRACT TESTS PASSED (28/28).',
+    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE, PLAYER DATA PROTECTION & FIRESTORE RULES CONTRACT TESTS PASSED (32/32).',
   );
 }
 
