@@ -1516,6 +1516,7 @@ export class ShadowSystem {
     this.summonSealGroup.add(this.summonSealOuterRing, this.summonSealInnerRing);
 
     this.summonStageLight = new THREE.PointLight(0x60a5fa, 0, 22, 1.4);
+    this.summonStageLight.visible = false;
     this.summonStageLight.position.set(0, 2.2, 0);
     this.summonSealGroup.add(this.summonStageLight);
     this.root.add(this.summonSealGroup);
@@ -2806,6 +2807,7 @@ export class ShadowSystem {
     this.activeFoundingExtractionShadowId = null;
     this.summonSealGroup.visible = false;
     this.summonStageLight.intensity = 0;
+    this.summonStageLight.visible = false;
     for (const rig of this.summonedRigs) {
       if (rig.foundingRig || rig.darknessRig || rig.warBossRig || rig.astralRig) {
         rig.root.visible = true;
@@ -3285,6 +3287,7 @@ export class ShadowSystem {
     this.summonSealOuterMat.opacity = 0;
     this.summonSealInnerMat.opacity = 0;
     this.summonStageLight.intensity = 0;
+    this.summonStageLight.visible = false;
     this.summonSealGroup.visible = true;
 
     const rig = this.summonedRigs.find((r) => r.shadowId === targetShadowId);
@@ -3803,6 +3806,7 @@ export class ShadowSystem {
     this.summonSealOuterMat.opacity = 0;
     this.summonSealInnerMat.opacity = 0;
     this.summonStageLight.intensity = 0;
+    this.summonStageLight.visible = false;
     this.summonSealGroup.visible = true;
 
     const rig = this.summonedRigs.find((r) => r.shadowId === targetShadowId);
@@ -5376,6 +5380,7 @@ export class ShadowSystem {
                 ? 5.6 + Math.sin(st * 18) * 0.8
                 : Math.max(0, 5.6 * (1 - (st - FOUNDING_SUMMON_SETTLE_AT) / (FOUNDING_SUMMON_DURATION - FOUNDING_SUMMON_SETTLE_AT)));
       this.summonStageLight.intensity = lightIntensity;
+      this.summonStageLight.visible = lightIntensity > 0.01;
       if (isDk) {
         this.summonStageLight.color.setHex(
           st >= FOUNDING_SUMMON_SCREAM_AT
@@ -5397,6 +5402,7 @@ export class ShadowSystem {
         this.activeFoundingSummonShadowId = null;
         this.summonSealGroup.visible = false;
         this.summonStageLight.intensity = 0;
+        this.summonStageLight.visible = false;
         hooks.onFoundingSummonComplete?.(summonMeta);
       }
     }
@@ -5509,6 +5515,7 @@ export class ShadowSystem {
               ? 6.4 + Math.sin(et * 20) * 0.9
               : Math.max(0, 6.4 * (1 - (et - FOUNDING_EXTRACT_SETTLE_AT) / (FOUNDING_EXTRACT_DURATION - FOUNDING_EXTRACT_SETTLE_AT)));
       this.summonStageLight.intensity = lightIntensity;
+      this.summonStageLight.visible = lightIntensity > 0.01;
       this.summonStageLight.color.setHex(
         isAstralExtract
           ? et >= FOUNDING_EXTRACT_RISE_AT
@@ -5523,6 +5530,7 @@ export class ShadowSystem {
         this.foundingExtractionActive = false;
         this.summonSealGroup.visible = false;
         this.summonStageLight.intensity = 0;
+        this.summonStageLight.visible = false;
 
         if (isAstralExtract) {
           this.disposeAstralExtractPreview();

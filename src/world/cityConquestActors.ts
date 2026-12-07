@@ -7,6 +7,9 @@ import {
   CityConquestPurchasedBuilding,
   CityConquestShadowAssignment,
   CityConquestStationId,
+  CityConquestUnitKind,
+  CityConquestUnitRank,
+  CityConquestWallTier,
   ShadowCompanion,
 } from '../types/game';
 import { CITY_CONQUEST_KING_MAX_HP } from '../systems/storage';
@@ -15,11 +18,13 @@ import {
   CITY_CONQUEST_KING_HOME,
   CITY_CONQUEST_STATIONS,
   CITY_CONQUEST_WALL_HEIGHT,
+  WALL_TIER_SPECS,
   ccWorldX,
   ccWorldZ,
   worldToLocalCc,
 } from './cityConquestData';
 import { CollisionWorld } from './physics';
+import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 
 interface ArticulatedHumanoidRig {
   root: THREE.Group;
@@ -52,15 +57,26 @@ export interface KingBossRuntime {
   warningAr: string | null;
 }
 
+type SoldierTelegraphKind = 'none' | 'whirlwind' | 'slam' | 'judgment';
+
 export interface RoyalSoldierRuntime {
   state: CityConquestArmyUnitState;
-  rig: ArticulatedHumanoidRig;
+  rank: CityConquestUnitRank;
+  unitKind: CityConquestUnitKind;
+  rig: ArticulatedHumanoidRig | WarArticulatedRig;
+  isMonsterRig: boolean;
   position: THREE.Vector3;
   yaw: number;
   attackCooldown: number;
+  skillCooldown: number;
   swingTimer: number;
   hitFlashTimer: number;
   patrolPhase: number;
+  telegraphTimer: number;
+  telegraphKind: SoldierTelegraphKind;
+  telegraphMesh?: THREE.Mesh;
+  shieldStanceTimer: number;
+  buffTimer: number;
 }
 
 export interface StationedShadowRuntime {
@@ -106,6 +122,9 @@ interface GarrisonSentryRuntime {
   rig: ArticulatedHumanoidRig;
   phase: number;
   baseYaw: number;
+  role: 'archer' | 'elite' | 'soldier' | 'knight';
+  attackCooldown: number;
+  swingTimer: number;
 }
 
 interface ArrowProjectile {
@@ -225,6 +244,7 @@ export interface ActorsStepCallbacks {
   playerPos: THREE.Vector3;
   conquered: boolean;
   palaceLevel: 1 | 2 | 3;
+  wallTier?: CityConquestWallTier;
   armyFormation: CityConquestFormation;
   armyOrder: CityConquestArmyOrder;
   customTarget: { x: number; z: number } | null;
@@ -246,14 +266,22 @@ export class CityConquestActors {
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
+  private readonly matCache = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly basicMatCache = new Map<string, THREE.MeshBasicMaterial>();
   private readonly geos!: SharedHumanoidGeos;
+  private readonly monsterPool = new WarArmyModelPool();
 
   public king!: KingBossRuntime;
   public readonly soldiers: RoyalSoldierRuntime[] = [];
+  private readonly aliveSoldiersScratch: RoyalSoldierRuntime[] = [];
   public readonly stationedShadows: StationedShadowRuntime[] = [];
   private readonly civilians: CivilianNpcRuntime[] = [];
   private readonly garrisonSentries: GarrisonSentryRuntime[] = [];
   private readonly arrows: ArrowProjectile[] = [];
+  private readonly arrowPool: THREE.Mesh[] = [];
+  private stepFrameTick = 0;
+  public tacticalStanceAr: string | null = null;
+  private kingRallyCooldown = 7.0;
 
   private cachedShopSpots: Array<{ x: number; z: number }> = [];
   private cachedHouseSpots: Array<{ x: number; z: number }> = [
@@ -329,6 +357,39 @@ export class CityConquestActors {
   private trackMat<T extends THREE.Material>(m: T): T {
     this.materials.push(m);
     return m;
+  }
+
+  private getCachedStdMat(
+    key: string,
+    factory: () => THREE.MeshStandardMaterialParameters,
+  ): THREE.MeshStandardMaterial {
+    let mat = this.matCache.get(key);
+    if (!mat) {
+      mat = this.trackMat(new THREE.MeshStandardMaterial(factory()));
+      this.matCache.set(key, mat);
+    }
+    return mat;
+  }
+
+  private getCachedBasicMat(
+    color: number,
+    opacity: number,
+    side: THREE.Side = THREE.DoubleSide,
+  ): THREE.MeshBasicMaterial {
+    const key = `${color}:${opacity.toFixed(2)}:${side}`;
+    let mat = this.basicMatCache.get(key);
+    if (!mat) {
+      mat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity,
+          side,
+        }),
+      );
+      this.basicMatCache.set(key, mat);
+    }
+    return mat;
   }
 
   private buildSharedHumanGeos(): SharedHumanoidGeos {
@@ -551,8 +612,10 @@ export class CityConquestActors {
     const root = new THREE.Group();
     const s = opts.scale;
 
-    const primaryMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
+    const emHex = opts.isShadow ? (opts.emissiveHex ?? 0x4c1d95) : (opts.emissiveHex ?? 0x000000);
+    const primaryMat = this.getCachedStdMat(
+      `pri:${opts.armorColor}:${opts.isCivilian ? 1 : 0}:${opts.isShadow ? 1 : 0}:${opts.emissiveHex ?? 0}`,
+      () => ({
         color: opts.armorColor,
         roughness: opts.isCivilian ? 0.78 : opts.isShadow ? 0.34 : 0.4,
         metalness: opts.isCivilian ? 0.04 : opts.isShadow ? 0.45 : 0.62,
@@ -560,25 +623,30 @@ export class CityConquestActors {
         emissiveIntensity: opts.isShadow ? 0.85 : opts.emissiveHex ? 0.4 : 0,
       }),
     );
-    const pantsMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: opts.pantsColor ?? opts.armorColor,
+    const pantsCol = opts.pantsColor ?? opts.armorColor;
+    const pantsMat = this.getCachedStdMat(
+      `pan:${pantsCol}:${opts.isCivilian ? 1 : 0}:${opts.isShadow ? 1 : 0}:${emHex}`,
+      () => ({
+        color: pantsCol,
         roughness: opts.isCivilian ? 0.84 : 0.46,
         metalness: opts.isCivilian ? 0.03 : 0.54,
-        emissive: opts.isShadow ? (opts.emissiveHex ?? 0x4c1d95) : 0x000000,
+        emissive: opts.isShadow ? emHex : 0x000000,
         emissiveIntensity: opts.isShadow ? 0.45 : 0,
       }),
     );
-    const skinMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
+    const skinEmHex = opts.isShadow ? (opts.emissiveHex ?? 0x6d28d9) : 0x000000;
+    const skinMat = this.getCachedStdMat(
+      `ski:${opts.skinColor}:${opts.isShadow ? 1 : 0}:${skinEmHex}`,
+      () => ({
         color: opts.skinColor,
         roughness: 0.68,
-        emissive: opts.isShadow ? (opts.emissiveHex ?? 0x6d28d9) : 0x000000,
+        emissive: skinEmHex,
         emissiveIntensity: opts.isShadow ? 0.55 : 0,
       }),
     );
-    const accentMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
+    const accentMat = this.getCachedStdMat(
+      `acc:${opts.accentColor}:${opts.isCivilian ? 1 : 0}:${opts.isShadow ? 1 : 0}`,
+      () => ({
         color: opts.accentColor,
         metalness: opts.isCivilian ? 0.12 : 0.78,
         roughness: opts.isCivilian ? 0.62 : 0.24,
@@ -586,12 +654,11 @@ export class CityConquestActors {
         emissiveIntensity: opts.isShadow ? 0.88 : 0,
       }),
     );
-    const headwearMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: opts.headwearColor ?? 0x2b241d,
-        roughness: 0.76,
-      }),
-    );
+    const hwCol = opts.headwearColor ?? 0x2b241d;
+    const headwearMat = this.getCachedStdMat(`hdw:${hwCol}`, () => ({
+      color: hwCol,
+      roughness: 0.76,
+    }));
 
     const hipHeight = 0.86 * s;
     const torso = new THREE.Group();
@@ -636,7 +703,6 @@ export class CityConquestActors {
 
     const cranium = new THREE.Mesh(this.geos.cranium, skinMat);
     cranium.scale.setScalar(s);
-    cranium.castShadow = true;
     headGroup.add(cranium);
 
     const jaw = new THREE.Mesh(this.geos.jaw, skinMat);
@@ -772,12 +838,14 @@ export class CityConquestActors {
     }
 
     if (opts.capeColor !== undefined) {
-      const capeMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: opts.capeColor,
+      const capeCol = opts.capeColor;
+      const capeMat = this.getCachedStdMat(
+        `cap:${capeCol}:${opts.isShadow ? 1 : 0}`,
+        () => ({
+          color: capeCol,
           roughness: 0.72,
           side: THREE.DoubleSide,
-          emissive: opts.isShadow ? opts.capeColor : 0x000000,
+          emissive: opts.isShadow ? capeCol : 0x000000,
           emissiveIntensity: opts.isShadow ? 0.35 : 0,
         }),
       );
@@ -810,7 +878,6 @@ export class CityConquestActors {
       const fore = new THREE.Mesh(this.geos.forearm, opts.isCivilian ? primaryMat : accentMat);
       fore.scale.setScalar(s);
       fore.position.y = -0.35 * s;
-      fore.castShadow = true;
       armGrp.add(fore);
 
       const hand = new THREE.Mesh(this.geos.hand, skinMat);
@@ -902,13 +969,11 @@ export class CityConquestActors {
       const shin = new THREE.Mesh(this.geos.shin, opts.isCivilian ? pantsMat : primaryMat);
       shin.scale.setScalar(s);
       shin.position.y = -0.58 * s;
-      shin.castShadow = true;
       legGrp.add(shin);
 
       const boot = new THREE.Mesh(this.geos.boot, this.darkLeatherMat);
       boot.scale.setScalar(s);
       boot.position.set(0, -0.805 * s, 0.03 * s);
-      boot.castShadow = true;
       legGrp.add(boot);
       return legGrp;
     };
@@ -918,13 +983,9 @@ export class CityConquestActors {
 
     let auraRing: THREE.Mesh | undefined;
     if (opts.isShadow || opts.headgear === 'crown') {
-      const auraMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: opts.isShadow ? (opts.emissiveHex ?? 0x8b5cf6) : 0xfbbf24,
-          transparent: true,
-          opacity: 0.55,
-          side: THREE.DoubleSide,
-        }),
+      const auraMat = this.getCachedBasicMat(
+        opts.isShadow ? (opts.emissiveHex ?? 0x8b5cf6) : 0xfbbf24,
+        0.55,
       );
       auraRing = new THREE.Mesh(this.geos.auraRing, auraMat);
       auraRing.scale.setScalar(s);
@@ -1005,72 +1066,143 @@ export class CityConquestActors {
   public syncArmyUnits(units: CityConquestArmyUnitState[], conquered: boolean): void {
     for (const s of this.soldiers) {
       this.root.remove(s.rig.root);
+      if (s.telegraphMesh) {
+        this.root.remove(s.telegraphMesh);
+      }
     }
     this.soldiers.length = 0;
 
     units.forEach((u, idx) => {
-      const cfg: Record<
-        CityConquestArmyRole,
-        {
-          scale: number;
-          armor: number;
-          pants: number;
-          accent: number;
-          cape?: number;
-          weapon: 'sword_shield' | 'halberd' | 'bow' | 'spear';
-          head: 'plume_helm' | 'hood' | 'crest_helm' | 'steel_helm';
+      const rank: CityConquestUnitRank =
+        u.rank === 'SSS' || u.rank === 'SS' || u.rank === 'S'
+          ? u.rank
+          : u.role === 'elite'
+            ? 'SS'
+            : 'S';
+      const unitKind: CityConquestUnitKind = u.unitKind ?? u.role;
+      const isMonsterRig =
+        unitKind === 'beast' || unitKind === 'golem' || unitKind === 'colossus';
+
+      const rankAuraHex =
+        rank === 'SSS' ? 0xe879f9 : rank === 'SS' ? 0xf59e0b : 0x38bdf8;
+
+      let rig: ArticulatedHumanoidRig | WarArticulatedRig;
+      let telegraphMesh: THREE.Mesh | undefined;
+
+      if (isMonsterRig) {
+        const monsterType =
+          unitKind === 'colossus'
+            ? 'massive'
+            : unitKind === 'golem'
+              ? 'armored'
+              : 'fast';
+        const mRig = this.monsterPool.createWarMonsterRig(monsterType);
+        const mScale =
+          unitKind === 'colossus' ? 1.38 : unitKind === 'golem' ? 1.24 : 1.08;
+        mRig.root.scale.setScalar(mScale);
+        const auraMat = this.getCachedBasicMat(
+          rankAuraHex,
+          rank === 'SSS' ? 0.72 : 0.56,
+        );
+        const auraRing = new THREE.Mesh(this.geos.auraRing, auraMat);
+        auraRing.rotation.x = -Math.PI / 2;
+        auraRing.position.y = 0.06;
+        auraRing.scale.setScalar(rank === 'SSS' ? 1.45 : 1.18);
+        mRig.root.add(auraRing);
+        mRig.auraRing = auraRing;
+        rig = mRig;
+      } else {
+        const rankScaleBonus = rank === 'SSS' ? 0.24 : rank === 'SS' ? 0.12 : 0.02;
+        const cfg: Record<
+          CityConquestArmyRole,
+          {
+            scale: number;
+            armor: number;
+            pants: number;
+            accent: number;
+            cape?: number;
+            weapon: 'sword_shield' | 'halberd' | 'bow' | 'spear' | 'greatsword';
+            head: 'plume_helm' | 'hood' | 'crest_helm' | 'steel_helm' | 'shadow_horns';
+          }
+        > = {
+          elite: {
+            scale: 1.12 + rankScaleBonus,
+            armor: rank === 'SSS' ? 0x1e132b : 0x312e45,
+            pants: 0x181326,
+            accent: rank === 'SSS' ? 0xfbbf24 : 0xf59e0b,
+            cape: rank === 'SSS' ? 0x991b1b : 0x7c2d12,
+            weapon: unitKind === 'champion' ? 'greatsword' : 'halberd',
+            head: rank === 'SSS' ? 'shadow_horns' : 'crest_helm',
+          },
+          knight: {
+            scale: 1.04 + rankScaleBonus,
+            armor: rank === 'SS' ? 0x475569 : 0x94a3b8,
+            pants: 0x334155,
+            accent: rank === 'SS' ? 0xfbbf24 : 0xd4a359,
+            cape: rank === 'SS' ? 0x7c2d12 : 0x1e3a8a,
+            weapon: 'sword_shield',
+            head: 'plume_helm',
+          },
+          archer: {
+            scale: 0.96 + rankScaleBonus,
+            armor: rank === 'SSS' ? 0x2e1065 : rank === 'SS' ? 0x1e293b : 0x1e3a2f,
+            pants: 0x1c2822,
+            accent: rank === 'SSS' ? 0xe879f9 : rank === 'SS' ? 0xfbbf24 : 0x38bdf8,
+            cape: rank !== 'S' ? 0x312e81 : undefined,
+            weapon: 'bow',
+            head: rank === 'SSS' ? 'crest_helm' : 'hood',
+          },
+          soldier: {
+            scale: 1.0 + rankScaleBonus,
+            armor: 0x64748b,
+            pants: 0x334155,
+            accent: 0x38bdf8,
+            weapon: 'spear',
+            head: 'steel_helm',
+          },
+        };
+        const c = cfg[u.role];
+        const hRig = this.createWarriorRig({
+          scale: c.scale,
+          armorColor: c.armor,
+          pantsColor: c.pants,
+          skinColor: CITIZEN_SKIN_TONES[idx % CITIZEN_SKIN_TONES.length],
+          accentColor: c.accent,
+          capeColor: c.cape,
+          weaponKind: c.weapon,
+          headgear: c.head,
+          hasBeard: idx % 3 === 0,
+        });
+        const auraMat = this.getCachedBasicMat(
+          rankAuraHex,
+          rank === 'SSS' ? 0.72 : rank === 'SS' ? 0.52 : 0.36,
+        );
+        const auraRing = new THREE.Mesh(this.geos.auraRing, auraMat);
+        auraRing.scale.setScalar(c.scale * (rank === 'SSS' ? 1.15 : 0.95));
+        auraRing.rotation.x = -Math.PI / 2;
+        auraRing.position.y = 0.05;
+        hRig.root.add(auraRing);
+        hRig.auraRing = auraRing;
+        if (hRig.emblemMesh) {
+          hRig.emblemMesh.material = conquered ? this.allyBannerMat : this.enemyBannerMat;
         }
-      > = {
-        elite: {
-          scale: 1.12,
-          armor: 0x312e45,
-          pants: 0x1e1b2e,
-          accent: 0xfbbf24,
-          cape: 0x7c2d12,
-          weapon: 'halberd',
-          head: 'crest_helm',
-        },
-        knight: {
-          scale: 1.04,
-          armor: 0x94a3b8,
-          pants: 0x334155,
-          accent: 0xd4a359,
-          cape: 0x1e3a8a,
-          weapon: 'sword_shield',
-          head: 'plume_helm',
-        },
-        archer: {
-          scale: 0.96,
-          armor: 0x1e3a2f,
-          pants: 0x1c2822,
-          accent: 0xb45309,
-          weapon: 'bow',
-          head: 'hood',
-        },
-        soldier: {
-          scale: 0.99,
-          armor: 0x64748b,
-          pants: 0x334155,
-          accent: 0xcbd5e1,
-          weapon: 'spear',
-          head: 'steel_helm',
-        },
-      };
-      const c = cfg[u.role];
-      const rig = this.createWarriorRig({
-        scale: c.scale,
-        armorColor: c.armor,
-        pantsColor: c.pants,
-        skinColor: CITIZEN_SKIN_TONES[idx % CITIZEN_SKIN_TONES.length],
-        accentColor: c.accent,
-        capeColor: c.cape,
-        weaponKind: c.weapon,
-        headgear: c.head,
-        hasBeard: idx % 3 === 0,
-      });
-      if (rig.emblemMesh) {
-        rig.emblemMesh.material = conquered ? this.allyBannerMat : this.enemyBannerMat;
+        rig = hRig;
       }
+
+      if (rank === 'SS' || rank === 'SSS') {
+        const ringMat = this.getCachedBasicMat(
+          rank === 'SSS' ? 0xe11d48 : 0xf59e0b,
+          0.42,
+        );
+        telegraphMesh = new THREE.Mesh(
+          this.trackGeo(new THREE.RingGeometry(0.5, rank === 'SSS' ? 5.2 : 4.2, 24)),
+          ringMat,
+        );
+        telegraphMesh.rotation.x = -Math.PI / 2;
+        telegraphMesh.visible = false;
+        this.root.add(telegraphMesh);
+      }
+
       const wx = ccWorldX(u.x);
       const wz = ccWorldZ(u.z);
       rig.root.position.set(wx, 0, wz);
@@ -1078,14 +1210,23 @@ export class CityConquestActors {
       this.root.add(rig.root);
 
       this.soldiers.push({
-        state: { ...u },
+        state: { ...u, rank, unitKind },
+        rank,
+        unitKind,
         rig,
+        isMonsterRig,
         position: rig.root.position,
         yaw: 0,
-        attackCooldown: 0.6 + (idx % 4) * 0.25,
+        attackCooldown: 0.45 + (idx % 5) * 0.18,
+        skillCooldown: 2.2 + (idx % 4) * 1.1,
         swingTimer: 0,
         hitFlashTimer: 0,
         patrolPhase: idx * 0.85,
+        telegraphTimer: 0,
+        telegraphKind: 'none',
+        telegraphMesh,
+        shieldStanceTimer: 0,
+        buffTimer: 0,
       });
     });
   }
@@ -1370,6 +1511,9 @@ export class CityConquestActors {
         rig,
         phase: idx * 0.75,
         baseYaw: sp.yaw,
+        role: sp.role,
+        attackCooldown: 1.0 + (idx % 4) * 0.35,
+        swingTimer: 0,
       });
     });
   }
@@ -1381,6 +1525,57 @@ export class CityConquestActors {
     }
   }
 
+  private stepGarrisonDefense(
+    delta: number,
+    elapsed: number,
+    playerPos: THREE.Vector3,
+    conquered: boolean,
+    wallTier: CityConquestWallTier,
+  ): void {
+    const tierSpec = WALL_TIER_SPECS[wallTier] ?? WALL_TIER_SPECS.none;
+    const tierDmgMult =
+      wallTier === 'legendary'
+        ? 2.1
+        : wallTier === 'royal_armored'
+          ? 1.75
+          : wallTier === 'reinforced'
+            ? 1.45
+            : wallTier === 'stone'
+              ? 1.2
+              : 1.0;
+    const tierCdMult = Math.max(0.55, 1 - (tierSpec.defenseRating - 100) / 3600);
+
+    for (const gs of this.garrisonSentries) {
+      if (gs.swingTimer > 0) gs.swingTimer = Math.max(0, gs.swingTimer - delta);
+      if (gs.attackCooldown > 0) gs.attackCooldown = Math.max(0, gs.attackCooldown - delta);
+
+      const pos = gs.rig.root.position;
+      const dx = playerPos.x - pos.x;
+      const dz = playerPos.z - pos.z;
+      const horizDist = Math.hypot(dx, dz);
+      const shouldAnimate =
+        horizDist <= 42 || (this.stepFrameTick + Math.round(gs.phase * 10)) % 3 === 0;
+
+      if (!conquered && gs.role === 'archer' && horizDist <= 52 && horizDist >= 3.5) {
+        const aimYaw = Math.atan2(dx, dz);
+        gs.rig.root.rotation.y += wrapAngleDiff(aimYaw, gs.rig.root.rotation.y) * Math.min(1, delta * 9);
+        if (gs.attackCooldown <= 0) {
+          gs.attackCooldown = (2.35 + (gs.phase % 0.6)) * tierCdMult;
+          gs.swingTimer = 0.28;
+          this.spawnArrow(pos, playerPos, Math.round(34 * tierDmgMult), true, 27);
+        }
+        if (shouldAnimate) {
+          this.animateHumanoid(gs.rig, false, gs.swingTimer, elapsed, gs.phase);
+        }
+      } else {
+        if (shouldAnimate) {
+          this.animateHumanoid(gs.rig, false, gs.swingTimer, elapsed, gs.phase);
+        }
+        gs.rig.root.rotation.y = gs.baseYaw + Math.sin(elapsed * 0.65 + gs.phase) * 0.16;
+      }
+    }
+  }
+
   public setConqueredState(conquered: boolean, kingHp: number): void {
     this.king.defeated = conquered || kingHp <= 0;
     this.king.hp = this.king.defeated ? 0 : Math.max(1, Math.min(this.king.maxHp, kingHp));
@@ -1388,12 +1583,21 @@ export class CityConquestActors {
     if (this.king.defeated) {
       this.king.telegraphMesh.visible = false;
       this.king.warningAr = null;
+      this.tacticalStanceAr = null;
     }
     const mat = conquered ? this.allyBannerMat : this.enemyBannerMat;
     for (const s of this.soldiers) {
-      if (s.rig.emblemMesh) {
-        s.rig.emblemMesh.material = mat;
+      if (!s.isMonsterRig) {
+        const hRig = s.rig as ArticulatedHumanoidRig;
+        if (hRig.emblemMesh) {
+          hRig.emblemMesh.material = mat;
+        }
       }
+      if (s.telegraphMesh) {
+        s.telegraphMesh.visible = false;
+      }
+      s.telegraphTimer = 0;
+      s.telegraphKind = 'none';
       if (conquered) {
         s.state.hp = s.state.maxHp;
         s.rig.root.visible = true;
@@ -1455,25 +1659,49 @@ export class CityConquestActors {
     }
   }
 
-  private spawnArrow(origin: THREE.Vector3, targetPos: THREE.Vector3, damage: number, fromHostile: boolean): void {
-    const mesh = new THREE.Mesh(
-      this.arrowGeo,
-      fromHostile ? this.arrowMatHostile : this.arrowMatAlly,
-    );
-    mesh.position.set(origin.x, origin.y + 1.38, origin.z);
-    _tmpDelta.subVectors(targetPos, origin);
-    _tmpDelta.y = 0;
+  private spawnArrow(
+    origin: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    damage: number,
+    fromHostile: boolean,
+    speed = 23,
+    yawOffset = 0,
+  ): void {
+    const targetMat = fromHostile ? this.arrowMatHostile : this.arrowMatAlly;
+    let mesh = this.arrowPool.pop();
+    if (!mesh) {
+      mesh = new THREE.Mesh(this.arrowGeo, targetMat);
+      this.root.add(mesh);
+    } else {
+      mesh.material = targetMat;
+      mesh.visible = true;
+    }
+    const startY = origin.y + 1.38;
+    mesh.position.set(origin.x, startY, origin.z);
+    _tmpDelta.set(targetPos.x - origin.x, targetPos.y + 1.15 - startY, targetPos.z - origin.z);
     if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
     _tmpDelta.normalize();
-    mesh.lookAt(origin.x + _tmpDelta.x, origin.y + 1.38, origin.z + _tmpDelta.z);
-    this.root.add(mesh);
+    if (yawOffset !== 0) {
+      const cos = Math.cos(yawOffset);
+      const sin = Math.sin(yawOffset);
+      const nx = _tmpDelta.x * cos - _tmpDelta.z * sin;
+      const nz = _tmpDelta.x * sin + _tmpDelta.z * cos;
+      _tmpDelta.x = nx;
+      _tmpDelta.z = nz;
+      _tmpDelta.normalize();
+    }
+    mesh.lookAt(
+      origin.x + _tmpDelta.x,
+      startY + _tmpDelta.y,
+      origin.z + _tmpDelta.z,
+    );
     this.arrows.push({
       mesh,
       pos: mesh.position,
-      vel: _tmpDelta.clone().multiplyScalar(22),
+      vel: new THREE.Vector3(_tmpDelta.x * speed, _tmpDelta.y * speed, _tmpDelta.z * speed),
       damage,
       fromHostile,
-      life: 1.8,
+      life: 2.4,
     });
   }
 
@@ -1491,8 +1719,8 @@ export class CityConquestActors {
       cb.onKingPhaseChanged(
         nextPhase,
         nextPhase === 2
-          ? 'الملك أوريليوس يدخل المرحلة الثانية · نصل السيادة الذهبي!'
-          : 'الملك أوريليوس في هيجانه الملكي الأخير!',
+          ? 'الملك أوريليوس يدخل المرحلة الثانية · نفير الحرس الإمبراطوري!'
+          : 'الملك أوريليوس في هيجانه الملكي الأخير · استنفار الجيش بأكمله!',
       );
     }
 
@@ -1501,6 +1729,7 @@ export class CityConquestActors {
       this.king.rig.root.visible = false;
       this.king.telegraphMesh.visible = false;
       this.king.warningAr = null;
+      this.tacticalStanceAr = null;
       cb.onKingDefeated();
     }
     return dmg;
@@ -1509,11 +1738,24 @@ export class CityConquestActors {
   public applyDamageToSoldier(unitId: string, amount: number): { unit: RoyalSoldierRuntime; dmg: number } | null {
     const s = this.soldiers.find((u) => u.state.id === unitId && u.state.hp > 0);
     if (!s) return null;
-    const dmg = Math.max(1, Math.round(amount));
+    const guardFactor =
+      s.shieldStanceTimer > 0
+        ? 0.62
+        : s.rank === 'SSS'
+          ? 0.78
+          : s.rank === 'SS'
+            ? 0.88
+            : 1.0;
+    const dmg = Math.max(1, Math.round(amount * guardFactor));
     s.state.hp = Math.max(0, s.state.hp - dmg);
     s.hitFlashTimer = 0.14;
     if (s.state.hp <= 0) {
       s.rig.root.visible = false;
+      if (s.telegraphMesh) {
+        s.telegraphMesh.visible = false;
+      }
+      s.telegraphTimer = 0;
+      s.telegraphKind = 'none';
     }
     return { unit: s, dmg };
   }
@@ -1551,6 +1793,7 @@ export class CityConquestActors {
 
   public step(delta: number, elapsed: number, cb: ActorsStepCallbacks): void {
     const { physics, playerPos, conquered } = cb;
+    this.stepFrameTick = (this.stepFrameTick + 1) & 1023;
 
     // 1. Update Sovereign King Boss (pre-conquest only)
     if (!conquered && !this.king.defeated) {
@@ -1620,77 +1863,356 @@ export class CityConquestActors {
       this.animateHumanoid(k.rig, kingMoving, k.swingTimer, elapsed, 0);
     }
 
-    this.stepGarrisonIdle(elapsed);
+    this.stepGarrisonDefense(delta, elapsed, playerPos, conquered, cb.wallTier ?? 'none');
 
-    // 2. Update Royal Army Units (organized squad patrols & formations)
-    const aliveSoldiers = this.soldiers.filter((s) => s.state.hp > 0);
+    // Compute live Kingdom Tactical Stance (pre-conquest strategy switching!)
+    const localPlayer = worldToLocalCc(playerPos.x, playerPos.z);
+    const kingHpPct = this.king.maxHp > 0 ? this.king.hp / this.king.maxHp : 0;
+    let tacticalMode: 'outer_defense' | 'plaza_encirclement' | 'palace_phalanx' | 'royal_last_stand' = 'outer_defense';
+    if (!conquered && !this.king.defeated) {
+      if (kingHpPct <= 0.45 || this.king.phase === 3) {
+        tacticalMode = 'royal_last_stand';
+        this.tacticalStanceAr = 'النفير الإمبراطوري الشامل · حماية الملك';
+      } else if (localPlayer.z < -8 || this.king.engaged) {
+        tacticalMode = 'palace_phalanx';
+        this.tacticalStanceAr = 'جدار الدروع الإمبراطوري حول القصر';
+      } else if (localPlayer.z <= 32) {
+        tacticalMode = 'plaza_encirclement';
+        this.tacticalStanceAr = 'تطويق ساحة النصر ومناورة الأجنحة';
+      } else {
+        tacticalMode = 'outer_defense';
+        this.tacticalStanceAr = 'صد البوابة والأسوار بالتشكيل المتقدّم';
+      }
+
+      // King periodic Sovereign Warcry rallying & healing nearby defenders
+      if (this.king.engaged) {
+        this.kingRallyCooldown = Math.max(0, this.kingRallyCooldown - delta);
+        if (this.kingRallyCooldown <= 0) {
+          this.kingRallyCooldown = this.king.phase >= 2 ? 12.0 : 16.0;
+          let rallied = 0;
+          for (const ally of this.soldiers) {
+            if (ally.state.hp <= 0) continue;
+            if (ally.position.distanceTo(this.king.position) <= 34) {
+              ally.buffTimer = 8.0;
+              ally.state.hp = Math.min(ally.state.maxHp, ally.state.hp + Math.round(ally.state.maxHp * 0.06));
+              rallied++;
+            }
+          }
+          if (rallied > 0) {
+            cb.onFloatingDamage(this.king.position, 0, 'نداء السيادة: تعزيز الجيش!', 'special');
+          }
+        }
+      }
+    } else {
+      this.tacticalStanceAr = null;
+    }
+
+    // 2. Update Royal Army Units (organized S/SS/SSS tactical squads, formations, monsters & skills)
+    const aliveSoldiers = this.aliveSoldiersScratch;
+    aliveSoldiers.length = 0;
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const sol = this.soldiers[i];
+      if (sol.state.hp > 0) aliveSoldiers.push(sol);
+    }
     const totalAlive = aliveSoldiers.length;
-    aliveSoldiers.forEach((s, aliveIdx) => {
+    const animateUnit = (
+      s: RoyalSoldierRuntime,
+      aliveIdx: number,
+      moving: boolean,
+      moveSpeedVal: number,
+    ) => {
+      const dxA = s.position.x - playerPos.x;
+      const dzA = s.position.z - playerPos.z;
+      const distSqA = dxA * dxA + dzA * dzA;
+      if (distSqA > 38 * 38 && (aliveIdx + this.stepFrameTick) % 3 !== 0) {
+        return;
+      }
+      if (s.isMonsterRig) {
+        const swingP = s.swingTimer > 0 ? Math.min(1, 1 - s.swingTimer / 0.36) : 0;
+        this.monsterPool.animateRig(
+          s.rig as WarArticulatedRig,
+          moving ? moveSpeedVal : 0,
+          swingP,
+          elapsed,
+          s.patrolPhase,
+          delta,
+        );
+      } else {
+        this.animateHumanoid(s.rig as ArticulatedHumanoidRig, moving, s.swingTimer, elapsed, s.patrolPhase);
+      }
+    };
+
+    for (let aliveIdx = 0; aliveIdx < aliveSoldiers.length; aliveIdx++) {
+      const s = aliveSoldiers[aliveIdx];
       if (s.swingTimer > 0) s.swingTimer = Math.max(0, s.swingTimer - delta);
-      if (s.attackCooldown > 0) s.attackCooldown = Math.max(0, s.attackCooldown - delta);
       if (s.hitFlashTimer > 0) s.hitFlashTimer = Math.max(0, s.hitFlashTimer - delta);
+      if (s.shieldStanceTimer > 0) s.shieldStanceTimer = Math.max(0, s.shieldStanceTimer - delta);
+      if (s.buffTimer > 0) s.buffTimer = Math.max(0, s.buffTimer - delta);
+
+      const haste = s.buffTimer > 0 ? 1.32 : 1.0;
+      if (s.attackCooldown > 0) s.attackCooldown = Math.max(0, s.attackCooldown - delta * haste);
+      if (s.skillCooldown > 0) s.skillCooldown = Math.max(0, s.skillCooldown - delta * haste);
+
+      const rankDmgMult = s.rank === 'SSS' ? 2.15 : s.rank === 'SS' ? 1.55 : 1.15;
+      const rankSpeedBonus = s.rank === 'SSS' ? 1.4 : s.rank === 'SS' ? 0.75 : 0.25;
 
       let destX = s.position.x;
       let destZ = s.position.z;
 
       if (!conquered) {
+        // Handle active SS/SSS telegraph skill execution first
+        if (s.telegraphTimer > 0) {
+          s.telegraphTimer = Math.max(0, s.telegraphTimer - delta);
+          if (s.telegraphMesh) {
+            s.telegraphMesh.visible = true;
+            s.telegraphMesh.position.set(s.position.x, 0.09, s.position.z);
+            s.telegraphMesh.rotation.z = elapsed * 3.2;
+          }
+          if (s.telegraphTimer <= 0) {
+            if (s.telegraphMesh) s.telegraphMesh.visible = false;
+            s.swingTimer = 0.44;
+            const radius = s.rank === 'SSS' ? 5.8 : 4.5;
+            const dP = Math.hypot(playerPos.x - s.position.x, playerPos.z - s.position.z);
+            if (s.telegraphKind === 'judgment') {
+              // SSS Imperial Judgment: AoE + Rally nearby allies!
+              for (const ally of aliveSoldiers) {
+                if (ally.position.distanceTo(s.position) <= 18) {
+                  ally.buffTimer = 7.0;
+                  ally.state.hp = Math.min(ally.state.maxHp, ally.state.hp + Math.round(ally.state.maxHp * 0.05));
+                }
+              }
+              if (dP <= radius) {
+                _tmpDelta.subVectors(playerPos, s.position).setY(0).normalize();
+                cb.onPlayerDamaged(Math.round(92 * rankDmgMult), `${s.state.nameAr} · حكم إمبراطوري!`, _tmpDelta);
+              }
+              cb.onFloatingDamage(s.position, 0, 'نفير القائد SSS!', 'special');
+            } else if (s.telegraphKind === 'slam') {
+              if (dP <= radius) {
+                _tmpDelta.subVectors(playerPos, s.position).setY(0).normalize();
+                cb.onPlayerDamaged(Math.round(78 * rankDmgMult), `${s.state.nameAr} · زلزال الحصن!`, _tmpDelta);
+              }
+              if (s.unitKind === 'colossus') {
+                for (const ally of aliveSoldiers) {
+                  if (ally.position.distanceTo(s.position) <= 16) {
+                    ally.state.hp = Math.min(ally.state.maxHp, ally.state.hp + Math.round(ally.state.maxHp * 0.06));
+                  }
+                }
+              }
+            } else if (s.telegraphKind === 'whirlwind') {
+              if (dP <= radius) {
+                _tmpDelta.subVectors(playerPos, s.position).setY(0).normalize();
+                cb.onPlayerDamaged(Math.round(68 * rankDmgMult), `${s.state.nameAr} · دوامة النصل!`, _tmpDelta);
+              }
+            }
+            this.damageCiviliansNear(s.position, radius, 55, cb.onCitizenKilled);
+            s.telegraphKind = 'none';
+          }
+          animateUnit(s, aliveIdx, false, 0);
+          continue;
+        }
+        if (s.telegraphMesh) s.telegraphMesh.visible = false;
+
+        // Smart Target Selection: prioritize player OR stationed shadows attacking King/allies
         const distPlayer = Math.hypot(playerPos.x - s.position.x, playerPos.z - s.position.z);
-        const hostileSpotShadow = this.stationedShadows.find(
-          (sh) => Math.hypot(sh.position.x - s.position.x, sh.position.z - s.position.z) < 18,
-        );
+        let nearestShadow: StationedShadowRuntime | null = null;
+        let nearestShadowDist = Infinity;
+        for (const sh of this.stationedShadows) {
+          const sd = Math.hypot(sh.position.x - s.position.x, sh.position.z - s.position.z);
+          if (sd < 28 && sd < nearestShadowDist) {
+            nearestShadowDist = sd;
+            nearestShadow = sh;
+          }
+        }
+
+        const awarenessRadius =
+          tacticalMode === 'royal_last_stand'
+            ? 75
+            : tacticalMode === 'palace_phalanx'
+              ? 46
+              : s.rank === 'SSS'
+                ? 36
+                : s.rank === 'SS'
+                  ? 32
+                  : 28;
+
+        const engageShadowFirst =
+          nearestShadow !== null &&
+          (s.unitKind === 'beast' || s.unitKind === 'elite') &&
+          nearestShadowDist + 4 < distPlayer;
+
         const engageTarget =
-          distPlayer < 24 ? playerPos : hostileSpotShadow ? hostileSpotShadow.position : null;
+          engageShadowFirst && nearestShadow
+            ? nearestShadow.position
+            : distPlayer <= awarenessRadius
+              ? playerPos
+              : nearestShadow
+                ? nearestShadow.position
+                : null;
 
         if (engageTarget) {
           const dx = engageTarget.x - s.position.x;
           const dz = engageTarget.z - s.position.z;
           const d = Math.hypot(dx, dz);
-          const stopDist = s.state.role === 'archer' ? 12.5 : 2.3;
+          const isRanged = s.state.role === 'archer';
+          const stopDist = isRanged ? (s.rank === 'SSS' ? 16.5 : 13.5) : s.unitKind === 'colossus' ? 3.2 : 2.4;
           const targetYaw = Math.atan2(dx, dz);
           s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 9);
           s.rig.root.rotation.y = s.yaw;
 
-          if (d > stopDist) {
-            const spd = s.state.role === 'knight' ? 5.2 : 4.2;
-            s.position.x += (dx / Math.max(0.01, d)) * spd * delta;
-            s.position.z += (dz / Math.max(0.01, d)) * spd * delta;
+          let moveSpd = 0;
+          if (isRanged && d < 5.5) {
+            // Archers tactically kite away if intruder closes into melee range!
+            moveSpd = (4.6 + rankSpeedBonus) * haste;
+            s.position.x -= (dx / Math.max(0.01, d)) * moveSpd * delta;
+            s.position.z -= (dz / Math.max(0.01, d)) * moveSpd * delta;
             s.position.x = THREE.MathUtils.clamp(s.position.x, CITY_CONQUEST_BOUNDS.minX + 8, CITY_CONQUEST_BOUNDS.maxX - 8);
             s.position.z = THREE.MathUtils.clamp(s.position.z, 122, CITY_CONQUEST_BOUNDS.maxZ - 8);
-            physics.resolveHorizontal(s.position, 0.45, 1.9);
-          } else if (s.attackCooldown <= 0) {
-            s.attackCooldown = s.state.role === 'archer' ? 2.2 : 1.7;
-            s.swingTimer = 0.32;
+            physics.resolveHorizontal(s.position, 0.5, 1.9);
+          } else if (d > stopDist) {
+            const baseSpd =
+              s.unitKind === 'beast'
+                ? 6.6
+                : s.unitKind === 'knight'
+                  ? 5.3
+                  : s.unitKind === 'golem' || s.unitKind === 'colossus'
+                    ? 4.7
+                    : 4.9;
+            moveSpd = (baseSpd + rankSpeedBonus) * haste;
+            // Flanking arc for fast wolves/beasts so they encircle instead of clumping
+            let steerX = dx / Math.max(0.01, d);
+            let steerZ = dz / Math.max(0.01, d);
+            if (s.unitKind === 'beast' && d > 5.0) {
+              const flankSign = aliveIdx % 2 === 0 ? 1 : -1;
+              steerX += -steerZ * 0.42 * flankSign;
+              steerZ += steerX * 0.42 * flankSign;
+              const sl = Math.max(0.01, Math.hypot(steerX, steerZ));
+              steerX /= sl;
+              steerZ /= sl;
+            }
+            s.position.x += steerX * moveSpd * delta;
+            s.position.z += steerZ * moveSpd * delta;
+            s.position.x = THREE.MathUtils.clamp(s.position.x, CITY_CONQUEST_BOUNDS.minX + 8, CITY_CONQUEST_BOUNDS.maxX - 8);
+            s.position.z = THREE.MathUtils.clamp(s.position.z, 122, CITY_CONQUEST_BOUNDS.maxZ - 8);
+            physics.resolveHorizontal(s.position, 0.52, 2.1);
+          }
+
+          // Trigger Rank Special Abilities first when ready
+          if (s.skillCooldown <= 0 && engageTarget === playerPos) {
+            if (s.rank === 'SSS' && !isRanged && d <= 6.2) {
+              s.skillCooldown = 8.5;
+              s.telegraphTimer = 0.85;
+              s.telegraphKind = s.unitKind === 'colossus' ? 'slam' : 'judgment';
+              animateUnit(s, aliveIdx, moveSpd > 0.2, moveSpd);
+              continue;
+            } else if (s.rank === 'SS' && !isRanged && d <= 5.2 && (s.unitKind === 'elite' || s.unitKind === 'golem')) {
+              s.skillCooldown = 7.5;
+              s.telegraphTimer = 0.75;
+              s.telegraphKind = s.unitKind === 'golem' ? 'slam' : 'whirlwind';
+              animateUnit(s, aliveIdx, moveSpd > 0.2, moveSpd);
+              continue;
+            } else if (s.unitKind === 'knight' && d <= 4.2) {
+              // S/SS Knight Shield Bash & Brace
+              s.skillCooldown = 6.5;
+              s.shieldStanceTimer = 2.6;
+              s.swingTimer = 0.36;
+              _tmpDelta.set(dx, 0, dz).normalize();
+              cb.onPlayerDamaged(Math.round(42 * rankDmgMult), `${s.state.nameAr} · اندفاع الدرع`, _tmpDelta);
+              cb.onFloatingDamage(s.position, 0, 'درع دفاعي!', 'special');
+            } else if (s.unitKind === 'beast' && d > 3.2 && d <= 9.5) {
+              // Beast leaping pounce lunge
+              s.skillCooldown = 5.5;
+              s.swingTimer = 0.35;
+              const pounceDist = Math.min(4.2, d - 1.6);
+              s.position.x += (dx / d) * pounceDist;
+              s.position.z += (dz / d) * pounceDist;
+              physics.resolveHorizontal(s.position, 0.5, 2.0);
+              if (d - pounceDist <= 3.0) {
+                _tmpDelta.set(dx, 0, dz).normalize();
+                cb.onPlayerDamaged(Math.round(38 * rankDmgMult), `${s.state.nameAr} · انقضاض وحشي!`, _tmpDelta);
+              }
+            }
+          }
+
+          if (d <= stopDist + 0.6 && s.attackCooldown <= 0) {
+            s.attackCooldown = isRanged
+              ? (s.rank === 'SSS' ? 1.55 : s.rank === 'SS' ? 1.85 : 2.1)
+              : (s.rank === 'SSS' ? 1.25 : s.rank === 'SS' ? 1.45 : 1.65);
+            s.swingTimer = 0.34;
             if (engageTarget === playerPos) {
-              if (s.state.role === 'archer') {
-                this.spawnArrow(s.position, playerPos, 28, true);
+              if (isRanged) {
+                const arrowDmg = Math.round(28 * rankDmgMult);
+                if (s.rank === 'SSS') {
+                  this.spawnArrow(s.position, playerPos, arrowDmg, true, 26, -0.14);
+                  this.spawnArrow(s.position, playerPos, arrowDmg, true, 26, 0);
+                  this.spawnArrow(s.position, playerPos, arrowDmg, true, 26, 0.14);
+                } else if (s.rank === 'SS') {
+                  this.spawnArrow(s.position, playerPos, arrowDmg, true, 24, -0.09);
+                  this.spawnArrow(s.position, playerPos, arrowDmg, true, 24, 0.09);
+                } else {
+                  this.spawnArrow(s.position, playerPos, arrowDmg, true, 22, 0);
+                }
               } else {
                 _tmpDelta.set(dx, 0, dz).normalize();
-                const dmg = s.state.role === 'elite' ? 52 : s.state.role === 'knight' ? 38 : 26;
-                cb.onPlayerDamaged(dmg, s.state.nameAr, _tmpDelta);
+                const baseMelee =
+                  s.unitKind === 'colossus'
+                    ? 56
+                    : s.unitKind === 'golem'
+                      ? 48
+                      : s.state.role === 'elite'
+                        ? 46
+                        : s.state.role === 'knight'
+                          ? 38
+                          : 32;
+                cb.onPlayerDamaged(Math.round(baseMelee * rankDmgMult), `${s.state.nameAr} [${s.rank}]`, _tmpDelta);
                 this.damageCiviliansNear(s.position, 2.8, 45, cb.onCitizenKilled);
               }
             }
           }
-          this.animateHumanoid(s.rig, d > stopDist, s.swingTimer, elapsed, s.patrolPhase);
+          animateUnit(s, aliveIdx, moveSpd > 0.2, moveSpd);
         } else {
-          const st = CITY_CONQUEST_STATIONS[s.state.station] ?? CITY_CONQUEST_STATIONS.plaza;
+          // Coordinated Tactical Positioning when not yet locked in close combat
           const slot = this.getFormationSlotOffset(aliveIdx, totalAlive, 'line');
-          destX = ccWorldX(st.x + slot.dx);
-          destZ = ccWorldZ(st.z + slot.dz);
+          if (tacticalMode === 'royal_last_stand' || tacticalMode === 'palace_phalanx') {
+            // Pull garrison inward into protective phalanx rings around King & Palace Courtyard
+            const ringAng = (aliveIdx / Math.max(1, totalAlive)) * Math.PI * 1.4 - Math.PI * 0.7;
+            const ringRad =
+              s.state.role === 'archer'
+                ? 18
+                : s.rank === 'SSS'
+                  ? 8.5
+                  : s.state.role === 'knight' || s.unitKind === 'golem'
+                    ? 12.5
+                    : 15.5;
+            destX = this.king.position.x + Math.sin(ringAng) * ringRad;
+            destZ = this.king.position.z - Math.cos(ringAng) * ringRad * 0.75;
+          } else if (tacticalMode === 'plaza_encirclement') {
+            destX = ccWorldX(slot.dx * 1.15);
+            destZ = ccWorldZ(10 + slot.dz * 1.15);
+          } else {
+            const st = CITY_CONQUEST_STATIONS[s.state.station] ?? CITY_CONQUEST_STATIONS.plaza;
+            destX = ccWorldX(st.x + slot.dx);
+            destZ = ccWorldZ(st.z + slot.dz);
+          }
+
           const mdx = destX - s.position.x;
           const mdz = destZ - s.position.z;
           const md = Math.hypot(mdx, mdz);
-          if (md > 0.6) {
-            s.position.x += (mdx / md) * 3.4 * delta;
-            s.position.z += (mdz / md) * 3.4 * delta;
-            physics.resolveHorizontal(s.position, 0.45, 1.9);
+          let moveSpd = 0;
+          if (md > 0.7) {
+            moveSpd = tacticalMode === 'royal_last_stand' ? 5.8 : 4.2;
+            s.position.x += (mdx / md) * moveSpd * delta;
+            s.position.z += (mdz / md) * moveSpd * delta;
+            s.position.x = THREE.MathUtils.clamp(s.position.x, CITY_CONQUEST_BOUNDS.minX + 8, CITY_CONQUEST_BOUNDS.maxX - 8);
+            s.position.z = THREE.MathUtils.clamp(s.position.z, 122, CITY_CONQUEST_BOUNDS.maxZ - 8);
+            physics.resolveHorizontal(s.position, 0.48, 1.9);
             const targetYaw = Math.atan2(mdx, mdz);
             s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 8);
             s.rig.root.rotation.y = s.yaw;
           }
-          this.animateHumanoid(s.rig, md > 0.6, s.swingTimer, elapsed, s.patrolPhase);
+          animateUnit(s, aliveIdx, md > 0.7, moveSpd);
         }
       } else {
+        if (s.telegraphMesh) s.telegraphMesh.visible = false;
         const order = cb.armyOrder;
         let anchorWorldX = s.position.x;
         let anchorWorldZ = s.position.z;
@@ -1734,22 +2256,23 @@ export class CityConquestActors {
         const mdx = destX - s.position.x;
         const mdz = destZ - s.position.z;
         const md = Math.hypot(mdx, mdz);
+        let moveSpd = 0;
         if (md > 0.75) {
-          const spd = order === 'follow_player' || order === 'charge_target' ? 6.2 : 4.0;
-          s.position.x += (mdx / md) * spd * delta;
-          s.position.z += (mdz / md) * spd * delta;
+          moveSpd = order === 'follow_player' || order === 'charge_target' ? 6.2 : 4.0;
+          s.position.x += (mdx / md) * moveSpd * delta;
+          s.position.z += (mdz / md) * moveSpd * delta;
           physics.resolveHorizontal(s.position, 0.45, 1.9);
           const targetYaw = Math.atan2(mdx, mdz);
           s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 8);
           s.rig.root.rotation.y = s.yaw;
         }
-        this.animateHumanoid(s.rig, md > 0.75, s.swingTimer, elapsed, s.patrolPhase);
+        animateUnit(s, aliveIdx, md > 0.75, moveSpd);
       }
 
       const rel = worldToLocalCc(s.position.x, s.position.z);
       s.state.x = rel.x;
       s.state.z = rel.z;
-    });
+    }
 
     // 3. Update SHADOW CITY DEFENSE & COMMAND units
     this.stationedShadows.forEach((sh, idx) => {
@@ -1896,40 +2419,52 @@ export class CityConquestActors {
       const dz = tz - c.position.z;
       const d = Math.hypot(dx, dz);
 
-      if (!isConversing && d > 0.55) {
+      if (d > 0.55) {
         c.position.x += (dx / d) * c.speed * delta;
         c.position.z += (dz / d) * c.speed * delta;
         physics.resolveHorizontal(c.position, 0.38, 1.8);
         const targetYaw = Math.atan2(dx, dz);
         c.yaw += wrapAngleDiff(targetYaw, c.yaw) * Math.min(1, delta * 8);
         c.rig.root.rotation.y = c.yaw;
-        this.animateHumanoid(c.rig, true, 0, elapsed, c.phase);
+        if (dPlayer <= 36 || (i + this.stepFrameTick) % 3 === 0) {
+          this.animateHumanoid(c.rig, true, 0, elapsed, c.phase);
+        }
       } else {
         c.waitTimer -= delta;
         if (c.waitTimer <= 0) {
           this.pickCivilianDestination(c, i);
         }
-        this.animateHumanoid(c.rig, false, 0, elapsed, c.phase, false, isConversing);
+        if (dPlayer <= 36 || (i + this.stepFrameTick) % 3 === 0) {
+          this.animateHumanoid(c.rig, false, 0, elapsed, c.phase, false, isConversing);
+        }
       }
     }
 
-    // 5. Update Arrow Projectiles (also check crossfire vs citizens)
+    // 5. Update Arrow Projectiles (3D distance check so tower/wall archers hit ground intruders cleanly)
     for (let i = this.arrows.length - 1; i >= 0; i--) {
       const a = this.arrows[i];
       a.life -= delta;
       a.pos.addScaledVector(a.vel, delta);
-      let remove = a.life <= 0;
+      let remove = a.life <= 0 || a.pos.y < -0.5;
       if (!remove && a.fromHostile) {
-        const dP = Math.hypot(a.pos.x - playerPos.x, a.pos.z - playerPos.z);
-        if (dP < 1.15) {
+        const dP = Math.hypot(
+          a.pos.x - playerPos.x,
+          a.pos.y - (playerPos.y + 1.05),
+          a.pos.z - playerPos.z,
+        );
+        if (dP < 1.35) {
           _tmpTarget.copy(a.vel).setY(0).normalize();
-          cb.onPlayerDamaged(a.damage, 'سهم حرس القصر', _tmpTarget);
+          cb.onPlayerDamaged(a.damage, 'سهم الحامية الملكية', _tmpTarget);
           remove = true;
         } else {
           for (let ci = this.civilians.length - 1; ci >= 0; ci--) {
             const cit = this.civilians[ci];
-            const dC = Math.hypot(a.pos.x - cit.position.x, a.pos.z - cit.position.z);
-            if (dC < 0.85) {
+            const dC = Math.hypot(
+              a.pos.x - cit.position.x,
+              a.pos.y - (cit.position.y + 0.9),
+              a.pos.z - cit.position.z,
+            );
+            if (dC < 0.9) {
               cit.hp -= a.damage * 2.2;
               remove = true;
               if (cit.hp <= 0) {
@@ -1943,7 +2478,8 @@ export class CityConquestActors {
         }
       }
       if (remove) {
-        this.root.remove(a.mesh);
+        a.mesh.visible = false;
+        this.arrowPool.push(a.mesh);
         this.arrows.splice(i, 1);
       }
     }
@@ -1971,6 +2507,10 @@ export class CityConquestActors {
   }
 
   public dispose(): void {
+    this.monsterPool.dispose();
+    this.matCache.clear();
+    this.basicMatCache.clear();
+    this.arrowPool.length = 0;
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
     this.geometries.length = 0;

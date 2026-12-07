@@ -18,6 +18,7 @@ import {
 } from './cityConquestData';
 import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
+import { batchStaticGroupMeshes } from './staticBatcher';
 
 /**
  * Builds a self-contained, grounded 3D wall section model for both in-world wall upgrades
@@ -230,11 +231,42 @@ export class CityConquestBuilder {
     this.buildResourceYardsAndTownhouses(physics);
     this.buildCityAdminPavilion(physics);
     this.buildGrandRoyalPalace(physics);
+    this.buildLivingKingdomDetails(physics);
     this.buildInstancedProps();
     this.buildEditorGhost();
     this.root.add(this.wallUpgradeGroup);
     this.root.add(this.purchasedBuildingsGroup);
     this.root.add(this.editorGhostGroup);
+
+    for (const m of this.bannerMeshes) m.userData.noStaticBatch = true;
+    for (const m of this.crystalOrbMeshes) m.userData.noStaticBatch = true;
+    if (this.fountainWaterMesh) this.fountainWaterMesh.userData.noStaticBatch = true;
+    if (this.adminCrystalMesh) this.adminCrystalMesh.userData.noStaticBatch = true;
+    this.lv2Group.userData.noStaticBatch = true;
+    this.lv3Group.userData.noStaticBatch = true;
+    this.wallUpgradeGroup.userData.noStaticBatch = true;
+    this.purchasedBuildingsGroup.userData.noStaticBatch = true;
+    this.editorGhostGroup.userData.noStaticBatch = true;
+
+    batchStaticGroupMeshes(this.connectingRoadGroup, {
+      cellSize: 64,
+      trackGeo: (g) => this.trackGeo(g),
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
+    batchStaticGroupMeshes(this.root, {
+      cellSize: 44,
+      trackGeo: (g) => this.trackGeo(g),
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
+    for (const grp of [this.lv2Group, this.lv3Group]) {
+      grp.traverse((obj) => {
+        if (obj === grp || this.crystalOrbMeshes.includes(obj as THREE.Mesh)) return;
+        obj.matrixAutoUpdate = false;
+        obj.updateMatrix();
+      });
+    }
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -550,6 +582,24 @@ export class CityConquestBuilder {
     // Monumental Main Gatehouse overhead bridge (open clearance y = 0..6.8m)
     this.addBox(0, 8.2, 72, 16.5, 2.8, 4.6, trimMat);
     this.addBox(0, 9.85, 72, 17.5, 0.65, 5.0, goldMat);
+    // Raised iron portcullis spikes & heraldic crown crest high above the 6.8m clearance
+    for (let px = -5.4; px <= 5.41; px += 1.35) {
+      this.addBox(px, 6.72, 74.1, 0.2, 0.72, 0.2, ironMat);
+    }
+    this.addBox(0, 7.05, 74.1, 12.2, 0.24, 0.24, ironMat);
+    const gateCrest = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.95, 0)), goldMat);
+    gateCrest.position.set(0, 11.15, 72);
+    this.root.add(gateCrest);
+    // Gatehouse flanking guard lanterns & iron braziers
+    for (const dir of [-1, 1] as const) {
+      this.addBox(dir * 8.6, 1.3, 74.8, 0.9, 2.6, 0.9, ablaqMat);
+      const brazierGlow = new THREE.Mesh(
+        this.trackGeo(new THREE.OctahedronGeometry(0.42, 0)),
+        this.sharedMats.lanternGlow,
+      );
+      brazierGlow.position.set(dir * 8.6, 2.85, 74.8);
+      this.root.add(brazierGlow);
+    }
     // Open massive timber & iron gate leaves tucked against gatehouse flanks (14m open road!)
     for (const dir of [-1, 1] as const) {
       const dx = dir * 6.9;
@@ -562,15 +612,17 @@ export class CityConquestBuilder {
     this.addBox(-40, wallY, -72, 70, wallH, 3.8, wallMat, physics, 'cc-wall-rear-w');
     this.addBox(40, wallY, -72, 70, wallH, 3.8, wallMat, physics, 'cc-wall-rear-e');
     this.addBox(0, 8.0, -72, 12, 2.4, 4.2, trimMat);
+    this.addBox(0, 9.45, -72, 12.8, 0.5, 4.5, goldMat);
 
     // East & West Walls with side gate openings at z = 10 (-5..+5)
     for (const wx of [-74, 74]) {
       this.addBox(wx, wallY, -33, 3.8, wallH, 74, wallMat, physics, `cc-wall-side-n-${wx}`);
       this.addBox(wx, wallY, 43, 3.8, wallH, 54, wallMat, physics, `cc-wall-side-s-${wx}`);
       this.addBox(wx, 8.1, 10, 4.2, 2.4, 14, trimMat);
+      this.addBox(wx, 9.5, 10, 4.5, 0.45, 14.6, goldMat);
     }
 
-    // Battlement crenelations along front, rear, and side walls
+    // Battlement crenelations & arrow-slit ribs along front, rear, and side walls
     const merlonGeo = this.trackGeo(new THREE.BoxGeometry(1.5, 0.9, 0.58));
     for (let mx = -68; mx <= 68; mx += 4.5) {
       if (Math.abs(mx) < 13) continue;
@@ -579,6 +631,9 @@ export class CityConquestBuilder {
         merlon.position.set(mx, wallH + 0.55, mz);
         merlon.rotation.y = rot;
         this.root.add(merlon);
+      }
+      if (Math.abs(mx) % 9 < 4.5) {
+        this.addBox(mx, 4.2, 74.05, 0.36, 2.4, 0.25, ironMat);
       }
     }
     for (let mz = -66; mz <= 66; mz += 4.8) {
@@ -605,7 +660,9 @@ export class CityConquestBuilder {
       { x: 74, z: -24, size: 5.4, height: 13.4, smallSpire: true },
     ];
     for (const tw of towerSpots) {
+      this.addBox(tw.x, 1.1, tw.z, tw.size + 0.8, 2.2, tw.size + 0.8, ablaqMat);
       this.addBox(tw.x, tw.height * 0.5, tw.z, tw.size, tw.height, tw.size, wallMat, physics, 'cc-tower');
+      this.addBox(tw.x, tw.height * 0.72, tw.z, tw.size + 0.35, 0.9, tw.size + 0.35, ablaqMat);
       this.addBox(tw.x, tw.height + 0.35, tw.z, tw.size + 1.0, 0.7, tw.size + 1.0, goldMat);
       // Corner battlement posts leaving center platform open so tower guards stand visibly on top
       const postOff = tw.size * 0.5 + 0.15;
@@ -622,6 +679,16 @@ export class CityConquestBuilder {
         turret.position.set(tw.x, tw.height + 2.2, tw.z);
         turret.castShadow = true;
         this.root.add(turret);
+        const finial = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.42, 0)), goldMat);
+        finial.position.set(tw.x, tw.height + 4.05, tw.z);
+        this.root.add(finial);
+      } else {
+        const sconce = new THREE.Mesh(
+          this.trackGeo(new THREE.OctahedronGeometry(0.32, 0)),
+          this.sharedMats.lanternGlow,
+        );
+        sconce.position.set(tw.x, tw.height + 1.45, tw.z);
+        this.root.add(sconce);
       }
     }
 
@@ -829,11 +896,108 @@ export class CityConquestBuilder {
       this.addBox(ix, 8.8, -44.5, 1.2, 2.2, 10, goldMat);
     }
 
-    // Grand Palace Roof (high vaulted ceiling at y = 11.4 so camera never clips inside!)
+    // Grand Palace Roof & Gold Parapet Crown (high vaulted ceiling at y = 11.4 so camera never clips inside!)
     const roof = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(54, 1.0, 42)), marbleMat);
     roof.position.set(0, 11.5, -45);
     roof.castShadow = true;
     this.root.add(roof);
+    const roofTrim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(55, 0.45, 43)), goldMat);
+    roofTrim.position.set(0, 12.1, -45);
+    this.root.add(roofTrim);
+
+    // Ornate Guard Courtyard (ساحة الحراسة الملكية) in front of the Palace (x: -26..26, z: -25..-19.5)
+    const courtyardSlab = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(54, 0.14, 6.2)), darkMarbleMat);
+    courtyardSlab.position.set(0, 0.07, -22.2);
+    courtyardSlab.receiveShadow = true;
+    this.root.add(courtyardSlab);
+
+    // Flanking Colonnade Pillars & Guard Courtyard Balustrades (keeping central steps -10..10 completely clear!)
+    const pillarGeo = this.trackGeo(new THREE.CylinderGeometry(0.45, 0.54, 9.8, 12));
+    const capGeo = this.trackGeo(new THREE.BoxGeometry(1.35, 0.6, 1.35));
+    for (const px of [-21.5, -16.5, -11.5, -6.8, 6.8, 11.5, 16.5, 21.5]) {
+      const col = new THREE.Mesh(pillarGeo, marbleMat);
+      col.position.set(px, 5.5, -24.1);
+      col.castShadow = true;
+      this.root.add(col);
+      const cap = new THREE.Mesh(capGeo, goldMat);
+      cap.position.set(px, 10.6, -24.1);
+      this.root.add(cap);
+    }
+    for (const side of [-1, 1] as const) {
+      // Courtyard outer low stone balustrades & royal guard plinths
+      this.addBox(side * 18.5, 0.65, -19.6, 15.0, 1.1, 0.65, marbleMat, physics, 'cc-palace-courtyard-rail');
+      this.addBox(side * 11.4, 0.9, -20.2, 1.8, 1.8, 1.8, darkMarbleMat, physics, 'cc-palace-guard-plinth');
+      // Guard statue silhouette atop plinth
+      this.addBox(side * 11.4, 2.75, -20.2, 0.72, 1.85, 0.52, goldMat);
+      this.addBox(side * 11.4, 3.9, -20.2, 0.44, 0.48, 0.44, goldMat);
+      // Royal iron braziers beside front steps
+      this.addBox(side * 7.6, 0.8, -20.2, 0.85, 1.6, 0.85, darkMarbleMat);
+      const brazierOrb = new THREE.Mesh(
+        this.trackGeo(new THREE.OctahedronGeometry(0.42, 0)),
+        this.sharedMats.lanternGlow,
+      );
+      brazierOrb.position.set(side * 7.6, 1.88, -20.2);
+      this.root.add(brazierOrb);
+      // Guard weapon racks in courtyard wings
+      this.addBox(side * 22.8, 1.1, -22.5, 2.2, 2.1, 0.55, woodMat, physics, 'cc-palace-weapon-rack');
+    }
+
+    // Palace Exterior Clerestory Glowing Windows & Corner Roof Cupolas
+    const winFrameGeo = this.trackGeo(new THREE.BoxGeometry(0.32, 4.4, 2.1));
+    const winGlowGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 3.8, 1.55));
+    for (const wz of [-32, -40, -49, -57]) {
+      for (const side of [-1, 1] as const) {
+        const frame = new THREE.Mesh(winFrameGeo, goldMat);
+        frame.position.set(side * 26.35, 6.2, wz);
+        this.root.add(frame);
+        const pane = new THREE.Mesh(winGlowGeo, this.sharedMats.lanternGlow);
+        pane.position.set(side * 26.45, 6.2, wz);
+        this.root.add(pane);
+      }
+    }
+    for (const fx of [-13, -20, 13, 20]) {
+      const fFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.1, 4.2, 0.32)), goldMat);
+      fFrame.position.set(fx, 6.2, -24.65);
+      this.root.add(fFrame);
+      const fPane = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.5, 3.6, 0.18)), this.sharedMats.lanternGlow);
+      fPane.position.set(fx, 6.2, -24.55);
+      this.root.add(fPane);
+    }
+    for (const [cx, cz] of [
+      [-23.5, -27],
+      [23.5, -27],
+      [-23.5, -63],
+      [23.5, -63],
+    ]) {
+      const turretBase = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.7, 1.9, 2.1, 12)), marbleMat);
+      turretBase.position.set(cx, 13.0, cz);
+      this.root.add(turretBase);
+      const turretDome = new THREE.Mesh(
+        this.trackGeo(new THREE.SphereGeometry(1.75, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+        goldMat,
+      );
+      turretDome.position.set(cx, 14.0, cz);
+      this.root.add(turretDome);
+    }
+
+    // Interior Royal Corridor Columns lining the Grand Aisle (x = ±5.6 -> leaves wide central carpet unobstructed!)
+    const intPillarGeo = this.trackGeo(new THREE.CylinderGeometry(0.42, 0.5, 10.2, 12));
+    for (const iz of [-29, -36, -43, -50]) {
+      for (const side of [-1, 1] as const) {
+        const col = new THREE.Mesh(intPillarGeo, marbleMat);
+        col.position.set(side * 5.6, 5.7, iz);
+        this.root.add(col);
+        const base = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.2, 0.55, 1.2)), goldMat);
+        base.position.set(side * 5.6, 0.88, iz);
+        this.root.add(base);
+        const cap = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.2, 0.5, 1.2)), goldMat);
+        cap.position.set(side * 5.6, 10.75, iz);
+        this.root.add(cap);
+        const sconce = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.28, 0)), this.sharedMats.lanternGlow);
+        sconce.position.set(side * 5.05, 5.2, iz);
+        this.root.add(sconce);
+      }
+    }
 
     // Central Dome (Lv 1 base)
     const domeBase = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(8.5, 9.5, 2.2, 20)), marbleMat);
@@ -849,24 +1013,34 @@ export class CityConquestBuilder {
 
     // 1. THRONE ROOM (x: -10..10, z: -64..-44)
     const throneRoom = PALACE_ROOMS[0];
-    const dais = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(9.5, 0.55, 7.0)), marbleMat);
+    const dais = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(10.5, 0.55, 7.6)), marbleMat);
     dais.position.set(throneRoom.interactX, 0.88, throneRoom.interactZ - 2.2);
     dais.receiveShadow = true;
     this.root.add(dais);
+    const daisTrim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(10.8, 0.16, 7.9)), goldMat);
+    daisTrim.position.set(throneRoom.interactX, 1.18, throneRoom.interactZ - 2.2);
+    this.root.add(daisTrim);
 
-    const throneCarpet = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.08, 28)), carpetMat);
-    throneCarpet.position.set(0, 0.64, -41);
+    const throneCarpet = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.08, 32)), carpetMat);
+    throneCarpet.position.set(0, 0.64, -42);
     this.root.add(throneCarpet);
 
-    // Ornate Golden Throne
+    // Ornate Golden Throne & Baldachin Canopy Arch
     this.addBox(0, 1.55, -59.2, 2.4, 0.8, 2.0, goldMat, physics, 'cc-throne-seat');
-    this.addBox(0, 3.0, -60.0, 2.5, 3.2, 0.45, goldMat);
+    this.addBox(0, 3.2, -60.0, 2.8, 3.6, 0.48, goldMat);
+    this.addBox(0, 5.2, -59.5, 4.4, 0.6, 2.2, goldMat);
+    for (const side of [-1, 1] as const) {
+      this.addBox(side * 4.4, 2.0, -58.6, 0.9, 2.1, 0.9, darkMarbleMat);
+      const tLamp = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.4, 0)), this.sharedMats.lanternGlow);
+      tLamp.position.set(side * 4.4, 3.35, -58.6);
+      this.root.add(tLamp);
+    }
     const throneGlow = new THREE.Mesh(this.trackGeo(new THREE.RingGeometry(1.4, 1.9, 24)), this.throneAuraMat);
     throneGlow.rotation.x = -Math.PI / 2;
     throneGlow.position.set(0, 1.18, -56.5);
     this.root.add(throneGlow);
 
-    // 2. COMMAND ROOM (x: -24.5..-11, z: -58..-32) -> Illuminated Tactical War Map Table
+    // 2. COMMAND ROOM (x: -24.5..-11, z: -58..-32) -> Illuminated Tactical War Map Table + Strategy Alcove
     const cmdRoom = PALACE_ROOMS[1];
     this.addBox(cmdRoom.interactX, 1.15, cmdRoom.interactZ, 4.8, 1.1, 3.2, darkMarbleMat, physics, 'cc-command-table');
     const mapSurface = new THREE.Mesh(
@@ -875,8 +1049,11 @@ export class CityConquestBuilder {
     );
     mapSurface.position.set(cmdRoom.interactX, 1.76, cmdRoom.interactZ);
     this.root.add(mapSurface);
+    for (const wz of [cmdRoom.interactZ - 7.5, cmdRoom.interactZ + 7.5]) {
+      this.addBox(-23.2, 2.2, wz, 0.9, 3.4, 1.8, woodMat, physics, 'cc-command-scroll-rack');
+    }
 
-    // 3. ROYAL TREASURY (x: 11..24.5, z: -58..-32) -> Gold Chests & Resource Vault
+    // 3. ROYAL TREASURY (x: 11..24.5, z: -58..-32) -> Gold Chests, Bullion & Resource Vault
     const trRoom = PALACE_ROOMS[2];
     for (const [cx, cz] of [
       [trRoom.interactX - 2.2, trRoom.interactZ - 2.0],
@@ -885,18 +1062,33 @@ export class CityConquestBuilder {
     ]) {
       this.addBox(cx, 1.05, cz, 1.8, 0.9, 1.2, goldMat, physics, 'cc-treasury-chest');
     }
+    this.addBox(22.6, 1.4, -54, 2.0, 1.8, 2.6, goldMat, physics, 'cc-treasury-vault');
+    this.addBox(22.6, 1.1, -36, 1.8, 1.2, 2.0, goldMat, physics, 'cc-treasury-vault2');
 
-    // 4. ROYAL CHAMBERS (west/south alcove inside Great Hall at x: -6.5, z: -34) -> Royal Canopy Bed
+    // 4. ROYAL CHAMBERS (west/south alcove inside Great Hall at x: -6.5, z: -34) -> Canopy Royal Bed & Wardrobe
     const chRoom = PALACE_ROOMS[3];
     this.addBox(chRoom.interactX, 1.0, chRoom.interactZ, 3.2, 0.8, 4.2, woodMat, physics, 'cc-royal-bed');
     const bedSheet = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.8, 0.25, 3.6)), carpetMat);
     bedSheet.position.set(chRoom.interactX, 1.48, chRoom.interactZ + 0.1);
     this.root.add(bedSheet);
+    for (const bx of [-1.45, 1.45]) {
+      for (const bz of [-1.85, 1.85]) {
+        const post = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 3.0, 8)), goldMat);
+        post.position.set(chRoom.interactX + bx, 2.6, chRoom.interactZ + bz);
+        this.root.add(post);
+      }
+    }
+    const canopyTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.2, 0.24, 4.0)), carpetMat);
+    canopyTop.position.set(chRoom.interactX, 4.1, chRoom.interactZ);
+    this.root.add(canopyTop);
+    this.addBox(-8.9, 1.8, -28.5, 1.2, 2.6, 2.4, woodMat, physics, 'cc-chamber-wardrobe');
 
     // Palace & Gatehouse Banners (change color on Conquest!)
     const bannerSpots: Array<{ x: number; y: number; z: number; rotY?: number }> = [
       { x: -8.5, y: 6.2, z: -24.5 },
       { x: 8.5, y: 6.2, z: -24.5 },
+      { x: -19.0, y: 6.2, z: -24.5 },
+      { x: 19.0, y: 6.2, z: -24.5 },
       { x: -9.0, y: 6.0, z: -55 },
       { x: 9.0, y: 6.0, z: -55 },
       { x: -8.2, y: 6.4, z: 74.1 },
@@ -953,6 +1145,151 @@ export class CityConquestBuilder {
     this.lv3Group.add(imperialHalo);
     this.lv3Group.visible = false;
     this.root.add(this.lv3Group);
+  }
+
+  private buildLivingKingdomDetails(physics: CollisionWorld): void {
+    const woodMat = this.sharedMats.woodDark;
+    const stoneMat = this.sharedMats.limestoneTrim;
+    const ablaqMat = this.sharedMats.ablaq;
+    const goldMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.72, roughness: 0.3 }),
+    );
+    const clothMats = [
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.75 })),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 })),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 })),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.75 })),
+    ];
+    const crateMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 }),
+    );
+    const leafMat = this.sharedMats.foliageCypress;
+
+    const addMarketStall = (x: number, z: number, rotY: number, colorIdx: number, tag: string) => {
+      const grp = new THREE.Group();
+      grp.position.set(x, 0, z);
+      grp.rotation.y = rotY;
+
+      const counter = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.2, 0.92, 1.35)), woodMat);
+      counter.position.set(0, 0.46, 0);
+      counter.castShadow = true;
+      counter.receiveShadow = true;
+      grp.add(counter);
+
+      for (const px of [-1.42, 1.42]) {
+        const post = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.08, 0.09, 2.75, 6)), woodMat);
+        post.position.set(px, 1.38, -0.52);
+        grp.add(post);
+      }
+
+      const canopy = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(3.6, 0.16, 2.2)),
+        clothMats[colorIdx % clothMats.length],
+      );
+      canopy.position.set(0, 2.65, 0.1);
+      canopy.rotation.x = 0.18;
+      canopy.castShadow = true;
+      grp.add(canopy);
+
+      // Displayed wares (crates, spice bowls, lanterns)
+      const crateL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.65, 0.48, 0.55)), crateMat);
+      crateL.position.set(-0.85, 1.15, 0.08);
+      const jarR = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.24, 0.18, 0.56, 8)), goldMat);
+      jarR.position.set(0.82, 1.2, 0.05);
+      const stallLamp = new THREE.Mesh(
+        this.trackGeo(new THREE.OctahedronGeometry(0.2, 0)),
+        this.sharedMats.lanternGlow,
+      );
+      stallLamp.position.set(0, 2.38, 0.85);
+      grp.add(crateL, jarR, stallLamp);
+      this.root.add(grp);
+
+      const { halfW, halfD } = getOrientedFootprint(3.3, 1.45, rotY);
+      const wx = ccWorldX(x);
+      const wz = ccWorldZ(z);
+      physics.addBox({
+        tag,
+        minX: wx - halfW,
+        maxX: wx + halfW,
+        minY: 0,
+        maxY: 2.2,
+        minZ: wz - halfD,
+        maxZ: wz + halfD,
+        kind: 'solid',
+        surface: 'wood',
+      });
+    };
+
+    // 1. Victory Plaza Diagonal Artisan Bazaar Stalls (all strictly inside Plaza r = 14.1 < 18.2!)
+    addMarketStall(-10.0, 20.0, Math.PI * 0.75, 0, 'cc-plaza-stall-nw');
+    addMarketStall(10.0, 20.0, -Math.PI * 0.75, 1, 'cc-plaza-stall-ne');
+    addMarketStall(-10.0, 0.0, Math.PI * 0.25, 2, 'cc-plaza-stall-sw');
+    addMarketStall(10.0, 0.0, -Math.PI * 0.25, 3, 'cc-plaza-stall-se');
+
+    // Plaza Stone Benches & Flower Planters circling the Fountain (r ~ 8.6m, clear of roadways)
+    for (const [bx, bz, rotY] of [
+      [-6.8, 16.2, Math.PI * 0.75],
+      [6.8, 16.2, -Math.PI * 0.75],
+      [-6.8, 3.8, Math.PI * 0.25],
+      [6.8, 3.8, -Math.PI * 0.25],
+    ] as Array<[number, number, number]>) {
+      const bench = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.5, 0.52, 0.85)), stoneMat);
+      bench.position.set(bx, 0.26, bz);
+      bench.rotation.y = rotY;
+      bench.receiveShadow = true;
+      this.root.add(bench);
+    }
+
+    // 2. South Commercial Boulevard Bazaar Strips (strictly inside reserved z = 31..45 shoulders!)
+    for (const [sx, sz, rotY, ci] of [
+      [-55, 31.9, 0, 1],
+      [-39, 31.9, 0, 0],
+      [-21, 31.9, 0, 2],
+      [21, 31.9, 0, 3],
+      [39, 31.9, 0, 1],
+      [55, 31.9, 0, 0],
+      [-39, 44.1, Math.PI, 3],
+      [-21, 44.1, Math.PI, 0],
+      [21, 44.1, Math.PI, 2],
+      [39, 44.1, Math.PI, 1],
+    ] as Array<[number, number, number, number]>) {
+      addMarketStall(sx, sz, rotY, ci, `cc-market-stall-${sx}-${sz}`);
+    }
+
+    // 3. Cross-Avenue Promenade Kiosks & Flower Planters (strictly inside reserved z = 3..17 shoulders!)
+    for (const [kx, kz, rotY, ci] of [
+      [-36, 3.9, 0, 2],
+      [36, 3.9, 0, 1],
+      [-54, 16.1, Math.PI, 0],
+      [54, 16.1, Math.PI, 3],
+    ] as Array<[number, number, number, number]>) {
+      addMarketStall(kx, kz, rotY, ci, `cc-promenade-stall-${kx}-${kz}`);
+    }
+
+    // 4. Main Avenue Guard Sentry Posts, Street Wells & Merchant Carts (inside reserved x = -11.5..11.5 shoulders!)
+    for (const side of [-1, 1] as const) {
+      // Guardhouse Sentry Kiosks near Main Gate
+      this.addBox(side * 9.5, 1.65, 62.5, 2.2, 3.3, 2.2, ablaqMat, physics, `cc-gate-sentry-${side}`);
+      const sentryRoof = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(1.75, 1.35, 4)), clothMats[0]);
+      sentryRoof.position.set(side * 9.5, 3.85, 62.5);
+      sentryRoof.rotation.y = Math.PI * 0.25;
+      this.root.add(sentryRoof);
+
+      // Royal Street Stone Wells along Central Avenue
+      const wellRim = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.05, 1.15, 0.9, 12)), stoneMat);
+      wellRim.position.set(side * 9.4, 0.45, 29);
+      wellRim.castShadow = true;
+      this.root.add(wellRim);
+      const wellCap = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(1.3, 1.1, 6)), clothMats[2]);
+      wellCap.position.set(side * 9.4, 2.45, 29);
+      this.root.add(wellCap);
+
+      // Decorative Garden Planters bordering Royal Steps approach
+      this.addBox(side * 9.6, 0.45, -14, 1.8, 0.9, 1.8, stoneMat);
+      const bush = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.95, 2.2, 7)), leafMat);
+      bush.position.set(side * 9.6, 1.85, -14);
+      this.root.add(bush);
+    }
   }
 
   private buildInstancedProps(): void {
@@ -1280,6 +1617,13 @@ export class CityConquestBuilder {
       }
     }
     addPart(18.0, 0.9, 5.4, 0, 10.4, 72, accentMat);
+
+    batchStaticGroupMeshes(this.wallUpgradeGroup, {
+      cellSize: 48,
+      trackGeo: trackG,
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
   }
 
   public syncPurchasedBuildings(
@@ -1462,6 +1806,10 @@ export class CityConquestBuilder {
         dome.position.y = spec.height + 2.55;
         group.add(markInteractive(dome));
       }
+      for (let i = 0; i < group.children.length; i++) {
+        group.children[i].matrixAutoUpdate = false;
+        group.children[i].updateMatrix();
+      }
       return group;
     }
 
@@ -1569,6 +1917,10 @@ export class CityConquestBuilder {
       }
     }
 
+    for (let i = 0; i < group.children.length; i++) {
+      group.children[i].matrixAutoUpdate = false;
+      group.children[i].updateMatrix();
+    }
     return group;
   }
 

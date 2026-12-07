@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, Home, Lock, MapPin, Navigation, Store, X } from 'lucide-react';
+import { Crown, Home, Lock, MapPin, Navigation, Shield, Store, X } from 'lucide-react';
 import { HouseId, HudSnapshot, LandmarkInfo } from '../types/game';
 import { BUILDING_MAP_MARKERS, BuildingMapMarker } from '../world/buildings';
 import { DISTRICTS, LANDMARKS } from '../world/cityData';
@@ -13,6 +13,7 @@ interface CityMapModalProps {
   onTeleportHouse?: (houseId: HouseId) => void;
   onEnterCityConquest?: () => void;
   onExitCityConquest?: () => void;
+  onOpenMilitaryBase?: () => void;
   onClose: () => void;
 }
 
@@ -23,6 +24,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
   onTeleportHouse,
   onEnterCityConquest,
   onExitCityConquest,
+  onOpenMilitaryBase,
   onClose,
 }) => {
   const toSvgX = (val: number) => val + 90;
@@ -90,6 +92,50 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
               <rect x={toSvgX(-1.6)} y={toSvgY(69)} width={3.2} height={56} fill="#991b1b" fillOpacity={0.9} />
               <line x1={toSvgX(-7)} y1={toSvgY(69)} x2={toSvgX(-7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
               <line x1={toSvgX(7)} y1={toSvgY(69)} x2={toSvgX(7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
+
+              {/* Military Base Access Road & Fortified Compound (x: 18..66, z: 72..114) */}
+              <rect x={toSvgX(7)} y={toSvgY(88)} width={11} height={8} fill="#4b5563" />
+              <rect
+                x={toSvgX(18)}
+                y={toSvgY(72)}
+                width={48}
+                height={42}
+                rx={2}
+                fill="#0b1b26"
+                fillOpacity={0.92}
+                stroke={hud.militaryBase?.alarmActive ? '#ef4444' : '#38bdf8'}
+                strokeWidth={1.6}
+              />
+              {/* Integrated HQ/Command Building & Silos */}
+              <rect x={toSvgX(52)} y={toSvgY(76)} width={12} height={24} fill="#1e293b" stroke="#38bdf8" strokeWidth={0.6} />
+              <circle cx={toSvgX(30)} cy={toSvgY(108)} r={2.2} fill="#f97316" />
+              <circle cx={toSvgX(36)} cy={toSvgY(108)} r={2.2} fill="#f97316" />
+              <circle cx={toSvgX(42)} cy={toSvgY(108)} r={2.2} fill="#f97316" />
+              {[
+                { x: 18, z: 72 },
+                { x: 66, z: 72 },
+                { x: 18, z: 114 },
+                { x: 66, z: 114 },
+              ].map((mt, idx) => (
+                <rect
+                  key={`mil-tower-${idx}`}
+                  x={toSvgX(mt.x) - 2}
+                  y={toSvgY(mt.z) - 2}
+                  width={4}
+                  height={4}
+                  fill="#38bdf8"
+                />
+              ))}
+              <text
+                x={toSvgX(42)}
+                y={toSvgY(91)}
+                textAnchor="middle"
+                fontSize="4.8"
+                fill="#bae6fd"
+                fontWeight="800"
+              >
+                القاعدة العسكرية
+              </text>
 
               {/* CITY CONQUEST Neighboring Walled Kingdom (x: -74..74, z: 124..268) */}
               <rect
@@ -398,6 +444,42 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 max-h-[38vh] md:max-h-[540px]">
+            {onOpenMilitaryBase && (
+              <button
+                type="button"
+                onClick={() => {
+                  const baseLm = LANDMARKS.find((l) => l.id === 'military-base-hq');
+                  if (baseLm) onTeleport(baseLm);
+                }}
+                className="text-right p-3 rounded-lg border transition-colors cursor-pointer flex items-center justify-between gap-2 mb-1 bg-gradient-to-l from-[#0a2334] to-[#0b1320] hover:from-[#0f3147] hover:to-[#111e33] border-[#38bdf8]/65"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Shield className="w-4 h-4 text-[#38bdf8] shrink-0" />
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs font-extrabold text-[#e0f2fe] truncate">
+                      الانتقال السريع إلى القاعدة العسكرية
+                    </span>
+                    <span className="text-[10px] text-[#7dd3fc]/85 truncate">
+                      مملوكة للاعب · غرفة القيادة · جنود ({hud.militaryBase?.aliveSoldiersCount ?? 0}) · قذائف
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenMilitaryBase();
+                    }}
+                    className="px-2 py-0.5 rounded bg-[#0ea5e9] text-[#04101d] text-[10px] font-extrabold cursor-pointer"
+                  >
+                    القيادة
+                  </button>
+                  <Navigation className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+                </div>
+              </button>
+            )}
+
             {(onEnterCityConquest || onExitCityConquest) && (
               <button
                 type="button"

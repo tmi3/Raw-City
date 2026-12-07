@@ -86,6 +86,8 @@ export class CityConquestSystem {
   private inCity = false;
   private economyAccumSec = 0;
   private repopulationAccumSec = 0;
+  private cachedOutsideHudKey = '';
+  private cachedOutsideHudSnapshot: CityConquestHudSnapshot | null = null;
 
   private editorState: InternalEditorState = {
     active: false,
@@ -121,6 +123,10 @@ export class CityConquestSystem {
 
   public isInsideCity(): boolean {
     return this.inCity;
+  }
+
+  public getWallTier(): CityConquestWallTier {
+    return this.state.wallTier;
   }
 
   public isEditorActive(): boolean {
@@ -284,7 +290,10 @@ export class CityConquestSystem {
   }
 
   public update(delta: number, elapsed: number, cb: CityConquestSystemCallbacks): void {
-    this.builder.updateVisuals(elapsed);
+    const nearCityGate = this.inCity || (this.root.visible && cb.playerPos.z > 32);
+    if (nearCityGate) {
+      this.builder.updateVisuals(elapsed);
+    }
 
     if (this.state.conquered) {
       this.economyAccumSec += delta;
@@ -314,7 +323,7 @@ export class CityConquestSystem {
     }
 
     if (!this.inCity) {
-      if (this.root.visible) {
+      if (nearCityGate) {
         this.actors.stepGarrisonIdle(elapsed);
       }
       return;
@@ -325,6 +334,7 @@ export class CityConquestSystem {
       playerPos: cb.playerPos,
       conquered: this.state.conquered,
       palaceLevel: this.state.palaceLevel,
+      wallTier: this.state.wallTier,
       armyFormation: this.state.armyFormation,
       armyOrder: this.state.armyOrder,
       customTarget: this.state.customTarget,
@@ -574,9 +584,12 @@ export class CityConquestSystem {
     this.state.palaceLevel = nextLevel;
     this.builder.setPalaceLevel(nextLevel);
 
+    const prevLevel = Math.max(1, this.state.palaceLevel - 1) as 1 | 2;
+    const prevBoost = 1 + PALACE_UPGRADE_TIERS[prevLevel].armyBonusHpPct / 100;
     const hpBoost = 1 + spec.armyBonusHpPct / 100;
     for (const s of this.actors.soldiers) {
-      const baseMax = s.state.role === 'elite' ? 3200 : s.state.role === 'knight' ? 2200 : s.state.role === 'soldier' ? 1650 : 1400;
+      const rankFloor = s.rank === 'SSS' ? 22_000 : s.rank === 'SS' ? 9_800 : 4_200;
+      const baseMax = Math.max(rankFloor, Math.round(s.state.maxHp / prevBoost));
       s.state.maxHp = Math.round(baseMax * hpBoost);
       s.state.hp = s.state.maxHp;
       s.rig.root.visible = true;
@@ -1048,6 +1061,16 @@ export class CityConquestSystem {
     playerPos: THREE.Vector3,
     ownedShadows: ShadowCompanion[],
   ): CityConquestHudSnapshot {
+    if (!this.inCity) {
+      const outsideKey = `${this.state.conquered ? 1 : 0}|${this.state.palaceLevel}|${this.state.wallTier}|${Math.round(this.state.treasuryGold)}|${Math.round(this.state.wood)}|${Math.round(this.state.stone)}|${this.state.citizenPopulation}|${Math.round(this.actors.king.hp)}|${this.state.purchasedBuildings.length}|${this.state.shadowAssignments.length}`;
+      if (this.cachedOutsideHudSnapshot && this.cachedOutsideHudKey === outsideKey) {
+        return this.cachedOutsideHudSnapshot;
+      }
+      this.cachedOutsideHudKey = outsideKey;
+    } else {
+      this.cachedOutsideHudSnapshot = null;
+    }
+
     const eco = this.getEconomyBreakdown();
     const localPlayer = this.inCity ? worldToLocalCc(playerPos.x, playerPos.z) : { x: 0, z: 60 };
 
@@ -1078,36 +1101,48 @@ export class CityConquestSystem {
       });
     }
 
+    let sCount = 0;
+    let ssCount = 0;
+    let sssCount = 0;
+    let armyAlive = 0;
     for (const s of this.actors.soldiers) {
       if (s.state.hp <= 0) continue;
-      const ls = worldToLocalCc(s.position.x, s.position.z);
-      markers.push({
-        id: s.state.id,
-        labelAr: s.state.nameAr,
-        kind: 'army',
-        roleOrRank: s.state.role,
-        station: s.state.station,
-        x: ls.x,
-        z: ls.z,
-        hp: s.state.hp,
-        maxHp: s.state.maxHp,
-      });
+      armyAlive++;
+      if (s.rank === 'SSS') sssCount++;
+      else if (s.rank === 'SS') ssCount++;
+      else sCount++;
+      if (this.inCity) {
+        const ls = worldToLocalCc(s.position.x, s.position.z);
+        markers.push({
+          id: s.state.id,
+          labelAr: `${s.state.nameAr} [${s.rank}]`,
+          kind: 'army',
+          roleOrRank: `${s.rank} · ${s.unitKind}`,
+          station: s.state.station,
+          x: ls.x,
+          z: ls.z,
+          hp: s.state.hp,
+          maxHp: s.state.maxHp,
+        });
+      }
     }
 
     let bossShadowsCount = 0;
     for (const sh of this.actors.stationedShadows) {
-      const lsh = worldToLocalCc(sh.position.x, sh.position.z);
       if (sh.shadow.isBossShadow) bossShadowsCount++;
-      markers.push({
-        id: sh.shadow.id,
-        labelAr: sh.shadow.nameAr,
-        kind: sh.shadow.isBossShadow ? 'boss_shadow' : 'shadow',
-        roleOrRank: sh.shadow.rank,
-        station: sh.assignment.station,
-        x: lsh.x,
-        z: lsh.z,
-        isBossShadow: sh.shadow.isBossShadow,
-      });
+      if (this.inCity) {
+        const lsh = worldToLocalCc(sh.position.x, sh.position.z);
+        markers.push({
+          id: sh.shadow.id,
+          labelAr: sh.shadow.nameAr,
+          kind: sh.shadow.isBossShadow ? 'boss_shadow' : 'shadow',
+          roleOrRank: sh.shadow.rank,
+          station: sh.assignment.station,
+          x: lsh.x,
+          z: lsh.z,
+          isBossShadow: sh.shadow.isBossShadow,
+        });
+      }
     }
 
     if (this.actors.stationedShadows.length === 0 && this.state.shadowAssignments.length > 0) {
@@ -1116,14 +1151,13 @@ export class CityConquestSystem {
       ).length;
     }
 
-    const armyAlive = this.actors.soldiers.filter((s) => s.state.hp > 0).length;
     const selectedBuilding = this.editorState.selectedBuildingId
       ? this.state.purchasedBuildings.find((b) => b.id === this.editorState.selectedBuildingId)
       : undefined;
 
     const wallSpec = WALL_TIER_SPECS[this.state.wallTier] ?? WALL_TIER_SPECS.none;
 
-    return {
+    const snapshot: CityConquestHudSnapshot = {
       inCityConquest: this.inCity,
       conquered: this.state.conquered,
       rulerTitleAr: this.state.conquered ? 'أنت الملك الحاكم لـ CITY CONQUEST' : 'الملك أوريليوس الأول (مُحتل)',
@@ -1170,16 +1204,22 @@ export class CityConquestSystem {
       },
       armyAlive,
       armyTotal: this.actors.soldiers.length,
+      armyRankCounts: { S: sCount, SS: ssCount, SSS: sssCount },
+      tacticalStanceAr: this.actors.tacticalStanceAr,
       armyFormation: this.state.armyFormation,
       armyOrder: this.state.armyOrder,
       customTarget: this.state.customTarget,
       assignedShadowsCount: this.state.shadowAssignments.length,
       bossShadowsAssignedCount: bossShadowsCount,
-      armyUnits: this.actors.soldiers.map((s) => ({ ...s.state })),
+      armyUnits: this.inCity ? this.actors.soldiers.map((s) => ({ ...s.state })) : [],
       shadowAssignments: this.state.shadowAssignments.map((sa) => ({ ...sa })),
       mapMarkers: markers,
       currentRoomAr: this.getCurrentRoomNameAr(playerPos),
     };
+    if (!this.inCity) {
+      this.cachedOutsideHudSnapshot = snapshot;
+    }
+    return snapshot;
   }
 
   public getPortalWorldPos(): { x: number; y: number; z: number } {

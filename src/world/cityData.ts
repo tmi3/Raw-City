@@ -67,6 +67,17 @@ export const DISTRICTS: DistrictZone[] = [
     maxZ: -15,
     accentColor: '#8db2c4',
   },
+  {
+    id: 'military-base',
+    name: 'القاعدة العسكرية — RAW CITY',
+    arabicName: 'القاعدة العسكرية — RAW CITY',
+    subtitle: 'مجمع القيادة والصواريخ والتجنيد الدفاعي',
+    minX: 18,
+    maxX: 66,
+    minZ: 72,
+    maxZ: 114,
+    accentColor: '#38bdf8',
+  },
 ];
 
 export const CENTRAL_GATE_SANCTUARY_POS = { x: 0, y: 12.2, z: -10 } as const;
@@ -179,6 +190,15 @@ export const LANDMARKS: LandmarkInfo[] = [
     description: 'بوابة سرية متوهجة تقود إلى ممر وعرين تحت الأرض في RAW CITY حيث ينقضّ الزعيم راغنا (50,000,000 HP).',
     position: { x: -64, y: 0, z: 35 },
     radius: 11,
+  },
+  {
+    id: 'military-base-hq',
+    name: 'القاعدة العسكرية — RAW CITY',
+    arabicName: 'القاعدة العسكرية',
+    districtId: 'military-base',
+    description: 'قاعدة عسكرية مملوكة للاعب محاطة بأسوار وأبراج مراقبة وتضم غرفة القيادة المدمجة وساحة التدريب ومستودع القذائف والآليات.',
+    position: { x: 13.5, y: 0.1, z: 92 },
+    radius: 18,
   },
 ];
 

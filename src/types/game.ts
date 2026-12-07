@@ -490,6 +490,11 @@ export interface KingdomDefenseHudSnapshot {
   interceptedProjectilesCount: number;
   enemiesEliminatedCount: number;
   activePerimeterThreatCount: number;
+  wallTier?: CityConquestWallTier;
+  wallDefenseRating?: number;
+  wallShieldHp?: number;
+  wallShieldMaxHp?: number;
+  towerTurretsActive?: number;
   surveillance: SurveillanceAlertSnapshot;
 }
 
@@ -551,6 +556,7 @@ export interface SaveData {
   masterGateGuardShadowIds?: [string | null, string | null];
   cityConquest?: CityConquestSaveState;
   rawCityLife?: RawCityLifeSaveState;
+  militaryBase?: MilitaryBaseSaveState;
   settings?: GameSettings;
   saveRevision?: number;
   playerId?: string;
@@ -609,10 +615,23 @@ export interface CityConquestPurchasedBuilding {
   builtAt: number;
 }
 
+export type CityConquestUnitRank = 'S' | 'SS' | 'SSS';
+export type CityConquestUnitKind =
+  | 'soldier'
+  | 'knight'
+  | 'archer'
+  | 'elite'
+  | 'champion'
+  | 'beast'
+  | 'golem'
+  | 'colossus';
+
 export interface CityConquestArmyUnitState {
   id: string;
   nameAr: string;
   role: CityConquestArmyRole;
+  rank?: CityConquestUnitRank;
+  unitKind?: CityConquestUnitKind;
   station: CityConquestStationId;
   x: number;
   z: number;
@@ -712,6 +731,8 @@ export interface CityConquestHudSnapshot {
   editor: CityConquestEditorSnapshot;
   armyAlive: number;
   armyTotal: number;
+  armyRankCounts?: { S: number; SS: number; SSS: number };
+  tacticalStanceAr?: string | null;
   armyFormation: CityConquestFormation;
   armyOrder: CityConquestArmyOrder;
   customTarget: { x: number; z: number } | null;
@@ -874,6 +895,244 @@ export interface RawCityLifeSaveState {
   shops: RawCityShopEconomyState[];
   ledger: RawCityLedgerEntry[];
 }
+
+export type MilitaryRank =
+  | 'recruit'
+  | 'corporal'
+  | 'sergeant'
+  | 'lieutenant'
+  | 'captain'
+  | 'major'
+  | 'colonel'
+  | 'general';
+
+export type MilitaryPostId =
+  | 'gate'
+  | 'watchtower_nw'
+  | 'watchtower_ne'
+  | 'watchtower_sw'
+  | 'watchtower_se'
+  | 'training_yard'
+  | 'command_hq'
+  | 'patrol'
+  | 'armory';
+
+export type MilitaryWeaponId = 'carbine-mk1' | 'pulse-rifle' | 'heavy-railgun' | 'plasma-lance';
+export type MilitaryGearId = 'kevlar-vest' | 'tactical-rig' | 'titan-exo';
+export type MilitaryMissileId =
+  | 'viper-tac'
+  | 'bunker-buster'
+  | 'iron-interceptor'
+  | 'plasma-swarm'
+  | 'astral-orbital';
+export type MilitaryDefenseSystemId = 'auto-turret-mk1' | 'sam-interceptor' | 'aegis-shield-grid';
+
+export type MilitaryBuildingId =
+  | 'base-hq-barracks'
+  | 'base-armory-silos'
+  | 'base-perimeter-walls'
+  | 'base-watchtowers'
+  | 'city-al-yasmin'
+  | 'city-souq-harir'
+  | 'city-citadel'
+  | 'city-jalaa';
+
+export type MilitaryTargetRegionId =
+  | 'frontier-raiders'
+  | 'crimson-outpost'
+  | 'obsidian-fortress'
+  | 'shadow-citadel'
+  | 'city-conquest-bastion';
+
+export interface MilitaryWeaponSpec {
+  id: MilitaryWeaponId;
+  nameAr: string;
+  descriptionAr: string;
+  price: number;
+  attackBonus: number;
+  range: number;
+  fireRateSec: number;
+  accentHex: number;
+}
+
+export interface MilitaryGearSpec {
+  id: MilitaryGearId;
+  nameAr: string;
+  descriptionAr: string;
+  price: number;
+  hpBonus: number;
+  defenseBonus: number;
+  accentHex: number;
+}
+
+export interface MilitaryMissileSpec {
+  id: MilitaryMissileId;
+  nameAr: string;
+  descriptionAr: string;
+  category: 'offensive' | 'interceptor' | 'orbital';
+  price: number;
+  damage: number;
+  blastRadius: number;
+  warheads: number;
+  accentHex: number;
+  flightDurationSec: number;
+}
+
+export interface MilitaryDefenseSystemSpec {
+  id: MilitaryDefenseSystemId;
+  nameAr: string;
+  descriptionAr: string;
+  price: number;
+  maxCharges: number;
+  firepower: number;
+  accentHex: number;
+}
+
+export interface MilitaryDepotInventory {
+  weapons: Record<MilitaryWeaponId, number>;
+  gear: Record<MilitaryGearId, number>;
+  missiles: Record<MilitaryMissileId, number>;
+  defenses: Record<MilitaryDefenseSystemId, number>;
+}
+
+export interface MilitarySoldierState {
+  id: string;
+  recruitedCitizenId: string;
+  nameAr: string;
+  originDistrictAr: string;
+  level: number;
+  xp: number;
+  rank: MilitaryRank;
+  hp: number;
+  maxHp: number;
+  weaponId: MilitaryWeaponId;
+  gearId: MilitaryGearId;
+  post: MilitaryPostId;
+  kills: number;
+  missionsCount: number;
+  enlistedAtMs: number;
+  lastTrainedAtMs: number;
+  alive: boolean;
+}
+
+export interface MilitaryShadowAssignment {
+  shadowId: string;
+  post: MilitaryPostId;
+  x: number;
+  z: number;
+}
+
+export interface MilitaryBuildingHealthState {
+  id: MilitaryBuildingId;
+  nameAr: string;
+  zone: 'base' | 'city';
+  hp: number;
+  maxHp: number;
+  collapsed: boolean;
+  x: number;
+  z: number;
+  repairCostPer100Hp: number;
+}
+
+export interface MilitaryTargetRegionState {
+  id: MilitaryTargetRegionId;
+  nameAr: string;
+  subtitleAr: string;
+  distanceKm: number;
+  hp: number;
+  maxHp: number;
+  threatLevel: 'low' | 'medium' | 'high' | 'critical';
+  threatRating: number;
+  mapX: number;
+  mapY: number;
+  worldDirX: number;
+  worldDirZ: number;
+  strikesReceived: number;
+  counterAttackCooldownSec: number;
+  neutralizedUntilMs: number;
+}
+
+export type MilitaryLogCategory =
+  | 'recruit'
+  | 'rank'
+  | 'shop'
+  | 'equip'
+  | 'casualty'
+  | 'missile_launch'
+  | 'defense_intercept'
+  | 'building_damage'
+  | 'alarm'
+  | 'shadow'
+  | 'repair';
+
+export interface MilitaryEventLogEntry {
+  id: string;
+  seq: number;
+  timestampMs: number;
+  clockLabel: string;
+  category: MilitaryLogCategory;
+  titleAr: string;
+  detailAr: string;
+}
+
+export interface MilitaryBaseSaveState {
+  baseLevel: number;
+  gateLocked: boolean;
+  autoDefenseEnabled: boolean;
+  autoInterceptMissiles: boolean;
+  trainingDrillLevel: number;
+  alarmActive: boolean;
+  alarmReasonAr: string | null;
+  alarmExpiresAtMs: number;
+  evacuationActive: boolean;
+  lastSimulationAtMs: number;
+  totalSpentCoins: number;
+  totalMissilesFired: number;
+  totalEnemiesNeutralized: number;
+  totalSoldiersLost: number;
+  totalGearLostValue: number;
+  depot: MilitaryDepotInventory;
+  soldiers: MilitarySoldierState[];
+  shadowAssignments: MilitaryShadowAssignment[];
+  buildings: MilitaryBuildingHealthState[];
+  targets: MilitaryTargetRegionState[];
+  selectedTargetId: MilitaryTargetRegionId;
+  selectedMissileId: MilitaryMissileId;
+  eventSeq: number;
+  logs: MilitaryEventLogEntry[];
+}
+
+export interface MilitaryBaseHudSnapshot {
+  insideBase: boolean;
+  insideCommandRoom: boolean;
+  baseLevel: number;
+  gateLocked: boolean;
+  autoDefenseEnabled: boolean;
+  autoInterceptMissiles: boolean;
+  trainingDrillLevel: number;
+  alarmActive: boolean;
+  alarmReasonAr: string | null;
+  evacuationActive: boolean;
+  activeMissilesInFlight: number;
+  aliveSoldiersCount: number;
+  totalSoldiersCount: number;
+  assignedShadowsCount: number;
+  totalForcePower: number;
+  totalSpentCoins: number;
+  totalMissilesFired: number;
+  totalEnemiesNeutralized: number;
+  totalSoldiersLost: number;
+  totalGearLostValue: number;
+  depot: MilitaryDepotInventory;
+  soldiers: MilitarySoldierState[];
+  shadowAssignments: MilitaryShadowAssignment[];
+  buildings: MilitaryBuildingHealthState[];
+  targets: MilitaryTargetRegionState[];
+  selectedTargetId: MilitaryTargetRegionId;
+  selectedMissileId: MilitaryMissileId;
+  logs: MilitaryEventLogEntry[];
+}
+
 
 export interface RawCityLifeHudSnapshot {
   cityDay: number;
@@ -1077,6 +1336,10 @@ export type BuildingInteractionKind =
   | 'city_conquest_royal_bed'
   | 'city_conquest_admin_shop'
   | 'city_management_office'
+  | 'military_command_room'
+  | 'military_armory_shop'
+  | 'military_training_yard'
+  | 'military_base_gate'
   | 'ragna_arena_enter'
   | 'ragna_arena_exit';
 
@@ -1338,4 +1601,6 @@ export interface HudSnapshot {
   cityConquest?: CityConquestHudSnapshot | null;
   cityConquestBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   rawCityLife?: RawCityLifeHudSnapshot | null;
+  militaryBase?: MilitaryBaseHudSnapshot | null;
+  militaryBaseBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
 }

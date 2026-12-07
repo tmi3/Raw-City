@@ -20,6 +20,7 @@ import {
   Mountain,
   PackageOpen,
   Pause,
+  Radio,
   Save,
   Settings,
   Shield,
@@ -85,6 +86,7 @@ interface GameHUDProps {
   onExitCityConquest?: () => void;
   onOpenCityConquestCommand?: () => void;
   onOpenCityConquestEconomy?: () => void;
+  onOpenMilitaryBase?: (tab?: 'command' | 'soldiers' | 'shadows' | 'shop' | 'buildings' | 'logs') => void;
 }
 
 const GameHUDInner: React.FC<GameHUDProps> = ({
@@ -123,6 +125,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onExitCityConquest,
   onOpenCityConquestCommand,
   onOpenCityConquestEconomy,
+  onOpenMilitaryBase,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -367,6 +370,39 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </span>
                 <span className="text-[10px] font-mono-tabular text-[#fef08a] whitespace-nowrap">
                   {hud.cityConquestBeaconScreen.distance}م
+                </span>
+              </div>
+            )}
+
+          {!hud.insideBuildingName &&
+            !hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
+            !hud.inCityConquest &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.militaryBaseBeaconScreen && (
+              <div
+                data-testid="military-base-beacon-marker"
+                style={{
+                  left: `${hud.militaryBaseBeaconScreen.x}px`,
+                  top: `${hud.militaryBaseBeaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_18px_rgba(56,189,248,0.45)] ${
+                  hud.militaryBaseBeaconScreen.onScreen
+                    ? 'bg-[#081726]/92 border-[#38bdf8]/85 text-[#e0f2fe]'
+                    : 'bg-[#081726]/86 border-[#0284c7]/65 text-[#bae6fd] opacity-90'
+                }`}
+              >
+                <Shield className="w-3 h-3 text-[#38bdf8] shrink-0" />
+                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                  القاعدة العسكرية
+                </span>
+                <span className="text-[10px] font-mono-tabular text-[#7dd3fc] whitespace-nowrap">
+                  {hud.militaryBaseBeaconScreen.distance}م
                 </span>
               </div>
             )}
@@ -750,6 +786,36 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   <kbd className="text-[9px] font-mono-tabular opacity-75">N</kbd>
                 </button>
               )}
+
+              {/* Military Base Command Room Shortcut & Alarm Indicator */}
+              {!hud.inBossArena &&
+                !hud.inSecondBossWorld &&
+                !hud.inRandomGateWorld &&
+                !hud.inAstralDimension &&
+                !hud.inRagnaArena &&
+                !hud.inCityConquest &&
+                hud.militaryBase &&
+                onOpenMilitaryBase && (
+                  <button
+                    type="button"
+                    data-testid="military-base-hud-chip"
+                    onClick={() => onOpenMilitaryBase('command')}
+                    className={`pointer-events-auto self-start flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer ${
+                      hud.militaryBase.alarmActive
+                        ? 'bg-[#3b0d14]/92 hover:bg-[#52121d] border-[#ef4444]/80 text-[#fecaca] animate-pulse'
+                        : hud.militaryBase.insideBase
+                          ? 'bg-[#092438]/92 hover:bg-[#0e3654] border-[#38bdf8]/80 text-[#e0f2fe]'
+                          : 'bg-[#0b1523]/85 hover:bg-[#132338] border-[#38bdf8]/45 text-[#bae6fd]'
+                    }`}
+                  >
+                    <Radio className="w-3 h-3 text-[#38bdf8] shrink-0" />
+                    <span>
+                      {hud.militaryBase.alarmActive
+                        ? 'إنذار عسكري · غرفة القيادة'
+                        : `القاعدة العسكرية · ${hud.militaryBase.aliveSoldiersCount} جندي`}
+                    </span>
+                  </button>
+                )}
 
               {/* RAW CITY Autonomous Life Clock, Population & Emergency Strip */}
               {!hud.inBossArena &&
@@ -1207,8 +1273,16 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
                       <span className="px-2 py-0.5 rounded bg-[#1b1309]/88 border border-[#fbbf24]/35 text-[#fde68a] font-bold">
-                        الجيش الملكي: {hud.cityConquest.armyAlive}/{hud.cityConquest.armyTotal}
+                        الجيش: {hud.cityConquest.armyAlive}/{hud.cityConquest.armyTotal}
+                        {hud.cityConquest.armyRankCounts
+                          ? ` (S:${hud.cityConquest.armyRankCounts.S} · SS:${hud.cityConquest.armyRankCounts.SS} · SSS:${hud.cityConquest.armyRankCounts.SSS})`
+                          : ''}
                       </span>
+                      {hud.cityConquest.tacticalStanceAr && (
+                        <span className="px-2 py-0.5 rounded bg-[#1a1026]/88 border border-[#c084fc]/45 text-[#f3e8ff] font-bold">
+                          التكتيك: {hud.cityConquest.tacticalStanceAr}
+                        </span>
+                      )}
                       {king.warningAr && (
                         <span className="px-2.5 py-0.5 rounded bg-[#2c0d0e]/92 border border-[#ef4444]/70 text-[#fecaca] font-extrabold">
                           {king.warningAr}
@@ -1248,13 +1322,18 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
 
                 {hud.kingdomWar.phase === 'attack_active' && (
                   <div className="px-3 py-1.5 rounded-lg bg-[#140e12]/90 border border-[#ef4444]/55 flex flex-col gap-1.5 min-w-[260px] sm:min-w-[380px] shadow-lg">
-                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold flex-wrap">
                       <span className="text-[#fca5a5]">
                         الموجة {hud.kingdomWar.wave} · الجنود {hud.kingdomWar.monstersAlive}/{hud.kingdomWar.monstersTotal}
                       </span>
                       <span className="font-mono-tabular text-[#86efac]">
                         الحراس {hud.kingdomWar.guardsAlive}/{hud.kingdomWar.guardsTotal}
                       </span>
+                      {hud.kingdomDefense?.wallTier && hud.kingdomDefense.wallTier !== 'none' && (
+                        <span className="font-mono-tabular text-[#7dd3fc]">
+                          درع السور {(hud.kingdomDefense.wallShieldHp ?? 0).toLocaleString('en-US')} · أبراج {hud.kingdomDefense.towerTurretsActive ?? 0}
+                        </span>
+                      )}
                       <span className="font-mono-tabular text-[#fde68a]">
                         المملكة {hud.kingdomWar.kingdomIntegrity}%
                       </span>
@@ -1593,7 +1672,12 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                                             ? 'bg-[#131d2b]/95 hover:bg-[#1a283c] border border-[#38bdf8]/75 text-[#e0f2fe]'
                                             : hud.activePrompt.kind === 'city_management_office'
                                               ? 'bg-[#0d2229]/95 hover:bg-[#13323d] border border-[#38bdf8]/80 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.32)]'
-                                              : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
+                                              : hud.activePrompt.kind === 'military_command_room' ||
+                                                  hud.activePrompt.kind === 'military_armory_shop' ||
+                                                  hud.activePrompt.kind === 'military_training_yard' ||
+                                                  hud.activePrompt.kind === 'military_base_gate'
+                                                ? 'bg-[#0a1d2e]/95 hover:bg-[#0f2d47] border border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.36)]'
+                                                : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
                   }`}
                 >
                   {hud.activePrompt.kind === 'shop' ? (
@@ -1649,6 +1733,13 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <DoorOpen className="w-3.5 h-3.5 text-[#38bdf8]" />
                   ) : hud.activePrompt.kind === 'city_management_office' ? (
                     <Landmark className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  ) : hud.activePrompt.kind === 'military_command_room' ? (
+                    <Radio className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  ) : hud.activePrompt.kind === 'military_armory_shop' ? (
+                    <Store className="w-3.5 h-3.5 text-[#fdba74]" />
+                  ) : hud.activePrompt.kind === 'military_training_yard' ||
+                      hud.activePrompt.kind === 'military_base_gate' ? (
+                    <Shield className="w-3.5 h-3.5 text-[#38bdf8]" />
                   ) : (
                     <DoorOpen className="w-3.5 h-3.5 text-[#d4a359]" />
                   )}

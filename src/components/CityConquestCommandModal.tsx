@@ -477,9 +477,12 @@ export const CityConquestCommandModal: React.FC<CityConquestCommandModalProps> =
 
                     {/* Army Roster */}
                     <div className="bg-[#1b1612] border border-[#f5f0e8]/10 rounded-lg p-3 flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#e2e8f0]">
-                          الوحدات ({conquest.armyAlive} نشطة) — اختر وحدة ثم انقر على الخريطة لنقلها
+                          الوحدات ({conquest.armyAlive} نشطة)
+                          {conquest.armyRankCounts
+                            ? ` · S:${conquest.armyRankCounts.S} · SS:${conquest.armyRankCounts.SS} · SSS:${conquest.armyRankCounts.SSS}`
+                            : ''}
                         </span>
                         <button
                           onClick={() => setSelectedUnitId('ALL')}
@@ -490,23 +493,37 @@ export const CityConquestCommandModal: React.FC<CityConquestCommandModalProps> =
                           كل الجيش
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-32 overflow-y-auto">
-                        {conquest.armyUnits.map((u) => (
-                          <button
-                            key={u.id}
-                            onClick={() => setSelectedUnitId(u.id)}
-                            className={`p-1.5 rounded border text-right text-[11px] cursor-pointer ${
-                              selectedUnitId === u.id
-                                ? 'bg-[#064e3b] border-[#34d399] text-white'
-                                : 'bg-[#13110f] border-[#f5f0e8]/10 text-[#d6cbb9]'
-                            }`}
-                          >
-                            <div className="font-bold truncate">{u.nameAr}</div>
-                            <div className="text-[10px] text-[#94a3b8] font-mono-tabular">
-                              HP {u.hp}/{u.maxHp}
-                            </div>
-                          </button>
-                        ))}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
+                        {conquest.armyUnits.map((u) => {
+                          const r = u.rank ?? 'S';
+                          const rankCls =
+                            r === 'SSS'
+                              ? 'bg-[#701a75] text-[#f5d0fe] border-[#e879f9]/50'
+                              : r === 'SS'
+                                ? 'bg-[#78350f] text-[#fde68a] border-[#f59e0b]/50'
+                                : 'bg-[#0c4a6e] text-[#bae6fd] border-[#38bdf8]/40';
+                          return (
+                            <button
+                              key={u.id}
+                              onClick={() => setSelectedUnitId(u.id)}
+                              className={`p-1.5 rounded border text-right text-[11px] cursor-pointer ${
+                                selectedUnitId === u.id
+                                  ? 'bg-[#064e3b] border-[#34d399] text-white'
+                                  : 'bg-[#13110f] border-[#f5f0e8]/10 text-[#d6cbb9]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-bold truncate">{u.nameAr}</span>
+                                <span className={`px-1 rounded text-[9px] font-mono-tabular font-extrabold border shrink-0 ${rankCls}`}>
+                                  {r}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-[#94a3b8] font-mono-tabular">
+                                HP {u.hp.toLocaleString('en-US')}/{u.maxHp.toLocaleString('en-US')}
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </>

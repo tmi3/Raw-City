@@ -131,6 +131,7 @@ export class CombatVfxSystem {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private particleScale = 1.0;
+  private ambientSkipTick = 0;
 
   constructor() {
     const sparkGeo = new THREE.OctahedronGeometry(0.048, 0);
@@ -449,15 +450,24 @@ export class CombatVfxSystem {
   }
 
   private allocArc(): SlashArcEffect {
-    return this.arcs.find((a) => a.life <= 0) ?? this.arcs[0];
+    for (let i = 0; i < this.arcs.length; i++) {
+      if (this.arcs[i].life <= 0) return this.arcs[i];
+    }
+    return this.arcs[0];
   }
 
   private allocRing(): ImpactRingEffect {
-    return this.rings.find((r) => r.life <= 0) ?? this.rings[0];
+    for (let i = 0; i < this.rings.length; i++) {
+      if (this.rings[i].life <= 0) return this.rings[i];
+    }
+    return this.rings[0];
   }
 
   private allocLance(): EnergyLanceEffect {
-    return this.lances.find((l) => l.life <= 0) ?? this.lances[0];
+    for (let i = 0; i < this.lances.length; i++) {
+      if (this.lances[i].life <= 0) return this.lances[i];
+    }
+    return this.lances[0];
   }
 
   public spawnSlashTrail(
@@ -2683,11 +2693,21 @@ export class CombatVfxSystem {
   }
 
   public updateAmbientDust(playerPos: THREE.Vector3, elapsed: number, delta: number): void {
+    if (!this.ambientPoints || !this.ambientPoints.visible || !this.root.visible) return;
+    if (this.particleScale < 0.75) {
+      this.ambientSkipTick = (this.ambientSkipTick + 1) & 1;
+      if (this.ambientSkipTick !== 0) return;
+    }
+    const activeCount = Math.max(
+      6,
+      Math.round(this.ambientMotes.length * this.particleScale),
+    );
+    const stepDelta = this.particleScale < 0.75 ? delta * 2 : delta;
     const arr = this.ambientPosAttr.array as Float32Array;
-    for (let i = 0; i < this.ambientMotes.length; i++) {
+    for (let i = 0; i < activeCount; i++) {
       const m = this.ambientMotes[i];
       const t = elapsed * m.speed + m.phase;
-      m.relPos.y += delta * 0.08;
+      m.relPos.y += stepDelta * 0.08;
       if (m.relPos.y > 2.45) {
         m.relPos.y = 0.22;
       }

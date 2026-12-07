@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CityConquestWallTier,
   FloatingDamageEvent,
   KingdomDefenseDirection,
   KingdomDefenseHudSnapshot,
@@ -11,6 +12,7 @@ import {
   ThreatLevel,
   WarMonsterType,
 } from '../types/game';
+import { WALL_TIER_SPECS } from './cityConquestData';
 import { CombatVfxSystem } from './combatVfx';
 import { KingdomWarSystem, WarSimulationCallbacks } from './kingdomWar';
 import { MaterialLibrary } from './materials';
@@ -509,6 +511,26 @@ export class KingdomDefenseSystem {
   private quietClearTimer = 0;
   private wasWarPaused = false;
 
+  // Kingdom Wall Tier Fortifications (shared wall tier system applied to RAW CITY)
+  private wallTier: CityConquestWallTier = 'none';
+  private wallShieldMaxHp = WALL_TIER_SPECS.none.durability;
+  private wallShieldHp = WALL_TIER_SPECS.none.durability;
+  private guardHpScale = 1;
+  private guardDamageScale = 1;
+  private guardCooldownScale = 1;
+  private guardRangeBonus = 0;
+  private readonly wallUpgradeGroup = new THREE.Group();
+  private wallUpgradeGeos: THREE.BufferGeometry[] = [];
+  private wallUpgradeMats: THREE.Material[] = [];
+  private readonly wallTurretPositions: Array<{ x: number; y: number; z: number; isCorner: boolean }> = [];
+  private readonly towerTurrets: Array<{
+    pos: THREE.Vector3;
+    isCorner: boolean;
+    cooldown: number;
+    crystalMesh: THREE.Mesh;
+    ringMesh: THREE.Mesh;
+  }> = [];
+
   constructor(materials: MaterialLibrary, physics: CollisionWorld) {
     this.materials = materials;
     this.physics = physics;
@@ -578,10 +600,13 @@ export class KingdomDefenseSystem {
       new THREE.MeshBasicMaterial({ color: 0xf97316 }),
     );
 
+    this.wallUpgradeGroup.name = 'RawCityWallUpgrades';
     this.buildPerimeterWallsAndTowers();
+    this.root.add(this.wallUpgradeGroup);
     this.buildPermanentWallGuards();
     this.buildWatcherShadow();
     this.initProjectilePools();
+    this.applyWallTier('none');
   }
 
   private regGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -657,18 +682,18 @@ export class KingdomDefenseSystem {
     this.buildGatehouse(wallsGroup, 'east', maxX, 25, 9.2);
 
     // 4 Corner Bastion Watchtowers
-    this.buildWatchtower(wallsGroup, minX, minZ, 7.6, 15.6, true);
-    this.buildWatchtower(wallsGroup, maxX, minZ, 7.6, 15.6, true);
-    this.buildWatchtower(wallsGroup, minX, maxZ, 7.6, 15.6, true);
-    this.buildWatchtower(wallsGroup, maxX, maxZ, 7.6, 15.6, true);
+    this.buildWatchtower(wallsGroup, minX, minZ, 7.6, 15.6, true, true);
+    this.buildWatchtower(wallsGroup, maxX, minZ, 7.6, 15.6, true, true);
+    this.buildWatchtower(wallsGroup, minX, maxZ, 7.6, 15.6, true, true);
+    this.buildWatchtower(wallsGroup, maxX, maxZ, 7.6, 15.6, true, true);
 
     // 6 Mid-wall Watchtowers
-    this.buildWatchtower(wallsGroup, -44, minZ, 5.6, 13.4, false);
-    this.buildWatchtower(wallsGroup, 42, minZ, 5.6, 13.4, false);
-    this.buildWatchtower(wallsGroup, -44, maxZ, 5.6, 13.4, false);
-    this.buildWatchtower(wallsGroup, 42, maxZ, 5.6, 13.4, false);
-    this.buildWatchtower(wallsGroup, minX, 34, 5.6, 13.4, false);
-    this.buildWatchtower(wallsGroup, maxX, -32, 5.6, 13.4, false);
+    this.buildWatchtower(wallsGroup, -44, minZ, 5.6, 13.4, false, true);
+    this.buildWatchtower(wallsGroup, 42, minZ, 5.6, 13.4, false, true);
+    this.buildWatchtower(wallsGroup, -44, maxZ, 5.6, 13.4, false, true);
+    this.buildWatchtower(wallsGroup, 42, maxZ, 5.6, 13.4, false, true);
+    this.buildWatchtower(wallsGroup, minX, 34, 5.6, 13.4, false, true);
+    this.buildWatchtower(wallsGroup, maxX, -32, 5.6, 13.4, false, true);
 
     // 4 Inner Stone Access Ramps so players can climb onto any wall walkway
     this.buildAccessRamp(wallsGroup, 12, 25, minZ + 3.4, 'x', 'max'); // North-East ramp rising up toward North Wall
@@ -898,7 +923,11 @@ export class KingdomDefenseSystem {
     width: number,
     height: number,
     isCorner: boolean,
+    registerTurret = false,
   ): void {
+    if (registerTurret) {
+      this.wallTurretPositions.push({ x, y: height + 3.65, z, isCorner });
+    }
     this.addScaled(parent, this.unitBoxGeo, this.materials.basaltDark, width + 0.4, 1.6, width + 0.4, x, 0.8, z);
     this.addScaled(
       parent,
@@ -1352,7 +1381,7 @@ export class KingdomDefenseSystem {
       const depthDist = 26 + row * 4.8 + Math.random() * 2.2;
       const spread = col * 5.2 + (Math.random() - 0.5) * 1.4;
 
-      const x = THREE.MathUtils.clamp(
+      let x = THREE.MathUtils.clamp(
         gate.x + gate.outwardX * depthDist + perpX * spread,
         -118,
         122,
@@ -1362,6 +1391,10 @@ export class KingdomDefenseSystem {
         -118,
         98,
       );
+      // Keep raiders outside the Military Base compound (x in 16..68, z in 70..116)
+      if (x >= 16 && x <= 68 && z >= 70 && z <= 116) {
+        x = 12 - (i % 4) * 2.5;
+      }
 
       rig.root.position.set(x, 0, z);
       this.root.add(rig.root);
@@ -1510,10 +1543,19 @@ export class KingdomDefenseSystem {
       // Keep updating already spawned raiders smoothly until cleared
     }
 
+    // Regenerate active wall shield smoothly outside peak siege
+    if (warPhase !== 'attack_active' && this.wallShieldHp < this.wallShieldMaxHp) {
+      this.wallShieldHp = Math.min(
+        this.wallShieldMaxHp,
+        this.wallShieldHp + Math.max(120, this.wallShieldMaxHp * 0.035) * dt,
+      );
+    }
+
     this.updateFrontierRaiders(dt, elapsed, ctx);
     this.updateFrontierProjectiles(dt, ctx.combatVfx);
     this.updateSurveillanceAndWatcher(dt, elapsed, ctx);
     this.updateWallGuards(dt, elapsed, ctx);
+    this.updateTowerTurrets(dt, elapsed, ctx);
     this.updateGuardProjectiles(dt, ctx);
     this.updateBeamEffects(dt);
 
@@ -1610,20 +1652,28 @@ export class KingdomDefenseSystem {
       const hitEastWall = Math.abs(p.pos.x - KINGDOM_WALL_BOUNDS.maxX) < 1.8 && p.pos.y < WALL_HEIGHT + 0.5;
       if (hitNorthWall || hitSouthWall || hitWestWall || hitEastWall || p.life <= 0) {
         if (hitNorthWall || hitSouthWall || hitWestWall || hitEastWall) {
-          combatVfx.spawnHitSparks(p.pos, 'normal', 0xf97316);
-          // Apply reduced durability damage to nearest active wall guard near the impact point
-          for (const g of this.guards) {
-            if (g.respawnTimer > 0) continue;
-            const dx = g.pos.x - p.pos.x;
-            const dz = g.pos.z - p.pos.z;
-            if (dx * dx + dz * dz <= 14 * 14) {
-              g.hp = Math.max(0, g.hp - 48);
-              if (g.hp <= 0) {
-                g.respawnTimer = WALL_GUARD_RESPAWN_SEC;
-                g.root.visible = false;
-                combatVfx.spawnHitSparks(g.pos, 'special', 0xf43f5e);
+          const shieldActive = this.wallShieldHp > 0 && this.wallTier !== 'none';
+          if (shieldActive) {
+            const shieldDmg = Math.max(18, Math.round(95 * (100 / WALL_TIER_SPECS[this.wallTier].defenseRating)));
+            this.wallShieldHp = Math.max(0, this.wallShieldHp - shieldDmg);
+            combatVfx.spawnHitSparks(p.pos, 'special', WALL_TIER_SPECS[this.wallTier].accentColorHex);
+          } else {
+            combatVfx.spawnHitSparks(p.pos, 'normal', 0xf97316);
+            // Apply reduced durability damage to nearest active wall guard near the impact point
+            for (const g of this.guards) {
+              if (g.respawnTimer > 0) continue;
+              const dx = g.pos.x - p.pos.x;
+              const dz = g.pos.z - p.pos.z;
+              if (dx * dx + dz * dz <= 14 * 14) {
+                const dmg = this.wallTier === 'none' ? 48 : Math.max(12, Math.round(48 / this.guardHpScale));
+                g.hp = Math.max(0, g.hp - dmg);
+                if (g.hp <= 0) {
+                  g.respawnTimer = WALL_GUARD_RESPAWN_SEC;
+                  g.root.visible = false;
+                  combatVfx.spawnHitSparks(g.pos, 'special', 0xf43f5e);
+                }
+                break;
               }
-              break;
             }
           }
         }
@@ -1880,7 +1930,7 @@ export class KingdomDefenseSystem {
           }
         }
         if (intercepted) {
-          g.interceptCooldown = g.spec.rank === 'SS' ? 0.65 : 0.95;
+          g.interceptCooldown = (g.spec.rank === 'SS' ? 0.65 : 0.95) * this.guardCooldownScale;
         }
       }
 
@@ -1889,12 +1939,13 @@ export class KingdomDefenseSystem {
       let bestTargetId = '';
       let bestTargetPos: THREE.Vector3 | null = null;
       let bestScore = Infinity;
+      const effectiveRange = g.spec.attackRange + this.guardRangeBonus;
 
       if (!attackPaused) {
         for (const r of this.raiders) {
           if (!r.alive) continue;
           const d = Math.hypot(r.pos.x - g.pos.x, r.pos.z - g.pos.z);
-          if (d <= g.spec.attackRange && d < bestScore) {
+          if (d <= effectiveRange && d < bestScore) {
             bestScore = d;
             bestTargetKind = 'frontier';
             bestTargetId = r.id;
@@ -1905,7 +1956,7 @@ export class KingdomDefenseSystem {
         for (const wt of warTargets) {
           const d = Math.hypot(wt.pos.x - g.pos.x, wt.pos.z - g.pos.z);
           const priorityBias = wt.kind === 'boss' ? -6 : 0;
-          if (d <= g.spec.attackRange && d + priorityBias < bestScore) {
+          if (d <= effectiveRange && d + priorityBias < bestScore) {
             bestScore = d + priorityBias;
             bestTargetKind = wt.kind === 'boss' ? 'war-boss' : 'war-mob';
             bestTargetId = wt.id;
@@ -1917,7 +1968,7 @@ export class KingdomDefenseSystem {
         for (const e of ctx.npcs.enemies) {
           if (e.state === 'defeated') continue;
           const d = Math.hypot(e.position.x - g.pos.x, e.position.z - g.pos.z);
-          if (d <= g.spec.attackRange * 0.72 && d < bestScore) {
+          if (d <= effectiveRange * 0.72 && d < bestScore) {
             bestScore = d;
             bestTargetKind = 'city-enemy';
             bestTargetId = e.id;
@@ -1947,7 +1998,7 @@ export class KingdomDefenseSystem {
 
         // Fire ranged attack
         if (g.attackCooldown <= 0 && bestTargetKind) {
-          g.attackCooldown = g.spec.cooldown;
+          g.attackCooldown = g.spec.cooldown * this.guardCooldownScale;
           g.shootAnimTimer = 0.28;
           this.fireGuardWeapon(g, bestTargetKind, bestTargetId, bestTargetPos, ctx);
         }
@@ -2012,6 +2063,8 @@ export class KingdomDefenseSystem {
     const muzzle = this.getGuardMuzzleWorld(g, _tmpVecA);
     const hitPoint = _tmpVecB.set(targetPos.x, targetPos.y + 1.25, targetPos.z);
 
+    const scaledDamage = Math.round(g.spec.damage * this.guardDamageScale);
+
     // Distinct beam/streak styles vs flying energy bolts
     if (
       g.spec.weaponKind === 'rail-lance' ||
@@ -2023,7 +2076,7 @@ export class KingdomDefenseSystem {
       this.applyGuardHitToTarget(
         targetKind,
         targetId,
-        g.spec.damage,
+        scaledDamage,
         g.spec.vfxColorHex,
         g.spec.weaponNameAr,
         ctx,
@@ -2037,7 +2090,7 @@ export class KingdomDefenseSystem {
         slot.pos.copy(muzzle);
         slot.maxLife = 1.65;
         slot.life = slot.maxLife;
-        slot.damage = g.spec.damage;
+        slot.damage = scaledDamage;
         slot.colorHex = g.spec.vfxColorHex;
         slot.targetKind = targetKind;
         slot.targetId = targetId;
@@ -2292,9 +2345,299 @@ export class KingdomDefenseSystem {
     };
   }
 
+  public applyWallTier(tier: CityConquestWallTier): void {
+    this.wallTier = tier;
+    const spec = WALL_TIER_SPECS[tier];
+    const prevMax = Math.max(1, this.wallShieldMaxHp);
+    this.wallShieldMaxHp = spec.durability;
+    this.wallShieldHp = spec.durability;
+
+    // Scale Wall Guards & automated defense strength directly from the active Wall Tier
+    const ratingNorm = spec.defenseRating / 100; // 1.0, 2.6, 5.4, 10.5, 22.0
+    this.guardHpScale = tier === 'none' ? 1 : 1 + Math.sqrt(ratingNorm - 1) * 0.72;
+    this.guardDamageScale = tier === 'none' ? 1 : 1 + Math.sqrt(ratingNorm - 1) * 0.58;
+    this.guardCooldownScale =
+      tier === 'legendary'
+        ? 0.58
+        : tier === 'royal_armored'
+          ? 0.68
+          : tier === 'reinforced'
+            ? 0.8
+            : tier === 'stone'
+              ? 0.9
+              : 1.0;
+    this.guardRangeBonus =
+      tier === 'legendary'
+        ? 22
+        : tier === 'royal_armored'
+          ? 16
+          : tier === 'reinforced'
+            ? 10
+            : tier === 'stone'
+              ? 5
+              : 0;
+
+    for (const g of this.guards) {
+      const ratio = Math.min(1, g.hp / Math.max(1, g.maxHp));
+      g.maxHp = Math.round(g.spec.maxHp * this.guardHpScale);
+      g.hp = tier !== 'none' && prevMax < this.wallShieldMaxHp ? g.maxHp : Math.max(1, Math.round(g.maxHp * ratio));
+    }
+
+    while (this.wallUpgradeGroup.children.length > 0) {
+      this.wallUpgradeGroup.remove(this.wallUpgradeGroup.children[0]);
+    }
+    for (const g of this.wallUpgradeGeos) g.dispose();
+    for (const m of this.wallUpgradeMats) m.dispose();
+    this.wallUpgradeGeos = [];
+    this.wallUpgradeMats = [];
+    this.towerTurrets.length = 0;
+
+    if (tier === 'none') return;
+
+    const trackG = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.wallUpgradeGeos.push(g);
+      return g;
+    };
+    const trackM = <T extends THREE.Material>(m: T): T => {
+      this.wallUpgradeMats.push(m);
+      return m;
+    };
+
+    const armorMat = trackM(
+      new THREE.MeshStandardMaterial({
+        color: spec.wallColorHex,
+        roughness: tier === 'legendary' || tier === 'royal_armored' ? 0.36 : 0.72,
+        metalness: tier === 'legendary' ? 0.5 : tier === 'royal_armored' ? 0.6 : tier === 'reinforced' ? 0.35 : 0.08,
+      }),
+    );
+    const trimMat = trackM(
+      new THREE.MeshStandardMaterial({
+        color: spec.trimColorHex,
+        roughness: tier === 'royal_armored' || tier === 'legendary' ? 0.24 : 0.58,
+        metalness: tier === 'royal_armored' || tier === 'legendary' ? 0.84 : 0.18,
+      }),
+    );
+    const accentMat = trackM(
+      new THREE.MeshStandardMaterial({
+        color: spec.accentColorHex,
+        roughness: 0.25,
+        metalness: 0.74,
+        emissive: tier === 'legendary' ? 0x10b981 : tier === 'royal_armored' ? 0xf59e0b : tier === 'reinforced' ? 0x0284c7 : 0x000000,
+        emissiveIntensity: tier === 'legendary' ? 1.2 : tier === 'royal_armored' ? 0.75 : tier === 'reinforced' ? 0.75 : 0,
+      }),
+    );
+
+    const addPart = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(trackG(new THREE.BoxGeometry(w, h, d)), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.wallUpgradeGroup.add(m);
+    };
+
+    const { minX, maxX, minZ, maxZ } = KINGDOM_WALL_BOUNDS;
+    const cladSpanH = (x1: number, x2: number, z: number) => {
+      const len = x2 - x1;
+      const cx = (x1 + x2) * 0.5;
+      addPart(len, WALL_HEIGHT + 0.25, WALL_THICKNESS + 0.45, cx, WALL_HEIGHT * 0.5 + 0.08, z, armorMat);
+      addPart(len + 0.2, 0.45, WALL_THICKNESS + 0.75, cx, WALL_HEIGHT + 0.12, z, trimMat);
+      if (tier !== 'stone') {
+        addPart(len + 0.1, 0.42, WALL_THICKNESS + 0.62, cx, 3.85, z, accentMat);
+      }
+      // Reinforced spikes / royal armor shields along span
+      for (let bx = x1 + 6; bx <= x2 - 6; bx += 14) {
+        addPart(1.25, WALL_HEIGHT + 0.9, WALL_THICKNESS + 0.95, bx, (WALL_HEIGHT + 0.9) * 0.5, z, trimMat);
+        if (tier === 'royal_armored' || tier === 'legendary') {
+          const jewel = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(0.55, 0)), accentMat);
+          jewel.position.set(bx, WALL_HEIGHT + 1.55, z);
+          this.wallUpgradeGroup.add(jewel);
+        }
+      }
+    };
+    const cladSpanV = (z1: number, z2: number, x: number) => {
+      const len = z2 - z1;
+      const cz = (z1 + z2) * 0.5;
+      addPart(WALL_THICKNESS + 0.45, WALL_HEIGHT + 0.25, len, x, WALL_HEIGHT * 0.5 + 0.08, cz, armorMat);
+      addPart(WALL_THICKNESS + 0.75, 0.45, len + 0.2, x, WALL_HEIGHT + 0.12, cz, trimMat);
+      if (tier !== 'stone') {
+        addPart(WALL_THICKNESS + 0.62, 0.42, len + 0.1, x, 3.85, cz, accentMat);
+      }
+      for (let bz = z1 + 6; bz <= z2 - 6; bz += 14) {
+        addPart(WALL_THICKNESS + 0.95, WALL_HEIGHT + 0.9, 1.25, x, (WALL_HEIGHT + 0.9) * 0.5, bz, trimMat);
+      }
+    };
+
+    // Cladding all 4 RAW CITY perimeter walls while preserving Gatehouses & River Arches completely open!
+    cladSpanH(-88, -5.2, minZ);
+    cladSpanH(5.2, 56, minZ);
+    cladSpanH(68, 92, minZ);
+    cladSpanH(-88, -5.2, maxZ);
+    cladSpanH(5.2, 56, maxZ);
+    cladSpanH(68, 92, maxZ);
+    cladSpanV(-79, -15.2, minX);
+    cladSpanV(-4.8, 69, minX);
+    cladSpanV(-79, 20.4, maxX);
+    cladSpanV(29.6, 69, maxX);
+
+    // Fortified Gatehouse Upper Crowns (never obstructing 0..5.9m roadways)
+    addPart(11.6, 0.75, WALL_THICKNESS + 0.9, 0, WALL_HEIGHT + 0.5, minZ, accentMat);
+    addPart(11.6, 0.75, WALL_THICKNESS + 0.9, 0, WALL_HEIGHT + 0.5, maxZ, accentMat);
+    addPart(WALL_THICKNESS + 0.9, 0.75, 11.6, minX, WALL_HEIGHT + 0.5, -10, accentMat);
+    addPart(WALL_THICKNESS + 0.9, 0.75, 10.4, maxX, WALL_HEIGHT + 0.5, 25, accentMat);
+
+    // Upgrade Watchtowers + Mount Active Automated Defense Turrets atop Towers
+    for (let i = 0; i < this.wallTurretPositions.length; i++) {
+      const tp = this.wallTurretPositions[i];
+      const baseSize = tp.isCorner ? 8.3 : 6.2;
+      const baseTopY = tp.isCorner ? 15.6 : 13.4;
+      addPart(baseSize, 0.85, baseSize, tp.x, baseTopY + 0.15, tp.z, trimMat);
+      if (tier === 'royal_armored' || tier === 'legendary') {
+        const crown = new THREE.Mesh(trackG(new THREE.ConeGeometry(tp.isCorner ? 1.85 : 1.35, 3.2, 6)), trimMat);
+        crown.position.set(tp.x, baseTopY + 2.1, tp.z);
+        this.wallUpgradeGroup.add(crown);
+      }
+
+      // Corner turrets active at Stone+; all 10 watchtower turrets active at Reinforced+
+      if (tp.isCorner || tier !== 'stone') {
+        const crystalMesh = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(tp.isCorner ? 0.85 : 0.65, 0)), accentMat);
+        crystalMesh.position.set(tp.x, tp.y + 0.85, tp.z);
+        this.wallUpgradeGroup.add(crystalMesh);
+
+        const ringMesh = new THREE.Mesh(trackG(new THREE.TorusGeometry(tp.isCorner ? 1.35 : 1.0, 0.12, 8, 20)), accentMat);
+        ringMesh.position.set(tp.x, tp.y + 0.85, tp.z);
+        ringMesh.rotation.x = Math.PI / 2;
+        this.wallUpgradeGroup.add(ringMesh);
+
+        this.towerTurrets.push({
+          pos: new THREE.Vector3(tp.x, tp.y + 0.85, tp.z),
+          isCorner: tp.isCorner,
+          cooldown: (i % 4) * 0.25,
+          crystalMesh,
+          ringMesh,
+        });
+      }
+    }
+  }
+
+  private updateTowerTurrets(dt: number, elapsed: number, ctx: KingdomDefenseUpdateContext): void {
+    if (this.towerTurrets.length === 0) return;
+    const spec = WALL_TIER_SPECS[this.wallTier];
+    const turretColor = spec.accentColorHex;
+    const baseCooldown =
+      this.wallTier === 'legendary'
+        ? 0.95
+        : this.wallTier === 'royal_armored'
+          ? 1.25
+          : this.wallTier === 'reinforced'
+            ? 1.6
+            : 2.0;
+    const turretRange =
+      this.wallTier === 'legendary'
+        ? 84
+        : this.wallTier === 'royal_armored'
+          ? 76
+          : this.wallTier === 'reinforced'
+            ? 68
+            : 60;
+    const turretDmg = Math.round(
+      (this.wallTier === 'legendary'
+        ? 360
+        : this.wallTier === 'royal_armored'
+          ? 240
+          : this.wallTier === 'reinforced'
+            ? 165
+            : 110) * 1,
+    );
+
+    const warTargets = ctx.war.getActiveHostileTargets();
+    for (let i = 0; i < this.towerTurrets.length; i++) {
+      const t = this.towerTurrets[i];
+      t.crystalMesh.rotation.y = elapsed * 2.1 + i;
+      t.crystalMesh.position.y = t.pos.y + Math.sin(elapsed * 2.8 + i) * 0.22;
+      t.ringMesh.rotation.z = -elapsed * 1.4;
+      if (t.cooldown > 0) {
+        t.cooldown = Math.max(0, t.cooldown - dt);
+        continue;
+      }
+
+      let bestKind: GuardProjectile['targetKind'] | null = null;
+      let bestId = '';
+      let bestPos: THREE.Vector3 | null = null;
+      let bestDist = turretRange;
+
+      for (const wt of warTargets) {
+        const d = Math.hypot(wt.pos.x - t.pos.x, wt.pos.z - t.pos.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestKind = wt.kind === 'boss' ? 'war-boss' : 'war-mob';
+          bestId = wt.id;
+          bestPos = wt.pos;
+        }
+      }
+      if (!bestPos) {
+        for (const r of this.raiders) {
+          if (!r.alive) continue;
+          const d = Math.hypot(r.pos.x - t.pos.x, r.pos.z - t.pos.z);
+          if (d < bestDist) {
+            bestDist = d;
+            bestKind = 'frontier';
+            bestId = r.id;
+            bestPos = r.pos;
+          }
+        }
+      }
+      if (!bestPos) {
+        for (const e of ctx.npcs.enemies) {
+          if (e.state === 'defeated') continue;
+          const d = Math.hypot(e.position.x - t.pos.x, e.position.z - t.pos.z);
+          if (d < bestDist * 0.8) {
+            bestDist = d;
+            bestKind = 'city-enemy';
+            bestId = e.id;
+            bestPos = e.position;
+          }
+        }
+      }
+
+      if (bestPos && bestKind) {
+        t.cooldown = baseCooldown * (t.isCorner ? 0.88 : 1.0);
+        const hitPt = _tmpVecB.set(bestPos.x, bestPos.y + 1.2, bestPos.z);
+        this.spawnBeam(t.pos, hitPt, turretColor, 0.26);
+        this.applyGuardHitToTarget(
+          bestKind,
+          bestId,
+          t.isCorner ? Math.round(turretDmg * 1.25) : turretDmg,
+          turretColor,
+          'برج السور الدفاعي',
+          ctx,
+        );
+      }
+    }
+  }
+
+  public absorbKingdomDamage(rawLoss: number): number {
+    if (rawLoss <= 0 || this.wallTier === 'none') return rawLoss;
+    const baseMitigation =
+      this.wallTier === 'legendary'
+        ? 0.72
+        : this.wallTier === 'royal_armored'
+          ? 0.56
+          : this.wallTier === 'reinforced'
+            ? 0.4
+            : 0.25;
+    let remaining = rawLoss * (1 - baseMitigation);
+    if (this.wallShieldHp > 0) {
+      const shieldBurn = Math.max(35, Math.round(rawLoss * 160));
+      this.wallShieldHp = Math.max(0, this.wallShieldHp - shieldBurn);
+      remaining *= 0.38;
+    }
+    return Math.max(0.05, remaining);
+  }
+
   public getHudSnapshot(): KingdomDefenseHudSnapshot {
     const sCount = this.guards.filter((g) => g.spec.rank === 'S').length;
     const ssCount = this.guards.filter((g) => g.spec.rank === 'SS').length;
+    const spec = WALL_TIER_SPECS[this.wallTier];
     return {
       wallGuardsTotal: this.guards.length,
       wallGuardsRankS: sCount,
@@ -2303,6 +2646,11 @@ export class KingdomDefenseSystem {
       interceptedProjectilesCount: this.interceptedProjectiles,
       enemiesEliminatedCount: this.totalKills,
       activePerimeterThreatCount: this.activeThreatCount,
+      wallTier: this.wallTier,
+      wallDefenseRating: spec.defenseRating,
+      wallShieldHp: Math.round(this.wallShieldHp),
+      wallShieldMaxHp: Math.round(this.wallShieldMaxHp),
+      towerTurretsActive: this.towerTurrets.length,
       surveillance: this.buildAlertSnapshot(),
     };
   }
@@ -2332,8 +2680,8 @@ export class KingdomDefenseSystem {
     this.guards.forEach((g, idx) => {
       g.patrolCoord = g.spec.startCoord;
       g.patrolDir = 1;
-      g.hp = g.spec.maxHp;
-      g.maxHp = g.spec.maxHp;
+      g.maxHp = Math.round(g.spec.maxHp * this.guardHpScale);
+      g.hp = g.maxHp;
       g.respawnTimer = 0;
       g.root.visible = true;
       g.attackCooldown = (idx % 4) * 0.25;
@@ -2348,6 +2696,8 @@ export class KingdomDefenseSystem {
       g.leftArm.rotation.x = 0;
       g.rightArm.rotation.x = -0.35;
     });
+    this.wallShieldMaxHp = WALL_TIER_SPECS[this.wallTier].durability;
+    this.wallShieldHp = this.wallShieldMaxHp;
 
     this.focusMode = 'auto';
     this.alertVisible = false;
@@ -2474,13 +2824,47 @@ export class KingdomDefenseSystem {
     return this.guards.map((g) => g.pos);
   }
 
+  public getActiveRaiderTargets(): Array<{ id: string; x: number; y: number; z: number; damagePerSec: number }> {
+    const out: Array<{ id: string; x: number; y: number; z: number; damagePerSec: number }> = [];
+    for (const r of this.raiders) {
+      if (!r.alive || r.hp <= 0) continue;
+      out.push({
+        id: r.id,
+        x: r.pos.x,
+        y: r.pos.y,
+        z: r.pos.z,
+        damagePerSec: r.type === 'massive' ? 44 : r.type === 'armored' ? 32 : 22,
+      });
+    }
+    return out;
+  }
+
+  public damageRaiderById(raiderId: string, damage: number): boolean {
+    const r = this.raiders.find((x) => x.id === raiderId && x.alive);
+    if (!r) return false;
+    r.hp = Math.max(0, r.hp - damage);
+    r.hitFlashTimer = 0.16;
+    if (r.hp <= 0) {
+      r.alive = false;
+      this.root.remove(r.rig.root);
+      this.totalKills += 1;
+      return true;
+    }
+    return false;
+  }
+
   public dispose(): void {
     for (const r of this.raiders) {
       this.root.remove(r.rig.root);
     }
     this.raiders.length = 0;
+    this.towerTurrets.length = 0;
     this.armyPool.dispose();
     this.ownedGeos.forEach((g) => g.dispose());
     this.ownedMats.forEach((m) => m.dispose());
+    this.wallUpgradeGeos.forEach((g) => g.dispose());
+    this.wallUpgradeMats.forEach((m) => m.dispose());
+    this.wallUpgradeGeos.length = 0;
+    this.wallUpgradeMats.length = 0;
   }
 }

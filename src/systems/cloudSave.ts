@@ -18,6 +18,7 @@ import type {
   GameSettings,
   KingdomDefenseSaveState,
   KingdomWarSaveState,
+  MilitaryBaseSaveState,
   RandomGateSaveState,
   RawCityLifeSaveState,
   SaveData,
@@ -59,6 +60,10 @@ import {
   createDefaultRawCityLifeState,
   normalizeRawCityLifeState,
 } from '../world/rawCityLifeData';
+import {
+  createDefaultMilitaryBaseState,
+  normalizeMilitaryBaseState,
+} from '../world/militaryBaseData';
 import {
   getAllCatalogItems,
   syncOwnerCatalogInventory,
@@ -317,7 +322,7 @@ function boundCityConquest(raw: CityConquestSaveState | undefined): Record<strin
   const base = raw ? normalizeCityConquestState(raw) : createDefaultCityConquestState();
   const bounded: CityConquestSaveState = {
     ...base,
-    armyUnits: (base.armyUnits ?? []).slice(0, 30),
+    armyUnits: (base.armyUnits ?? []).slice(0, 64),
     shadowAssignments: (base.shadowAssignments ?? []).slice(0, 40),
     ownedWallTiers: (base.ownedWallTiers ?? []).slice(0, 8),
     purchasedBuildings: (base.purchasedBuildings ?? []).slice(0, 48),
@@ -338,10 +343,24 @@ function boundRawCityLife(raw: RawCityLifeSaveState | undefined): Record<string,
   return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
 }
 
+function boundMilitaryBase(raw: MilitaryBaseSaveState | undefined): Record<string, unknown> {
+  const base = raw ? normalizeMilitaryBaseState(raw) : createDefaultMilitaryBaseState();
+  const bounded: MilitaryBaseSaveState = {
+    ...base,
+    soldiers: (base.soldiers ?? []).slice(0, 32),
+    shadowAssignments: (base.shadowAssignments ?? []).slice(0, 20),
+    buildings: (base.buildings ?? []).slice(0, 12),
+    targets: (base.targets ?? []).slice(0, 10),
+    logs: (base.logs ?? []).slice(-45),
+  };
+  return stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
+}
+
 function boundRandomGates(
   raw: RandomGateSaveState | undefined,
   cityConquest?: CityConquestSaveState,
   rawCityLife?: RawCityLifeSaveState,
+  militaryBase?: MilitaryBaseSaveState,
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -357,6 +376,7 @@ function boundRandomGates(
   const out = stripUndefinedForFirestore(bounded) as unknown as Record<string, unknown>;
   out.__cityConquest = boundCityConquest(cityConquest);
   out.__rawCityLife = boundRawCityLife(rawCityLife);
+  out.__militaryBase = boundMilitaryBase(militaryBase);
   return out;
 }
 
@@ -552,6 +572,7 @@ export function buildMutableCloudSavePayload(
       normalized.randomGates,
       normalized.cityConquest,
       normalized.rawCityLife,
+      normalized.militaryBase,
     ),
   };
 }
@@ -581,6 +602,24 @@ export function computeSaveContentFingerprint(save: SaveData): string {
       }));
     }
     rg.__rawCityLife = rcl;
+  }
+  if (rg.__militaryBase && typeof rg.__militaryBase === 'object') {
+    const mb = { ...(rg.__militaryBase as Record<string, unknown>) };
+    mb.lastSimulationAtMs = 0;
+    if (Array.isArray(mb.soldiers)) {
+      mb.soldiers = (mb.soldiers as Array<Record<string, unknown>>).map((s) => ({
+        id: s.id,
+        level: s.level,
+        rank: s.rank,
+        xp: Math.floor(Number(s.xp) || 0),
+        hp: Math.floor(Number(s.hp) || 0),
+        weaponId: s.weaponId,
+        gearId: s.gearId,
+        post: s.post,
+        alive: s.alive,
+      }));
+    }
+    rg.__militaryBase = mb;
   }
   const stable = {
     ...payload,
@@ -779,6 +818,7 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       const clone = { ...(rawDoc.randomGates as Record<string, unknown>) };
       delete clone.__cityConquest;
       delete clone.__rawCityLife;
+      delete clone.__militaryBase;
       return clone as unknown as RandomGateSaveState;
     })(),
     cityConquest: (() => {
@@ -798,6 +838,16 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
       if (rg && rg.__rawCityLife && typeof rg.__rawCityLife === 'object') {
         return rg.__rawCityLife as RawCityLifeSaveState;
+      }
+      return undefined;
+    })(),
+    militaryBase: (() => {
+      if (rawDoc.militaryBase && typeof rawDoc.militaryBase === 'object') {
+        return rawDoc.militaryBase as MilitaryBaseSaveState;
+      }
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg && rg.__militaryBase && typeof rg.__militaryBase === 'object') {
+        return rg.__militaryBase as MilitaryBaseSaveState;
       }
       return undefined;
     })(),

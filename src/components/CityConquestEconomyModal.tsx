@@ -397,6 +397,9 @@ export const CityConquestEconomyModal: React.FC<CityConquestEconomyModalProps> =
                           )}
                         </div>
                         <p className="text-xs text-[#b8ae9e] mt-1">{previewSpec.descriptionAr}</p>
+                        <p className="text-[11px] text-[#7dd3fc] mt-1">
+                          تُطبَّق تلقائياً على أسوار وبوابات وأبراج المملكتين (RAW CITY وCITY CONQUEST) مع مدافع أبراج آلية ودرع حماية!
+                        </p>
                         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
                           <div className="p-2 rounded bg-[#120e0a] border border-[#f5f0e8]/10">
                             <div className="text-[10px] text-[#9e9484]">الدفاع</div>
@@ -430,7 +433,7 @@ export const CityConquestEconomyModal: React.FC<CityConquestEconomyModalProps> =
                           className="min-h-[44px] px-4 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] disabled:opacity-45 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                         >
                           {conquest.wallTier === previewWallTier
-                            ? 'السور مُجهّز على المدينة'
+                            ? 'السور مُجهّز على المملكتين'
                             : conquest.ownedWallTiers.includes(previewWallTier)
                               ? `تجهيز ${previewSpec.nameAr} (مملوك)`
                               : `شراء وتشييد · ${previewSpec.price.toLocaleString('en-US')} عملة`}

@@ -131,6 +131,7 @@ export class StarterChestObject {
     }
 
     this.innerGlow = new THREE.PointLight(0xffcb78, 0, 5.5, 1.8);
+    this.innerGlow.visible = false;
     this.innerGlow.position.set(0, 0.95, 0);
     this.root.add(this.innerGlow);
 
@@ -167,6 +168,7 @@ export class StarterChestObject {
       this.displayGroup.visible = false;
       this.innerGlow.intensity = 0;
     }
+    this.innerGlow.visible = this.innerGlow.intensity > 0.01;
   }
 
   public open(): void {
@@ -180,6 +182,7 @@ export class StarterChestObject {
     this.claimed = true;
     this.displayGroup.visible = false;
     this.innerGlow.intensity = 0;
+    this.innerGlow.visible = false;
   }
 
   public isOpened(): boolean {
@@ -214,9 +217,11 @@ export class StarterChestObject {
       this.hoodieDisplay.rotation.y = elapsed * 0.9;
       this.swordDisplay.rotation.y = -elapsed * 1.1;
       this.innerGlow.intensity = 2.2 * this.revealProgress;
-    } else {
+    } else if (this.innerGlow.intensity > 0) {
       this.innerGlow.intensity = THREE.MathUtils.damp(this.innerGlow.intensity, 0, 8, delta);
+      if (this.innerGlow.intensity <= 0.01) this.innerGlow.intensity = 0;
     }
+    this.innerGlow.visible = this.innerGlow.intensity > 0.01;
   }
 
   public dispose(): void {
@@ -688,6 +693,7 @@ export class PreBossGiftChestObject {
       this.displayGroup.visible = false;
       this.innerGlow.intensity = claimed ? 0 : 0.9;
     }
+    this.innerGlow.visible = this.innerGlow.intensity > 0.01;
   }
 
   public open(): void {
@@ -702,6 +708,7 @@ export class PreBossGiftChestObject {
     this.displayGroup.visible = false;
     this.beaconOrb.visible = false;
     this.innerGlow.intensity = 0;
+    this.innerGlow.visible = false;
   }
 
   public isOpened(): boolean {
@@ -745,10 +752,14 @@ export class PreBossGiftChestObject {
       this.swordDisplay.rotation.y = -elapsed * 1.1;
       this.innerGlow.intensity = 2.4 * this.revealProgress;
     } else if (this.claimed) {
-      this.innerGlow.intensity = THREE.MathUtils.damp(this.innerGlow.intensity, 0, 8, delta);
+      if (this.innerGlow.intensity > 0) {
+        this.innerGlow.intensity = THREE.MathUtils.damp(this.innerGlow.intensity, 0, 8, delta);
+        if (this.innerGlow.intensity <= 0.01) this.innerGlow.intensity = 0;
+      }
     } else {
       this.innerGlow.intensity = 1.2 + Math.sin(elapsed * 2.4) * 0.3;
     }
+    this.innerGlow.visible = this.innerGlow.intensity > 0.01;
   }
 
   public dispose(): void {

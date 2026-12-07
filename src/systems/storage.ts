@@ -11,6 +11,8 @@ import {
   CityConquestShopSubtype,
   CityConquestStationId,
   CityConquestTaxRate,
+  CityConquestUnitKind,
+  CityConquestUnitRank,
   CityConquestWallTier,
   GameItem,
   GameSettings,
@@ -20,6 +22,7 @@ import {
   KingdomDefenseWallSide,
   KingdomWarPhase,
   KingdomWarSaveState,
+  MilitaryBaseSaveState,
   PreservedFrontierProjectileState,
   PreservedFrontierRaiderState,
   PreservedWarBossState,
@@ -69,6 +72,10 @@ import {
   createDefaultRawCityLifeState,
   normalizeRawCityLifeState,
 } from '../world/rawCityLifeData';
+import {
+  createDefaultMilitaryBaseState,
+  normalizeMilitaryBaseState,
+} from '../world/militaryBaseData';
 
 export const CURRENT_SAVE_SCHEMA_VERSION = 5;
 
@@ -182,55 +189,156 @@ export const CITY_CONQUEST_KING_MAX_HP = 200_000_000;
 
 export function createDefaultCityConquestArmyUnits(): CityConquestArmyUnitState[] {
   const units: CityConquestArmyUnitState[] = [];
-  const roles: Array<{
+  const squads: Array<{
     role: CityConquestArmyRole;
+    rank: CityConquestUnitRank;
+    unitKind: CityConquestUnitKind;
     nameAr: string;
-    count: number;
     hp: number;
     station: CityConquestStationId;
+    coords: Array<[number, number]>;
   }> = [
-    { role: 'elite', nameAr: 'حارس نخبة ملكي', count: 4, hp: 3200, station: 'palace' },
-    { role: 'knight', nameAr: 'فارس القصر', count: 5, hp: 2200, station: 'plaza' },
-    { role: 'archer', nameAr: 'رامي الأبراج', count: 6, hp: 1400, station: 'towers' },
-    { role: 'soldier', nameAr: 'جندي الحامية', count: 5, hp: 1650, station: 'main_gate' },
+    // Rank S — Front Gate & Perimeter Defenders (24 units)
+    {
+      role: 'soldier',
+      rank: 'S',
+      unitKind: 'soldier',
+      nameAr: 'رمّاح السور الملكي',
+      hp: 4_800,
+      station: 'main_gate',
+      coords: [
+        [-11, 63], [-6.5, 65], [6.5, 65], [11, 63], [-16, 56], [16, 56],
+      ],
+    },
+    {
+      role: 'archer',
+      rank: 'S',
+      unitKind: 'archer',
+      nameAr: 'رامي الأبراج النخبة',
+      hp: 4_200,
+      station: 'towers',
+      coords: [
+        [-18, 52], [18, 52], [-48, 22], [48, 22], [-48, -22], [48, -22],
+      ],
+    },
+    {
+      role: 'knight',
+      rank: 'S',
+      unitKind: 'knight',
+      nameAr: 'فارس الدرع الملكي',
+      hp: 6_400,
+      station: 'plaza',
+      coords: [
+        [-12, 26], [12, 26], [-15, 10], [15, 10], [-11, -4], [11, -4],
+      ],
+    },
+    {
+      role: 'soldier',
+      rank: 'S',
+      unitKind: 'beast',
+      nameAr: 'ذئب الصيد الملكي',
+      hp: 5_600,
+      station: 'south_wall',
+      coords: [
+        [-24, 42], [24, 42], [-24, 18], [24, 18], [-22, 50], [22, 50],
+      ],
+    },
+    // Rank SS — Royal Wardens, Armored Golems & Court Sharpshooters (14 units)
+    {
+      role: 'elite',
+      rank: 'SS',
+      unitKind: 'elite',
+      nameAr: 'قائد كتيبة النخبة',
+      hp: 12_500,
+      station: 'plaza',
+      coords: [
+        [-8, 34], [8, 34], [-9, -14], [9, -14],
+      ],
+    },
+    {
+      role: 'archer',
+      rank: 'SS',
+      unitKind: 'archer',
+      nameAr: 'قناص البلاط الملكي',
+      hp: 9_800,
+      station: 'north_wall',
+      coords: [
+        [-14, 4], [14, 4], [-16, -26], [16, -26],
+      ],
+    },
+    {
+      role: 'knight',
+      rank: 'SS',
+      unitKind: 'knight',
+      nameAr: 'فارس الطليعة المدرّع',
+      hp: 13_800,
+      station: 'palace',
+      coords: [
+        [-7, -18], [7, -18], [0, 44],
+      ],
+    },
+    {
+      role: 'knight',
+      rank: 'SS',
+      unitKind: 'golem',
+      nameAr: 'عملاق الحصن الفولاذي',
+      hp: 16_500,
+      station: 'main_gate',
+      coords: [
+        [-4.5, 48], [4.5, 48], [0, 18],
+      ],
+    },
+    // Rank SSS — Sovereign Champions, Abyssal Behemoths & Court Marksmen (6 units)
+    {
+      role: 'elite',
+      rank: 'SSS',
+      unitKind: 'champion',
+      nameAr: 'بطل الحرس الإمبراطوري',
+      hp: 28_000,
+      station: 'palace',
+      coords: [
+        [-6, -22], [6, -22],
+      ],
+    },
+    {
+      role: 'elite',
+      rank: 'SSS',
+      unitKind: 'colossus',
+      nameAr: 'وحش الهاوية الحارس',
+      hp: 34_000,
+      station: 'palace',
+      coords: [
+        [-12, -20], [12, -20],
+      ],
+    },
+    {
+      role: 'archer',
+      rank: 'SSS',
+      unitKind: 'champion',
+      nameAr: 'سيد قناصة العرش',
+      hp: 22_000,
+      station: 'palace',
+      coords: [
+        [-10, -29], [10, -29],
+      ],
+    },
   ];
   let seq = 1;
-  for (const grp of roles) {
-    for (let i = 0; i < grp.count; i++) {
-      const spread = (i - (grp.count - 1) * 0.5) * 6.5;
-      const baseZ =
-        grp.station === 'palace'
-          ? -30
-          : grp.station === 'plaza'
-            ? -8
-            : grp.station === 'towers'
-              ? i % 2 === 0
-                ? -56
-                : 62
-              : 65;
-      const baseX =
-        grp.station === 'towers'
-          ? i % 2 === 0
-            ? i < 3
-              ? -56
-              : 56
-            : i < 3
-              ? -18
-              : 18
-          : grp.station === 'main_gate'
-            ? (i - (grp.count - 1) * 0.5) * 4.2
-            : spread;
+  for (const grp of squads) {
+    grp.coords.forEach(([x, z], i) => {
       units.push({
-        id: `cc-army-${grp.role}-${seq++}`,
+        id: `cc-army-${grp.rank.toLowerCase()}-${grp.unitKind}-${seq++}`,
         nameAr: `${grp.nameAr} ${i + 1}`,
         role: grp.role,
+        rank: grp.rank,
+        unitKind: grp.unitKind,
         station: grp.station,
-        x: Number(baseX.toFixed(2)),
-        z: Number(baseZ.toFixed(2)),
+        x: Number(x.toFixed(2)),
+        z: Number(z.toFixed(2)),
         hp: grp.hp,
         maxHp: grp.hp,
       });
-    }
+    });
   }
   return units;
 }
@@ -327,6 +435,7 @@ export function createFreshSave(): SaveData {
     masterGateGuardShadowIds: [null, null],
     cityConquest: createDefaultCityConquestState(),
     rawCityLife: createDefaultRawCityLifeState(),
+    militaryBase: createDefaultMilitaryBaseState(),
   };
 }
 
@@ -1194,6 +1303,18 @@ const VALID_CC_SHOP_SUBTYPES = new Set<CityConquestShopSubtype>([
   'grand_market',
 ]);
 
+const VALID_CC_UNIT_RANKS = new Set<CityConquestUnitRank>(['S', 'SS', 'SSS']);
+const VALID_CC_UNIT_KINDS = new Set<CityConquestUnitKind>([
+  'soldier',
+  'knight',
+  'archer',
+  'elite',
+  'champion',
+  'beast',
+  'golem',
+  'colossus',
+]);
+
 export function normalizeCityConquestState(raw: unknown): CityConquestSaveState {
   const def = createDefaultCityConquestState();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -1214,22 +1335,40 @@ export function normalizeCityConquestState(raw: unknown): CityConquestSaveState 
   const kingHp = conquered ? 0 : rawKingHp;
   const palaceLevel: 1 | 2 | 3 = r.palaceLevel === 3 ? 3 : r.palaceLevel === 2 ? 2 : 1;
 
+  const isLegacyUnrankedRoster =
+    !conquered &&
+    Array.isArray(r.armyUnits) &&
+    r.armyUnits.length > 0 &&
+    r.armyUnits.length <= 20 &&
+    r.armyUnits.every((u) => !u || !(u as CityConquestArmyUnitState).rank);
+
   const armyUnits: CityConquestArmyUnitState[] =
-    Array.isArray(r.armyUnits) && r.armyUnits.length > 0
+    Array.isArray(r.armyUnits) && r.armyUnits.length > 0 && !isLegacyUnrankedRoster
       ? r.armyUnits
           .filter((u): u is CityConquestArmyUnitState => Boolean(u && typeof u === 'object'))
-          .slice(0, 30)
+          .slice(0, 64)
           .map((u, idx) => {
             const role: CityConquestArmyRole = VALID_CC_ROLES.has(u.role) ? u.role : 'soldier';
+            const rank: CityConquestUnitRank = VALID_CC_UNIT_RANKS.has(u.rank as CityConquestUnitRank)
+              ? (u.rank as CityConquestUnitRank)
+              : role === 'elite'
+                ? 'SS'
+                : 'S';
+            const unitKind: CityConquestUnitKind = VALID_CC_UNIT_KINDS.has(u.unitKind as CityConquestUnitKind)
+              ? (u.unitKind as CityConquestUnitKind)
+              : role;
             const station: CityConquestStationId = VALID_CC_STATIONS.has(u.station)
               ? u.station
               : 'palace';
-            const maxHp = Math.max(100, Math.round(numOr(u.maxHp, 1600)));
+            const minBaseHp = rank === 'SSS' ? 20_000 : rank === 'SS' ? 9_000 : 4_000;
+            const maxHp = Math.max(minBaseHp, Math.round(numOr(u.maxHp, minBaseHp)));
             const hp = Math.max(0, Math.min(maxHp, Math.round(numOr(u.hp, maxHp))));
             return {
               id: typeof u.id === 'string' && u.id.length > 0 ? u.id.slice(0, 64) : `cc-army-${idx + 1}`,
               nameAr: typeof u.nameAr === 'string' && u.nameAr.length > 0 ? u.nameAr.slice(0, 64) : 'مقاتل ملكي',
               role,
+              rank,
+              unitKind,
               station,
               x: Math.max(-78, Math.min(78, numOr(u.x, 0))),
               z: Math.max(-78, Math.min(78, numOr(u.z, 0))),
@@ -1396,6 +1535,7 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     Array.isArray(parsed.ownedHouses) ||
     (parsed.cityConquest !== undefined && typeof parsed.cityConquest === 'object') ||
     (parsed.rawCityLife !== undefined && typeof parsed.rawCityLife === 'object') ||
+    (parsed.militaryBase !== undefined && typeof parsed.militaryBase === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
     (typeof parsed.ragnaClearCount === 'number' && parsed.ragnaClearCount > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
@@ -1628,6 +1768,7 @@ export function normalizeSaveData(
     })(),
     cityConquest: normalizeCityConquestState(parsed.cityConquest),
     rawCityLife: normalizeRawCityLifeState(parsed.rawCityLife),
+    militaryBase: normalizeMilitaryBaseState(parsed.militaryBase),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -1701,6 +1842,11 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
         (save.rawCityLife.totalShopProfits ?? 0) <= 0 &&
         (save.rawCityLife.treasuryCollectedByPlayer ?? 0) <= 0 &&
         (save.rawCityLife.extraBuiltHouses ?? 0) <= 0)) &&
+    (!save.militaryBase ||
+      ((save.militaryBase.totalSpentCoins ?? 0) <= 0 &&
+        (save.militaryBase.totalMissilesFired ?? 0) <= 0 &&
+        (save.militaryBase.soldiers?.length ?? 1) <= 1 &&
+        (save.militaryBase.shadowAssignments?.length ?? 0) === 0)) &&
     (save.astralTitanClearCount ?? 0) === 0 &&
     (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
   );
@@ -1774,6 +1920,13 @@ export function computeSaveProgressScore(save: SaveData): number {
       Math.max(0, (save.rawCityLife.citizens?.length ?? 24) - 24) * 60
     : 0;
 
+  const militaryBaseScore = save.militaryBase
+    ? (save.militaryBase.soldiers?.filter((s) => s.alive).length ?? 0) * 140 +
+      (save.militaryBase.totalMissilesFired ?? 0) * 65 +
+      (save.militaryBase.totalEnemiesNeutralized ?? 0) * 35 +
+      (save.militaryBase.shadowAssignments?.length ?? 0) * 80
+    : 0;
+
   return (
     Math.max(0, level - 1) * 1000 +
     Math.min(xp, 500000) * 0.25 +
@@ -1788,6 +1941,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     chestScore +
     cityConquestScore +
     rawCityLifeScore +
+    militaryBaseScore +
     Math.min(save.playTimeSeconds ?? 0, 360000) * 0.5
   );
 }

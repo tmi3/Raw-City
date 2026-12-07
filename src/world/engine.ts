@@ -32,6 +32,12 @@ import {
   HudSnapshot,
   ImpactFrameSnapshot,
   LandmarkInfo,
+  MilitaryBuildingId,
+  MilitaryGearId,
+  MilitaryMissileId,
+  MilitaryPostId,
+  MilitaryTargetRegionId,
+  MilitaryWeaponId,
   MovementState,
   NpcDialogueData,
   NpcHealthBarSnapshot,
@@ -264,6 +270,8 @@ import {
   worldToLocalCc,
 } from './cityConquestData';
 import { CityConquestSystem, CityConquestSystemCallbacks } from './cityConquestSystem';
+import { MILITARY_BASE_BEACON_WORLD } from './militaryBaseData';
+import { MilitaryBaseSystem, MilitaryHostileTarget } from './militaryBaseSystem';
 import { RawCityLifeSystem } from './rawCityLife';
 
 export interface EngineCallbacks {
@@ -285,6 +293,9 @@ export interface EngineCallbacks {
   onOpenCityConquestCommand: () => void;
   onOpenCityConquestEconomy: (initialTab?: 'economy' | 'shop' | 'council') => void;
   onOpenCityManagement: () => void;
+  onOpenMilitaryBase: (
+    initialTab?: 'command' | 'soldiers' | 'shadows' | 'shop' | 'buildings' | 'logs',
+  ) => void;
   onOpenNpcDialogue: (dialogue: NpcDialogueData) => void;
   onBossVictory: (rewards: BossVictoryRewards) => void;
   onProgressChanged: (immediateCloud?: boolean) => void;
@@ -429,8 +440,10 @@ export class RawCityEngine {
   private readonly editorGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly editorHitVec = new THREE.Vector3();
   private randomGates: RandomGatesSystem;
+  private militaryBase: MilitaryBaseSystem;
   private readonly rawCityLife = new RawCityLifeSystem();
   private cityManagementDashboardOpen = false;
+  private militaryBaseDashboardOpen = false;
   private rawCityDashboardHudAccum = 0;
   private rawCityLastEmergencyState = false;
   private devCoinsClaimed = false;
@@ -798,6 +811,36 @@ export class RawCityEngine {
     this.cityConquest = new CityConquestSystem(this.materials, this.physics);
     this.scene.add(this.cityConquest.root);
     this.scene.add(this.cityConquest.surfacePortalGroup);
+
+    this.militaryBase = new MilitaryBaseSystem(this.materials, this.physics, {
+      onMissileLaunchSfx: (orbital) => this.audio.playMissileLaunch(orbital),
+      onMissileExplosionSfx: (heavy) => this.audio.playMissileExplosion(heavy),
+      onAlarmSirenSfx: () => this.audio.playMilitarySiren(),
+      onTerminalBeepSfx: () => this.audio.playCommandTerminalBeep(),
+      onCameraShake: (intensity) => {
+        this.cameraShake = Math.max(this.cameraShake, intensity);
+      },
+      onExplosionVfx: (pos, colorHex, radius) => {
+        this.combatVfx.spawnHitSparks(pos, 'special', colorHex);
+        this.combatVfx.spawnBossShockwave(pos, colorHex, Math.max(3.5, Math.min(18, radius * 0.65)));
+      },
+      onDamageHostile: (targetId, damage) => this.applyMilitaryHostileDamage(targetId, damage),
+      onDamageConquestTarget: (damage) => {
+        if (this.inCityConquest) {
+          this.cityConquest.applyPlayerOrShadowAttack(
+            this.playerPos,
+            240,
+            damage,
+            true,
+            'قصف القاعدة العسكرية',
+            this.cityConquestCallbacks,
+          );
+        }
+      },
+      onToast: (msgAr) => this.callbacks.onToast(msgAr),
+      onStateDirty: (immediateCloud) => this.callbacks.onProgressChanged(Boolean(immediateCloud)),
+    });
+    this.scene.add(this.militaryBase.root);
 
     this.physics.buildNavGrid(this.brazierAvoidCircles);
     this.npcs.syncPopulationDirectives(
@@ -1398,6 +1441,7 @@ export class RawCityEngine {
       },
       onCommanderSkillSound: () => this.audio.playCommanderWarCry(),
       onRebuildSound: () => this.audio.playWarRebuild(),
+      onAbsorbStructureDamage: (rawLoss) => this.defense.absorbKingdomDamage(rawLoss),
       onToast: (msgAr) => this.callbacks.onToast(msgAr),
       onStateDirty: () => {
         this.callbacks.onProgressChanged(true);
@@ -1562,6 +1606,7 @@ export class RawCityEngine {
     this.ragnaBoss?.setArenaActive(this.inRagnaArena);
     this.randomGates?.setZoneVisibility(onSurface, this.inRandomGateWorld);
     this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface);
+    if (this.militaryBase?.root) this.militaryBase.root.visible = onSurface;
   }
 
   public subscribePerfTelemetry(listener: (snap: PerfTelemetrySnapshot) => void): () => void {
@@ -2263,9 +2308,14 @@ export class RawCityEngine {
       !this.inRagnaArena;
     this.randomGates.loadState(save.randomGates);
     this.randomGates.setZoneVisibility(onSurfaceAfterLoad, this.inRandomGateWorld);
-    this.cityConquest.loadState(save.cityConquest, this.shadows.getOwnedShadows());
+    const loadedOwnedShadows = this.shadows.getOwnedShadows();
+    this.cityConquestCallbacks.ownedShadows = loadedOwnedShadows;
+    this.cityConquest.loadState(save.cityConquest, loadedOwnedShadows);
+    this.defense.applyWallTier(this.cityConquest.getWallTier());
     this.inCityConquest = this.cityConquest.isPointInsideCity(this.playerPos);
     this.rawCityLife.loadState(save.rawCityLife);
+    this.militaryBase.loadState(save.militaryBase);
+    this.militaryBase.syncShadowRigs(this.shadows.getOwnedShadows());
     this.rawCityLastEmergencyState = false;
     this.npcs.syncPopulationDirectives(
       this.rawCityLife.update(0, Date.now(), {
@@ -2410,6 +2460,7 @@ export class RawCityEngine {
       randomGates: this.randomGates.exportState(),
       cityConquest: this.cityConquest.exportState(),
       rawCityLife: this.rawCityLife.exportState(),
+      militaryBase: this.militaryBase.exportState(),
       settings: { ...this.settings },
     };
   }
@@ -3227,6 +3278,9 @@ export class RawCityEngine {
 
     const randomGatePrompt = this.randomGates.getSurfacePrompt(this.playerPos);
     if (randomGatePrompt) return randomGatePrompt;
+
+    const milPrompt = this.militaryBase.getNearestPrompt(this.playerPos);
+    if (milPrompt) return milPrompt;
 
     const warPrompt = this.war.getNearestPrompt(this.playerPos);
     if (warPrompt) return warPrompt;
@@ -4407,7 +4461,9 @@ export class RawCityEngine {
     }
 
     this.inCityConquest = true;
-    this.cityConquest.syncOwnedShadows(this.shadows.getOwnedShadows());
+    const owned = this.shadows.getOwnedShadows();
+    this.cityConquestCallbacks.ownedShadows = owned;
+    this.cityConquest.syncOwnedShadows(owned);
     this.syncZoneVisibility();
 
     this.character.resetCombatPose();
@@ -4504,7 +4560,9 @@ export class RawCityEngine {
   }
 
   public syncCityConquestShadows(): void {
-    this.cityConquest.syncOwnedShadows(this.shadows.getOwnedShadows());
+    const owned = this.shadows.getOwnedShadows();
+    this.cityConquestCallbacks.ownedShadows = owned;
+    this.cityConquest.syncOwnedShadows(owned);
     this.emitHud();
   }
 
@@ -4610,6 +4668,7 @@ export class RawCityEngine {
     const bypassCoins = this.isOwnerAccount;
     const res = this.cityConquest.buyOrEquipWallTier(tier, this.coins, bypassCoins);
     if (res.ok) {
+      this.defense.applyWallTier(this.cityConquest.getWallTier());
       if (res.cost > 0) {
         this.coins = Math.max(0, this.coins - res.cost);
       }
@@ -4734,6 +4793,256 @@ export class RawCityEngine {
     this.rawCityDashboardHudAccum = 0;
   }
 
+  public setMilitaryBaseDashboardOpen(open: boolean): void {
+    this.militaryBaseDashboardOpen = open;
+    this.rawCityDashboardHudAccum = 0;
+  }
+
+  private collectMilitaryHostiles(): MilitaryHostileTarget[] {
+    const out: MilitaryHostileTarget[] = [];
+    const raiders = this.defense.getActiveRaiderTargets();
+    for (let i = 0; i < raiders.length; i++) {
+      const r = raiders[i];
+      out.push({
+        id: `raider:${r.id}`,
+        x: r.x,
+        y: r.y,
+        z: r.z,
+        damagePerSec: r.damagePerSec,
+      });
+    }
+    const warTargets = this.war.getActiveHostileTargets();
+    for (let i = 0; i < warTargets.length; i++) {
+      const w = warTargets[i];
+      out.push({
+        id: `${w.kind === 'boss' ? 'war_boss' : 'war_mob'}:${w.id}`,
+        x: w.pos.x,
+        y: w.pos.y,
+        z: w.pos.z,
+        damagePerSec: w.kind === 'boss' ? 42 : 20,
+      });
+    }
+    for (let i = 0; i < this.npcs.enemies.length; i++) {
+      const e = this.npcs.enemies[i];
+      if (e.state === 'defeated') continue;
+      out.push({
+        id: `street:${e.id}`,
+        x: e.position.x,
+        y: e.position.y,
+        z: e.position.z,
+        damagePerSec: e.baseDamage,
+      });
+    }
+    return out;
+  }
+
+  private applyMilitaryHostileDamage(targetId: string, damage: number): boolean {
+    if (targetId.startsWith('raider:')) {
+      return this.defense.damageRaiderById(targetId.slice('raider:'.length), damage);
+    }
+    if (targetId.startsWith('war_boss:') || targetId.startsWith('war_mob:')) {
+      const kind = targetId.startsWith('war_boss:') ? 'boss' : 'mob';
+      const rawId = targetId.slice(kind === 'boss' ? 'war_boss:'.length : 'war_mob:'.length);
+      this.war.applyDefenseDamageToTarget(
+        kind,
+        rawId,
+        damage,
+        0x38bdf8,
+        'دفاع القاعدة',
+        this.getWarCallbacks(),
+      );
+      return false;
+    }
+    if (targetId.startsWith('street:')) {
+      const rawId = targetId.slice('street:'.length);
+      const enemy = this.npcs.enemies.find((e) => e.id === rawId && e.state !== 'defeated');
+      if (!enemy) return false;
+      const res = this.npcs.applyEnemyHit(
+        enemy,
+        damage,
+        this.playerPos,
+        damage >= 180,
+        (defeated) => this.handleEnemyDefeatedReward(defeated),
+        (pos) => this.combatVfx.spawnHitSparks(pos, 'special', 0x38bdf8),
+      );
+      return res.defeatedNow;
+    }
+    return false;
+  }
+
+  public buyMilitaryStockItem(
+    kind: 'weapon' | 'gear' | 'missile' | 'defense',
+    id: string,
+    quantity: number,
+  ): { ok: boolean; cost: number; messageAr: string } {
+    const res = this.militaryBase.buyStockItem(kind, id, quantity, this.coins, this.hasInfiniteCoins());
+    if (res.ok) {
+      if (!this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(res.messageAr);
+      this.emitHud();
+    } else {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.messageAr);
+    }
+    return res;
+  }
+
+  public upgradeMilitaryDrills(): { ok: boolean; cost: number; messageAr: string } {
+    const res = this.militaryBase.upgradeTrainingDrills(this.coins, this.hasInfiniteCoins());
+    if (res.ok) {
+      if (!this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(res.messageAr);
+      this.emitHud();
+    } else {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.messageAr);
+    }
+    return res;
+  }
+
+  public recruitMilitaryCitizen(
+    citizenId: string,
+    nameAr: string,
+    districtAr: string,
+    weaponId: MilitaryWeaponId,
+    gearId: MilitaryGearId,
+    post: MilitaryPostId = 'training_yard',
+  ): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.recruitCitizen(citizenId, nameAr, districtAr, weaponId, gearId, post);
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) {
+      this.audio.playPenaltyWarning();
+    }
+    this.emitHud();
+    return res;
+  }
+
+  public assignMilitarySoldierPost(soldierId: string, post: MilitaryPostId): boolean {
+    const ok = this.militaryBase.assignSoldierPost(soldierId, post);
+    if (ok) this.emitHud();
+    return ok;
+  }
+
+  public reequipMilitarySoldier(
+    soldierId: string,
+    weaponId: MilitaryWeaponId,
+    gearId: MilitaryGearId,
+  ): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.reequipSoldierFromDepot(soldierId, weaponId, gearId);
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.emitHud();
+    return res;
+  }
+
+  public assignMilitaryShadow(shadowId: string, post: MilitaryPostId): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.assignShadowToBase(shadowId, post, this.shadows.getOwnedShadows());
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.emitHud();
+    return res;
+  }
+
+  public removeMilitaryShadow(shadowId: string): void {
+    this.militaryBase.removeShadowFromBase(shadowId, this.shadows.getOwnedShadows());
+    this.emitHud();
+  }
+
+  public launchMilitaryMissile(
+    missileId: MilitaryMissileId,
+    targetId: MilitaryTargetRegionId,
+  ): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.launchOffensiveMissile(missileId, targetId);
+    this.callbacks.onToast(res.messageAr);
+    if (!res.ok) this.audio.playPenaltyWarning();
+    this.emitHud();
+    return res;
+  }
+
+  public fireDefenseMissileAtThreat(): boolean {
+    const hostiles = this.collectMilitaryHostiles();
+    if (hostiles.length === 0) {
+      this.callbacks.onToast('لا يوجد مهاجمون نشطون في المحيط حالياً.');
+      return false;
+    }
+    hostiles.sort((a, b) => Math.hypot(a.x - 42, a.z - 93) - Math.hypot(b.x - 42, b.z - 93));
+    const h = hostiles[0];
+    const ok = this.militaryBase.fireDefensiveMissileAtWorldPoint(
+      new THREE.Vector3(h.x, 1.0, h.z),
+      h.id,
+      true,
+    );
+    if (!ok) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast('نفد مخزون الصواريخ الاعتراضية والتكتيكية!');
+    }
+    this.emitHud();
+    return ok;
+  }
+
+  public triggerMilitaryAttackEventTest(targetBuildingId?: MilitaryBuildingId): void {
+    this.militaryBase.triggerHostileAttackEvent(
+      targetBuildingId,
+      820,
+      'إنذار هجوم معادٍ مباشر على القاعدة العسكرية وRAW CITY!',
+    );
+    this.emitHud();
+  }
+
+  public repairMilitaryBuilding(buildingId: MilitaryBuildingId): { ok: boolean; cost: number; messageAr: string } {
+    const res = this.militaryBase.repairBuilding(buildingId, this.coins, this.hasInfiniteCoins());
+    if (res.ok) {
+      if (!this.hasInfiniteCoins()) {
+        this.coins = Math.max(0, this.coins - res.cost);
+      }
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(res.messageAr);
+    } else {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.messageAr);
+    }
+    this.emitHud();
+    return res;
+  }
+
+  public toggleMilitaryGateLock(): void {
+    const locked = this.militaryBase.toggleGateLock();
+    this.callbacks.onToast(locked ? '🔒 تم إغلاق بوابة القاعدة العسكرية' : '🔓 تم فتح بوابة القاعدة العسكرية');
+    this.emitHud();
+  }
+
+  public setMilitaryAutoDefense(enabled: boolean): void {
+    this.militaryBase.setAutoDefenseEnabled(enabled);
+    this.emitHud();
+  }
+
+  public setMilitaryAutoIntercept(enabled: boolean): void {
+    this.militaryBase.setAutoInterceptMissiles(enabled);
+    this.emitHud();
+  }
+
+  public selectMilitaryTarget(targetId: MilitaryTargetRegionId): void {
+    this.militaryBase.selectTargetRegion(targetId);
+    this.emitHud();
+  }
+
+  public selectMilitaryMissile(missileId: MilitaryMissileId): void {
+    this.militaryBase.selectMissileType(missileId);
+    this.emitHud();
+  }
+
+  public clearMilitaryAlarm(): void {
+    this.militaryBase.clearAlarm();
+    this.callbacks.onToast('تم إلغاء حالة الإنذار والإخلاء والعودة للوضع الطبيعي.');
+    this.emitHud();
+  }
+
   public collectRawCityTreasury(): { collected: number } {
     const res = this.rawCityLife.collectTreasury(Date.now());
     if (res.collected > 0) {
@@ -4771,6 +5080,14 @@ export class RawCityEngine {
   }
 
   private computeRawCityEmergency(): { isEmergency: boolean; reasonAr: string | null } {
+    const milEvac = this.militaryBase.isEmergencyEvacuationActive();
+    if (milEvac.active) {
+      return {
+        isEmergency: true,
+        reasonAr: milEvac.reasonAr,
+      };
+    }
+
     const warPhase = this.war.getPhase();
     if (warPhase === 'attack_active' || warPhase === 'occupied') {
       return {
@@ -5394,7 +5711,9 @@ export class RawCityEngine {
     }
     if (prompt.kind === 'city_conquest_throne' || prompt.kind === 'city_conquest_command_table') {
       this.audio.playNpcGreet();
-      this.cityConquest.syncOwnedShadows(this.shadows.getOwnedShadows());
+      const owned = this.shadows.getOwnedShadows();
+      this.cityConquestCallbacks.ownedShadows = owned;
+      this.cityConquest.syncOwnedShadows(owned);
       this.callbacks.onOpenCityConquestCommand();
       return;
     }
@@ -5411,6 +5730,25 @@ export class RawCityEngine {
     if (prompt.kind === 'city_management_office') {
       this.audio.playNpcGreet();
       this.callbacks.onOpenCityManagement();
+      return;
+    }
+    if (prompt.kind === 'military_command_room') {
+      this.audio.playCommandTerminalBeep();
+      this.callbacks.onOpenMilitaryBase('command');
+      return;
+    }
+    if (prompt.kind === 'military_armory_shop') {
+      this.audio.playCommandTerminalBeep();
+      this.callbacks.onOpenMilitaryBase('shop');
+      return;
+    }
+    if (prompt.kind === 'military_training_yard') {
+      this.audio.playCommandTerminalBeep();
+      this.callbacks.onOpenMilitaryBase('soldiers');
+      return;
+    }
+    if (prompt.kind === 'military_base_gate') {
+      this.toggleMilitaryGateLock();
       return;
     }
     if (prompt.kind === 'city_conquest_royal_bed') {
@@ -9429,7 +9767,12 @@ export class RawCityEngine {
       this.stepSimulation(delta, elapsed);
 
       this.watcherFeedAccum += rawDelta;
-      if (this.watcherFeedAccum >= 0.075) {
+      const watcherInterval = this.activeTvCameraId !== 'watcher-auto'
+        ? 0.095
+        : this.perfController.getProfile().lowPowerLights
+          ? 0.24
+          : 0.16;
+      if (this.watcherFeedAccum >= watcherInterval) {
         this.watcherFeedAccum = 0;
         this.renderWatcherFeedFrame();
       }
@@ -9480,21 +9823,35 @@ export class RawCityEngine {
   }
 
   private stepSimulation(delta: number, elapsed: number): void {
-    for (let i = 0; i < this.city.animated.length; i++) {
-      this.city.animated[i].update(elapsed, delta);
-    }
-    this.starterChest.update(delta, elapsed);
-    this.arsenalChest.update(delta, elapsed);
-    this.preBossChest.update(delta, elapsed);
-    this.trainingDummy.update(delta);
-    this.combatVfx.update(delta);
-    const doorOpenedNow = this.buildings.update(delta, this.playerPos, this.npcs.getActorPositions());
-    if (doorOpenedNow && this.mode === 'playing') {
-      this.audio.playDoorOpen();
-    }
+    const onSurface =
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inAstralDimension &&
+      !this.inRagnaArena;
+    const onRawCitySurface = onSurface && !this.inCityConquest;
 
-    this.textures.waterBump.offset.y = (elapsed * 0.045) % 1;
-    this.textures.waterBump.offset.x = (elapsed * 0.018) % 1;
+    if (onRawCitySurface && this.mode !== 'paused') {
+      for (let i = 0; i < this.city.animated.length; i++) {
+        this.city.animated[i].update(elapsed, delta);
+      }
+    }
+    if (onRawCitySurface && this.mode === 'playing') {
+      this.starterChest.update(delta, elapsed);
+      this.arsenalChest.update(delta, elapsed);
+      this.preBossChest.update(delta, elapsed);
+      this.trainingDummy.update(delta);
+      const doorOpenedNow = this.buildings.update(delta, this.playerPos, this.npcs.getActorPositions());
+      if (doorOpenedNow) {
+        this.audio.playDoorOpen();
+      }
+    }
+    this.combatVfx.update(delta);
+
+    if (onSurface && this.mode !== 'paused') {
+      this.textures.waterBump.offset.y = (elapsed * 0.045) % 1;
+      this.textures.waterBump.offset.x = (elapsed * 0.018) % 1;
+    }
 
     if (this.mode === 'intro') {
       const audioPlaybackSec = this.audio.getIntroMusicPlaybackSec();
@@ -9580,10 +9937,29 @@ export class RawCityEngine {
 
     if (this.mode === 'paused') {
       this.atmosphere.update(this.playerPos, elapsed);
-      if (this.cityManagementDashboardOpen) {
+      if (this.cityManagementDashboardOpen || this.militaryBaseDashboardOpen) {
         this.stepRawCityLife(delta);
+        if (this.militaryBaseDashboardOpen) {
+          this.militaryBase.update(
+            delta,
+            elapsed,
+            this.playerPos,
+            this.shadows.getOwnedShadows(),
+            [],
+            !this.inBossArena &&
+              !this.inSecondBossWorld &&
+              !this.inAstralDimension &&
+              !this.inRagnaArena &&
+              !this.inRandomGateWorld &&
+              !this.inCityConquest,
+          );
+        }
         this.rawCityDashboardHudAccum += delta;
-        if (this.rawCityLife.consumeHudDirty() || this.rawCityDashboardHudAccum >= 0.45) {
+        if (
+          this.rawCityLife.consumeHudDirty() ||
+          this.militaryBase.consumeHudDirty() ||
+          this.rawCityDashboardHudAccum >= 0.45
+        ) {
           this.rawCityDashboardHudAccum = 0;
           this.emitHud();
         }
@@ -10674,153 +11050,159 @@ export class RawCityEngine {
       this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
       this.character.root.position.copy(this.playerPos);
     } else {
-      this.bossArena.update(
-        delta,
-        elapsed,
-        false,
-        false,
-        this.playerPos,
-        this.currentLightDistanceScale,
-      );
-      this.secondBossGate.update(
-        delta,
-        elapsed,
-        false,
-        this.playerPos,
-        this.currentLightDistanceScale,
-      );
-      insideBldg = this.inCityConquest ? null : this.buildings.getInsideBuilding(this.playerPos);
-      _npcPlayerCtx.pos.copy(this.playerPos);
-      _npcPlayerCtx.vel.copy(this.playerVel);
-      _npcPlayerCtx.speed = horizSpeed;
-      _npcPlayerCtx.isSprinting = this.movementState === 'run';
-      _npcPlayerCtx.hasSword = Boolean(this.equipped.swordId);
-      _npcPlayerCtx.isAttacking = this.character.getIsAttacking();
-      _npcPlayerCtx.insideBuildingId = insideBldg ? insideBldg.id : null;
-      _npcPlayerCtx.timeOfDay = this.settings.timeOfDay;
+      if (!this.inCityConquest) {
+        this.bossArena.update(
+          delta,
+          elapsed,
+          false,
+          false,
+          this.playerPos,
+          this.currentLightDistanceScale,
+        );
+        this.secondBossGate.update(
+          delta,
+          elapsed,
+          false,
+          this.playerPos,
+          this.currentLightDistanceScale,
+        );
+        insideBldg = this.buildings.getInsideBuilding(this.playerPos);
+        _npcPlayerCtx.pos.copy(this.playerPos);
+        _npcPlayerCtx.vel.copy(this.playerVel);
+        _npcPlayerCtx.speed = horizSpeed;
+        _npcPlayerCtx.isSprinting = this.movementState === 'run';
+        _npcPlayerCtx.hasSword = Boolean(this.equipped.swordId);
+        _npcPlayerCtx.isAttacking = this.character.getIsAttacking();
+        _npcPlayerCtx.insideBuildingId = insideBldg ? insideBldg.id : null;
+        _npcPlayerCtx.timeOfDay = this.settings.timeOfDay;
 
-      this.playerHouses.update(delta, this.playerPos);
-      this.npcs.update(delta, elapsed, _npcPlayerCtx, this.physics, this.brazierAvoidCircles);
-      this.npcs.updateEnemies(
-        delta,
-        elapsed,
-        this.playerPos,
-        Boolean(insideBldg) || this.inCityConquest,
-        this.physics,
-        (dmg, label) => this.applyPlayerDamage(dmg, label),
-        this.brazierAvoidCircles,
-        (defeatedEnemy) => {
-          const spawned = this.shadows.spawnMonsterRemnant(
-            defeatedEnemy.id,
-            defeatedEnemy.position,
-            false,
-          );
-          if (spawned) {
-            this.audio.playShadowRemnantAppear();
+        this.playerHouses.update(delta, this.playerPos);
+        this.npcs.update(delta, elapsed, _npcPlayerCtx, this.physics, this.brazierAvoidCircles);
+        this.npcs.updateEnemies(
+          delta,
+          elapsed,
+          this.playerPos,
+          Boolean(insideBldg),
+          this.physics,
+          (dmg, label) => this.applyPlayerDamage(dmg, label),
+          this.brazierAvoidCircles,
+          (defeatedEnemy) => {
+            const spawned = this.shadows.spawnMonsterRemnant(
+              defeatedEnemy.id,
+              defeatedEnemy.position,
+              false,
+            );
+            if (spawned) {
+              this.audio.playShadowRemnantAppear();
+            }
+          },
+        );
+
+        this.npcs.resolvePlayerTouchCollisions(
+          this.playerPos,
+          this.playerVel,
+          delta,
+          this.movementState === 'run',
+          skipPlayerPush,
+          this.physics,
+          (intensity) => this.audio.playSoftBump(intensity),
+        );
+        this.customMap.update(
+          delta,
+          this.playerPos,
+          this.mode === 'playing',
+          (dmg, label) => this.applyPlayerDamage(dmg, label),
+        );
+        const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
+        const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
+        this.sasukeBoss.update(
+          delta,
+          this.playerPos,
+          this.mode === 'playing' && this.hp > 0,
+          firstShadowPos,
+          this.sasukeCallbacks,
+        );
+        if (!skipPlayerPush && this.sasukeBoss.isAlive()) {
+          const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
+          const dxS = this.playerPos.x - sPos.x;
+          const dzS = this.playerPos.z - sPos.z;
+          const distS = Math.hypot(dxS, dzS);
+          const minSasukeDist = this.sasukeBoss.getCombatRadius();
+          if (distS < minSasukeDist && distS > 0.001) {
+            const overlap = minSasukeDist - distS;
+            this.playerPos.x += (dxS / distS) * overlap;
+            this.playerPos.z += (dzS / distS) * overlap;
           }
-        },
-      );
+        }
+        this.astralPortalArena.update(delta, false);
+        this.ragnaArena.update(delta, false);
+        if (
+          this.mode === 'playing' &&
+          !bossGateCineActive &&
+          !secondGateCineActive &&
+          !summonCineActive &&
+          !rescueActive &&
+          this.ragnaArena.isAtEntranceThreshold(this.playerPos)
+        ) {
+          this.enterRagnaArena();
+          return;
+        }
+        this.astralTitan.update(
+          delta,
+          this.playerPos,
+          this.mode === 'playing' && this.hp > 0 && !rescueActive,
+          firstShadowPos,
+          false,
+          {
+            onDamagePlayer: (amount, knockDir, knockForce, labelAr) => {
+              if (this.dodgeTimer > 0) return;
+              this.playerVel.x += knockDir.x * knockForce;
+              this.playerVel.z += knockDir.z * knockForce;
+              this.applyPlayerDamage(amount, labelAr);
+            },
+            onScreenShake: (intensity) => {
+              this.cameraShake = Math.max(this.cameraShake, intensity * 0.42);
+            },
+            onPortalPullComplete: () => {
+              this.enterAstralDimension();
+            },
+            onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
+            onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
+            onBossSlamSfx: () => this.audio.playBossSlam(),
+            onBossBurstSfx: () => this.audio.playBossParry(),
+          },
+        );
+        if (!skipPlayerPush && this.astralTitan.isFightable(false)) {
+          const dxA = this.playerPos.x - this.astralTitan.position.x;
+          const dzA = this.playerPos.z - this.astralTitan.position.z;
+          const distA = Math.hypot(dxA, dzA);
+          const minDistA = this.astralTitan.getCombatRadius();
+          if (distA < minDistA && distA > 0.001) {
+            const overlap = minDistA - distA;
+            this.playerPos.x += (dxA / distA) * overlap;
+            this.playerPos.z += (dzA / distA) * overlap;
+          }
+        }
+        if (
+          this.astralTitan.isFightable(false) &&
+          Math.abs(this.astralTitan.hp - this.astralLastSavedHp) >= 250_000
+        ) {
+          this.astralLastSavedHp = Math.round(this.astralTitan.hp);
+          this.callbacks.onProgressChanged(false);
+        }
+      } else {
+        insideBldg = null;
+      }
 
-      this.npcs.resolvePlayerTouchCollisions(
-        this.playerPos,
-        this.playerVel,
-        delta,
-        this.movementState === 'run',
-        skipPlayerPush,
-        this.physics,
-        (intensity) => this.audio.playSoftBump(intensity),
-      );
-      this.customMap.update(
-        delta,
-        this.playerPos,
-        this.mode === 'playing',
-        (dmg, label) => this.applyPlayerDamage(dmg, label),
-      );
-      const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
-      const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
-      this.sasukeBoss.update(
-        delta,
-        this.playerPos,
-        this.mode === 'playing' && this.hp > 0 && !this.inCityConquest,
-        firstShadowPos,
-        this.sasukeCallbacks,
-      );
-      if (!skipPlayerPush && this.sasukeBoss.isAlive()) {
-        const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
-        const dxS = this.playerPos.x - sPos.x;
-        const dzS = this.playerPos.z - sPos.z;
-        const distS = Math.hypot(dxS, dzS);
-        const minSasukeDist = this.sasukeBoss.getCombatRadius();
-        if (distS < minSasukeDist && distS > 0.001) {
-          const overlap = minSasukeDist - distS;
-          this.playerPos.x += (dxS / distS) * overlap;
-          this.playerPos.z += (dzS / distS) * overlap;
-        }
-      }
-      this.astralPortalArena.update(delta, false);
-      this.ragnaArena.update(delta, false);
-      if (
-        this.mode === 'playing' &&
-        !bossGateCineActive &&
-        !secondGateCineActive &&
-        !summonCineActive &&
-        !rescueActive &&
-        !this.inCityConquest &&
-        this.ragnaArena.isAtEntranceThreshold(this.playerPos)
-      ) {
-        this.enterRagnaArena();
-        return;
-      }
-      this.astralTitan.update(
-        delta,
-        this.playerPos,
-        this.mode === 'playing' && this.hp > 0 && !rescueActive && !this.inCityConquest,
-        firstShadowPos,
-        false,
-        {
-          onDamagePlayer: (amount, knockDir, knockForce, labelAr) => {
-            if (this.dodgeTimer > 0) return;
-            this.playerVel.x += knockDir.x * knockForce;
-            this.playerVel.z += knockDir.z * knockForce;
-            this.applyPlayerDamage(amount, labelAr);
-          },
-          onScreenShake: (intensity) => {
-            this.cameraShake = Math.max(this.cameraShake, intensity * 0.42);
-          },
-          onPortalPullComplete: () => {
-            this.enterAstralDimension();
-          },
-          onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-          onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
-          onBossSlamSfx: () => this.audio.playBossSlam(),
-          onBossBurstSfx: () => this.audio.playBossParry(),
-        },
-      );
-      if (!skipPlayerPush && this.astralTitan.isFightable(false)) {
-        const dxA = this.playerPos.x - this.astralTitan.position.x;
-        const dzA = this.playerPos.z - this.astralTitan.position.z;
-        const distA = Math.hypot(dxA, dzA);
-        const minDistA = this.astralTitan.getCombatRadius();
-        if (distA < minDistA && distA > 0.001) {
-          const overlap = minDistA - distA;
-          this.playerPos.x += (dxA / distA) * overlap;
-          this.playerPos.z += (dzA / distA) * overlap;
-        }
-      }
-      if (
-        this.astralTitan.isFightable(false) &&
-        Math.abs(this.astralTitan.hp - this.astralLastSavedHp) >= 250_000
-      ) {
-        this.astralLastSavedHp = Math.round(this.astralTitan.hp);
-        this.callbacks.onProgressChanged(false);
-      }
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.character.root.position.copy(this.playerPos);
 
       const nowInCc = this.cityConquest.isPointInsideCity(this.playerPos);
       if (nowInCc !== this.inCityConquest) {
         this.inCityConquest = nowInCc;
-        this.cityConquest.syncOwnedShadows(this.shadows.getOwnedShadows());
+        const owned = this.shadows.getOwnedShadows();
+        this.cityConquestCallbacks.ownedShadows = owned;
+        this.cityConquest.syncOwnedShadows(owned);
         this.syncZoneVisibility();
         this.callbacks.onToast(
           nowInCc
@@ -10871,7 +11253,9 @@ export class RawCityEngine {
       this.triggerVoidSwordShopNotificationOnce();
     }
 
-    this.war.step(delta, this.getWarCallbacks());
+    if (!this.inCityConquest) {
+      this.war.step(delta, this.getWarCallbacks());
+    }
 
     this.randomGates.setZoneVisibility(
       !this.inBossArena &&
@@ -10883,8 +11267,9 @@ export class RawCityEngine {
       this.inRandomGateWorld,
     );
     if (this.mode === 'playing') {
-      this.randomGates.step(delta, Date.now(), this.getRandomGateCallbacks());
-      this.cityConquestCallbacks.ownedShadows = this.shadows.getOwnedShadows();
+      if (!this.inCityConquest) {
+        this.randomGates.step(delta, Date.now(), this.getRandomGateCallbacks());
+      }
       this.cityConquest.update(delta, elapsed, this.cityConquestCallbacks);
     }
 
@@ -10931,6 +11316,25 @@ export class RawCityEngine {
         }
       },
     });
+
+    const inSurfaceCity =
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inAstralDimension &&
+      !this.inRagnaArena &&
+      !this.inRandomGateWorld &&
+      !this.inCityConquest;
+    this.militaryBase.update(
+      delta,
+      elapsed,
+      this.playerPos,
+      this.shadows.getOwnedShadows(),
+      inSurfaceCity ? this.collectMilitaryHostiles() : [],
+      inSurfaceCity,
+    );
+    if (this.militaryBase.consumeHudDirty()) {
+      this.emitHud();
+    }
 
     this.shadows.update(delta, elapsed, {
       physics: this.physics,
@@ -12095,6 +12499,8 @@ export class RawCityEngine {
       null;
     let cityConquestBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
+    let militaryBaseBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
+      null;
     if (
       !inAnyArena &&
       !insideBuilding &&
@@ -12201,6 +12607,34 @@ export class RawCityEngine {
           y: Math.round(THREE.MathUtils.clamp(csy, 64, Math.max(64, h - 84))),
           distance: ccDist,
           onScreen: cOnScreen,
+        };
+      }
+
+      const milDist = Math.round(
+        Math.hypot(
+          this.playerPos.x - MILITARY_BASE_BEACON_WORLD.x,
+          this.playerPos.z - MILITARY_BASE_BEACON_WORLD.z,
+        ),
+      );
+      if (milDist > 26 && !this.militaryBase.isPointInsideBase(this.playerPos.x, this.playerPos.z)) {
+        _projVec.copy(MILITARY_BASE_BEACON_WORLD).project(this.camera);
+        const toMx = MILITARY_BASE_BEACON_WORLD.x - this.camera.position.x;
+        const toMy = MILITARY_BASE_BEACON_WORLD.y - this.camera.position.y;
+        const toMz = MILITARY_BASE_BEACON_WORLD.z - this.camera.position.z;
+        const mInFront =
+          toMx * _camLookTarget.x + toMy * _camLookTarget.y + toMz * _camLookTarget.z > 0;
+        let msx = ((_projVec.x + 1) * 0.5) * w;
+        let msy = ((-_projVec.y + 1) * 0.5) * h;
+        if (!mInFront) {
+          msx = w - msx;
+          msy = h - 76;
+        }
+        const mOnScreen = mInFront && msx >= 44 && msx <= w - 44 && msy >= 48 && msy <= h - 72;
+        militaryBaseBeaconScreen = {
+          x: Math.round(THREE.MathUtils.clamp(msx, 54, Math.max(54, w - 54))),
+          y: Math.round(THREE.MathUtils.clamp(msy, 64, Math.max(64, h - 84))),
+          distance: milDist,
+          onScreen: mOnScreen,
         };
       }
 
@@ -12318,6 +12752,7 @@ export class RawCityEngine {
       astralBeaconScreen,
       ragnaBeaconScreen,
       cityConquestBeaconScreen,
+      militaryBaseBeaconScreen,
       secondBossGateEntering: this.secondGateTransitionPhase !== 'idle',
       inSecondBossWorld: this.inSecondBossWorld,
       inRandomGateWorld: this.inRandomGateWorld,
@@ -12396,6 +12831,7 @@ export class RawCityEngine {
       sittingFloor: this.sittingFloor,
       activeTvCameraId: this.activeTvCameraId,
       rawCityLife: this.rawCityLife.getHudSnapshot(),
+      militaryBase: this.militaryBase.getHudSnapshot(this.playerPos),
     });
   }
 
@@ -12403,6 +12839,7 @@ export class RawCityEngine {
     const feedCanvas = this.watcherFeedCanvas;
     if (
       !feedCanvas ||
+      !feedCanvas.isConnected ||
       (this.mode !== 'playing' && this.mode !== 'paused') ||
       this.inBossArena ||
       this.inSecondBossWorld ||
@@ -12419,7 +12856,7 @@ export class RawCityEngine {
 
     const fullW = Math.max(1, this.container.clientWidth || window.innerWidth);
     const fullH = Math.max(1, this.container.clientHeight || window.innerHeight);
-    const cssFeedW = Math.max(160, Math.min(360, Math.floor(fullW * 0.45)));
+    const cssFeedW = Math.max(160, Math.min(320, Math.floor(fullW * 0.4)));
     const cssFeedH = Math.max(90, Math.min(fullH, Math.round(cssFeedW * (9 / 16))));
 
     this.watcherCamera.aspect = cssFeedW / cssFeedH;
@@ -12434,7 +12871,11 @@ export class RawCityEngine {
       this.defense.setWatcherVisible(false);
     }
 
+    const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
+    const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
     try {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = false;
       this.renderer.setScissorTest(true);
       this.renderer.setScissor(0, 0, cssFeedW, cssFeedH);
       this.renderer.setViewport(0, 0, cssFeedW, cssFeedH);
@@ -12446,6 +12887,8 @@ export class RawCityEngine {
       const srcY = Math.max(0, dom.height - srcH);
       ctx2d.drawImage(dom, 0, srcY, srcW, srcH, 0, 0, feedCanvas.width, feedCanvas.height);
     } finally {
+      this.renderer.shadowMap.autoUpdate = prevShadowAuto;
+      this.renderer.shadowMap.needsUpdate = prevShadowNeeds;
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, fullW, fullH);
       this.defense.setWatcherVisible(true);
@@ -12503,6 +12946,7 @@ export class RawCityEngine {
     this.customMap.dispose();
     this.war.dispose();
     this.defense.dispose();
+    this.militaryBase.dispose();
     this.cityConquest.dispose();
     this.randomGates.dispose();
     this.npcs.dispose();

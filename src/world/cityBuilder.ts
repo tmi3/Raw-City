@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
+import { batchStaticGroupMeshes } from './staticBatcher';
 import { createSignTexture } from './textures';
 
 export interface AnimatedCityElement {
@@ -263,6 +264,7 @@ export function buildSyrianCity(
       materials.water,
     );
     jetMesh.position.y = 2.86;
+    jetMesh.userData.noStaticBatch = true;
     fGroup.add(jetMesh);
 
     animated.push({
@@ -903,6 +905,14 @@ export function buildSyrianCity(
         wheelPivot.add(paddle);
       }
 
+      batchStaticGroupMeshes(wheelPivot, {
+        cellSize: 64,
+        trackGeo: regGeo,
+        disableSmallShadows: true,
+        freezeMatrices: false,
+      });
+      wheelPivot.userData.noStaticBatch = true;
+
       animated.push({
         update: (_elapsed, delta) => {
           wheelPivot.rotation.z += speed * delta;
@@ -1281,6 +1291,13 @@ export function buildSyrianCity(
     bollards.computeBoundingSphere();
     root.add(bollards);
   }
+
+  batchStaticGroupMeshes(root, {
+    cellSize: 44,
+    trackGeo: regGeo,
+    disableSmallShadows: true,
+    freezeMatrices: true,
+  });
 
   return {
     root,

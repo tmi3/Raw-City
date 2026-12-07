@@ -15,6 +15,7 @@ import { GateGuardModal } from './components/GateGuardModal';
 import { IntroCinematicOverlay } from './components/IntroCinematicOverlay';
 import { InventoryModal } from './components/InventoryModal';
 import { MainMenu } from './components/MainMenu';
+import { MilitaryBaseModalTab, MilitaryCommandModal } from './components/MilitaryCommandModal';
 import { MobileControls } from './components/MobileControls';
 import { NpcDialogueModal } from './components/NpcDialogueModal';
 import { OwnerAdminModal } from './components/OwnerAdminModal';
@@ -170,6 +171,8 @@ const INITIAL_HUD: HudSnapshot = {
   inCityConquest: false,
   cityConquestBeaconScreen: null,
   cityConquest: null,
+  militaryBaseBeaconScreen: null,
+  militaryBase: null,
   astralPortalTransition: null,
   boss: null,
   activePrompt: null,
@@ -294,6 +297,8 @@ export default function App() {
   const [showCityConquestEconomy, setShowCityConquestEconomy] = useState(false);
   const [cityAdminInitialTab, setCityAdminInitialTab] = useState<CityAdminTab>('economy');
   const [showCityManagement, setShowCityManagement] = useState(false);
+  const [showMilitaryBase, setShowMilitaryBase] = useState(false);
+  const [militaryBaseInitialTab, setMilitaryBaseInitialTab] = useState<MilitaryBaseModalTab>('command');
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [showRagnaTokenModal, setShowRagnaTokenModal] = useState(false);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
@@ -1152,8 +1157,32 @@ export default function App() {
         setShowWarCommander(false);
         setShowCityConquestCommand(false);
         setShowCityConquestEconomy(false);
+        setShowMilitaryBase(false);
+        engine.setMilitaryBaseDashboardOpen(false);
         setShowCityManagement(true);
         engine.setCityManagementDashboardOpen(true);
+        engine.setMode('paused');
+      },
+      onOpenMilitaryBase: (initialTab: MilitaryBaseModalTab = 'command') => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowCityConquestCommand(false);
+        setShowCityConquestEconomy(false);
+        setShowCityManagement(false);
+        engine.setCityManagementDashboardOpen(false);
+        setMilitaryBaseInitialTab(initialTab);
+        setShowMilitaryBase(true);
+        engine.setMilitaryBaseDashboardOpen(true);
         engine.setMode('paused');
       },
       onOpenNpcDialogue: (dialogue) => {
@@ -1326,6 +1355,7 @@ export default function App() {
           showCityConquestCommand ||
           showCityConquestEconomy ||
           showCityManagement ||
+          showMilitaryBase ||
           showPreBossGift ||
           showSettings ||
           showPrivateMapModal ||
@@ -1401,6 +1431,10 @@ export default function App() {
           setShowCityManagement(false);
           engineRef.current?.setCityManagementDashboardOpen(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showMilitaryBase) {
+          setShowMilitaryBase(false);
+          engineRef.current?.setMilitaryBaseDashboardOpen(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showHomeModal) {
           setShowHomeModal(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
@@ -1440,6 +1474,7 @@ export default function App() {
     showCityConquestCommand,
     showCityConquestEconomy,
     showCityManagement,
+    showMilitaryBase,
     showPreBossGift,
     bossRewards,
   ]);
@@ -1614,6 +1649,8 @@ export default function App() {
     setShowWarCommander(false);
     setShowCityConquestCommand(false);
     setShowCityConquestEconomy(false);
+    setShowCityManagement(false);
+    setShowMilitaryBase(false);
     setShowPreBossGift(false);
     setBossRewards(null);
     setScreen('playing');
@@ -2715,6 +2752,17 @@ export default function App() {
             onExitCityConquest={handleExitCityConquest}
             onOpenCityConquestCommand={handleOpenCityConquestCommand}
             onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
+            onOpenMilitaryBase={(tab = 'command') => {
+              setShowMap(false);
+              setShowInventory(false);
+              setShowShadows(false);
+              setShowCityManagement(false);
+              engineRef.current?.setCityManagementDashboardOpen(false);
+              setMilitaryBaseInitialTab(tab);
+              setShowMilitaryBase(true);
+              engineRef.current?.setMilitaryBaseDashboardOpen(true);
+              engineRef.current?.setMode('paused');
+            }}
           />
 
           {!isPaused &&
@@ -2735,6 +2783,7 @@ export default function App() {
             !showCityConquestCommand &&
             !showCityConquestEconomy &&
             !showCityManagement &&
+            !showMilitaryBase &&
             !showSettings &&
             !showPrivateMapModal &&
             !showDeveloperStudio &&
@@ -2781,6 +2830,7 @@ export default function App() {
             !showCityConquestCommand &&
             !showCityConquestEconomy &&
             !showCityManagement &&
+            !showMilitaryBase &&
             !showPreBossGift &&
             !showRagnaTokenModal &&
             !bossRewards &&
@@ -3505,6 +3555,87 @@ export default function App() {
         />
       )}
 
+      {showMilitaryBase && hud.militaryBase && (
+        <MilitaryCommandModal
+          military={hud.militaryBase}
+          citizens={hud.rawCityLife?.citizens ?? []}
+          ownedShadows={hud.shadows}
+          playerCoins={hud.coins}
+          infiniteCoins={Boolean(hud.infiniteCoins)}
+          evacuationReasonAr={hud.rawCityLife?.emergencyReasonAr ?? null}
+          initialTab={militaryBaseInitialTab}
+          onBuyStockItem={(kind, id, qty) => {
+            engineRef.current?.buyMilitaryStockItem(kind, id, qty);
+            performSave(true, true);
+          }}
+          onUpgradeDrills={() => {
+            engineRef.current?.upgradeMilitaryDrills();
+            performSave(true, true);
+          }}
+          onRecruitCitizen={(cid, nameAr, distAr, wId, gId, post) => {
+            engineRef.current?.recruitMilitaryCitizen(cid, nameAr, distAr, wId, gId, post);
+            performSave(true, true);
+          }}
+          onAssignSoldierPost={(sId, post) => {
+            engineRef.current?.assignMilitarySoldierPost(sId, post);
+            performSave(true, true);
+          }}
+          onReequipSoldier={(sId, wId, gId) => {
+            engineRef.current?.reequipMilitarySoldier(sId, wId, gId);
+            performSave(true, true);
+          }}
+          onAssignShadow={(shId, post) => {
+            engineRef.current?.assignMilitaryShadow(shId, post);
+            performSave(true, true);
+          }}
+          onRemoveShadow={(shId) => {
+            engineRef.current?.removeMilitaryShadow(shId);
+            performSave(true, true);
+          }}
+          onLaunchMissile={(mId, tId) => {
+            engineRef.current?.launchMilitaryMissile(mId, tId);
+            performSave(true, true);
+          }}
+          onFireDefenseMissile={() => {
+            engineRef.current?.fireDefenseMissileAtThreat();
+            performSave(true, true);
+          }}
+          onTriggerAttackEvent={(bId) => {
+            engineRef.current?.triggerMilitaryAttackEventTest(bId);
+            performSave(true, true);
+          }}
+          onRepairBuilding={(bId) => {
+            engineRef.current?.repairMilitaryBuilding(bId);
+            performSave(true, true);
+          }}
+          onToggleGateLock={() => {
+            engineRef.current?.toggleMilitaryGateLock();
+            performSave(true, true);
+          }}
+          onSetAutoDefense={(en) => {
+            engineRef.current?.setMilitaryAutoDefense(en);
+            performSave(true, true);
+          }}
+          onSetAutoIntercept={(en) => {
+            engineRef.current?.setMilitaryAutoIntercept(en);
+            performSave(true, true);
+          }}
+          onSelectTarget={(tId) => engineRef.current?.selectMilitaryTarget(tId)}
+          onSelectMissile={(mId) => engineRef.current?.selectMilitaryMissile(mId)}
+          onClearAlarm={() => {
+            engineRef.current?.clearMilitaryAlarm();
+            performSave(true, true);
+          }}
+          onClose={() => {
+            setShowMilitaryBase(false);
+            engineRef.current?.setMilitaryBaseDashboardOpen(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
       {showMap && (
         <CityMapModal
           hud={hud}
@@ -3513,6 +3644,13 @@ export default function App() {
           onTeleportHouse={handleTeleportHouse}
           onEnterCityConquest={handleEnterCityConquest}
           onExitCityConquest={handleExitCityConquest}
+          onOpenMilitaryBase={() => {
+            setShowMap(false);
+            setMilitaryBaseInitialTab('command');
+            setShowMilitaryBase(true);
+            engineRef.current?.setMilitaryBaseDashboardOpen(true);
+            engineRef.current?.setMode('paused');
+          }}
           onClose={() => {
             setShowMap(false);
             if (screen === 'playing' && !isPaused) {

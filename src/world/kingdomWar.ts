@@ -336,6 +336,7 @@ export interface WarSimulationCallbacks {
   onBossSkillSound?: (bossId: WarBossId) => void;
   onCommanderSkillSound?: () => void;
   onRebuildSound?: () => void;
+  onAbsorbStructureDamage?: (rawLoss: number) => number;
   onToast?: (msgAr: string) => void;
   onStateDirty: () => void;
 }
@@ -2579,8 +2580,9 @@ export class KingdomWarSystem {
         if (m.type === 'ranged') {
           this.spawnProjectile(m.pos, anchorPos, 17.5, m.damage, false);
         } else if (isTargetingBuilding && structure && this.state.phase === 'attack_active') {
-          this.state.kingdomIntegrity = Math.max(0, this.state.kingdomIntegrity - 0.32);
-          cb.combatVfx.spawnHitSparks(structure.pos, 'combo', 0xf97316);
+          const loss = cb.onAbsorbStructureDamage ? cb.onAbsorbStructureDamage(0.32) : 0.32;
+          this.state.kingdomIntegrity = Math.max(0, this.state.kingdomIntegrity - loss);
+          cb.combatVfx.spawnHitSparks(structure.pos, 'combo', loss < 0.25 ? 0x38bdf8 : 0xf97316);
           this.damageNearestFriendly(m.pos, Math.round(m.damage * 0.7), 'وحش ضخم', m.attackRange + 0.8, cb);
         } else {
           this.damageNearestFriendly(
@@ -2649,7 +2651,8 @@ export class KingdomWarSystem {
           cb.combatVfx.spawnShadowExtractBurst(b.telegraphPos, true, true);
           cb.onBossSkillSound?.(b.spec.id);
           if (b.telegraphKind === 'lava-smash' && this.state.phase === 'attack_active') {
-            this.state.kingdomIntegrity = Math.max(0, this.state.kingdomIntegrity - 4.5);
+            const loss = cb.onAbsorbStructureDamage ? cb.onAbsorbStructureDamage(4.5) : 4.5;
+            this.state.kingdomIntegrity = Math.max(0, this.state.kingdomIntegrity - loss);
           }
           this.damageNearestFriendly(
             b.telegraphPos,
@@ -2716,8 +2719,9 @@ export class KingdomWarSystem {
         if (b.spec.id === 'war-boss-darkness') {
           this.spawnProjectile(b.pos, targetPos, 20, b.spec.lightDamage, true);
         } else if (structure && this.state.phase === 'attack_active') {
-          this.state.kingdomIntegrity = Math.max(0, this.state.kingdomIntegrity - 2.6);
-          cb.combatVfx.spawnHitSparks(structure.pos, 'special', 0xff5a1f);
+          const loss = cb.onAbsorbStructureDamage ? cb.onAbsorbStructureDamage(2.6) : 2.6;
+          this.state.kingdomIntegrity = Math.max(0, this.state.kingdomIntegrity - loss);
+          cb.combatVfx.spawnHitSparks(structure.pos, 'special', loss < 2.0 ? 0x38bdf8 : 0xff5a1f);
           this.damageNearestFriendly(b.pos, b.spec.lightDamage, b.spec.nameAr, 4.8, cb);
         } else {
           this.damageNearestFriendly(b.pos, b.spec.lightDamage, b.spec.nameAr, 4.4, cb);

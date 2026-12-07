@@ -1236,7 +1236,6 @@ export class NpcManager {
     } => {
       const cranium = new THREE.Mesh(craniumGeo, skinMat);
       cranium.position.set(0, 0.115, 0);
-      cranium.castShadow = true;
       headGroup.add(cranium);
 
       const jaw = new THREE.Mesh(jawGeo, skinMat);
@@ -1515,7 +1514,6 @@ export class NpcManager {
         const scarf = new THREE.Mesh(keffiyehCrownGeo, headwearMat);
         scarf.position.set(0, 0.125, -0.015);
         scarf.rotation.x = -0.1;
-        scarf.castShadow = true;
         const agal = new THREE.Mesh(agalGeo, agalMat);
         agal.position.set(0, 0.19, -0.008);
         agal.rotation.x = -0.1;
@@ -1527,7 +1525,6 @@ export class NpcManager {
         const hijab = new THREE.Mesh(hijabDrapeGeo, headwearMat);
         hijab.position.set(0, 0.122, -0.014);
         hijab.rotation.x = -0.09;
-        hijab.castShadow = true;
         const pin = new THREE.Mesh(this.regGeo(new THREE.SphereGeometry(0.009, 8, 6)), buckleMat);
         pin.position.set(0.048, 0.04, 0.088);
         head.add(underBand, hijab, pin);
@@ -1543,7 +1540,6 @@ export class NpcManager {
         const hairTop = new THREE.Mesh(hairCapGeo, headwearMat);
         hairTop.position.set(0, 0.128, -0.005);
         hairTop.rotation.x = -0.16;
-        hairTop.castShadow = true;
         head.add(hairTop);
         if (opts.appearance.isFemale) {
           const hairBack = new THREE.Mesh(hairBackGeo, headwearMat);
@@ -1833,7 +1829,6 @@ export class NpcManager {
       const helm = new THREE.Mesh(helmGeo, ironMat);
       helm.position.set(0, 0.128, -0.004);
       helm.rotation.x = -0.12;
-      helm.castShadow = true;
       const nasal = new THREE.Mesh(nasalBarGeo, ironMat);
       nasal.position.set(0, 0.132, 0.106);
       const cheekL = new THREE.Mesh(cheekGuardGeo, ironMat);

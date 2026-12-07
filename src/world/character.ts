@@ -228,6 +228,7 @@ export class PlayerCharacter {
   private rightEyebrow!: THREE.Mesh;
 
   private hoodieEquippedId: string | null = null;
+  private lowPowerLights = false;
   private swordEquippedId: string | null = null;
 
   private cyclePhase = 0;
@@ -2344,7 +2345,15 @@ export class PlayerCharacter {
   }
 
   public setLowPowerLights(disablePointLight: boolean): void {
-    this.guardianAuraLight.visible = !disablePointLight;
+    this.lowPowerLights = disablePointLight;
+    this.guardianAuraLight.visible = !disablePointLight && this.guardianAuraLight.intensity > 0.01;
+    for (const model of Object.values(this.swordModels)) {
+      model.traverse((obj) => {
+        if ((obj as THREE.Light).isLight && obj instanceof THREE.PointLight) {
+          obj.visible = !disablePointLight;
+        }
+      });
+    }
   }
 
   public getMaxComboSteps(): number {
@@ -2839,6 +2848,7 @@ export class PlayerCharacter {
           10,
           dt,
         );
+        this.guardianAuraLight.visible = !this.lowPowerLights && this.guardianAuraLight.intensity > 0.01;
       } else if (
         this.hoodieEquippedId === DARKNESS_KING_HOODIE_ID ||
         this.hoodieEquippedId === ASTRAL_TITAN_HOODIE_ID
@@ -2853,6 +2863,7 @@ export class PlayerCharacter {
           10,
           dt,
         );
+        this.guardianAuraLight.visible = !this.lowPowerLights && this.guardianAuraLight.intensity > 0.01;
         this.auraShaderMat.uniforms.uIntensity.value =
           this.auraActivityBoost * (comboActive ? 1.85 : 1.44) * pulse;
       }
@@ -2914,6 +2925,7 @@ export class PlayerCharacter {
         10,
         dt,
       );
+      this.guardianAuraLight.visible = !this.lowPowerLights && this.guardianAuraLight.intensity > 0.01;
 
       for (let i = 0; i < this.guardianMotes.length; i++) {
         const m = this.guardianMotes[i];
@@ -2960,6 +2972,7 @@ export class PlayerCharacter {
         12,
         dt,
       );
+      this.guardianAuraLight.visible = !this.lowPowerLights && this.guardianAuraLight.intensity > 0.01;
 
       for (let i = 0; i < this.hunterElectricMotes.length; i++) {
         const m = this.hunterElectricMotes[i];
@@ -2997,6 +3010,7 @@ export class PlayerCharacter {
         12,
         dt,
       );
+      this.guardianAuraLight.visible = !this.lowPowerLights && this.guardianAuraLight.intensity > 0.01;
 
       for (let i = 0; i < this.proHoodieFlameTongues.length; i++) {
         const ft = this.proHoodieFlameTongues[i];

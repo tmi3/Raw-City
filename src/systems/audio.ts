@@ -5161,6 +5161,112 @@ export class AudioEngine {
     this.syncAmbientGain();
   }
 
+  public playCommandTerminalBeep(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.exponentialRampToValueAtTime(1120, now + 0.08);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  public playMilitarySiren(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t0 = now + i * 0.95;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(420, t0);
+      osc.frequency.linearRampToValueAtTime(860, t0 + 0.45);
+      osc.frequency.linearRampToValueAtTime(410, t0 + 0.9);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.14, t0 + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.92);
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 950;
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.94);
+    }
+  }
+
+  public playMissileLaunch(orbital = false): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dur = orbital ? 1.4 : 0.95;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(220, now + dur);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(orbital ? 0.34 : 0.24, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + dur + 0.04);
+
+    const osc = this.ctx.createOscillator();
+    const oGain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(orbital ? 260 : 180, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.65);
+    oGain.gain.setValueAtTime(0.22, now);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+    osc.connect(oGain);
+    oGain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.72);
+  }
+
+  public playMissileExplosion(heavy = false): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dur = heavy ? 1.55 : 0.95;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(heavy ? 900 : 1200, now);
+    filter.frequency.exponentialRampToValueAtTime(75, now + dur);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(heavy ? 0.48 : 0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + dur + 0.05);
+
+    const sub = this.ctx.createOscillator();
+    const sGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(heavy ? 95 : 120, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.55);
+    sGain.gain.setValueAtTime(heavy ? 0.38 : 0.25, now);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    sub.connect(sGain);
+    sGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.62);
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.stopIntroCinematicAudio();
