@@ -50,6 +50,7 @@ import {
   SaveData,
   ShadowRank,
   ShopType,
+  SoldierTacticalOrder,
   SpeechBubbleSnapshot,
   SurfaceMaterial,
   SwordAbilitySpec,
@@ -510,10 +511,10 @@ export class RawCityEngine {
   private cityConquestCallbacks!: CityConquestSystemCallbacks;
   private preBossModalTimer = 0;
 
-  // Small non-blocking Training Ember Brazier for flat-ground HP/healing testing
-  private readonly brazierPos = new THREE.Vector3(3.8, 0.1, 19.6);
+  // Small non-blocking Training Ember Brazier inside the Upgrades & Shadows Courtyard
+  private readonly brazierPos = new THREE.Vector3(19.5, 0.1, 31.2);
   private readonly brazierAvoidCircles: AvoidCircle[] = [
-    { id: '__brazier__', x: 3.8, z: 19.6, y: 0.1, radius: 1.25 },
+    { id: '__brazier__', x: 19.5, z: 31.2, y: 0.1, radius: 1.25 },
   ];
   private brazierGroup = new THREE.Group();
   private brazierGeos: THREE.BufferGeometry[] = [];
@@ -903,6 +904,7 @@ export class RawCityEngine {
       onStateDirty: (immediateCloud) => this.callbacks.onProgressChanged(Boolean(immediateCloud)),
     });
     this.scene.add(this.militaryBase.root);
+    this.scene.add(this.militaryBase.companionRoot);
 
     this.physics.buildNavGrid(this.brazierAvoidCircles);
     this.npcs.syncPopulationDirectives(
@@ -1593,13 +1595,14 @@ export class RawCityEngine {
     this.audio.preloadFoundingBattleMusic();
     this.audio.preloadSecondBossMusic();
 
-    this.atmosphere.applyTimeOfDay(
-      this.settings.timeOfDay,
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
       this.scene,
       this.renderer,
       this.materials,
       this.settings.shadowsEnabled,
       this.isSoftwareGl,
+      0,
     );
     this.applyQualityAndSize();
 
@@ -1670,6 +1673,7 @@ export class RawCityEngine {
     this.randomGates?.setZoneVisibility(onSurface, this.inRandomGateWorld);
     this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface);
     if (this.militaryBase?.root) this.militaryBase.root.visible = onSurface;
+    if (this.militaryBase?.companionRoot) this.militaryBase.companionRoot.visible = true;
     if (this.tojiInvasion?.root) this.tojiInvasion.root.visible = onSurface && !this.inCityConquest;
   }
 
@@ -1725,6 +1729,7 @@ export class RawCityEngine {
     this.materials?.setQualityProfile(profile, this.maxGpuAnisotropy);
     this.character?.setLowPowerLights(profile.lowPowerLights);
     this.randomGates?.setLowPowerLights(profile.lowPowerLights);
+    this.buildings?.setLowPowerLights(profile.lowPowerLights);
   }
 
   public updateSettings(next: GameSettings): void {
@@ -1734,6 +1739,7 @@ export class RawCityEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && next.shadowsEnabled;
     this.applyQualityAndSize(true);
+    const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
     if (this.mode === 'intro') {
       this.atmosphere.applyCinematicNightLighting(
         this.scene,
@@ -1744,10 +1750,10 @@ export class RawCityEngine {
       );
     } else if (this.inAstralDimension) {
       this.applyAstralDimensionAtmosphere(next.shadowsEnabled);
-    } else if (this.inSecondBossWorld) {
+    } else if (this.inRagnaArena || this.inSecondBossWorld) {
       this.atmosphere.setSecondBossWorldMode(
         true,
-        next.timeOfDay,
+        derivedTod,
         this.scene,
         this.renderer,
         this.materials,
@@ -1757,7 +1763,7 @@ export class RawCityEngine {
     } else if (this.inBossArena) {
       this.atmosphere.setUndergroundArenaMode(
         true,
-        next.timeOfDay,
+        derivedTod,
         this.scene,
         this.renderer,
         this.materials,
@@ -1768,7 +1774,7 @@ export class RawCityEngine {
       this.atmosphere.setRandomGateWorldMode(
         true,
         this.randomGates.getActiveDifficultyColorHex(),
-        next.timeOfDay,
+        derivedTod,
         this.scene,
         this.renderer,
         this.materials,
@@ -1776,8 +1782,8 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     } else {
-      this.atmosphere.applyTimeOfDay(
-        next.timeOfDay,
+      this.atmosphere.applyContinuousDayNight(
+        this.rawCityLife.getClockHour(),
         this.scene,
         this.renderer,
         this.materials,
@@ -1790,26 +1796,15 @@ export class RawCityEngine {
 
   public applyCustomMapData(data: CustomMapData | null): void {
     this.customMap.applyMapData(data);
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld) {
-      if (data?.environment?.timeOfDayOverride) {
-        this.atmosphere.applyTimeOfDay(
-          data.environment.timeOfDayOverride,
-          this.scene,
-          this.renderer,
-          this.materials,
-          this.settings.shadowsEnabled,
-          this.isSoftwareGl,
-        );
-      } else {
-        this.atmosphere.applyTimeOfDay(
-          this.settings.timeOfDay,
-          this.scene,
-          this.renderer,
-          this.materials,
-          this.settings.shadowsEnabled,
-          this.isSoftwareGl,
-        );
-      }
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena) {
+      this.atmosphere.applyContinuousDayNight(
+        this.rawCityLife.getClockHour(),
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+      );
     }
     this.emitHud();
   }
@@ -1928,12 +1923,13 @@ export class RawCityEngine {
   }
 
   private restoreCurrentAtmosphere(): void {
+    const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
     if (this.inAstralDimension) {
       this.applyAstralDimensionAtmosphere(this.settings.shadowsEnabled);
     } else if (this.inSecondBossWorld) {
       this.atmosphere.setSecondBossWorldMode(
         true,
-        this.settings.timeOfDay,
+        derivedTod,
         this.scene,
         this.renderer,
         this.materials,
@@ -1943,7 +1939,7 @@ export class RawCityEngine {
     } else if (this.inBossArena) {
       this.atmosphere.setUndergroundArenaMode(
         true,
-        this.settings.timeOfDay,
+        derivedTod,
         this.scene,
         this.renderer,
         this.materials,
@@ -1954,7 +1950,7 @@ export class RawCityEngine {
       this.atmosphere.setRandomGateWorldMode(
         true,
         this.randomGates.getActiveDifficultyColorHex(),
-        this.settings.timeOfDay,
+        derivedTod,
         this.scene,
         this.renderer,
         this.materials,
@@ -1962,8 +1958,8 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     } else {
-      this.atmosphere.applyTimeOfDay(
-        this.settings.timeOfDay,
+      this.atmosphere.applyContinuousDayNight(
+        this.rawCityLife.getClockHour(),
         this.scene,
         this.renderer,
         this.materials,
@@ -2042,13 +2038,14 @@ export class RawCityEngine {
     this.audio.stopSecondBossMusic(true);
     this.bossArena.setEnragedAtmosphere(false);
     // Always exit boss / random gate arenas cleanly on save load so player isn't trapped in a stale dimension state
+    const derivedTodOnLoad = this.rawCityLife.getDerivedTimeOfDay();
     if (this.inRandomGateWorld) {
       this.inRandomGateWorld = false;
       this.physics.resetCityBounds();
       this.atmosphere.setRandomGateWorldMode(
         false,
         0x9333ea,
-        this.settings.timeOfDay,
+        derivedTodOnLoad,
         this.scene,
         this.renderer,
         this.materials,
@@ -2064,7 +2061,7 @@ export class RawCityEngine {
       this.physics.resetCityBounds();
       this.atmosphere.setSecondBossWorldMode(
         false,
-        this.settings.timeOfDay,
+        derivedTodOnLoad,
         this.scene,
         this.renderer,
         this.materials,
@@ -2078,7 +2075,7 @@ export class RawCityEngine {
       this.physics.resetCityBounds();
       this.atmosphere.setSecondBossWorldMode(
         false,
-        this.settings.timeOfDay,
+        derivedTodOnLoad,
         this.scene,
         this.renderer,
         this.materials,
@@ -2097,7 +2094,7 @@ export class RawCityEngine {
       this.physics.resetCityBounds();
       this.atmosphere.setSecondBossWorldMode(
         false,
-        this.settings.timeOfDay,
+        derivedTodOnLoad,
         this.scene,
         this.renderer,
         this.materials,
@@ -2120,7 +2117,7 @@ export class RawCityEngine {
       this.physics.resetCityBounds();
       this.atmosphere.setUndergroundArenaMode(
         false,
-        this.settings.timeOfDay,
+        derivedTodOnLoad,
         this.scene,
         this.renderer,
         this.materials,
@@ -2128,6 +2125,14 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     }
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
     this.syncZoneVisibility();
 
     const bounds = this.physics.getPlayBounds();
@@ -3569,7 +3574,7 @@ export class RawCityEngine {
     );
     this.atmosphere.setUndergroundArenaMode(
       true,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
       this.scene,
       this.renderer,
       this.materials,
@@ -3686,7 +3691,15 @@ export class RawCityEngine {
     this.physics.resetCityBounds();
     this.atmosphere.setUndergroundArenaMode(
       false,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
       this.scene,
       this.renderer,
       this.materials,
@@ -3741,7 +3754,7 @@ export class RawCityEngine {
   private applyAstralDimensionAtmosphere(shadowsEnabled: boolean): void {
     this.atmosphere.setSecondBossWorldMode(
       true,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
       this.scene,
       this.renderer,
       this.materials,
@@ -3864,7 +3877,15 @@ export class RawCityEngine {
     this.physics.resetCityBounds();
     this.atmosphere.setSecondBossWorldMode(
       false,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
       this.scene,
       this.renderer,
       this.materials,
@@ -3960,7 +3981,7 @@ export class RawCityEngine {
     );
     this.atmosphere.setSecondBossWorldMode(
       true,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
       this.scene,
       this.renderer,
       this.materials,
@@ -4055,7 +4076,15 @@ export class RawCityEngine {
     this.physics.resetCityBounds();
     this.atmosphere.setSecondBossWorldMode(
       false,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
       this.scene,
       this.renderer,
       this.materials,
@@ -4358,7 +4387,7 @@ export class RawCityEngine {
     );
     this.atmosphere.setSecondBossWorldMode(
       true,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
       this.scene,
       this.renderer,
       this.materials,
@@ -4473,7 +4502,15 @@ export class RawCityEngine {
     this.physics.resetCityBounds();
     this.atmosphere.setSecondBossWorldMode(
       false,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
       this.scene,
       this.renderer,
       this.materials,
@@ -4547,7 +4584,7 @@ export class RawCityEngine {
     this.atmosphere.setRandomGateWorldMode(
       true,
       this.randomGates.getActiveDifficultyColorHex(),
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
       this.scene,
       this.renderer,
       this.materials,
@@ -4612,7 +4649,15 @@ export class RawCityEngine {
     this.atmosphere.setRandomGateWorldMode(
       false,
       0x9333ea,
-      this.settings.timeOfDay,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
       this.scene,
       this.renderer,
       this.materials,
@@ -5013,6 +5058,109 @@ export class RawCityEngine {
 
   private collectMilitaryHostiles(): MilitaryHostileTarget[] {
     const out: MilitaryHostileTarget[] = [];
+    if (this.inBossArena) {
+      if (this.firstGuardian.status === 'fighting') {
+        out.push({
+          id: 'first_guardian:boss',
+          x: this.firstGuardian.position.x,
+          y: this.firstGuardian.position.y,
+          z: this.firstGuardian.position.z,
+          damagePerSec: 32,
+        });
+      } else if (this.giantInvasion.isCombatActive()) {
+        for (let i = 0; i < this.giantInvasion.allGiants.length; i++) {
+          const g = this.giantInvasion.allGiants[i];
+          if (g.status === 'defeated' || g.status === 'hidden' || g.status === 'emerging') continue;
+          out.push({
+            id: `giant:${g.id}`,
+            x: g.position.x,
+            y: g.position.y,
+            z: g.position.z,
+            damagePerSec: 26,
+          });
+        }
+      }
+      return out;
+    }
+
+    if (this.inSecondBossWorld) {
+      for (const m of this.darknessKing.getAliveMinions()) {
+        out.push({
+          id: `darkness_minion:${m.id}`,
+          x: m.position.x,
+          y: m.position.y,
+          z: m.position.z,
+          damagePerSec: 18,
+        });
+      }
+      if (this.darknessKing.status === 'fighting') {
+        out.push({
+          id: 'darkness_king:boss',
+          x: this.darknessKing.position.x,
+          y: this.darknessKing.position.y,
+          z: this.darknessKing.position.z,
+          damagePerSec: 36,
+        });
+      }
+      return out;
+    }
+
+    if (this.inAstralDimension) {
+      if (this.astralTitan.isFightable(true)) {
+        const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
+        out.push({
+          id: 'astral_titan:boss',
+          x: aPos.x,
+          y: aPos.y,
+          z: aPos.z,
+          damagePerSec: 38,
+        });
+      }
+      return out;
+    }
+
+    if (this.inRagnaArena) {
+      if (this.ragnaBoss.isFightable(true)) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        out.push({
+          id: 'ragna:boss',
+          x: rPos.x,
+          y: rPos.y,
+          z: rPos.z,
+          damagePerSec: 38,
+        });
+      }
+      return out;
+    }
+
+    if (this.inRandomGateWorld) {
+      const gateTarget = this.randomGates.getNearestTarget(this.playerPos, 42);
+      if (gateTarget) {
+        out.push({
+          id: 'random_gate:nearest',
+          x: gateTarget.pos.x,
+          y: gateTarget.pos.y,
+          z: gateTarget.pos.z,
+          damagePerSec: 22,
+        });
+      }
+      return out;
+    }
+
+    if (this.inCityConquest) {
+      const ccTarget = this.cityConquest.findCombatTarget(this.playerPos, 42);
+      if (ccTarget) {
+        out.push({
+          id: 'city_conquest:nearest',
+          x: ccTarget.pos.x,
+          y: ccTarget.pos.y,
+          z: ccTarget.pos.z,
+          damagePerSec: 24,
+        });
+      }
+      return out;
+    }
+
     const raiders = this.defense.getActiveRaiderTargets();
     for (let i = 0; i < raiders.length; i++) {
       const r = raiders[i];
@@ -5056,10 +5204,120 @@ export class RawCityEngine {
         damagePerSec: 48,
       });
     }
+    if (this.sasukeBoss.isFightable()) {
+      const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
+      out.push({
+        id: 'sasuke:boss',
+        x: sPos.x,
+        y: sPos.y,
+        z: sPos.z,
+        damagePerSec: 36,
+      });
+    }
     return out;
   }
 
   private applyMilitaryHostileDamage(targetId: string, damage: number): boolean {
+    if (targetId === 'first_guardian:boss' && this.inBossArena && this.firstGuardian.status === 'fighting') {
+      const res = this.firstGuardian.applyHit(
+        damage,
+        this.playerPos,
+        false,
+        this.bossArena,
+        this.bossCallbacks,
+        () => this.startBossDefeatCinematic(),
+        'other',
+        false,
+      );
+      if (res.hitApplied) {
+        this.emitProjectedDamage(this.firstGuardian.position, res.finalDamage, 'مساندة الجنود', 'normal');
+      }
+      return this.firstGuardian.status !== 'fighting';
+    }
+    if (targetId.startsWith('giant:') && this.inBossArena && this.giantInvasion.isCombatActive()) {
+      const rawId = targetId.slice('giant:'.length);
+      const g = this.giantInvasion.allGiants.find((item) => item.id === rawId);
+      if (!g || g.status === 'defeated' || g.status === 'hidden') return false;
+      const res = this.giantInvasion.applyHit(
+        rawId,
+        damage,
+        this.playerPos,
+        false,
+        this.bossArena,
+        this.giantCallbacks,
+      );
+      if (res.appliedDamage > 0) {
+        this.emitProjectedDamage(g.position, res.appliedDamage, 'مساندة الجنود', 'normal');
+      }
+      return res.defeatedNow;
+    }
+    if (targetId.startsWith('darkness_minion:') && this.inSecondBossWorld) {
+      const rawId = targetId.slice('darkness_minion:'.length);
+      const m = this.darknessKing.getAliveMinions().find((item) => item.id === rawId);
+      if (!m) return false;
+      const res = this.darknessKing.applyMinionHit(rawId, damage, this.playerPos);
+      if (res.hitApplied) {
+        this.emitProjectedDamage(m.position, res.finalDamage, 'مساندة الجنود', 'normal');
+      }
+      return m.hp <= 0;
+    }
+    if (targetId === 'darkness_king:boss' && this.inSecondBossWorld && this.darknessKing.status === 'fighting') {
+      const res = this.darknessKing.applyHit(
+        damage,
+        this.playerPos,
+        false,
+        this.darknessCallbacks,
+        's-rank-shadow',
+      );
+      if (res.hitApplied) {
+        this.emitProjectedDamage(this.darknessKing.position, res.finalDamage, 'مساندة الجنود', 'normal');
+      }
+      return this.darknessKing.status !== 'fighting';
+    }
+    if (targetId === 'astral_titan:boss' && this.inAstralDimension && this.astralTitan.isFightable(true)) {
+      const res = this.astralTitan.applyHit(damage, this.playerPos, this.astralHitCallbacks);
+      if (res.appliedDamage > 0) {
+        const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
+        this.emitProjectedDamage(aPos, res.appliedDamage, 'مساندة الجنود', 'normal');
+      }
+      return !this.astralTitan.isFightable(true);
+    }
+    if (targetId === 'ragna:boss' && this.inRagnaArena && this.ragnaBoss.isFightable(true)) {
+      const applied = this.ragnaBoss.applyHit(damage, this.playerPos, this.ragnaCallbacks);
+      if (applied > 0) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        this.emitProjectedDamage(rPos, applied, 'مساندة الجنود', 'normal');
+      }
+      return !this.ragnaBoss.isFightable(true);
+    }
+    if (targetId === 'random_gate:nearest' && this.inRandomGateWorld) {
+      const gateTarget = this.randomGates.getNearestTarget(this.playerPos, 48);
+      if (!gateTarget) return false;
+      const res = this.randomGates.applyPlayerOrShadowAoE(
+        gateTarget.pos,
+        3.8,
+        damage,
+        false,
+        'مساندة الجنود',
+        this.getRandomGateCallbacks(),
+        3,
+      );
+      return res.hitsApplied > 0 && !this.randomGates.getNearestTarget(gateTarget.pos, 2.5);
+    }
+    if (targetId === 'city_conquest:nearest' && this.inCityConquest) {
+      const ccTarget = this.cityConquest.findCombatTarget(this.playerPos, 48);
+      if (!ccTarget) return false;
+      this.cityConquestCallbacks.ownedShadows = this.shadows.getOwnedShadows();
+      const res = this.cityConquest.applyPlayerOrShadowAttack(
+        ccTarget.pos,
+        4.0,
+        damage,
+        false,
+        'مساندة الجنود',
+        this.cityConquestCallbacks,
+      );
+      return res.hitApplied && !this.cityConquest.findCombatTarget(ccTarget.pos, 2.5);
+    }
     if (targetId.startsWith('raider:')) {
       return this.defense.damageRaiderById(targetId.slice('raider:'.length), damage);
     }
@@ -5102,6 +5360,14 @@ export class RawCityEngine {
         this.emitProjectedDamage(tPos, hitRes.finalDamage, 'دفاع القاعدة', 'normal');
       }
       return hitRes.defeatedNow;
+    }
+    if (targetId === 'sasuke:boss' && this.sasukeBoss.isFightable()) {
+      const applied = this.sasukeBoss.applyHit(damage, this.playerPos, this.sasukeCallbacks);
+      if (applied > 0) {
+        const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
+        this.emitProjectedDamage(sPos, applied, 'مساندة الجنود', 'normal');
+      }
+      return !this.sasukeBoss.isFightable();
     }
     return false;
   }
@@ -5488,6 +5754,36 @@ export class RawCityEngine {
     this.emitHud();
   }
 
+  public setMilitarySoldiersAccompany(
+    soldierIds: string[],
+    accompany: boolean,
+  ): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.setSoldiersAccompany(soldierIds, accompany, this.playerPos);
+    if (res.ok) this.audio.playUpgradeSuccess();
+    else this.audio.playPenaltyWarning();
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+    return res;
+  }
+
+  public setMilitaryCompanionOrder(order: SoldierTacticalOrder): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.setCompanionOrder(order, this.playerPos);
+    if (res.ok) this.audio.playUpgradeSuccess();
+    else this.audio.playPenaltyWarning();
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+    return res;
+  }
+
+  public recallAllMilitaryCompanions(): { ok: boolean; messageAr: string } {
+    const res = this.militaryBase.recallAllAccompaniedSoldiers();
+    if (res.ok) this.audio.playUpgradeSuccess();
+    else this.audio.playPenaltyWarning();
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+    return res;
+  }
+
   public buildOrUpgradeMilitaryFacility(facilityId: MilitaryFacilityId): void {
     const res = this.militaryBase.buildOrUpgradeFacility(
       facilityId,
@@ -5699,6 +5995,10 @@ export class RawCityEngine {
       citizenPositions: this.npcs.getCitizenPositionsMap(),
     });
     this.npcs.syncPopulationDirectives(directives, this.physics);
+    const shopEvents = this.rawCityLife.consumeShopInteractions();
+    for (let i = 0; i < shopEvents.length; i++) {
+      this.npcs.triggerShopInteraction(shopEvents[i]);
+    }
     const citySnap = this.rawCityLife.getHudSnapshot();
     this.militaryBase.setExternalEvacuatedCount(citySnap.fleeingOrShelteredCount);
   }
@@ -5913,36 +6213,15 @@ export class RawCityEngine {
   }
 
   public sellShadow(
-    shadowId: string,
-    confirmProtectedBossSale = false,
+    _shadowId: string,
+    _confirmProtectedBossSale = false,
   ): { ok: boolean; coinsEarned: number; messageAr: string } {
     this.audio.resume();
-    const res = this.shadows.sellShadow(shadowId, {
-      confirmProtectedBossSale,
-    });
-    if (res.ok && res.coinsEarned > 0) {
-      this.coins += res.coinsEarned;
-      if (res.soldShadow && isNebulaWingShadow(res.soldShadow)) {
-        this.nebulaDirectHealCooldown = 0;
-        if (this.rescuePhase !== 'idle') {
-          this.resetRescueSequenceState();
-        }
-      }
-      if (
-        res.soldShadow &&
-        (res.soldShadow.id === ASTRAL_TITAN_SHADOW_ID ||
-          res.soldShadow.sourceEnemyId === 'astral-titan')
-      ) {
-        this.astralTitanShadowExtracted = false;
-      }
-      this.audio.playCoin();
-      this.callbacks.onProgressChanged(true);
-    } else {
-      this.audio.playPenaltyWarning();
-    }
-    this.callbacks.onToast(res.messageAr);
+    const messageAr = 'تم إلغاء بيع الظلال نهائياً — تبقى جميع ظلالك ورتبها وتطويراتها محفوظة.';
+    this.audio.playPenaltyWarning();
+    this.callbacks.onToast(messageAr);
     this.emitHud();
-    return { ok: res.ok, coinsEarned: res.coinsEarned, messageAr: res.messageAr };
+    return { ok: false, coinsEarned: 0, messageAr };
   }
 
   private consumeInventoryItemCount(itemId: string, countToDeduct: number): void {
@@ -6019,50 +6298,13 @@ export class RawCityEngine {
     return { ok: true, messageAr: grantRes.messageAr };
   }
 
-  public buyShadowFromShop(sourceEnemyId: string): { ok: boolean; messageAr: string } {
+  public buyShadowFromShop(_sourceEnemyId: string): { ok: boolean; messageAr: string } {
     this.audio.resume();
-    const offer = SHADOW_SHOP_CATALOG.find((o) => o.sourceEnemyId === sourceEnemyId);
-    if (!offer) {
-      return { ok: false, messageAr: 'هذا الظل غير متوفر حالياً في المتجر.' };
-    }
-
-    if (!this.hasInfiniteCoins() && this.coins < offer.buyPrice) {
-      const msg = `رصيدك غير كافٍ · تحتاج ${offer.buyPrice.toLocaleString('en-US')} د.س`;
-      this.audio.playPenaltyWarning();
-      this.callbacks.onToast(msg);
-      return { ok: false, messageAr: msg };
-    }
-
-    const grantRes = this.shadows.grantShadowFromShop(
-      sourceEnemyId,
-      this.playerPos,
-      this.inBossArena || this.inSecondBossWorld,
-      this.playerRotY,
-    );
-    if (!grantRes.ok) {
-      this.audio.playPenaltyWarning();
-      this.callbacks.onToast(grantRes.messageAr);
-      return { ok: false, messageAr: grantRes.messageAr };
-    }
-
-    if (!this.hasInfiniteCoins()) {
-      this.coins -= offer.buyPrice;
-    }
-
-    if (offer.rank === 'K') {
-      this.unlockedAchievements.add('ach-shadow-rank-k');
-    }
-    if (offer.sourceEnemyId === 'sasuke-boss') {
-      this.unlockedAchievements.add('ach-sasuke-shadow');
-    }
-
-    this.autoFillEmptyMasterGateGuards();
-    this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
-    this.audio.playShadowExtractSuccess(offer.isBossShadow);
-    this.callbacks.onToast(grantRes.messageAr);
-    this.callbacks.onProgressChanged(true);
+    const msg = 'تم إلغاء بيع وشراء الظلال في جميع المتاجر نهائياً — احصل على الظلال عبر القتال والاستخراج.';
+    this.audio.playPenaltyWarning();
+    this.callbacks.onToast(msg);
     this.emitHud();
-    return { ok: true, messageAr: grantRes.messageAr };
+    return { ok: false, messageAr: msg };
   }
 
   /** Grants a boss Shadow Shard reward at most once per unique run ID, persisted in SaveData. */
@@ -10543,12 +10785,35 @@ export class RawCityEngine {
         this.city.animated[i].update(elapsed, delta);
       }
     }
+    const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
+    if (onSurface && this.mode !== 'intro') {
+      this.atmosphere.applyContinuousDayNight(
+        this.rawCityLife.getClockHour(),
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+        elapsed,
+      );
+    }
     if (onRawCitySurface && this.mode === 'playing') {
       this.starterChest.update(delta, elapsed);
       this.arsenalChest.update(delta, elapsed);
       this.preBossChest.update(delta, elapsed);
       this.trainingDummy.update(delta);
-      const doorOpenedNow = this.buildings.update(delta, this.playerPos, this.npcs.getActorPositions());
+      const shopStates = this.rawCityLife.getShopVisualStates();
+      const doorOpenedNow = this.buildings.update(
+        delta,
+        this.playerPos,
+        this.npcs.getActorPositions(),
+        shopStates,
+        derivedTod,
+      );
+      this.city.setSouqOpenVisual(
+        Boolean(shopStates['shop-harir-bazaar']?.isOpen ?? true),
+        derivedTod,
+      );
       if (doorOpenedNow) {
         this.audio.playDoorOpen();
       }
@@ -11785,7 +12050,7 @@ export class RawCityEngine {
         _npcPlayerCtx.hasSword = Boolean(this.equipped.swordId);
         _npcPlayerCtx.isAttacking = this.character.getIsAttacking();
         _npcPlayerCtx.insideBuildingId = insideBldg ? insideBldg.id : null;
-        _npcPlayerCtx.timeOfDay = this.settings.timeOfDay;
+        _npcPlayerCtx.timeOfDay = this.rawCityLife.getDerivedTimeOfDay();
 
         this.playerHouses.update(delta, this.playerPos);
         this.npcs.update(delta, elapsed, _npcPlayerCtx, this.physics, this.brazierAvoidCircles);
@@ -12040,8 +12305,9 @@ export class RawCityEngine {
       elapsed,
       this.playerPos,
       this.shadows.getOwnedShadows(),
-      inSurfaceCity ? this.collectMilitaryHostiles() : [],
+      this.collectMilitaryHostiles(),
       inSurfaceCity,
+      this.playerRotY,
     );
 
     if (
@@ -12980,10 +13246,10 @@ export class RawCityEngine {
       }
       const waterProx = THREE.MathUtils.clamp(1 - nearestWaterDist / 38, 0, 1);
       const inSouq =
-        this.playerPos.x >= -54 &&
+        this.playerPos.x >= -82 &&
         this.playerPos.x <= -22 &&
-        this.playerPos.z >= 8 &&
-        this.playerPos.z <= 20;
+        this.playerPos.z >= 6 &&
+        this.playerPos.z <= 22;
       this.audio.updateAmbience(delta, waterProx, !inSouq);
     }
 

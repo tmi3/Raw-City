@@ -865,6 +865,7 @@ export interface RawCityCitizenState {
   spentAtShops: number;
   status: RawCityCitizenStatus;
   activeShopId: string | null;
+  shopVisitStage?: 'to_door' | 'browsing' | 'at_counter' | 'exiting' | null;
   targetX: number;
   targetZ: number;
   appearance: {
@@ -892,6 +893,9 @@ export interface RawCityShopEconomyState {
   resourceUnits: number;
   transactionsCount: number;
   lastBuyerNameAr: string | null;
+  isOpen?: boolean;
+  activeVisitorsCount?: number;
+  lastSaleAtMs?: number;
 }
 
 export interface RawCityLedgerEntry {
@@ -1071,6 +1075,8 @@ export type MilitaryMissionType =
   | 'enemy_raid'
   | 'border_defense';
 
+export type SoldierTacticalOrder = 'escort' | 'gather' | 'scatter' | 'defend';
+
 export interface MilitarySoldierState {
   id: string;
   recruitedCitizenId: string;
@@ -1089,6 +1095,9 @@ export interface MilitarySoldierState {
   enlistedAtMs: number;
   lastTrainedAtMs: number;
   alive: boolean;
+  recruitedByPlayer?: boolean;
+  trainingCount?: number;
+  accompanyingPlayer?: boolean;
   activeMission: MilitaryMissionType | null;
   missionTargetId: MilitaryTargetRegionId | null;
   missionStartedAtMs: number;
@@ -1277,6 +1286,8 @@ export interface MilitaryBaseSaveState {
   selectedCityZoneId: MilitaryBuildingId;
   selectedMissileId: MilitaryMissileId;
   manualStrikeTarget: MilitaryManualStrikeTarget;
+  companionOrder?: SoldierTacticalOrder;
+  defendAnchor?: { x: number; z: number } | null;
   eventSeq: number;
   logs: MilitaryEventLogEntry[];
 }
@@ -1299,6 +1310,10 @@ export interface MilitaryBaseHudSnapshot {
   aliveSoldiersCount: number;
   totalSoldiersCount: number;
   deployedSoldiersCount: number;
+  accompaniedSoldiersCount: number;
+  eligibleCompanionSoldiersCount: number;
+  companionOrder: SoldierTacticalOrder;
+  defendAnchor: { x: number; z: number } | null;
   assignedShadowsCount: number;
   totalForcePower: number;
   militaryBudgetCoins: number;

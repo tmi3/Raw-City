@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ActivePromptInfo, ShopType } from '../types/game';
+import { ActivePromptInfo, ShopType, TimeOfDay } from '../types/game';
 import {
   BASIC_SWORD_ID,
   BROOKS_SWORD_ID,
@@ -77,27 +77,32 @@ interface InternalBuilding {
   interiorMaxX: number;
   interiorMinZ: number;
   interiorMaxZ: number;
+  interiorLights: THREE.PointLight[];
+  lampShadeMats: THREE.MeshStandardMaterial[];
+  windowMats: THREE.MeshStandardMaterial[];
+  statusSignMat?: THREE.MeshStandardMaterial;
+  statusLastOpen?: boolean;
 }
 
 export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
   {
     id: 'bldg-hoodie',
-    nameAr: 'المتجر',
+    nameAr: 'المتجر الكبير',
     kind: 'hoodie',
-    x: 19,
-    z: 34,
-    doorX: 19,
-    doorZ: 26,
+    x: -68,
+    z: 26,
+    doorX: -68,
+    doorZ: 18,
     npcNameAr: 'السيوف · الطعام · الظلال · الأزياء · العقارات',
   },
   {
     id: 'bldg-upgrade',
     nameAr: 'ورشة الصقل والتطوير',
     kind: 'upgrade',
-    x: 21,
-    z: -8,
-    doorX: 21,
-    doorZ: -4,
+    x: 26,
+    z: 34.5,
+    doorX: 26,
+    doorZ: 30.5,
     npcNameAr: 'الأسطى طارق',
   },
   {
@@ -113,30 +118,30 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     id: 'bldg-market',
     nameAr: 'خان العاصي للتجارة والمهمات',
     kind: 'market',
-    x: -22,
-    z: -40,
-    doorX: -17,
-    doorZ: -40,
+    x: -62,
+    z: 4,
+    doorX: -62,
+    doorZ: 8.5,
     npcNameAr: 'التاجر حسام',
   },
   {
     id: 'bldg-shadow-evolution',
     nameAr: 'بيت تطوير الظلال',
     kind: 'shadow_evolution',
-    x: 38,
-    z: -14,
-    doorX: 38,
-    doorZ: -18.5,
+    x: 13,
+    z: 34,
+    doorX: 13,
+    doorZ: 29.5,
     npcNameAr: 'أومبرا الخالد — حارس التطوير',
   },
   {
     id: 'bldg-war-commander',
     nameAr: 'غرفة قيادة الجيش والقلعة',
     kind: 'war_commander',
-    x: 0,
-    z: 35,
-    doorX: 0,
-    doorZ: 30.5,
+    x: -16,
+    z: 92,
+    doorX: -11,
+    doorZ: 92,
     npcNameAr: 'مذبح استدعاء قائد الجيش',
   },
   {
@@ -165,6 +170,9 @@ export class CityBuildingsSystem {
   private commanderAltarRing: THREE.Mesh | null = null;
   private shadowShopRing: THREE.Mesh | null = null;
   private elapsedAcc = 0;
+  private lowPowerLights = false;
+  private readonly openStatusTex: THREE.CanvasTexture;
+  private readonly closedStatusTex: THREE.CanvasTexture;
 
   constructor(
     materials: MaterialLibrary,
@@ -226,6 +234,13 @@ export class CityBuildingsSystem {
         emissiveIntensity: 1.25,
         roughness: 0.3,
       }),
+    );
+
+    this.openStatusTex = regTex(
+      createSignTexture('مفتوح الآن · أهلاً بالزبائن', 'OPEN NOW · WELCOME', '#0f3d26', '#bbf7d0'),
+    );
+    this.closedStatusTex = regTex(
+      createSignTexture('مغلق الآن · خارج الدوام', 'CLOSED · AFTER HOURS', '#331218', '#fecaca'),
     );
 
     const addPart = (
@@ -361,12 +376,19 @@ export class CityBuildingsSystem {
       // Door trim pillars + front glass storefront windows + colorful window flower boxes
       addPart(group, 0.22, doorH + 0.12, wallT + 0.18, -doorW * 0.5 - 0.08, floorY + doorH * 0.5, localD * 0.5 - wallT * 0.5, materials.limestoneTrim);
       addPart(group, 0.22, doorH + 0.12, wallT + 0.18, doorW * 0.5 + 0.08, floorY + doorH * 0.5, localD * 0.5 - wallT * 0.5, materials.limestoneTrim);
+      const buildingWindowMat = regMat(
+        (materials.modernGlass as THREE.MeshStandardMaterial).clone(),
+      );
+      buildingWindowMat.emissive = new THREE.Color(0xffb85c);
+      buildingWindowMat.emissiveIntensity = 0.25;
+      const windowMats: THREE.MeshStandardMaterial[] = [buildingWindowMat];
+
       if (sidePierW > 1.8) {
         const winW = localW >= 18 ? Math.min(4.6, sidePierW * 0.54) : Math.min(2.1, sidePierW * 0.62);
         const winH = localW >= 18 ? 2.15 : 1.55;
         const winY = localW >= 18 ? floorY + 2.25 : floorY + 2.0;
-        addPart(group, winW, winH, 0.1, -pierOffsetX, winY, localD * 0.5 + 0.02, materials.modernGlass, false, false);
-        addPart(group, winW, winH, 0.1, pierOffsetX, winY, localD * 0.5 + 0.02, materials.modernGlass, false, false);
+        addPart(group, winW, winH, 0.1, -pierOffsetX, winY, localD * 0.5 + 0.02, buildingWindowMat, false, false);
+        addPart(group, winW, winH, 0.1, pierOffsetX, winY, localD * 0.5 + 0.02, buildingWindowMat, false, false);
         // Colorful exterior flower boxes beneath storefront windows
         addPart(group, winW + 0.14, 0.28, 0.36, -pierOffsetX, floorY + 1.05, localD * 0.5 + 0.18, materials.plasterTerracotta);
         addPart(group, winW + 0.14, 0.28, 0.36, pierOffsetX, floorY + 1.05, localD * 0.5 + 0.18, materials.plasterTerracotta);
@@ -427,13 +449,31 @@ export class CityBuildingsSystem {
       addPart(group, localW - 0.3, 0.5, 0.28, 0, floorY + wallH + 0.55, localD * 0.5 - 0.1, wallMat);
       addPart(group, localW - 0.3, 0.5, 0.28, 0, floorY + wallH + 0.55, -localD * 0.5 + 0.1, wallMat);
 
-      // Warm ceiling brass pendant lantern inside
+      // Warm ceiling brass pendant lantern inside (per-building material + dynamic PointLight)
+      const buildingLampMat = regMat(ceilingLampMat.clone());
+      const lampShadeMats: THREE.MeshStandardMaterial[] = [buildingLampMat];
+      const interiorLights: THREE.PointLight[] = [];
+
       const lampStem = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 8)), materials.brass);
       lampStem.position.set(0, floorY + wallH - 0.28, 0);
       group.add(lampStem);
-      const lampShade = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.32, 0.45, 0.28, 8)), ceilingLampMat);
+      const lampShade = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.32, 0.45, 0.28, 8)), buildingLampMat);
       lampShade.position.set(0, floorY + wallH - 0.62, 0);
       group.add(lampShade);
+
+      if (localW >= 18) {
+        for (const lx of [-6.4, 6.4]) {
+          const pLight = new THREE.PointLight(0xffcb80, 1.35, 19, 1.6);
+          pLight.position.set(lx, floorY + wallH - 1.05, 0);
+          group.add(pLight);
+          interiorLights.push(pLight);
+        }
+      } else {
+        const pLight = new THREE.PointLight(0xffcb80, 1.25, 12.5, 1.6);
+        pLight.position.set(0, floorY + wallH - 0.92, 0);
+        group.add(pLight);
+        interiorLights.push(pLight);
+      }
 
       // Overhead fabric awning over entrance
       const awning = new THREE.Mesh(
@@ -456,6 +496,26 @@ export class CityBuildingsSystem {
       );
       sign.position.set(0, floorY + wallH - 0.35, localD * 0.5 + 0.24);
       group.add(sign);
+
+      // Live Open/Closed storefront plaque for active shops
+      let statusSignMat: THREE.MeshStandardMaterial | undefined;
+      if (kind === 'hoodie' || kind === 'upgrade' || kind === 'market') {
+        statusSignMat = regMat(
+          new THREE.MeshStandardMaterial({
+            map: this.openStatusTex,
+            emissive: new THREE.Color(0x166534),
+            emissiveMap: this.openStatusTex,
+            emissiveIntensity: 0.5,
+            roughness: 0.38,
+          }),
+        );
+        const statusPlaque = new THREE.Mesh(
+          regGeo(new THREE.PlaneGeometry(2.25, 0.64)),
+          statusSignMat,
+        );
+        statusPlaque.position.set(0, floorY + doorH + 0.46, localD * 0.5 + 0.34);
+        group.add(statusPlaque);
+      }
 
       // 6. Hinged animated door (pivots outward/inward smoothly on approach)
       const doorPivot = new THREE.Group();
@@ -506,6 +566,11 @@ export class CityBuildingsSystem {
         interiorMaxX: cx + interiorHalfX,
         interiorMinZ: cz - interiorHalfZ,
         interiorMaxZ: cz + interiorHalfZ,
+        interiorLights,
+        lampShadeMats,
+        windowMats,
+        statusSignMat,
+        statusLastOpen: statusSignMat ? true : undefined,
       };
       this.buildings.push(building);
 
@@ -513,18 +578,18 @@ export class CityBuildingsSystem {
     };
 
     // =========================================================================
-    // 1. GRAND UNIFIED STORE "المتجر" (19, 34, 24×16m, facing North)
-    //    Houses 4 corners: Swords & Hoodies | Food | Shadows | Clothing
+    // 1. GRAND UNIFIED STORE "المتجر" (-68, 26, 24×16m, facing North onto Commercial St)
+    //    Houses 5 corners: Swords & Hoodies | Food | Shadows | Clothing | Real Estate
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
         id: 'bldg-hoodie',
-        nameAr: 'المتجر',
+        nameAr: 'المتجر الكبير',
         subtitleAr: 'السيوف والهودي · الطعام · الظلال · الأزياء · بيع البيوت',
-        signLatin: 'AL-MATJAR · GRAND EMPORIUM & REAL ESTATE',
+        signLatin: 'AL-MATJAR · COMMERCIAL STREET EMPORIUM',
         kind: 'hoodie',
-        cx: 19,
-        cz: 34,
+        cx: -68,
+        cz: 26,
         w: 24,
         d: 16,
         wallH: 5.4,
@@ -563,7 +628,10 @@ export class CityBuildingsSystem {
         const stem = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.75, 8)), materials.brass);
         stem.position.set(lx, fy + wallH - 0.38, lz);
         group.add(stem);
-        const shade = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.36, 0.5, 0.3, 8)), ceilingLampMat);
+        const shade = new THREE.Mesh(
+          regGeo(new THREE.CylinderGeometry(0.36, 0.5, 0.3, 8)),
+          building.lampShadeMats[0] ?? ceilingLampMat,
+        );
         shade.position.set(lx, fy + wallH - 0.78, lz);
         group.add(shade);
       }
@@ -782,21 +850,21 @@ export class CityBuildingsSystem {
     }
 
     // =========================================================================
-    // 4. UPGRADE FORGE (21, -8, facing South into Bab Al-Salam / Plaza)
+    // 4. UPGRADE FORGE (26, 34.5, facing North in Upgrades & Shadows Courtyard)
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
         id: 'bldg-upgrade',
         nameAr: 'ورشة الصقل والتطوير',
         subtitleAr: 'تطوير السيوف والسترات بالمعادن الحلبية',
-        signLatin: 'ALEPPO UPGRADE FORGE',
+        signLatin: 'UPGRADE & SHADOWS ZONE · FORGE',
         kind: 'upgrade',
-        cx: 21,
-        cz: -8,
+        cx: 26,
+        cz: 34.5,
         w: 9,
         d: 8,
         floorY: 0.16,
-        facing: 'S',
+        facing: 'N',
         wallMat: materials.basaltDark,
         accentBg: '#2b1912',
         accentFg: '#ffb95e',
@@ -884,7 +952,7 @@ export class CityBuildingsSystem {
     }
 
     // =========================================================================
-    // 6. MARKET & MISSIONS HALL (-22, -40, facing East onto Al-Jalaa Boulevard)
+    // 6. MARKET & MISSIONS HALL (-62, 4, facing South onto Commercial Street)
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
@@ -893,12 +961,12 @@ export class CityBuildingsSystem {
         subtitleAr: 'سوق الإمدادات ولوحة مهمات المدينة',
         signLatin: 'AL-ASSI TRADE & MISSIONS HALL',
         kind: 'market',
-        cx: -22,
-        cz: -40,
+        cx: -62,
+        cz: 4,
         w: 10,
         d: 9,
         floorY: 0.2,
-        facing: 'E',
+        facing: 'S',
         wallMat: materials.plasterOchre,
         accentBg: '#1e1d22',
         accentFg: '#f2c874',
@@ -907,10 +975,10 @@ export class CityBuildingsSystem {
       });
       const fy = building.floorY;
 
-      // Merchant counter (facing E: local width 4.2 along Z, depth 0.95 along X)
+      // Merchant counter (facing S: local width 4.2 along X, depth 0.95 along Z)
       addPart(group, 4.2, 1.02, 0.95, 0, fy + 0.51, -2.0, materials.woodDark);
       const cw = localToWorld(0, fy + 0.52, -2.0);
-      physics.addCenteredBox(cw.x, cw.y, cw.z, 1.0, 1.05, 4.2, 'solid', 'wood');
+      physics.addCenteredBox(cw.x, cw.y, cw.z, 4.2, 1.05, 1.0, 'solid', 'wood');
 
       // Supply crates & spice sacks
       addPart(group, 1.15, 0.9, 1.15, -3.1, fy + 0.45, 0.75, materials.woodDark);
@@ -930,7 +998,7 @@ export class CityBuildingsSystem {
     }
 
     // =========================================================================
-    // 7. SHADOW EVOLUTION HOUSE (38, -14, facing North onto Al-Nour Boulevard)
+    // 7. SHADOW EVOLUTION HOUSE (13, 34, facing North in Upgrades & Shadows Courtyard)
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
@@ -939,8 +1007,8 @@ export class CityBuildingsSystem {
         subtitleAr: 'مذبح الترقية والدمج · بحراسة أومبرا الخالد',
         signLatin: 'SHADOW EVOLUTION HOUSE',
         kind: 'shadow_evolution',
-        cx: 38,
-        cz: -14,
+        cx: 13,
+        cz: 34,
         w: 10,
         d: 9,
         floorY: 0.18,
@@ -1094,21 +1162,21 @@ export class CityBuildingsSystem {
     }
 
     // =========================================================================
-    // 8. ROYAL ARMY COMMANDER CHAMBER (0, 35, facing North toward Central Gate)
+    // 8. ROYAL ARMY COMMANDER CHAMBER (-16, 92, facing East into Military Base)
     // =========================================================================
     {
       const { group, building, localToWorld } = createShell({
         id: 'bldg-war-commander',
         nameAr: 'غرفة قيادة الجيش والقلعة',
         subtitleAr: 'استدعاء قائد الجيش · خطط الحرب والدفاع الملكي',
-        signLatin: 'ROYAL WAR COMMAND CHAMBER',
+        signLatin: 'MILITARY ZONE · WAR COMMAND CHAMBER',
         kind: 'war_commander',
-        cx: 0,
-        cz: 35,
+        cx: -16,
+        cz: 92,
         w: 10,
         d: 9,
         floorY: 0.18,
-        facing: 'N',
+        facing: 'E',
         wallMat: materials.basaltDark,
         accentBg: '#1c1014',
         accentFg: '#facc15',
@@ -1166,7 +1234,7 @@ export class CityBuildingsSystem {
       this.commanderAltarRing = cmdRing;
 
       const aw = localToWorld(0, fy + 0.52, -0.5);
-      physics.addCenteredBox(aw.x, aw.y, aw.z, 2.3, 1.25, 1.6, 'solid', 'stone');
+      physics.addCenteredBox(aw.x, aw.y, aw.z, 1.6, 1.25, 2.3, 'solid', 'stone');
       building.altarPos = localToWorld(0, fy, -0.5);
     }
 
@@ -1341,7 +1409,17 @@ export class CityBuildingsSystem {
     return out;
   }
 
-  public update(delta: number, playerPos: THREE.Vector3, npcPositions: THREE.Vector3[]): boolean {
+  public setLowPowerLights(lowPower: boolean): void {
+    this.lowPowerLights = lowPower;
+  }
+
+  public update(
+    delta: number,
+    playerPos: THREE.Vector3,
+    npcPositions: THREE.Vector3[],
+    shopStates?: Record<string, { isOpen: boolean; activeVisitorsCount: number }>,
+    timeOfDay: TimeOfDay = 'noon',
+  ): boolean {
     this.elapsedAcc += delta;
     if (this.evolutionAltarRing) {
       this.evolutionAltarRing.rotation.z += delta * 1.4;
@@ -1369,11 +1447,69 @@ export class CityBuildingsSystem {
       );
     }
 
+    const todBoost =
+      timeOfDay === 'dusk' ? 1.48 : timeOfDay === 'golden' ? 1.24 : timeOfDay === 'dawn' ? 1.08 : 0.82;
+    const lightPowerScale = this.lowPowerLights ? 0.65 : 1.0;
+
     let anyOpenedNow = false;
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
       if (b.manualDoorLockTimer > 0) {
         b.manualDoorLockTimer = Math.max(0, b.manualDoorLockTimer - delta);
+      }
+
+      let isShopOpen = true;
+      if (shopStates) {
+        if (b.id === 'bldg-hoodie') {
+          isShopOpen = Boolean(
+            shopStates['shop-souq-food']?.isOpen || shopStates['shop-souq-clothing']?.isOpen,
+          );
+        } else if (b.id === 'bldg-upgrade') {
+          isShopOpen = Boolean(shopStates['shop-upgrade-workshop']?.isOpen ?? true);
+        } else if (b.id === 'bldg-market') {
+          isShopOpen = Boolean(shopStates['shop-khan-market']?.isOpen ?? true);
+        }
+      }
+
+      if (b.statusSignMat && b.statusLastOpen !== isShopOpen) {
+        b.statusLastOpen = isShopOpen;
+        const nextTex = isShopOpen ? this.openStatusTex : this.closedStatusTex;
+        b.statusSignMat.map = nextTex;
+        b.statusSignMat.emissiveMap = nextTex;
+        b.statusSignMat.emissive.setHex(isShopOpen ? 0x166534 : 0x7f1d1d);
+        b.statusSignMat.emissiveIntensity = isShopOpen ? 0.55 : 0.24;
+        b.statusSignMat.needsUpdate = true;
+      }
+
+      const targetLightIntensity = (isShopOpen ? 1.45 * todBoost : 0.16) * lightPowerScale;
+      for (let li = 0; li < b.interiorLights.length; li++) {
+        b.interiorLights[li].intensity = THREE.MathUtils.damp(
+          b.interiorLights[li].intensity,
+          targetLightIntensity,
+          4.5,
+          delta,
+        );
+      }
+
+      const targetLampEmissive = isShopOpen ? 1.15 * todBoost : 0.12;
+      for (let mi = 0; mi < b.lampShadeMats.length; mi++) {
+        b.lampShadeMats[mi].emissiveIntensity = THREE.MathUtils.damp(
+          b.lampShadeMats[mi].emissiveIntensity,
+          targetLampEmissive,
+          4.5,
+          delta,
+        );
+      }
+
+      const targetWinEmissive = isShopOpen
+        ? timeOfDay === 'dusk' || timeOfDay === 'golden'
+          ? 0.86
+          : 0.36
+        : 0.03;
+      for (let wi = 0; wi < b.windowMats.length; wi++) {
+        const wm = b.windowMats[wi];
+        wm.emissive.setHex(isShopOpen ? 0xffb85c : 0x1e293b);
+        wm.emissiveIntensity = THREE.MathUtils.damp(wm.emissiveIntensity, targetWinEmissive, 4.5, delta);
       }
 
       const dPlayer = Math.hypot(playerPos.x - b.doorPos.x, playerPos.z - b.doorPos.z);
@@ -1382,7 +1518,7 @@ export class CityBuildingsSystem {
       if (!shouldOpen) {
         for (let j = 0; j < npcPositions.length; j++) {
           const np = npcPositions[j];
-          if (Math.hypot(np.x - b.doorPos.x, np.z - b.doorPos.z) < 3.2) {
+          if (Math.hypot(np.x - b.doorPos.x, np.z - b.doorPos.z) < 3.35) {
             shouldOpen = true;
             break;
           }

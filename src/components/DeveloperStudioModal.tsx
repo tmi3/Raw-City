@@ -75,7 +75,7 @@ import type {
   MapDraftPatch,
   ProjectOverviewResponse,
 } from '../types/collab';
-import type { ShopType, TimeOfDay } from '../types/game';
+import type { ShopType } from '../types/game';
 
 interface DeveloperStudioModalProps {
   session: CollabSessionInfo | null;
@@ -1137,25 +1137,10 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
               {editorSection === 'env' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-[#12100d] border border-[#f5f0e8]/10">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs text-[#c5bba9]">الوقت والإضاءة الافتراضية للخريطة</label>
-                    <select
-                      value={draft.environment.timeOfDayOverride ?? ''}
-                      onChange={(e) => {
-                        const val = (e.target.value || null) as TimeOfDay | null;
-                        setDraft({
-                          ...draft,
-                          environment: { ...draft.environment, timeOfDayOverride: val },
-                        });
-                        setDirtyIds((p) => ({ ...p, env: true }));
-                      }}
-                      className="px-3 py-2 bg-[#0e0d0b] border border-[#f5f0e8]/15 rounded-lg text-xs text-[#f5f0e8]"
-                    >
-                      <option value="">حسب إعداد اللاعب</option>
-                      <option value="dawn">الفجر</option>
-                      <option value="noon">الظهيرة</option>
-                      <option value="golden">الغروب الذهبي</option>
-                      <option value="dusk">المساء</option>
-                    </select>
+                    <label className="text-xs text-[#c5bba9]">دورة الليل والنهار</label>
+                    <div className="px-3 py-2 bg-[#0e0d0b] border border-[#f5f0e8]/10 rounded-lg text-xs text-[#a89e8e]">
+                      تلقائية مستمرة (15 دقيقة نهار · 10 دقائق ليل)
+                    </div>
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs text-[#c5bba9]">رسالة الترحيب بالخريطة</label>

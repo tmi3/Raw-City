@@ -27,6 +27,7 @@ import { ShadowEvolutionModal } from './components/ShadowEvolutionModal';
 import { ShadowExtractionOverlay } from './components/ShadowExtractionOverlay';
 import { ShadowsModal } from './components/ShadowsModal';
 import { ShopModal } from './components/ShopModal';
+import { SoldierControlModal } from './components/SoldierControlModal';
 import { SurveillanceAlertModal } from './components/SurveillanceAlertModal';
 import { TvCameraModal } from './components/TvCameraModal';
 import { WarCommanderModal } from './components/WarCommanderModal';
@@ -103,7 +104,6 @@ import {
   NpcDialogueData,
   SaveData,
   ShopType,
-  TimeOfDay,
 } from './types/game';
 import { BuildingMapMarker } from './world/buildings';
 import { LANDMARKS } from './world/cityData';
@@ -234,8 +234,6 @@ type ActiveWorldSession =
   | { kind: 'private_map'; entry: PrivateMapEntrySession }
   | { kind: 'dev_test'; draft: CustomMapData };
 
-const TIME_ORDER: TimeOfDay[] = ['dawn', 'noon', 'golden', 'dusk'];
-
 const INITIAL_INTRO_SNAPSHOT: IntroOverlaySnapshot = {
   active: false,
   elapsed: 0,
@@ -300,6 +298,7 @@ export default function App() {
   const [showCityManagement, setShowCityManagement] = useState(false);
   const [showMilitaryBase, setShowMilitaryBase] = useState(false);
   const [militaryBaseInitialTab, setMilitaryBaseInitialTab] = useState<MilitaryBaseModalTab>('command');
+  const [showSoldierControl, setShowSoldierControl] = useState(false);
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [showRagnaTokenModal, setShowRagnaTokenModal] = useState(false);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
@@ -1238,6 +1237,7 @@ export default function App() {
         setShowCityConquestEconomy(false);
         setShowCityManagement(false);
         engine.setCityManagementDashboardOpen(false);
+        setShowSoldierControl(false);
         setMilitaryBaseInitialTab(initialTab);
         setShowMilitaryBase(true);
         engine.setMilitaryBaseDashboardOpen(true);
@@ -1365,22 +1365,6 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [screen, isPaused, performSave]);
 
-  // Automatically change weather / atmosphere time-of-day every 10 minutes during gameplay
-  useEffect(() => {
-    if (screen !== 'playing' || isPaused) return;
-    const id = window.setInterval(() => {
-      const prev = settingsRef.current;
-      const idx = TIME_ORDER.indexOf(prev.timeOfDay);
-      const nextTod = TIME_ORDER[(idx + 1) % TIME_ORDER.length];
-      const next: GameSettings = { ...prev, timeOfDay: nextTod };
-      settingsRef.current = next;
-      setSettings(next);
-      saveSettings(next);
-      engineRef.current?.updateSettings(next);
-    }, 10 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, [screen, isPaused]);
-
   // Keyboard shortcuts for Map (M), Inventory (I), Shadows (U), and closing modals
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1414,6 +1398,7 @@ export default function App() {
           showCityConquestEconomy ||
           showCityManagement ||
           showMilitaryBase ||
+          showSoldierControl ||
           showPreBossGift ||
           showSettings ||
           showPrivateMapModal ||
@@ -1489,6 +1474,9 @@ export default function App() {
           setShowCityManagement(false);
           engineRef.current?.setCityManagementDashboardOpen(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showSoldierControl) {
+          setShowSoldierControl(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showMilitaryBase) {
           setShowMilitaryBase(false);
           engineRef.current?.setMilitaryBaseDashboardOpen(false);
@@ -1533,6 +1521,7 @@ export default function App() {
     showCityConquestEconomy,
     showCityManagement,
     showMilitaryBase,
+    showSoldierControl,
     showPreBossGift,
     bossRewards,
   ]);
@@ -2825,10 +2814,22 @@ export default function App() {
               setShowInventory(false);
               setShowShadows(false);
               setShowCityManagement(false);
+              setShowSoldierControl(false);
               engineRef.current?.setCityManagementDashboardOpen(false);
               setMilitaryBaseInitialTab(tab);
               setShowMilitaryBase(true);
               engineRef.current?.setMilitaryBaseDashboardOpen(true);
+              engineRef.current?.setMode('paused');
+            }}
+            onOpenSoldierControl={() => {
+              setShowMap(false);
+              setShowInventory(false);
+              setShowShadows(false);
+              setShowCityManagement(false);
+              setShowMilitaryBase(false);
+              engineRef.current?.setCityManagementDashboardOpen(false);
+              engineRef.current?.setMilitaryBaseDashboardOpen(false);
+              setShowSoldierControl(true);
               engineRef.current?.setMode('paused');
             }}
           />
@@ -2852,6 +2853,7 @@ export default function App() {
             !showCityConquestEconomy &&
             !showCityManagement &&
             !showMilitaryBase &&
+            !showSoldierControl &&
             !showSettings &&
             !showPrivateMapModal &&
             !showDeveloperStudio &&
@@ -2899,6 +2901,7 @@ export default function App() {
             !showCityConquestEconomy &&
             !showCityManagement &&
             !showMilitaryBase &&
+            !showSoldierControl &&
             !showPreBossGift &&
             !showRagnaTokenModal &&
             !bossRewards &&
@@ -2957,12 +2960,6 @@ export default function App() {
           isOwner={isVerifiedOwner}
           onBuyItem={(itemId, consumeImmediately, quantity) =>
             engineRef.current?.buyShopItem(itemId, consumeImmediately, quantity)
-          }
-          onBuyShadow={(sourceId) =>
-            engineRef.current?.buyShadowFromShop(sourceId) ?? {
-              ok: false,
-              messageAr: 'تعذر إتمام شراء الظل حالياً.',
-            }
           }
           onBuyHouse={(houseId) => {
             const res = engineRef.current?.buyHouse(houseId) ?? {
@@ -3358,15 +3355,6 @@ export default function App() {
             if (res.ok) performSave(true, true);
             return res;
           }}
-          onSellShadow={(shadowId, confirmProtectedBossSale) => {
-            const res = engineRef.current?.sellShadow(shadowId, confirmProtectedBossSale) ?? {
-              ok: false,
-              coinsEarned: 0,
-              messageAr: 'المحرك غير جاهز بعد',
-            };
-            if (res.ok) performSave(true, true);
-            return res;
-          }}
           onUnlockSasukeShadow={() => {
             const res = engineRef.current?.unlockSasukeShadowFromShop() ?? {
               ok: false,
@@ -3447,15 +3435,6 @@ export default function App() {
           onUpgradeNebulaWing={(shadowId) => {
             const res = engineRef.current?.upgradeNebulaWingRankWithShards(shadowId) ?? {
               ok: false,
-              messageAr: 'المحرك غير جاهز بعد',
-            };
-            if (res.ok) performSave(true, true);
-            return res;
-          }}
-          onSellShadow={(shadowId, confirmProtectedBossSale) => {
-            const res = engineRef.current?.sellShadow(shadowId, confirmProtectedBossSale) ?? {
-              ok: false,
-              coinsEarned: 0,
               messageAr: 'المحرك غير جاهز بعد',
             };
             if (res.ok) performSave(true, true);
@@ -3785,10 +3764,54 @@ export default function App() {
             engineRef.current?.upgradeMilitaryBuilding(bId);
             performSave(true, true);
           }}
+          onOpenSoldierControl={() => {
+            setShowMilitaryBase(false);
+            engineRef.current?.setOpenMilitaryArmoryDrawer(null);
+            engineRef.current?.setMilitaryBaseDashboardOpen(false);
+            setShowSoldierControl(true);
+            engineRef.current?.setMode('paused');
+          }}
           onClose={() => {
             setShowMilitaryBase(false);
             engineRef.current?.setOpenMilitaryArmoryDrawer(null);
             engineRef.current?.setMilitaryBaseDashboardOpen(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showSoldierControl && hud.militaryBase && (
+        <SoldierControlModal
+          military={hud.militaryBase}
+          playerCoins={hud.coins}
+          infiniteCoins={Boolean(hud.infiniteCoins)}
+          onSetSoldiersAccompany={(soldierIds, accompany) => {
+            engineRef.current?.setMilitarySoldiersAccompany(soldierIds, accompany);
+            performSave(true, true);
+          }}
+          onSetCompanionOrder={(order) => {
+            engineRef.current?.setMilitaryCompanionOrder(order);
+            performSave(true, true);
+          }}
+          onRecallAllCompanions={() => {
+            engineRef.current?.recallAllMilitaryCompanions();
+            performSave(true, true);
+          }}
+          onTrainSoldierManual={(soldierId) => {
+            engineRef.current?.trainMilitarySoldierManual(soldierId);
+            performSave(true, true);
+          }}
+          onOpenMilitaryRecruit={() => {
+            setShowSoldierControl(false);
+            setMilitaryBaseInitialTab('soldiers');
+            setShowMilitaryBase(true);
+            engineRef.current?.setMilitaryBaseDashboardOpen(true);
+            engineRef.current?.setMode('paused');
+          }}
+          onClose={() => {
+            setShowSoldierControl(false);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
             }

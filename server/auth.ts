@@ -10,8 +10,7 @@ import { getCollabStore, type StoredAccount } from './store.ts';
 export const OWNER_TRUSTED_EMAIL = 'haifaamohamed862@gmail.com';
 
 function resolveFirebaseProjectId(): string {
-  const fromEnv =
-    process.env.FIREBASE_PROJECT_ID?.trim() || process.env.GOOGLE_CLOUD_PROJECT?.trim();
+  const fromEnv = process.env.FIREBASE_PROJECT_ID?.trim();
   if (fromEnv) return fromEnv;
   try {
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
@@ -24,7 +23,9 @@ function resolveFirebaseProjectId(): string {
   } catch {
     // Fallback below
   }
-  return 'gen-lang-client-0572483282';
+  const gcpProject = process.env.GOOGLE_CLOUD_PROJECT?.trim();
+  if (gcpProject) return gcpProject;
+  return 'sincere-yeti-skpm1';
 }
 
 function getFirebaseAdminApp(): App {

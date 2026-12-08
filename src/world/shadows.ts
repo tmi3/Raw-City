@@ -338,7 +338,8 @@ export type ShadowSellReasonCode =
   | 'summoned'
   | 'permanent-starter'
   | 'unique-boss-protected'
-  | 'high-risk-boss';
+  | 'high-risk-boss'
+  | 'not-sellable';
 
 export interface ShadowSellEligibility {
   canSell: boolean;
@@ -357,61 +358,16 @@ export function evaluateShadowSellEligibility(
   summonedIds: readonly string[],
   equippedShadowId: string | null,
 ): ShadowSellEligibility {
-  const sellValue = getShadowSellValue(shadow);
   const copyCount = allShadows.filter((s) => s.sourceEnemyId === shadow.sourceEnemyId).length;
   const isCurrentlyEquipped = equippedShadowId === shadow.id;
   const isCurrentlyActive = summonedIds.includes(shadow.id);
 
-  const isPermanentStarter = Boolean(
-    shadow.permanentStarter ||
-      shadow.kind === 's-combat' ||
-      shadow.kind === 'rescue-support' ||
-      shadow.id === STARTER_S_SHADOW_ID ||
-      shadow.id === STARTER_SUPPORT_SHADOW_ID,
-  );
-  const isSasuke =
-    shadow.id === SASUKE_SHADOW_ID || shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID;
-  const isMajorBoss = isMajorUniqueBossShadow(shadow);
-  const isHighRank =
-    shadow.rank === 'SS' || shadow.rank === 'SSS' || shadow.rank === 'K';
-  const isBossOrUnique =
-    isMajorBoss ||
-    isSasuke ||
-    isPermanentStarter ||
-    Boolean(shadow.isBossShadow) ||
-    shadow.sourceEnemyId.startsWith('war-boss-');
-
-  const activeNote =
-    isCurrentlyActive || isCurrentlyEquipped ? ' · سيُرجع تلقائياً عند التأكيد' : '';
-
-  if (isBossOrUnique || isHighRank) {
-    const label = isSasuke
-      ? 'ظل فريد (Sasuke K+) · يتطلب تأكيد البيع'
-      : isMajorBoss
-        ? `ظل زعيم فريد (${copyCount} ${copyCount > 1 ? 'نسخ' : 'نسخة'}) · يتطلب تأكيد البيع`
-        : isPermanentStarter
-          ? 'ظل أساسي فريد · يتطلب تأكيد البيع'
-          : Boolean(shadow.isBossShadow) || shadow.sourceEnemyId.startsWith('war-boss-')
-            ? 'ظل زعيم · يتطلب تأكيد البيع'
-            : `رتبة نادرة (${shadow.rank}) · يتطلب تأكيد البيع`;
-    return {
-      canSell: true,
-      requiresHighRiskConfirm: true,
-      reasonCode: 'high-risk-boss',
-      reasonAr: `${label}${activeNote}`,
-      sellValue,
-      copyCount,
-      isCurrentlyActive,
-      isCurrentlyEquipped,
-    };
-  }
-
   return {
-    canSell: true,
+    canSell: false,
     requiresHighRiskConfirm: false,
-    reasonCode: 'ok',
-    reasonAr: `متاح للبيع${activeNote}`,
-    sellValue,
+    reasonCode: 'not-sellable',
+    reasonAr: 'تم إلغاء بيع الظلال نهائياً — جميع ظلالك محفوظة في مخزونك',
+    sellValue: 0,
     copyCount,
     isCurrentlyActive,
     isCurrentlyEquipped,
@@ -2642,167 +2598,34 @@ export class ShadowSystem {
   }
 
   public grantShadowFromShop(
-    sourceEnemyId: string,
-    playerPos: THREE.Vector3,
-    inBossArena: boolean,
-    playerRotY = 0,
+    _sourceEnemyId: string,
+    _playerPos: THREE.Vector3,
+    _inBossArena: boolean,
+    _playerRotY = 0,
   ): {
     ok: boolean;
     shadow?: ShadowCompanion;
     messageAr: string;
   } {
-    if (sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
-      return this.grantSasukeShadowFromShop(playerPos, inBossArena, playerRotY);
-    }
-
-    const offer = SHADOW_SHOP_CATALOG.find((o) => o.sourceEnemyId === sourceEnemyId);
-    const tpl = SHADOW_TEMPLATES[sourceEnemyId];
-    if (!offer || !tpl) {
-      return { ok: false, messageAr: 'هذا الظل غير متاح في ركن الظلال حالياً' };
-    }
-
-    if (sourceEnemyId === ASTRAL_TITAN_SOURCE_ID && this.hasAstralTitanShadow()) {
-      return {
-        ok: false,
-        messageAr: 'تمتلك ظل العملاق النجمي بالفعل ولا يمكن تكراره',
-      };
-    }
-
-    const existingSame = this.ownedShadows.some(
-      (s) => s.id === tpl.id || s.sourceEnemyId === tpl.sourceEnemyId,
-    );
-    const newId = existingSame
-      ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
-      : tpl.id;
-
-    const companion: ShadowCompanion = {
-      id: newId,
-      sourceEnemyId: tpl.sourceEnemyId,
-      nameEn: tpl.nameEn,
-      nameAr: tpl.nameAr,
-      roleAr: tpl.roleAr,
-      rank: tpl.rank,
-      rankAr: tpl.rankAr,
-      kind: tpl.isBossShadow ? 'extracted' : undefined,
-      isBossShadow: tpl.isBossShadow,
-      attackPower: tpl.attackPower,
-      hp: tpl.maxHp,
-      maxHp: tpl.maxHp,
-      level: 1,
-      extractedAt: Date.now(),
-      accentHex: tpl.accentHex,
-      abilities: [...offer.abilities],
-    };
-
-    this.soldShadowIds.delete(companion.id);
-    this.ownedShadows.push(companion);
-
-    const blockedBySameBossLimit =
-      companion.isBossShadow &&
-      this.hasActiveBossCopySummoned(companion.sourceEnemyId, companion.id);
-
-    if (!blockedBySameBossLimit && (!this.equippedShadowId || companion.isBossShadow)) {
-      this.equippedShadowId = companion.id;
-    }
-
-    if (!blockedBySameBossLimit && !this.summonedIds.includes(companion.id)) {
-      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
-        this.summonedIds.push(companion.id);
-      } else if (companion.isBossShadow) {
-        const dropIdx = this.summonedIds.findIndex((id) => {
-          const s = this.ownedShadows.find((x) => x.id === id);
-          return !s || !this.isBossShadowCompanion(s);
-        });
-        if (dropIdx !== -1) {
-          const [dropped] = this.summonedIds.splice(dropIdx, 1);
-          this.queueRigDismissal(dropped);
-        }
-        this.summonedIds.push(companion.id);
-      }
-    }
-
-    this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
-
     return {
-      ok: true,
-      shadow: { ...companion },
-      messageAr: `تم شراء ${companion.nameAr} وإضافته إلى جيش ظلالك!`,
+      ok: false,
+      messageAr: 'تم إلغاء بيع وشراء الظلال في جميع المتاجر نهائياً — احصل على الظلال عبر القتال والاستخراج.',
     };
   }
 
   public sellShadow(
-    shadowId: string,
-    options?: { confirmProtectedBossSale?: boolean },
+    _shadowId: string,
+    _options?: { confirmProtectedBossSale?: boolean },
   ): {
     ok: boolean;
     coinsEarned: number;
     soldShadow?: ShadowCompanion;
     messageAr: string;
   } {
-    if (this.isFoundingSummonCinematicActive()) {
-      return {
-        ok: false,
-        coinsEarned: 0,
-        messageAr: 'انتظر انتهاء مشهد استدعاء العملاق المؤسس قبل بيع أي ظل',
-      };
-    }
-    if (!shadowId || this.soldShadowIds.has(shadowId)) {
-      return {
-        ok: false,
-        coinsEarned: 0,
-        messageAr: 'تم بيع هذا الظل بالفعل ولا يمكن تكرار البيع',
-      };
-    }
-    const idx = this.ownedShadows.findIndex((s) => s.id === shadowId);
-    if (idx === -1) {
-      return {
-        ok: false,
-        coinsEarned: 0,
-        messageAr: 'الظل المحدد غير موجود في مخزونك',
-      };
-    }
-
-    const target = this.ownedShadows[idx];
-    const eligibility = evaluateShadowSellEligibility(
-      target,
-      this.ownedShadows,
-      this.summonedIds,
-      this.equippedShadowId,
-    );
-    if (!eligibility.canSell) {
-      return {
-        ok: false,
-        coinsEarned: 0,
-        messageAr: eligibility.reasonAr,
-      };
-    }
-    if (eligibility.requiresHighRiskConfirm && !options?.confirmProtectedBossSale) {
-      return {
-        ok: false,
-        coinsEarned: 0,
-        messageAr: 'يرجى تأكيد بيع هذا الظل النادر / الزعيم قبل إتمام العملية',
-      };
-    }
-
-    const [removed] = this.ownedShadows.splice(idx, 1);
-    this.soldShadowIds.add(removed.id);
-    if (removed.id === STARTER_S_SHADOW_ID || removed.id === STARTER_SUPPORT_SHADOW_ID) {
-      this.retiredStarterIds.add(removed.id);
-    }
-    if (isNebulaWingShadow(removed)) {
-      this.rescueOverride = null;
-    }
-    this.summonedIds = this.summonedIds.filter((id) => id !== removed.id);
-    if (this.equippedShadowId === removed.id) {
-      this.equippedShadowId = this.ownedShadows[0]?.id ?? null;
-    }
-    this.queueRigDismissal(removed.id);
-
     return {
-      ok: true,
-      coinsEarned: eligibility.sellValue,
-      soldShadow: { ...removed },
-      messageAr: `تم بيع ${removed.nameAr} (${removed.rank}) مقابل ${eligibility.sellValue.toLocaleString()} د.س`,
+      ok: false,
+      coinsEarned: 0,
+      messageAr: 'تم إلغاء بيع الظلال نهائياً — تبقى جميع ظلالك ورتبها وتطويراتها محفوظة.',
     };
   }
 

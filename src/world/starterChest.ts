@@ -13,10 +13,9 @@ import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
 
 /**
- * Placed directly beside the upgraded Central City Gate (Bab Al-Salam at x=0, z=-10),
- * clearly visible from Sahat Al-Yasmin while leaving roadways completely unobstructed.
+ * Placed directly beside the First Guardian Tower entrance in the North Bosses Zone.
  */
-export const PRE_BOSS_CHEST_POS = new THREE.Vector3(-8.6, 0.12, -5.8);
+export const PRE_BOSS_CHEST_POS = new THREE.Vector3(-7.8, 0.12, -37.8);
 
 export class StarterChestObject {
   public readonly root = new THREE.Group();
@@ -235,7 +234,7 @@ export class StarterChestObject {
  */
 export class ArsenalChestObject {
   public readonly root = new THREE.Group();
-  public readonly position = new THREE.Vector3(8.5, 0.1, 16.5);
+  public readonly position = new THREE.Vector3(19.5, 0.1, 37.4);
   private readonly lidPivot = new THREE.Group();
   private readonly displaySword: THREE.Group;
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -341,7 +340,7 @@ export class ArsenalChestObject {
  */
 export class TrainingDummyObject {
   public readonly root = new THREE.Group();
-  public readonly position = new THREE.Vector3(5.6, 0.1, 18.2);
+  public readonly position = new THREE.Vector3(19.5, 0.1, 34.5);
   private readonly postPivot = new THREE.Group();
   private readonly torsoMaterial: THREE.MeshStandardMaterial;
   private readonly geometries: THREE.BufferGeometry[] = [];

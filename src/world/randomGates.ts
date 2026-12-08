@@ -55,14 +55,14 @@ export interface RandomGateLocationSpec {
 }
 
 export const RANDOM_GATE_LOCATIONS: readonly RandomGateLocationSpec[] = [
-  { id: 'yasmin-east', nameAr: 'شرق ساحة الياسمين', x: 18, z: 18 },
-  { id: 'al-noor-plaza', nameAr: 'رحبة جامع النور', x: 39, z: 22 },
-  { id: 'souq-entrance', nameAr: 'مدخل سوق الحرير', x: -34, z: 26 },
-  { id: 'old-damascus-square', nameAr: 'ساحة دمشق القديمة', x: -12, z: 50 },
-  { id: 'hama-promenade', nameAr: 'ممشى ضفاف العاصي', x: 48, z: -12 },
-  { id: 'al-jalaa-square', nameAr: 'ساحة الجلاء الحديثة', x: 26, z: -46 },
+  { id: 'yasmin-east', nameAr: 'ساحة الياسمين الشرقية', x: 16, z: 8 },
+  { id: 'al-noor-plaza', nameAr: 'رحبة جامع النور', x: 26, z: 20 },
+  { id: 'souq-entrance', nameAr: 'ساحة الشارع التجاري', x: -25, z: 22 },
+  { id: 'old-damascus-square', nameAr: 'ساحة دمشق القديمة', x: -12, z: 42 },
+  { id: 'hama-promenade', nameAr: 'ممشى ضفاف العاصي', x: 50, z: -12 },
+  { id: 'al-jalaa-square', nameAr: 'ساحة الجلاء الحديثة', x: 25, z: -36 },
   { id: 'citadel-approach', nameAr: 'سفح قلعة حلب', x: -42, z: -36 },
-  { id: 'north-boulevard', nameAr: 'الجادة الشمالية', x: -18, z: -28 },
+  { id: 'north-boulevard', nameAr: 'منطقة الزعماء الشمالية', x: -12, z: -30 },
 ];
 
 export interface RandomGateDifficultyConfig {

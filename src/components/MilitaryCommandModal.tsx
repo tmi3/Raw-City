@@ -173,6 +173,7 @@ interface MilitaryCommandModalProps {
   onBuyBuildingMaterial?: (materialId: MilitaryBuildingMaterialId, qty: number) => void;
   onRepairOrRebuildBuilding?: (buildingId: MilitaryBuildingId) => void;
   onUpgradeBuilding?: (buildingId: MilitaryBuildingId) => void;
+  onOpenSoldierControl?: () => void;
   onClose: () => void;
 }
 
@@ -304,6 +305,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
   onBuyBuildingMaterial,
   onRepairOrRebuildBuilding,
   onUpgradeBuilding,
+  onOpenSoldierControl,
   onClose,
 }) => {
   const [tab, setTab] = useState(() => normalizeModalTab(initialTab));
@@ -1893,6 +1895,18 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                   >
                     تحديد الكل ({aliveSoldiers.length})
                   </button>
+                  {onOpenSoldierControl && (
+                    <button
+                      type="button"
+                      onClick={onOpenSoldierControl}
+                      className="px-3.5 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>
+                        لوحة المرافقة والقتال ({military.accompaniedSoldiersCount} مرافق)
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 

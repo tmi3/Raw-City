@@ -29,6 +29,7 @@ import {
   Sparkles,
   Store,
   Sword,
+  Swords,
   Trees,
   Tv,
   Wind,
@@ -90,6 +91,7 @@ interface GameHUDProps {
   onOpenMilitaryBase?: (
     tab?: 'command' | 'missiles' | 'armory' | 'soldiers' | 'shadows' | 'expansion' | 'build_repair' | 'shop' | 'buildings' | 'logs',
   ) => void;
+  onOpenSoldierControl?: () => void;
 }
 
 const GameHUDInner: React.FC<GameHUDProps> = ({
@@ -129,6 +131,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onOpenCityConquestCommand,
   onOpenCityConquestEconomy,
   onOpenMilitaryBase,
+  onOpenSoldierControl,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -854,6 +857,34 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       {hud.militaryBase.alarmActive
                         ? 'إنذار عسكري · غرفة القيادة'
                         : `القاعدة العسكرية · ${hud.militaryBase.aliveSoldiersCount} جندي`}
+                    </span>
+                  </button>
+                )}
+
+              {hud.militaryBase &&
+                onOpenSoldierControl &&
+                (hud.militaryBase.eligibleCompanionSoldiersCount > 0 ||
+                  hud.militaryBase.accompaniedSoldiersCount > 0 ||
+                  (!hud.inBossArena &&
+                    !hud.inSecondBossWorld &&
+                    !hud.inRandomGateWorld &&
+                    !hud.inAstralDimension &&
+                    !hud.inRagnaArena)) && (
+                  <button
+                    type="button"
+                    data-testid="soldier-control-hud-chip"
+                    onClick={onOpenSoldierControl}
+                    className={`pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer ${
+                      hud.militaryBase.accompaniedSoldiersCount > 0
+                        ? 'bg-[#064e3b]/90 hover:bg-[#047857] border-[#34d399]/75 text-[#d1fae5]'
+                        : 'bg-[#0b1523]/85 hover:bg-[#132338] border-[#38bdf8]/45 text-[#bae6fd]'
+                    }`}
+                  >
+                    <Swords className="w-3 h-3 text-[#34d399] shrink-0" />
+                    <span className="tabular-nums">
+                      {hud.militaryBase.accompaniedSoldiersCount > 0
+                        ? `التحكم بالجنود · ${hud.militaryBase.accompaniedSoldiersCount} مرافق`
+                        : `لوحة الجنود · ${hud.militaryBase.eligibleCompanionSoldiersCount} مؤهل`}
                     </span>
                   </button>
                 )}

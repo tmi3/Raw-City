@@ -27,17 +27,17 @@ export const RAW_CITY_BASE_BUILD_HOUSE_COST = 1800;
 
 export function getDailyPhaseFromHour(hour: number): RawCityDailyPhase {
   const h = ((hour % 24) + 24) % 24;
-  if (h >= 6 && h < 12) return 'morning';
-  if (h >= 12 && h < 18) return 'afternoon';
-  if (h >= 18 && h < 21.5) return 'evening';
+  if (h >= 6 && h < 11.5) return 'morning';
+  if (h >= 11.5 && h < 17.5) return 'afternoon';
+  if (h >= 17.5 && h < 20.0) return 'evening';
   return 'night';
 }
 
 export function getDailyPhaseLabelAr(phase: RawCityDailyPhase): string {
-  if (phase === 'morning') return 'الصباح · انطلاق للعمل والمدارس';
-  if (phase === 'afternoon') return 'الظهيرة · نشاط الأسواق والعمل';
-  if (phase === 'evening') return 'المساء · تسوق وعودة العائلات';
-  return 'الليل · راحة ونوم في البيوت';
+  if (phase === 'morning') return 'الصباح · انطلاق للعمل والأسواق';
+  if (phase === 'afternoon') return 'الظهيرة · ذروة النشاط والتجارة';
+  if (phase === 'evening') return 'المساء · تسوّق وعودة العائلات';
+  return 'الليل · هدوء المدينة ونوم السكان';
 }
 
 export function formatCityClockLabel(hour: number): string {
@@ -53,19 +53,19 @@ export const RAW_CITY_WORKPLACES: Record<
 > = {
   craftsman: { titleAr: 'صانع نحاسيات', districtAr: 'ساحة الياسمين', x: -8, z: 10, wagePerCycle: 18 },
   florist: { titleAr: 'بائعة ورد الياسمين', districtAr: 'باب السلام', x: 7.5, z: 10, wagePerCycle: 16 },
-  textile_merchant: { titleAr: 'تاجر أقمشة', districtAr: 'سوق الحرير', x: -34, z: 14, wagePerCycle: 24 },
-  fashion_designer: { titleAr: 'مصممة أزياء', districtAr: 'سوق الحرير', x: -24, z: 15, wagePerCycle: 22 },
+  textile_merchant: { titleAr: 'تاجر أقمشة', districtAr: 'منطقة المحلات · الشارع التجاري', x: -34, z: 14, wagePerCycle: 24 },
+  fashion_designer: { titleAr: 'مصممة أزياء', districtAr: 'منطقة المحلات · الشارع التجاري', x: -56, z: 14, wagePerCycle: 22 },
   scholar: { titleAr: 'طالب علم وناسخ', districtAr: 'حارات دمشق القديمة', x: 2, z: 42, wagePerCycle: 15 },
-  baker: { titleAr: 'خبازة وتاجرة مؤن', districtAr: 'حارات دمشق القديمة', x: -3, z: 39, wagePerCycle: 19 },
+  baker: { titleAr: 'خبازة وتاجرة مؤن', districtAr: 'منطقة المحلات · الشارع التجاري', x: -64, z: 14, wagePerCycle: 19 },
   historian: { titleAr: 'مؤرخ معماري', districtAr: 'رحبة جامع النور', x: 24, z: 10, wagePerCycle: 21 },
   engineer: { titleAr: 'مهندس نواعير', districtAr: 'ضفاف العاصي', x: 53.5, z: 4, wagePerCycle: 26 },
   painter: { titleAr: 'رسامة مناظر طبيعية', districtAr: 'حدائق حماة', x: 74, z: 16, wagePerCycle: 20 },
-  professor: { titleAr: 'أستاذ جامعي', districtAr: 'جادة الجلاء الحديثة', x: -12, z: -38, wagePerCycle: 28 },
-  journalist: { titleAr: 'صحفية ثقافية', districtAr: 'ساحة الجلاء الحديثة', x: 22, z: -42, wagePerCycle: 23 },
+  professor: { titleAr: 'أستاذ جامعي', districtAr: 'جادة الجلاء', x: -16, z: -15, wagePerCycle: 28 },
+  journalist: { titleAr: 'صحفية ثقافية', districtAr: 'ساحة الجلاء', x: 20, z: -38, wagePerCycle: 23 },
   tour_guide: { titleAr: 'مرشد سياحي', districtAr: 'باب السلام الشمالي', x: 0, z: -18, wagePerCycle: 20 },
-  apothecary: { titleAr: 'عطار وحائك', districtAr: 'سوق الحرير', x: -42, z: 14, wagePerCycle: 21 },
-  librarian: { titleAr: 'أمينة مكتبة', districtAr: 'جادة الجلاء الحديثة', x: 14, z: -48, wagePerCycle: 22 },
-  artisan: { titleAr: 'طاهية ومطرزة', districtAr: 'رحبة جامع النور', x: 22, z: 17, wagePerCycle: 18 },
+  apothecary: { titleAr: 'عطار وحائك', districtAr: 'منطقة المحلات · الشارع التجاري', x: -42, z: 14, wagePerCycle: 21 },
+  librarian: { titleAr: 'أمينة مكتبة', districtAr: 'جادة مكتبة حلب', x: 38, z: -10, wagePerCycle: 22 },
+  artisan: { titleAr: 'طاهية ومطرزة', districtAr: 'منطقة التطويرات والظلال', x: 20, z: 25, wagePerCycle: 18 },
   child: { titleAr: 'طفل يلعب ويتعلم', districtAr: 'ساحة الياسمين', x: -4, z: 17, wagePerCycle: 0 },
 };
 
@@ -74,15 +74,15 @@ export const RAW_CITY_PLAY_ZONES: Array<{ districtAr: string; x: number; z: numb
   { districtAr: 'ساحة الياسمين الشرقية', x: 5.5, z: 16.5 },
   { districtAr: 'حارات دمشق القديمة', x: 0, z: 44 },
   { districtAr: 'ضفاف العاصي', x: 72, z: 13 },
-  { districtAr: 'جادة الجلاء الحديثة', x: 18, z: -39 },
-  { districtAr: 'سوق الحرير', x: -24, z: 13 },
+  { districtAr: 'جادة المعارض', x: 14, z: -14 },
+  { districtAr: 'سوق الحرير', x: -24, z: 14 },
 ];
 
 export const RAW_CITY_SOCIAL_SPOTS: Array<{ districtAr: string; x: number; z: number }> = [
   { districtAr: 'ساحة الياسمين', x: -7, z: 8 },
   { districtAr: 'ساحة الياسمين', x: 7, z: 8 },
   { districtAr: 'رحبة جامع النور', x: 23, z: 12 },
-  { districtAr: 'ساحة الجلاء', x: 19.5, z: -41 },
+  { districtAr: 'منطقة المحلات · مقهى الشام', x: -73, z: 11 },
   { districtAr: 'حارات دمشق', x: 0, z: 27 },
 ];
 
@@ -173,10 +173,10 @@ export const RAW_CITY_INITIAL_HOUSES: RawCityHouseState[] = [
   },
   {
     id: 'house-jalaa-2',
-    nameAr: 'شقق مقهى الشام السكنية',
-    districtAr: 'جادة الجلاء الحديثة',
-    doorX: -22,
-    doorZ: -14.2,
+    nameAr: 'شقق مقهى الشام التجارية',
+    districtAr: 'منطقة المحلات · الشارع التجاري',
+    doorX: -75,
+    doorZ: 8.6,
     capacity: 4,
     occupied: true,
     familyId: 'family-nouri',
@@ -187,8 +187,8 @@ export const RAW_CITY_INITIAL_HOUSES: RawCityHouseState[] = [
     id: 'house-vacant-1',
     nameAr: 'أجنحة فندق الياسمين السكنية',
     districtAr: 'ساحة الجلاء الحديثة',
-    doorX: 38.2,
-    doorZ: -46,
+    doorX: 40.8,
+    doorZ: -42,
     capacity: 4,
     occupied: false,
     familyId: null,
@@ -198,9 +198,9 @@ export const RAW_CITY_INITIAL_HOUSES: RawCityHouseState[] = [
   {
     id: 'house-vacant-2',
     nameAr: 'دار خان الجمرك السكنية',
-    districtAr: 'سوق الحرير',
-    doorX: -61,
-    doorZ: 18,
+    districtAr: 'منطقة المحلات · الشارع التجاري',
+    doorX: -54,
+    doorZ: 6,
     capacity: 4,
     occupied: false,
     familyId: null,
@@ -210,9 +210,9 @@ export const RAW_CITY_INITIAL_HOUSES: RawCityHouseState[] = [
   {
     id: 'house-vacant-3',
     nameAr: 'مبنى المركز السكني',
-    districtAr: 'جادة الجلاء الحديثة',
+    districtAr: 'جادة الجلاء',
     doorX: -22,
-    doorZ: -51,
+    doorZ: -13.2,
     capacity: 4,
     occupied: false,
     familyId: null,
@@ -999,76 +999,236 @@ export const RAW_CITY_INITIAL_CITIZENS: RawCityCitizenState[] = [
   },
 ];
 
+export interface RawCityShopVisualRoutingSpec {
+  shopId: string;
+  buildingId: string | null;
+  keeperNpcId: string;
+  doorOutside: { x: number; z: number };
+  doorInside: { x: number; z: number };
+  browseSpots: Array<{ x: number; z: number }>;
+  counterSpot: { x: number; z: number };
+  counterYaw: number;
+  goodsAr: string[];
+  priceRange: [number, number];
+}
+
+export const RAW_CITY_SHOP_ROUTING: Record<string, RawCityShopVisualRoutingSpec> = {
+  'shop-souq-food': {
+    shopId: 'shop-souq-food',
+    buildingId: 'bldg-hoodie',
+    keeperNpcId: 'npc-keeper-food',
+    doorOutside: { x: -68, z: 16.1 },
+    doorInside: { x: -68, z: 19.9 },
+    browseSpots: [
+      { x: -64.2, z: 22.8 },
+      { x: -62.6, z: 25.4 },
+      { x: -66.2, z: 24.0 },
+    ],
+    counterSpot: { x: -61.6, z: 23.4 },
+    counterYaw: -Math.PI / 2,
+    goodsAr: ['خبز دمشقي طازج', 'مؤونة وفستق حلبي', 'زيت زيتون وعسل', 'وجبة شامية ساخنة'],
+    priceRange: [16, 36],
+  },
+  'shop-souq-clothing': {
+    shopId: 'shop-souq-clothing',
+    buildingId: 'bldg-hoodie',
+    keeperNpcId: 'npc-keeper-clothing',
+    doorOutside: { x: -68, z: 16.1 },
+    doorInside: { x: -68, z: 19.9 },
+    browseSpots: [
+      { x: -71.8, z: 22.8 },
+      { x: -73.0, z: 25.5 },
+      { x: -70.0, z: 24.2 },
+    ],
+    counterSpot: { x: -74.4, z: 23.4 },
+    counterYaw: Math.PI / 2,
+    goodsAr: ['عباءة حريرية', 'هودي أزرق أنيق', 'وشاح دمشقي مطرّز', 'سترة مسائية'],
+    priceRange: [24, 52],
+  },
+  'shop-upgrade-workshop': {
+    shopId: 'shop-upgrade-workshop',
+    buildingId: 'bldg-upgrade',
+    keeperNpcId: 'npc-keeper-upgrade',
+    doorOutside: { x: 26, z: 28.6 },
+    doorInside: { x: 26, z: 32.4 },
+    browseSpots: [
+      { x: 28.2, z: 33.5 },
+      { x: 25.2, z: 33.5 },
+    ],
+    counterSpot: { x: 27.5, z: 35.0 },
+    counterYaw: 0,
+    goodsAr: ['حجر شحذ حلبي', 'صقل نصل فولاذي', 'تلميع درع جلدي', 'أداة صيانة للسيوف'],
+    priceRange: [28, 58],
+  },
+  'shop-khan-market': {
+    shopId: 'shop-khan-market',
+    buildingId: 'bldg-market',
+    keeperNpcId: 'npc-keeper-market',
+    doorOutside: { x: -62, z: 10.4 },
+    doorInside: { x: -62, z: 6.6 },
+    browseSpots: [
+      { x: -63.7, z: 5.6 },
+      { x: -60.3, z: 5.5 },
+    ],
+    counterSpot: { x: -62, z: 3.5 },
+    counterYaw: Math.PI,
+    goodsAr: ['صندوق مؤن وتوابل', 'قهوة شامية فاخرة', 'معدات سفر وتجارة', 'حزمة إمداد يومية'],
+    priceRange: [22, 48],
+  },
+  'shop-harir-bazaar': {
+    shopId: 'shop-harir-bazaar',
+    buildingId: null,
+    keeperNpcId: 'civ-damascus-3',
+    doorOutside: { x: -26.5, z: 14.0 },
+    doorInside: { x: -31.5, z: 13.8 },
+    browseSpots: [
+      { x: -31.0, z: 11.4 },
+      { x: -37.0, z: 16.4 },
+      { x: -42.5, z: 12.0 },
+    ],
+    counterSpot: { x: -34.5, z: 13.4 },
+    counterYaw: Math.atan2(0.5, 0.6),
+    goodsAr: ['قماش حريري ملون', 'مبخرة نحاسية', 'عطور دمشقية', 'تطريز يدوي فاخر'],
+    priceRange: [20, 46],
+  },
+};
+
+export function getShopScheduleAndTraffic(
+  shopId: string,
+  hour: number,
+  isEmergency: boolean,
+): { isOpen: boolean; demandWeight: number; targetVisitorsCap: number } {
+  if (isEmergency) {
+    return { isOpen: false, demandWeight: 0, targetVisitorsCap: 0 };
+  }
+  const h = ((hour % 24) + 24) % 24;
+  // Nighttime closed window (20:00 -> 06:00) aligned with automatic Day/Night cycle
+  if (h >= 20.0 || h < 6.2) {
+    return { isOpen: false, demandWeight: 0, targetVisitorsCap: 0 };
+  }
+
+  switch (shopId) {
+    case 'shop-souq-food': {
+      // Bakeries & food stalls open earliest & peak morning + early evening
+      const open = h >= 6.2 && h < 19.95;
+      const weight = h < 11.5 ? 3.2 : h >= 17.0 ? 2.9 : 2.1;
+      const cap = h < 11.5 || h >= 17.0 ? 3 : 2;
+      return { isOpen: open, demandWeight: open ? weight : 0, targetVisitorsCap: open ? cap : 0 };
+    }
+    case 'shop-harir-bazaar': {
+      const open = h >= 7.0 && h < 19.8;
+      const weight = h >= 11.0 && h < 17.0 ? 2.8 : 2.2;
+      return { isOpen: open, demandWeight: open ? weight : 0, targetVisitorsCap: open ? 2 : 0 };
+    }
+    case 'shop-khan-market': {
+      const open = h >= 7.2 && h < 19.9;
+      const weight = h >= 11.5 && h < 17.5 ? 2.9 : 2.0;
+      const cap = h >= 11.5 && h < 17.5 ? 3 : 2;
+      return { isOpen: open, demandWeight: open ? weight : 0, targetVisitorsCap: open ? cap : 0 };
+    }
+    case 'shop-upgrade-workshop': {
+      // Craft forge works daytime till evening dusk
+      const open = h >= 7.5 && h < 19.5;
+      const weight = h >= 11.5 && h < 17.0 ? 2.5 : 1.5;
+      return { isOpen: open, demandWeight: open ? weight : 0, targetVisitorsCap: open ? 2 : 0 };
+    }
+    case 'shop-souq-clothing': {
+      // Clothing boutique peaks afternoon & early evening
+      const open = h >= 8.0 && h < 19.95;
+      const weight = h >= 16.5 ? 3.1 : h >= 12.0 ? 2.4 : 1.3;
+      const cap = h >= 16.5 ? 3 : 2;
+      return { isOpen: open, demandWeight: open ? weight : 0, targetVisitorsCap: open ? cap : 0 };
+    }
+    default:
+      return { isOpen: true, demandWeight: 1.5, targetVisitorsCap: 2 };
+  }
+}
+
 export const RAW_CITY_INITIAL_SHOPS: RawCityShopEconomyState[] = [
   {
     id: 'shop-souq-food',
     nameAr: 'ركن الطعام — المتجر الكبير',
     shopType: 'food',
-    districtAr: 'ساحة الياسمين',
-    x: 15.5,
-    z: 27.2,
+    districtAr: 'منطقة المحلات · الشارع التجاري',
+    x: -61.6,
+    z: 23.4,
     totalRevenue: 0,
     totalProfit: 0,
     taxPaidTotal: 0,
     resourceUnits: 45,
     transactionsCount: 0,
     lastBuyerNameAr: null,
+    isOpen: true,
+    activeVisitorsCount: 0,
+    lastSaleAtMs: 0,
   },
   {
     id: 'shop-souq-clothing',
     nameAr: 'ركن الأزياء والهودي — المتجر',
     shopType: 'clothing',
-    districtAr: 'ساحة الياسمين',
-    x: 21.5,
-    z: 27.2,
+    districtAr: 'منطقة المحلات · الشارع التجاري',
+    x: -74.4,
+    z: 23.4,
     totalRevenue: 0,
     totalProfit: 0,
     taxPaidTotal: 0,
     resourceUnits: 32,
     transactionsCount: 0,
     lastBuyerNameAr: null,
+    isOpen: true,
+    activeVisitorsCount: 0,
+    lastSaleAtMs: 0,
   },
   {
     id: 'shop-upgrade-workshop',
     nameAr: 'ورشة الصقل والتطوير',
     shopType: 'upgrade',
-    districtAr: 'رحبة جامع النور',
-    x: 21,
-    z: -3.6,
+    districtAr: 'منطقة التطويرات والظلال',
+    x: 27.5,
+    z: 35.0,
     totalRevenue: 0,
     totalProfit: 0,
     taxPaidTotal: 0,
     resourceUnits: 28,
     transactionsCount: 0,
     lastBuyerNameAr: null,
+    lastSaleAtMs: 0,
+    isOpen: true,
+    activeVisitorsCount: 0,
   },
   {
     id: 'shop-khan-market',
     nameAr: 'خان العاصي للتجارة',
     shopType: 'market',
-    districtAr: 'جادة الجلاء الحديثة',
-    x: -16.2,
-    z: -40,
+    districtAr: 'منطقة المحلات · الشارع التجاري',
+    x: -62,
+    z: 3.5,
     totalRevenue: 0,
     totalProfit: 0,
     taxPaidTotal: 0,
     resourceUnits: 50,
     transactionsCount: 0,
     lastBuyerNameAr: null,
+    isOpen: true,
+    activeVisitorsCount: 0,
+    lastSaleAtMs: 0,
   },
   {
     id: 'shop-harir-bazaar',
     nameAr: 'أكشاك سوق الحرير',
     shopType: 'hoodie',
-    districtAr: 'سوق الحرير',
-    x: -36,
-    z: 14,
+    districtAr: 'منطقة المحلات · الشارع التجاري',
+    x: -34.5,
+    z: 13.4,
     totalRevenue: 0,
     totalProfit: 0,
     taxPaidTotal: 0,
     resourceUnits: 38,
     transactionsCount: 0,
     lastBuyerNameAr: null,
+    isOpen: true,
+    activeVisitorsCount: 0,
+    lastSaleAtMs: 0,
   },
 ];
 
@@ -1168,10 +1328,10 @@ const VALID_LEDGER_CATEGORIES = new Set<RawCityLedgerCategory>([
 export function makeExtraHouseSpec(index: number): RawCityHouseState {
   const idx = Math.max(1, Math.min(RAW_CITY_MAX_EXTRA_HOUSES, index));
   const spots: Array<{ nameAr: string; districtAr: string; doorX: number; doorZ: number }> = [
-    { nameAr: 'شقق بوابة الياسمين الجديدة', districtAr: 'ساحة الياسمين', doorX: -28, doorZ: 30 },
-    { nameAr: 'مجمع النور السكني الحديث', districtAr: 'رحبة جامع النور', doorX: 30, doorZ: 30 },
-    { nameAr: 'أجنحة ضفاف العاصي السكنية', districtAr: 'ضفاف العاصي', doorX: 50, doorZ: -20 },
-    { nameAr: 'أبراج الجلاء السكنية', districtAr: 'جادة الجلاء الحديثة', doorX: 4, doorZ: -56 },
+    { nameAr: 'شقق بوابة الياسمين الجديدة', districtAr: 'ساحة الياسمين', doorX: -28, doorZ: 42 },
+    { nameAr: 'مجمع النور السكني الحديث', districtAr: 'رحبة جامع النور', doorX: 30, doorZ: 42 },
+    { nameAr: 'أجنحة ضفاف العاصي السكنية', districtAr: 'ضفاف العاصي', doorX: 50, doorZ: 14 },
+    { nameAr: 'أبراج الجلاء السكنية', districtAr: 'جادة الجلاء', doorX: 4, doorZ: 42 },
   ];
   const sp = spots[(idx - 1) % spots.length];
   return {
@@ -1325,6 +1485,13 @@ export function normalizeRawCityLifeState(
           ? saved.status
           : baseC.status,
       activeShopId: typeof saved.activeShopId === 'string' ? saved.activeShopId : null,
+      shopVisitStage:
+        saved.shopVisitStage === 'to_door' ||
+        saved.shopVisitStage === 'browsing' ||
+        saved.shopVisitStage === 'at_counter' ||
+        saved.shopVisitStage === 'exiting'
+          ? saved.shopVisitStage
+          : null,
       targetX: clampNum(saved.targetX, baseC.targetX, -95, 95),
       targetZ: clampNum(saved.targetZ, baseC.targetZ, -85, 72),
       appearance: { ...baseC.appearance },
@@ -1436,6 +1603,9 @@ export function normalizeRawCityLifeState(
           typeof s.lastBuyerNameAr === 'string' && s.lastBuyerNameAr.trim()
             ? s.lastBuyerNameAr.slice(0, 48)
             : null,
+        isOpen: typeof s.isOpen === 'boolean' ? s.isOpen : true,
+        activeVisitorsCount: clampInt(s.activeVisitorsCount, 0, 0, 100),
+        lastSaleAtMs: clampInt(s.lastSaleAtMs, 0, 0, 9e15),
       });
     }
   }

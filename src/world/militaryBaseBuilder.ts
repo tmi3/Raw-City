@@ -237,7 +237,7 @@ export function buildMilitaryBaseCompound(
   const baseW = maxX - minX; // 48
   const baseD = maxZ - minZ; // 42
 
-  // 1. Compound Asphalt Floor & Connecting Road from Royal Highway (x=7..18, z=88..96)
+  // 1. Compound Asphalt Floor & Paved Military Boulevard (x=-22..18, z=88..96) linking War Commander Chamber & Base Gate
   addStaticBox(
     yardGroup,
     centerX,
@@ -250,9 +250,29 @@ export function buildMilitaryBaseCompound(
     false,
     false,
   );
-  addStaticBox(yardGroup, 12.5, 0.04, 92, 11.4, 0.08, 8.2, matAsphalt, false, false);
-  addStaticBox(yardGroup, 12.5, 0.085, 88.3, 10.6, 0.02, 0.24, matHazardAmber, false, false);
-  addStaticBox(yardGroup, 12.5, 0.085, 95.7, 10.6, 0.02, 0.24, matHazardAmber, false, false);
+  addStaticBox(yardGroup, -2.0, 0.04, 92, 40.4, 0.08, 8.4, matAsphalt, false, false);
+  addStaticBox(yardGroup, -2.0, 0.085, 88.2, 39.2, 0.02, 0.24, matHazardAmber, false, false);
+  addStaticBox(yardGroup, -2.0, 0.085, 95.8, 39.2, 0.02, 0.24, matHazardAmber, false, false);
+  for (let dx = -12; dx <= 14; dx += 5.5) {
+    if (Math.abs(dx) < 3.2) continue;
+    addStaticBox(yardGroup, dx, 0.086, 92, 2.4, 0.015, 0.26, matMedicalWhite, false, false);
+  }
+
+  // Military Zone West Boulevard Entry Sign at Royal Highway Junction (x = 7.2, z = 92)
+  addStaticBox(wallsGroup, 7.2, 2.6, 87.2, 0.6, 5.2, 0.6, matArmorSteel, true, true);
+  addStaticBox(wallsGroup, 7.2, 2.6, 96.8, 0.6, 5.2, 0.6, matArmorSteel, true, true);
+  addStaticBox(wallsGroup, 7.2, 5.4, 92, 0.7, 0.7, 10.6, matDarkConcrete, false, true);
+  const milEntryTex = createSignCanvasTexture('المنطقة العسكرية · غرفة القيادة والقاعدة', 'MILITARY ZONE · COMMAND & BASE');
+  ownedTexs.push(milEntryTex);
+  const milEntryMat = trackMat(new THREE.MeshBasicMaterial({ map: milEntryTex }));
+  const milEntrySign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.2, 1.35)), milEntryMat);
+  milEntrySign.rotation.y = -Math.PI / 2;
+  milEntrySign.position.set(6.8, 5.4, 92);
+  wallsGroup.add(milEntrySign);
+  const milEntrySignBack = milEntrySign.clone();
+  milEntrySignBack.rotation.y = Math.PI / 2;
+  milEntrySignBack.position.x = 7.6;
+  wallsGroup.add(milEntrySignBack);
 
   // Helipad Markings at center yard (x=33, z=92)
   const heliRing = new THREE.Mesh(

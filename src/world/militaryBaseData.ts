@@ -30,6 +30,7 @@ import {
   MilitaryTargetRegionState,
   MilitaryWeaponId,
   MilitaryWeaponSpec,
+  SoldierTacticalOrder,
 } from '../types/game';
 
 export const MILITARY_BASE_BOUNDS = {
@@ -140,6 +141,39 @@ export function resolveMilitaryRankForLevel(level: number): MilitaryRank {
 
 export function getSoldierXpForNextLevel(level: number): number {
   return Math.round(90 + level * 45 + Math.pow(level, 1.35) * 18);
+}
+
+export const MILITARY_TACTICAL_ORDERS: ReadonlyArray<{
+  id: SoldierTacticalOrder;
+  labelAr: string;
+  shortDescAr: string;
+}> = [
+  {
+    id: 'escort',
+    labelAr: 'المرافقة',
+    shortDescAr: 'يتبعك الجنود بتشكيل مرافق ويهاجمون أي تهديد في محيطك.',
+  },
+  {
+    id: 'gather',
+    labelAr: 'التجمع',
+    shortDescAr: 'يلتف الجنود حولك في حلقة حماية متماسكة ومركزة النيران.',
+  },
+  {
+    id: 'scatter',
+    labelAr: 'التبعثر',
+    shortDescAr: 'ينتشر الجنود في محيط واسع لتطويق الأعداء ومنع الحصار.',
+  },
+  {
+    id: 'defend',
+    labelAr: 'الدفاع',
+    shortDescAr: 'يثبت الجنود في نقطة تمركز الدفاع الحالية ويصدون أي هجوم.',
+  },
+];
+
+export function isSoldierEligibleForCompanion(
+  s: Pick<MilitarySoldierState, 'alive' | 'activeMission' | 'recruitedByPlayer' | 'trainingCount'>,
+): boolean {
+  return Boolean(s.alive && !s.activeMission && s.recruitedByPlayer && (s.trainingCount ?? 0) > 0);
 }
 
 export const MILITARY_WEAPONS_CATALOG: Record<MilitaryWeaponId, MilitaryWeaponSpec> = {
@@ -841,6 +875,9 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
     enlistedAtMs: nowMs,
     lastTrainedAtMs: nowMs,
     alive: true,
+    recruitedByPlayer: false,
+    trainingCount: 0,
+    accompanyingPlayer: false,
     activeMission: null,
     missionTargetId: null,
     missionStartedAtMs: 0,
@@ -895,6 +932,8 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
       labelAr: 'حي باب السلام وساحة الياسمين — RAW CITY',
       buildingId: 'city-al-yasmin',
     },
+    companionOrder: 'escort',
+    defendAnchor: null,
     eventSeq: 2,
     logs: [
       {
@@ -1042,6 +1081,18 @@ export function normalizeMilitaryBaseState(
             enlistedAtMs: Math.floor(num(s.enlistedAtMs, now, 0)),
             lastTrainedAtMs: Math.floor(num(s.lastTrainedAtMs, now, 0)),
             alive,
+            recruitedByPlayer:
+              s.id === 'soldier-vanguard-1' || s.recruitedCitizenId === 'npc-garrison-founder'
+                ? false
+                : s.recruitedByPlayer !== false,
+            trainingCount: Math.floor(num(s.trainingCount, 0, 0, 100000)),
+            accompanyingPlayer:
+              alive &&
+              !validMission(s.activeMission) &&
+              !(s.id === 'soldier-vanguard-1' || s.recruitedCitizenId === 'npc-garrison-founder') &&
+              s.recruitedByPlayer !== false &&
+              Math.floor(num(s.trainingCount, 0, 0, 100000)) > 0 &&
+              Boolean(s.accompanyingPlayer),
             activeMission: alive && validMission(s.activeMission) ? s.activeMission : null,
             missionTargetId:
               s.missionTargetId && DEFAULT_MILITARY_TARGETS.some((t) => t.id === s.missionTargetId)
@@ -1214,6 +1265,27 @@ export function normalizeMilitaryBaseState(
 
   const facilityBonusLvl = facilities.reduce((acc, f) => acc + (f.level > 0 ? 1 : 0), 0);
 
+  const validCompanionOrders = new Set<SoldierTacticalOrder>([
+    'escort',
+    'gather',
+    'scatter',
+    'defend',
+  ]);
+  const companionOrder: SoldierTacticalOrder =
+    typeof raw.companionOrder === 'string' && validCompanionOrders.has(raw.companionOrder as SoldierTacticalOrder)
+      ? (raw.companionOrder as SoldierTacticalOrder)
+      : 'escort';
+  const rawAnchor = raw.defendAnchor;
+  const defendAnchor =
+    rawAnchor &&
+    typeof rawAnchor === 'object' &&
+    typeof rawAnchor.x === 'number' &&
+    typeof rawAnchor.z === 'number' &&
+    Number.isFinite(rawAnchor.x) &&
+    Number.isFinite(rawAnchor.z)
+      ? { x: num(rawAnchor.x, 0, -400, 400), z: num(rawAnchor.z, 0, -400, 400) }
+      : null;
+
   return {
     baseLevel: Math.max(Math.floor(num(raw.baseLevel, 1, 1, 15)), 1 + facilityBonusLvl),
     gateLocked: Boolean(raw.gateLocked),
@@ -1255,6 +1327,8 @@ export function normalizeMilitaryBaseState(
     selectedCityZoneId,
     selectedMissileId,
     manualStrikeTarget,
+    companionOrder,
+    defendAnchor,
     eventSeq: Math.floor(num(raw.eventSeq, logs.length + 1, 1, 1e9)),
     logs,
   };

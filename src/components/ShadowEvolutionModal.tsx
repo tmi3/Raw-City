@@ -1,6 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowUpCircle,
   CheckCircle2,
@@ -11,10 +10,8 @@ import {
   Heart,
   Lock,
   ShieldAlert,
-  ShoppingBag,
   Sparkles,
   Sword,
-  Tag,
   X,
   Zap,
 } from 'lucide-react';
@@ -24,7 +21,6 @@ import { SASUKE_SWORD_ID, SHARINGAN_EYE_ID } from '../world/items';
 import {
   canEvolveShadowToK,
   DARKNESS_KING_SOURCE_ID,
-  evaluateShadowSellEligibility,
   EVOLVE_TO_K_SHARD_COST,
   getMergedShadowPower,
   getNebulaWingNextRankUpgrade,
@@ -39,7 +35,6 @@ import {
   SASUKE_SHADOW_EYE_REQ,
   SASUKE_SHADOW_ID,
   SASUKE_SHADOW_SWORD_REQ,
-  SHADOW_SELL_VALUES_BY_RANK,
   UPGRADE_TO_S_SHARD_COST,
 } from '../world/shadows';
 
@@ -59,10 +54,6 @@ interface ShadowEvolutionModalProps {
     secondaryId: string,
   ) => { ok: boolean; messageAr: string };
   onEvolveToK: (shadowId: string) => { ok: boolean; messageAr: string };
-  onSellShadow: (
-    shadowId: string,
-    confirmProtectedBossSale?: boolean,
-  ) => { ok: boolean; coinsEarned: number; messageAr: string };
   onUnlockSasukeShadow?: () => { ok: boolean; messageAr: string };
   onClose: () => void;
 }
@@ -97,7 +88,7 @@ const RANK_K_ABILITY_PREVIEW: string[] = [
   'تاج هالة ذهبي-قرمزي، ختم أرضي مزدوج، و6 شظايا هاوية مدارية',
 ];
 
-type EvolutionTab = 'upgrade' | 'merge' | 'rankK' | 'shop' | 'sell';
+type EvolutionTab = 'upgrade' | 'merge' | 'rankK' | 'shop';
 
 export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
   shadows,
@@ -106,13 +97,12 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
   inventory = [],
   infiniteCoins = true,
   isOwner = false,
-  summonedShadowIds,
-  equippedShadowId,
+  summonedShadowIds: _summonedShadowIds,
+  equippedShadowId: _equippedShadowId,
   onUpgradeToS,
   onUpgradeNebulaWing,
   onMergeShadows,
   onEvolveToK,
-  onSellShadow,
   onUnlockSasukeShadow,
   onClose,
 }) => {
@@ -130,10 +120,7 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
     sasukeSwordCount >= SASUKE_SHADOW_SWORD_REQ && sharinganEyeCount >= SASUKE_SHADOW_EYE_REQ;
   const [primaryId, setPrimaryId] = useState<string>('');
   const [secondaryId, setSecondaryId] = useState<string>('');
-  const [confirmSellId, setConfirmSellId] = useState<string>('');
-  const [highRiskUnlocked, setHighRiskUnlocked] = useState<boolean>(false);
   const [isProcessingAction, setIsProcessingAction] = useState<boolean>(false);
-  const sellLockRef = useRef<boolean>(false);
   const [statusFeedback, setStatusFeedback] = useState<{
     ok: boolean;
     messageAr: string;
@@ -171,27 +158,20 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
     [sortedShadows],
   );
 
-  const sellEntries = useMemo(
-    () =>
-      sortedShadows.map((s) => ({
-        shadow: s,
-        eligibility: evaluateShadowSellEligibility(
-          s,
-          shadows,
-          summonedShadowIds,
-          equippedShadowId,
-        ),
-      })),
-    [sortedShadows, shadows, summonedShadowIds, equippedShadowId],
+  const selectedPrimary = useMemo(
+    () => shadows.find((s) => s.id === primaryId) ?? null,
+    [shadows, primaryId],
   );
 
-  const confirmSellEntry = useMemo(
-    () => sellEntries.find((e) => e.shadow.id === confirmSellId) ?? null,
-    [sellEntries, confirmSellId],
+  const selectedSecondary = useMemo(
+    () => shadows.find((s) => s.id === secondaryId) ?? null,
+    [shadows, secondaryId],
   );
 
-  const selectedPrimary = shadows.find((s) => s.id === primaryId) ?? null;
-  const selectedSecondary = shadows.find((s) => s.id === secondaryId) ?? null;
+  const mergeNextRank = useMemo(
+    () => (selectedPrimary ? getNextMergeRank(selectedPrimary.rank) : null),
+    [selectedPrimary],
+  );
 
   const eligibleSecondaries = useMemo(() => {
     if (!selectedPrimary) return [];
@@ -200,7 +180,6 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
     );
   }, [sortedShadows, selectedPrimary]);
 
-  const mergeNextRank = selectedPrimary ? getNextMergeRank(selectedPrimary.rank) : null;
   const canExecuteMerge = Boolean(
     selectedPrimary &&
       selectedSecondary &&
@@ -213,8 +192,6 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
   const switchTab = (next: EvolutionTab) => {
     setTab(next);
     setStatusFeedback(null);
-    setConfirmSellId('');
-    setHighRiskUnlocked(false);
   };
 
   const handleSelectPrimary = (id: string) => {
@@ -273,35 +250,6 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
     }
   };
 
-  const handleOpenSellConfirm = (shadowId: string) => {
-    setConfirmSellId(shadowId);
-    setHighRiskUnlocked(false);
-    setStatusFeedback(null);
-  };
-
-  const handleConfirmSell = () => {
-    if (!confirmSellEntry || isProcessingAction || sellLockRef.current) return;
-    const { shadow, eligibility } = confirmSellEntry;
-    if (!eligibility.canSell) return;
-    if (eligibility.requiresHighRiskConfirm && !highRiskUnlocked) return;
-
-    sellLockRef.current = true;
-    setIsProcessingAction(true);
-    try {
-      const res = onSellShadow(shadow.id, eligibility.requiresHighRiskConfirm ? highRiskUnlocked : false);
-      setStatusFeedback({ ok: res.ok, messageAr: res.messageAr });
-      if (res.ok) {
-        setConfirmSellId('');
-        setHighRiskUnlocked(false);
-        if (primaryId === shadow.id) setPrimaryId('');
-        if (secondaryId === shadow.id) setSecondaryId('');
-      }
-    } finally {
-      setIsProcessingAction(false);
-      sellLockRef.current = false;
-    }
-  };
-
   return (
     <div
       dir="rtl"
@@ -319,7 +267,7 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                 مركز تطوير الظلال · بيت التطوير
               </h2>
               <span className="text-[11px] sm:text-xs text-[#c4b5fd] truncate">
-                تحت حراسة أومبرا الخالد · ترقية، دمج، تطوير رتبة K، وبيع الظلال
+                تحت حراسة أومبرا الخالد · ترقية، دمج، وتطوير رتبة K (الظلال محفوظة ولا تُباع)
               </span>
             </div>
           </div>
@@ -409,21 +357,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   : 'bg-[#1b1224] hover:bg-[#281936] text-[#fecdd3] border border-[#dc2626]/35'
               }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>متجر الظلال · Sasuke K+</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => switchTab('sell')}
-              className={`px-3 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                tab === 'sell'
-                  ? 'bg-[#b45309] text-[#fef3c7] border border-[#fbbf24]/75'
-                  : 'bg-[#1a1714] hover:bg-[#292219] text-[#fde68a] border border-[#d4a359]/30'
-              }`}
-            >
-              <Tag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>بيع الظلال · SELL SHADOWS</span>
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>استدعاء خاص · Sasuke K+</span>
             </button>
           </div>
 
@@ -1072,7 +1007,7 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                         </h3>
                       </div>
                       <span className="text-xs font-bold text-[#93c5fd]">
-                        متجر الظلال · ظل ساسكي الخاص (كوساناغي + تشيدوري البرقي)
+                        طقوس استدعاء ساسكي الخاص (كوساناغي + تشيدوري البرقي)
                       </span>
                       <span className="text-[11px] text-[#cbd5e1]">
                         الضربة المدمجة الأساسية {SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} بدون أي تطوير · قابل للاستدعاء والإخفاء والقتال
@@ -1182,233 +1117,6 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
-          )}
-
-          {tab === 'sell' && (
-            <div className="flex flex-col gap-4">
-              {/* Economy & Protection Notice */}
-              <div className="p-3.5 rounded-xl bg-[#1b160f] border border-[#d4a359]/40 flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#fef08a] flex items-center gap-1.5">
-                    <Tag className="w-4 h-4 text-[#facc15]" />
-                    SELL SHADOWS · بيع الظلال مقابل العملات (د.س)
-                  </span>
-                  <span className="text-[10px] text-[#e8be74] font-bold">
-                    +50 د.س لكل مستوى إضافي · 1.25× لنسخ الزعماء الإضافية
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#e5d5bc] leading-relaxed">
-                  يمكنك الآن بيع <strong className="text-white">جميع الظلال</strong> مهما كانت
-                  رتبتها أو نوعها، بما فيها رتب{' '}
-                  <strong className="text-[#fda4af]">SS وSSS وK</strong> والظلال الفريدة وظلال
-                  الزعماء والظلال الأساسية. لا يُحذف أي ظل إلا بعد عرض السعر وتأكيدك الصريح.
-                </p>
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono-tabular">
-                  {(['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'K'] as ShadowRank[]).map((r) => (
-                    <span
-                      key={r}
-                      className="px-2 py-0.5 rounded bg-[#241d14] border border-[#d4a359]/30 text-[#fde68a]"
-                    >
-                      {r}: {SHADOW_SELL_VALUES_BY_RANK[r].toLocaleString()}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Explicit Confirmation Panel */}
-              {confirmSellEntry && (
-                <div
-                  className={`p-4 rounded-xl border flex flex-col gap-3 ${
-                    confirmSellEntry.eligibility.requiresHighRiskConfirm
-                      ? 'bg-[#2f1018] border-[#fb7185]/80'
-                      : 'bg-[#231b0e] border-[#facc15]/75'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-xs font-extrabold text-[#fef08a] flex items-center gap-1.5">
-                        <AlertTriangle className="w-4 h-4 text-[#fbbf24]" />
-                        تأكيد بيع الظل (لا يمكن التراجع بعد البيع)
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-extrabold text-white">
-                        <span>{confirmSellEntry.shadow.nameAr}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded border text-[10px] ${
-                            RANK_STYLE[confirmSellEntry.shadow.rank]
-                          }`}
-                        >
-                          {confirmSellEntry.shadow.rankAr}
-                        </span>
-                        <span className="text-xs font-mono-tabular text-[#cbd5e1]">
-                          مستوى {confirmSellEntry.shadow.level}
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono-tabular text-[#fde68a]">
-                        قيمة البيع:{' '}
-                        <strong className="text-[#4ade80] text-sm">
-                          +{confirmSellEntry.eligibility.sellValue.toLocaleString()} د.س
-                        </strong>
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmSellId('');
-                        setHighRiskUnlocked(false);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-[#1a1c2d] hover:bg-[#262a42] text-[11px] font-bold text-[#cbd5e1] cursor-pointer"
-                    >
-                      إلغاء
-                    </button>
-                  </div>
-
-                  {(confirmSellEntry.eligibility.isCurrentlyActive ||
-                    confirmSellEntry.eligibility.isCurrentlyEquipped) && (
-                    <div className="px-3 py-1.5 rounded-lg bg-[#2b1f0b] border border-[#f59e0b]/45 text-[11px] text-[#fde68a] font-bold">
-                      تنبيه: هذا الظل مستدعى أو مجهّز حالياً وسيتم إرجاعه وإلغاء تجهيزه تلقائياً فور
-                      تأكيد البيع.
-                    </div>
-                  )}
-
-                  {confirmSellEntry.eligibility.requiresHighRiskConfirm && (
-                    <label className="p-2.5 rounded-lg bg-[#1d0a10] border border-[#fb7185]/50 flex items-center gap-2.5 text-xs text-[#fecdd3] font-bold cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={highRiskUnlocked}
-                        onChange={(e) => setHighRiskUnlocked(e.target.checked)}
-                        className="w-4 h-4 accent-[#f43f5e] shrink-0"
-                      />
-                      <span>
-                        أؤكد أنني أرغب في بيع هذا الظل النادر / الفريد نهائياً مقابل{' '}
-                        {confirmSellEntry.eligibility.sellValue.toLocaleString()} د.س
-                      </span>
-                    </label>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmSellId('');
-                        setHighRiskUnlocked(false);
-                      }}
-                      className="px-4 py-2 rounded-lg bg-[#191d30] hover:bg-[#252b47] border border-[#f5f0e8]/15 text-xs font-bold text-[#e2e8f0] cursor-pointer"
-                    >
-                      تراجع
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmSell}
-                      disabled={
-                        isProcessingAction ||
-                        (confirmSellEntry.eligibility.requiresHighRiskConfirm && !highRiskUnlocked)
-                      }
-                      className={`px-5 py-2 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-colors ${
-                        !isProcessingAction &&
-                        (!confirmSellEntry.eligibility.requiresHighRiskConfirm || highRiskUnlocked)
-                          ? 'bg-[#dc2626] hover:bg-[#ef4444] text-white cursor-pointer'
-                          : 'bg-[#2a1f24] border border-[#f5f0e8]/10 text-[#64748b] cursor-not-allowed'
-                      }`}
-                    >
-                      <Coins className="w-4 h-4" />
-                      <span>
-                        تأكيد البيع (+{confirmSellEntry.eligibility.sellValue.toLocaleString()} د.س)
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Inventory Shadow List */}
-              {sellEntries.length === 0 ? (
-                <div className="p-6 rounded-xl bg-[#121629] border border-[#f5f0e8]/10 text-center text-xs text-[#94a3b8]">
-                  لا توجد ظلال في مخزونك حالياً.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {sellEntries.map(({ shadow, eligibility }) => {
-                    const isSelected = confirmSellId === shadow.id;
-                    return (
-                      <div
-                        key={shadow.id}
-                        className={`p-3.5 rounded-xl border flex flex-col gap-2.5 transition-colors ${
-                          isSelected
-                            ? 'bg-[#261c0f] border-[#facc15]'
-                            : eligibility.canSell
-                              ? 'bg-[#131729] border-[#d4a359]/35'
-                              : 'bg-[#0f1220] border-[#f5f0e8]/10 opacity-80'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-sm font-extrabold text-[#f5f0e8] truncate">
-                              {shadow.nameAr}
-                            </span>
-                            <span className="text-[10px] font-mono-tabular text-[#94a3b8] truncate">
-                              {shadow.nameEn}
-                            </span>
-                          </div>
-                          <span
-                            className={`px-2 py-0.5 rounded border text-[10px] font-extrabold shrink-0 ${
-                              RANK_STYLE[shadow.rank]
-                            }`}
-                          >
-                            {shadow.rank}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 text-xs font-mono-tabular">
-                          <span className="text-[#cbd5e1]">
-                            هجوم {shadow.attackPower} · مستوى {shadow.level}
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-extrabold text-[#fde68a]">
-                            <Coins className="w-3.5 h-3.5 text-[#facc15]" />
-                            {eligibility.sellValue.toLocaleString()} د.س
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#f5f0e8]/8">
-                          <span
-                            className={`text-[10px] font-bold flex items-center gap-1 min-w-0 truncate ${
-                              !eligibility.canSell
-                                ? 'text-[#94a3b8]'
-                                : eligibility.requiresHighRiskConfirm
-                                  ? 'text-[#fda4af]'
-                                  : 'text-[#86efac]'
-                            }`}
-                          >
-                            {!eligibility.canSell ? (
-                              <Lock className="w-3 h-3 shrink-0" />
-                            ) : eligibility.requiresHighRiskConfirm ? (
-                              <AlertTriangle className="w-3 h-3 shrink-0" />
-                            ) : (
-                              <CheckCircle2 className="w-3 h-3 shrink-0" />
-                            )}
-                            <span className="truncate">{eligibility.reasonAr}</span>
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() => handleOpenSellConfirm(shadow.id)}
-                            disabled={!eligibility.canSell || isProcessingAction}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold shrink-0 transition-colors ${
-                              eligibility.canSell && !isProcessingAction
-                                ? eligibility.requiresHighRiskConfirm
-                                  ? 'bg-[#881337] hover:bg-[#9f1239] text-[#ffe4e6] border border-[#fb7185]/60 cursor-pointer'
-                                  : 'bg-[#b45309] hover:bg-[#d97706] text-[#fef3c7] cursor-pointer'
-                                : 'bg-[#181b2c] border border-[#f5f0e8]/10 text-[#64748b] cursor-not-allowed'
-                            }`}
-                          >
-                            {eligibility.canSell ? 'بيع الظل' : 'محمي'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           )}
         </div>

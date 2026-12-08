@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TimeOfDay } from '../types/game';
 import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
 import { batchStaticGroupMeshes } from './staticBatcher';
@@ -12,6 +13,7 @@ export interface BuiltCity {
   root: THREE.Group;
   animated: AnimatedCityElement[];
   waterSpots: THREE.Vector3[];
+  setSouqOpenVisual: (isOpen: boolean, timeOfDay: TimeOfDay) => void;
   dispose: () => void;
 }
 
@@ -35,6 +37,11 @@ export function buildSyrianCity(
   const geometriesToDispose: THREE.BufferGeometry[] = [];
   const extraMaterialsToDispose: THREE.Material[] = [];
   const extraTexturesToDispose: THREE.Texture[] = [];
+  let souqStatusMat: THREE.MeshStandardMaterial | null = null;
+  let souqOpenTex: THREE.CanvasTexture | null = null;
+  let souqClosedTex: THREE.CanvasTexture | null = null;
+  let souqLastOpen = true;
+  const souqLights: THREE.PointLight[] = [];
 
   const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometriesToDispose.push(g);
@@ -95,7 +102,7 @@ export function buildSyrianCity(
   valleyFloor.receiveShadow = true;
   root.add(valleyFloor);
 
-  // Seamless flat outer gate approaches & monster staging grounds (flush with y = 0 physics ground, zero gaps)
+  // Seamless flat outer gate approaches & royal highways (paved asphalt + stone sidewalks)
   const addFlatOuterGround = (
     cx: number,
     cz: number,
@@ -112,20 +119,24 @@ export function buildSyrianCity(
     root.add(mesh);
   };
 
-  // North Gate outer staging field & causeway (x: -46..46, z: -124..-77.5)
+  // North Gate outer staging field & paved causeway (x: -46..46, z: -124..-77.5)
   addFlatOuterGround(0, -101, 92, 46, -0.01, materials.cobble);
   addFlatOuterGround(0, -100.75, 16, 46.5, -0.004, materials.travertine);
-  // South Gate outer approach & staging apron (z: 69..101)
-  addFlatOuterGround(0, 85, 66, 32, -0.01, materials.cobble);
-  addFlatOuterGround(0, 85.5, 16, 33, -0.004, materials.travertine);
-  // West Gate outer approach & staging apron (x: -120..-88)
+  addFlatOuterGround(0, -100.75, 10, 46.5, 0.005, materials.asphalt);
+  // South Gate outer approach & Military Royal Highway (z: 69..126)
+  addFlatOuterGround(0, 96, 66, 56, -0.01, materials.cobble);
+  addFlatOuterGround(0, 96, 16, 56, -0.004, materials.travertine);
+  addFlatOuterGround(0, 96, 10.5, 56, 0.006, materials.asphalt);
+  // West Gate outer approach & paved avenue (x: -120..-88)
   addFlatOuterGround(-104, -10, 32, 54, -0.01, materials.cobble);
   addFlatOuterGround(-104.5, -10, 33, 16, -0.004, materials.travertine);
-  // East Gate outer approach & staging apron (x: 92..124)
+  addFlatOuterGround(-104.5, -10, 33, 9.5, 0.005, materials.asphalt);
+  // East Gate outer approach & paved avenue (x: 92..124)
   addFlatOuterGround(108, 25, 32, 54, -0.01, materials.cobble);
   addFlatOuterGround(108.5, 25, 33, 16, -0.004, materials.travertine);
+  addFlatOuterGround(108.5, 25, 33, 9.5, 0.005, materials.asphalt);
 
-  // Old City Cobblestone Foundation (x = -86..55, z = -16..68)
+  // Old City Stone Sidewalk Base (x = -86..55, z = -16..68)
   const oldCityFloorGeo = regGeo(new THREE.PlaneGeometry(141, 84));
   oldCityFloorGeo.rotateX(-Math.PI / 2);
   const oldCityFloor = new THREE.Mesh(oldCityFloorGeo, materials.cobble);
@@ -133,11 +144,11 @@ export function buildSyrianCity(
   oldCityFloor.receiveShadow = true;
   root.add(oldCityFloor);
 
-  // Modern District Asphalt Base (x = -36..55, z = -78..-15)
+  // Bosses Zone & North Avenue Asphalt Base (x = -36..55, z = -78..-15)
   const modernFloorGeo = regGeo(new THREE.PlaneGeometry(91, 63));
   modernFloorGeo.rotateX(-Math.PI / 2);
   const modernFloor = new THREE.Mesh(modernFloorGeo, materials.asphalt);
-  modernFloor.position.set(9.5, -0.02, -46.5);
+  modernFloor.position.set(9.5, -0.01, -46.5);
   modernFloor.receiveShadow = true;
   root.add(modernFloor);
 
@@ -173,36 +184,126 @@ export function buildSyrianCity(
   addWalkableSlab(0, 14, 42, 42, 0.1, materials.travertine);
   // Al-Jalaa Modern Square Plaza (x: 12..38, z: -59..-33)
   addWalkableSlab(25, -46, 26, 26, 0.14, materials.travertine);
-  // Modern Sidewalks flanking Boulevards
-  addWalkableSlab(-18, -42, 16, 38, 0.14, materials.travertine);
-  addWalkableSlab(22, -64, 28, 14, 0.14, materials.travertine);
+  // Upgrades & Shadows Zone Courtyard Apron (x: 7..33, z: 26..40)
+  addWalkableSlab(20, 33, 26, 14, 0.08, materials.travertine);
   // Hama River Stone Promenades (West x=51..56, East x=68..73)
   addWalkableSlab(53.5, -5, 5, 142, 0.14, materials.travertine);
   addWalkableSlab(70.5, -5, 5, 142, 0.14, materials.travertine);
 
-  // Modern Boulevard Road Markings
+  // =========================================================================
+  // 1B. FULL PAVED ASPHALT ROAD NETWORK + CURBS + MARKINGS ACROSS ALL ZONES
+  // =========================================================================
+  const addPavedRoad = (
+    cx: number,
+    cz: number,
+    w: number,
+    d: number,
+    y: number,
+    curbSides: 'ns' | 'ew' | 'none' = 'none',
+  ) => {
+    addFlatOuterGround(cx, cz, w, d, y, materials.asphalt);
+    if (curbSides === 'ns') {
+      addBoxPart(root, w, 0.07, 0.48, cx, y + 0.015, cz - d * 0.5 - 0.24, materials.travertine, false, true);
+      addBoxPart(root, w, 0.07, 0.48, cx, y + 0.015, cz + d * 0.5 + 0.24, materials.travertine, false, true);
+    } else if (curbSides === 'ew') {
+      addBoxPart(root, 0.48, 0.07, d, cx - w * 0.5 - 0.24, y + 0.015, cz, materials.travertine, false, true);
+      addBoxPart(root, 0.48, 0.07, d, cx + w * 0.5 + 0.24, y + 0.015, cz, materials.travertine, false, true);
+    }
+  };
+
+  // Main Central North-South Asphalt Spine (North Gate -78 -> Bab Al-Salam -> Old Damascus -> South Gate +69)
+  addPavedRoad(0, -44, 9.6, 68, 0.016, 'ew');
+  addPavedRoad(0, -2.5, 9.2, 9.0, 0.106, 'none');
+  addPavedRoad(0, 21.5, 9.2, 13.0, 0.106, 'none');
+  addPavedRoad(0, 51, 9.6, 36, 0.016, 'ew');
+
+  // Commercial Street — Unified Shops Boulevard (Zone 1: z = 14, x = -84..-21 + plaza spur)
+  addPavedRoad(-52.5, 14, 63, 7.6, 0.018, 'ns');
+  addPavedRoad(-14.5, 14, 13, 7.2, 0.106, 'none');
+  // North-South Connector at West End of Commercial Street linking Second Boss Gate & West Gate
+  addPavedRoad(-54, -4, 6.8, 30, 0.016, 'ew');
+
+  // West Gate Cross Avenue (z = -10, x = -88..-21) & East Mosque Cross Avenue (z = -6, x = 21..53)
+  addPavedRoad(-54.5, -10, 67, 7.4, 0.016, 'ns');
+  addPavedRoad(37, -6, 32, 6.8, 0.016, 'ns');
+
+  // Zone 2 — Upgrades & Shadows Zone Paved Avenue (z = 25, x = 6..55 + East Gate spur x = 70..92)
+  addPavedRoad(13.5, 25, 15, 5.6, 0.106, 'none');
+  addPavedRoad(38, 25, 34, 5.8, 0.018, 'ns');
+  addPavedRoad(81, 25, 22, 6.8, 0.018, 'ns');
+
+  // Zone 4 — North Bosses Boulevard (z = -28, x = -64..55) & Arena Spurs (Ragna -24,-56 & Sasuke 41,-64)
+  addPavedRoad(-4.5, -28, 119, 8.2, 0.018, 'ns');
+  addPavedRoad(-24, -42, 6.4, 24, 0.018, 'ew');
+  addPavedRoad(41, -43, 6.4, 28, 0.018, 'ew');
+
+  // Old Damascus Southern Residential Collector Street (z = 42.0, x = -72..48)
+  addPavedRoad(-12, 42.0, 120, 5.0, 0.016, 'ns');
+
+  // Crisp Dashed Road Markings + Pedestrian Crosswalks (polygonOffset prevents any Z-fighting)
   const stripeMat = new THREE.MeshStandardMaterial({
-    color: 0xf0e7d5,
-    roughness: 0.7,
+    color: 0xf4ecda,
+    roughness: 0.65,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   extraMaterialsToDispose.push(stripeMat);
-  const stripeGeo = regGeo(new THREE.PlaneGeometry(0.42, 2.8));
+  const stripeGeo = regGeo(new THREE.PlaneGeometry(0.38, 2.7));
   stripeGeo.rotateX(-Math.PI / 2);
-  const stripePositions: Array<{ x: number; z: number; rotY: number }> = [];
-  for (let z = -70; z <= -18; z += 6.5) {
-    stripePositions.push({ x: 0, z, rotY: 0 });
+  const stripePositions: Array<{ x: number; y: number; z: number; rotY: number }> = [];
+
+  for (let z = -120; z <= -48; z += 6.5) {
+    stripePositions.push({ x: 0, y: 0.024, z, rotY: 0 });
   }
-  for (let x = -32; x <= 48; x += 6.5) {
-    stripePositions.push({ x, z: -28, rotY: Math.PI / 2 });
+  for (let z = -34; z <= -14; z += 6.5) {
+    stripePositions.push({ x: 0, y: 0.024, z, rotY: 0 });
   }
+  for (let z = 36; z <= 122; z += 6.5) {
+    stripePositions.push({ x: 0, y: 0.024, z, rotY: 0 });
+  }
+  for (let x = -56; x <= 50; x += 6.5) {
+    if (Math.abs(x) < 4) continue;
+    stripePositions.push({ x, y: 0.024, z: -28, rotY: Math.PI / 2 });
+  }
+  for (let x = -80; x <= -24; x += 6.5) {
+    stripePositions.push({ x, y: 0.024, z: 14, rotY: Math.PI / 2 });
+  }
+  for (let x = -84; x <= -24; x += 6.5) {
+    stripePositions.push({ x, y: 0.024, z: -10, rotY: Math.PI / 2 });
+  }
+  for (let x = 22; x <= 50; x += 6.5) {
+    stripePositions.push({ x, y: 0.024, z: 25, rotY: Math.PI / 2 });
+  }
+  for (let x = 74; x <= 88; x += 6.5) {
+    stripePositions.push({ x, y: 0.024, z: 25, rotY: Math.PI / 2 });
+  }
+  for (let x = -66; x <= 44; x += 7.5) {
+    if (Math.abs(x) < 5) continue;
+    stripePositions.push({ x, y: 0.024, z: 42.0, rotY: Math.PI / 2 });
+  }
+  // Pedestrian Crosswalks at major intersections
+  for (const [cx, cz, horiz] of [
+    [0, -16, true],
+    [0, 35.5, true],
+    [-22, 14, false],
+    [8, 25, false],
+  ] as Array<[number, number, boolean]>) {
+    for (let k = -3; k <= 3; k += 1.5) {
+      stripePositions.push({
+        x: horiz ? cx + k : cx,
+        y: horiz && Math.abs(cz) < 18 ? 0.112 : 0.025,
+        z: horiz ? cz : cz + k,
+        rotY: horiz ? 0 : Math.PI / 2,
+      });
+    }
+  }
+
   const stripeInstanced = new THREE.InstancedMesh(stripeGeo, stripeMat, stripePositions.length);
   const stripeDummy = new THREE.Object3D();
   for (let i = 0; i < stripePositions.length; i++) {
     const sp = stripePositions[i];
-    stripeDummy.position.set(sp.x, 0.01, sp.z);
+    stripeDummy.position.set(sp.x, sp.y, sp.z);
     stripeDummy.rotation.set(0, sp.rotY, 0);
     stripeDummy.updateMatrix();
     stripeInstanced.setMatrixAt(i, stripeDummy.matrix);
@@ -315,9 +416,51 @@ export function buildSyrianCity(
       physics.addCenteredBox(sx, 1.4, sz, 0.4, 2.8, 0.4, 'solid', 'stone');
     };
 
-    buildDirectionSign(-10.5, -3.5, 0.35, 'جادة الجلاء · قلعة حلب ↑', 'AL-JALAA & CITADEL', '#1f4e5f');
-    buildDirectionSign(-19.5, 19.5, Math.PI * 0.45, '← سوق الحرير التراثي', 'SOUQ AL-HARIR', '#7b3e26');
-    buildDirectionSign(19.5, 19.5, -Math.PI * 0.45, 'جامع النور · نواعير حماة →', 'MOSQUE & HAMA NORIAS', '#2d5748');
+    buildDirectionSign(-10.5, -3.5, 0.35, 'شمالاً · منطقة الزعماء وساحات التحدي', 'NORTH: BOSSES ZONE', '#4c1d24');
+    buildDirectionSign(-19.5, 19.5, Math.PI * 0.45, '← منطقة المحلات والشارع التجاري', 'COMMERCIAL STREET', '#7b3e26');
+    buildDirectionSign(19.5, 19.5, -Math.PI * 0.45, 'منطقة التطويرات والظلال · جامع النور →', 'UPGRADES & SHADOWS', '#2d3a68');
+
+    // Grand Overhead District Gateways marking each of the 4 reorganized zones clearly
+    const buildDistrictGantry = (
+      gx: number,
+      gz: number,
+      rotY: number,
+      spanW: number,
+      titleAr: string,
+      titleEn: string,
+      bgHex: string,
+      fgHex: string,
+    ) => {
+      const g = new THREE.Group();
+      g.position.set(gx, 0, gz);
+      g.rotation.y = rotY;
+      root.add(g);
+
+      const half = spanW * 0.5;
+      addBoxPart(g, 0.7, 5.2, 0.7, -half, 2.6, 0, materials.basaltDark);
+      addBoxPart(g, 0.7, 5.2, 0.7, half, 2.6, 0, materials.basaltDark);
+      addBoxPart(g, spanW + 1.1, 0.75, 0.85, 0, 5.35, 0, materials.limestoneTrim);
+      const tex = createSignTexture(titleAr, titleEn, bgHex, fgHex);
+      extraTexturesToDispose.push(tex);
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 });
+      extraMaterialsToDispose.push(mat);
+      const frontSign = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(Math.max(4.6, spanW - 0.8), 1.18)), mat);
+      frontSign.position.set(0, 5.35, 0.46);
+      const backSign = frontSign.clone();
+      backSign.rotation.y = Math.PI;
+      backSign.position.z = -0.46;
+      g.add(frontSign, backSign);
+
+      const wpL = new THREE.Vector3(-half, 2.6, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(g.position);
+      const wpR = new THREE.Vector3(half, 2.6, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(g.position);
+      physics.addCenteredBox(wpL.x, 2.6, wpL.z, 0.85, 5.2, 0.85, 'solid', 'stone');
+      physics.addCenteredBox(wpR.x, 2.6, wpR.z, 0.85, 5.2, 0.85, 'solid', 'stone');
+    };
+
+    buildDistrictGantry(-22, 14, Math.PI / 2, 9.2, 'منطقة المحلات · الشارع التجاري', 'COMMERCIAL SHOPS STREET', '#3d1f0d', '#fde68a');
+    buildDistrictGantry(8.5, 25, Math.PI / 2, 7.6, 'منطقة التطويرات والظلال', 'UPGRADES & SHADOWS ZONE', '#241340', '#d8b4fe');
+    buildDistrictGantry(0, -21, 0, 11.4, 'منطقة الزعماء وساحات التحدي', 'BOSSES & ARENAS ZONE', '#3b0d14', '#fecaca');
+    buildDistrictGantry(0, 75, 0, 11.4, 'الطريق الملكي · المنطقة العسكرية', 'SOUTH TO MILITARY ZONE', '#0f172a', '#7dd3fc');
   }
 
   // =========================================================================
@@ -658,8 +801,8 @@ export function buildSyrianCity(
     [16, 51, 13, 11, 2, 'N', 1],
     [-35, 51, 13, 11, 3, 'N', 2],
     [35, 51, 13, 11, 2, 'N', 3],
-    [-54, 49, 13, 11, 2, 'N', 4],
-    [-72, 49, 13, 11, 2, 'E', 5],
+    [-54, 51, 13, 11, 2, 'N', 4],
+    [-72, 51, 13, 11, 2, 'E', 5],
   ];
 
   const colorfulUppers = [
@@ -699,7 +842,7 @@ export function buildSyrianCity(
   addBoxPart(root, 12.5, 0.34, 2.4, 0, 6.5, 51, materials.limestoneTrim);
   addMatrix(lanternTransforms, 0, 4.65, 51, 0, 1);
 
-  for (const lz of [43, 59]) {
+  for (const lz of [47, 59]) {
     addMatrix(streetLampTransforms, -7.2, 0, lz, 0, 1);
     addMatrix(streetLampTransforms, 7.2, 0, lz, Math.PI, 1);
   }
@@ -769,17 +912,39 @@ export function buildSyrianCity(
     souqSign.position.set(-22.8, 6.0, 14);
     souq.add(souqSign);
 
-    // Compact Khan Al-Gomrok Caravanserai Courtyard at West end of Souq (x = -76..-54, z = 2..26)
-    addWalkableSlab(-65, 14, 20, 22, 0.12, materials.travertine);
-    addBoxPart(souq, 20, 6.0, 2.8, -65, 3.0, 2.0, materials.ablaq);
-    addBoxPart(souq, 20, 6.0, 2.8, -65, 3.0, 26.0, materials.ablaq);
-    addBoxPart(souq, 2.8, 6.0, 24, -75.5, 3.0, 14, materials.plasterMutedBlue);
-    physics.addCenteredBox(-65, 3.0, 2.0, 20, 6.0, 2.8, 'solid', 'stone');
-    physics.addCenteredBox(-65, 3.0, 26.0, 20, 6.0, 2.8, 'solid', 'stone');
-    physics.addCenteredBox(-75.5, 3.0, 14, 2.8, 6.0, 24, 'solid', 'stone');
-    addMatrix(oliveTreeTransforms, -65, 0.12, 14, 0.5, 1.15);
-    addMatrix(flowerPotTransforms, -61, 0.12, 14, 0.2, 1.0);
-    physics.addCenteredBox(-65, 1.4, 14, 1.2, 2.8, 1.2, 'solid', 'wood');
+    souqOpenTex = createSignTexture('سوق الحرير · مفتوح الآن', 'OPEN BAZAAR', '#0f3d26', '#bbf7d0');
+    souqClosedTex = createSignTexture('سوق الحرير · مغلق', 'CLOSED BAZAAR', '#331218', '#fecaca');
+    extraTexturesToDispose.push(souqOpenTex, souqClosedTex);
+    souqStatusMat = new THREE.MeshStandardMaterial({
+      map: souqOpenTex,
+      emissive: new THREE.Color(0x166534),
+      emissiveMap: souqOpenTex,
+      emissiveIntensity: 0.5,
+      roughness: 0.4,
+    });
+    extraMaterialsToDispose.push(souqStatusMat);
+    const souqStatusPlaque = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(2.5, 0.72)), souqStatusMat);
+    souqStatusPlaque.userData.noStaticBatch = true;
+    souqStatusPlaque.rotation.y = Math.PI / 2;
+    souqStatusPlaque.position.set(-22.8, 4.78, 14);
+    souq.add(souqStatusPlaque);
+
+    for (const lx of [-33, -44]) {
+      const sLight = new THREE.PointLight(0xffca7a, 1.35, 19, 1.6);
+      sLight.position.set(lx, 4.35, 14);
+      root.add(sLight);
+      souqLights.push(sLight);
+    }
+
+    // Western Bazaar Entrance Pavilion at end of Commercial Street (x = -82.5, z = 14)
+    addBoxPart(souq, 1.8, 6.4, 2.0, -82.5, 3.2, 8.8, materials.ablaq);
+    addBoxPart(souq, 1.8, 6.4, 2.0, -82.5, 3.2, 19.2, materials.ablaq);
+    addBoxPart(souq, 2.0, 1.8, 12.6, -82.5, 6.4, 14, materials.plasterMutedBlue);
+    physics.addCenteredBox(-82.5, 3.2, 8.8, 1.9, 6.4, 2.1, 'solid', 'stone');
+    physics.addCenteredBox(-82.5, 3.2, 19.2, 1.9, 6.4, 2.1, 'solid', 'stone');
+    addMatrix(oliveTreeTransforms, -52, 0.02, 10.2, 0.5, 1.0);
+    addMatrix(flowerPotTransforms, -52, 0.02, 17.8, 0.2, 1.0);
+    physics.addCenteredBox(-52, 1.4, 10.2, 1.0, 2.8, 1.0, 'solid', 'wood');
   }
 
   // =========================================================================
@@ -1104,11 +1269,11 @@ export function buildSyrianCity(
     physics.addCenteredBox(cx, totalH * 0.5, cz, w, totalH, d, 'solid', 'stone');
   };
 
-  buildModernSyrianBuilding(-22, -19, 10, 8, 2, materials.plasterTerracotta, materials.accentCoral, 'مقهى الشام', 'AL-SHAM CAFE', 'S');
+  buildModernSyrianBuilding(-75, 4, 10, 8, 2, materials.plasterTerracotta, materials.accentCoral, 'مقهى الشام', 'AL-SHAM CAFE · COMMERCIAL ST', 'S');
   buildModernSyrianBuilding(18, -19, 10, 8, 2, materials.plasterMutedBlue, materials.accentTurquoise, 'دار الفنون', 'DAMASCUS GALLERY', 'S');
-  buildModernSyrianBuilding(-22, -57, 12, 10, 4, materials.plasterWarm, materials.accentTurquoise, 'المركز الثقافي', 'SYRIAN CULTURAL CENTER', 'S');
-  buildModernSyrianBuilding(22, -65, 16, 10, 4, materials.aleppoStone, materials.plasterOlive, 'مكتبة حلب الحديثة', 'ALEPPO MODERN BOOKS', 'S');
-  buildModernSyrianBuilding(44, -46, 9, 16, 4, materials.plasterSage, materials.accentCoral, 'فندق الياسمين', 'YASMINE GRAND HOTEL', 'W');
+  buildModernSyrianBuilding(-22, -19, 12, 10, 3, materials.plasterWarm, materials.accentTurquoise, 'المركز الثقافي', 'SYRIAN CULTURAL CENTER', 'S');
+  buildModernSyrianBuilding(42, -16, 16, 10, 3, materials.aleppoStone, materials.plasterOlive, 'مكتبة حلب الحديثة', 'ALEPPO MODERN BOOKS', 'S');
+  buildModernSyrianBuilding(46, -42, 9, 16, 4, materials.plasterSage, materials.accentCoral, 'فندق الياسمين', 'YASMINE GRAND HOTEL', 'W');
 
   // Al-Jalaa Square Modern Reflecting Pool (x = 25, z = -46)
   {
@@ -1139,15 +1304,24 @@ export function buildSyrianCity(
     addMatrix(flowerPotTransforms, 25 - 5.2, 0.14, -46, 0, 1.0);
     addMatrix(flowerPotTransforms, 25 + 5.2, 0.14, -46, 1.0, 1.0);
 
-    for (let bz = -68; bz <= -20; bz += 16) {
-      addMatrix(streetLampTransforms, -9.5, 0.14, bz, 0, 1);
-      addMatrix(streetLampTransforms, 9.5, 0.14, bz, Math.PI, 1);
-      addMatrix(bollardTransforms, -8.6, 0.14, bz + 8, 0, 1);
-      addMatrix(bollardTransforms, 8.6, 0.14, bz + 8, 0, 1);
+    for (let bz = -70; bz <= -20; bz += 16) {
+      addMatrix(streetLampTransforms, -7.2, 0.02, bz, 0, 1);
+      addMatrix(streetLampTransforms, 7.2, 0.02, bz, Math.PI, 1);
+      if (Math.abs((bz + 8) - (-28)) >= 6.5) {
+        addMatrix(bollardTransforms, -6.2, 0.02, bz + 8, 0, 1);
+        addMatrix(bollardTransforms, 6.2, 0.02, bz + 8, 0, 1);
+      }
     }
-    for (let bx = -28; bx <= 46; bx += 16) {
-      addMatrix(streetLampTransforms, bx, 0.14, -33.5, Math.PI / 2, 1);
-      addMatrix(streetLampTransforms, bx, 0.14, -22.5, -Math.PI / 2, 1);
+    for (const bx of [-34, -12, 11, 31, 49]) {
+      addMatrix(streetLampTransforms, bx, 0.02, -33.2, Math.PI / 2, 1);
+      addMatrix(streetLampTransforms, bx, 0.02, -22.8, -Math.PI / 2, 1);
+    }
+    for (const cx of [-76, -56.5]) {
+      addMatrix(streetLampTransforms, cx, 0.02, 9.2, 0, 1);
+      addMatrix(streetLampTransforms, cx, 0.02, 18.8, Math.PI, 1);
+    }
+    for (let ux = 10; ux <= 50; ux += 14) {
+      addMatrix(streetLampTransforms, ux, 0.02, 21.4, 0, 1);
     }
   }
 
@@ -1303,6 +1477,23 @@ export function buildSyrianCity(
     root,
     animated,
     waterSpots,
+    setSouqOpenVisual: (isOpen: boolean, timeOfDay: TimeOfDay) => {
+      if (souqStatusMat && souqOpenTex && souqClosedTex && souqLastOpen !== isOpen) {
+        souqLastOpen = isOpen;
+        const tex = isOpen ? souqOpenTex : souqClosedTex;
+        souqStatusMat.map = tex;
+        souqStatusMat.emissiveMap = tex;
+        souqStatusMat.emissive.setHex(isOpen ? 0x166534 : 0x7f1d1d);
+        souqStatusMat.emissiveIntensity = isOpen ? 0.55 : 0.24;
+        souqStatusMat.needsUpdate = true;
+      }
+      const todBoost =
+        timeOfDay === 'dusk' ? 1.5 : timeOfDay === 'golden' ? 1.26 : timeOfDay === 'dawn' ? 1.08 : 0.85;
+      const targetIntensity = isOpen ? 1.35 * todBoost : 0.16;
+      for (let i = 0; i < souqLights.length; i++) {
+        souqLights[i].intensity += (targetIntensity - souqLights[i].intensity) * 0.12;
+      }
+    },
     dispose: () => {
       geometriesToDispose.forEach((g) => g.dispose());
       extraMaterialsToDispose.forEach((m) => m.dispose());

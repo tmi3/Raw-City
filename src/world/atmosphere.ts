@@ -81,6 +81,210 @@ const PRESETS: Record<TimeOfDay, SkyPreset> = {
   },
 };
 
+interface ClockKeyframe {
+  hour: number;
+  zenith: THREE.Color;
+  horizon: THREE.Color;
+  sunColor: THREE.Color;
+  sunIntensity: number;
+  hemiSky: THREE.Color;
+  hemiGround: THREE.Color;
+  hemiIntensity: number;
+  fillColor: THREE.Color;
+  fillIntensity: number;
+  fogColor: THREE.Color;
+  fogDensity: number;
+  sunElevationDeg: number;
+  sunAzimuthDeg: number;
+  lanternEmissive: number;
+  exposure: number;
+  starIntensity: number;
+  moonIntensity: number;
+}
+
+const CLOCK_KEYFRAMES: readonly ClockKeyframe[] = [
+  {
+    hour: 0.0,
+    zenith: new THREE.Color(0x040814),
+    horizon: new THREE.Color(0x101c36),
+    sunColor: new THREE.Color(0x9fc2ff),
+    sunIntensity: 0.56,
+    hemiSky: new THREE.Color(0x2d446e),
+    hemiGround: new THREE.Color(0x151822),
+    hemiIntensity: 0.48,
+    fillColor: new THREE.Color(0x6d89b8),
+    fillIntensity: 0.28,
+    fogColor: new THREE.Color(0x0e182c),
+    fogDensity: 0.0022,
+    sunElevationDeg: 44,
+    sunAzimuthDeg: 210,
+    lanternEmissive: 4.4,
+    exposure: 1.12,
+    starIntensity: 1.0,
+    moonIntensity: 1.0,
+  },
+  {
+    hour: 5.0,
+    zenith: new THREE.Color(0x091124),
+    horizon: new THREE.Color(0x222c4a),
+    sunColor: new THREE.Color(0xb6c8f5),
+    sunIntensity: 0.62,
+    hemiSky: new THREE.Color(0x3a4f78),
+    hemiGround: new THREE.Color(0x1f1d28),
+    hemiIntensity: 0.52,
+    fillColor: new THREE.Color(0x889bc7),
+    fillIntensity: 0.3,
+    fogColor: new THREE.Color(0x202840),
+    fogDensity: 0.0022,
+    sunElevationDeg: 20,
+    sunAzimuthDeg: 252,
+    lanternEmissive: 3.6,
+    exposure: 1.12,
+    starIntensity: 0.72,
+    moonIntensity: 0.85,
+  },
+  {
+    hour: 6.0,
+    zenith: new THREE.Color(0x365278),
+    horizon: new THREE.Color(0xe5a983),
+    sunColor: new THREE.Color(0xffb878),
+    sunIntensity: 1.55,
+    hemiSky: new THREE.Color(0x85a4c7),
+    hemiGround: new THREE.Color(0x6a503e),
+    hemiIntensity: 0.7,
+    fillColor: new THREE.Color(0x9ab8d9),
+    fillIntensity: 0.34,
+    fogColor: new THREE.Color(0xd7ae8d),
+    fogDensity: 0.002,
+    sunElevationDeg: 11,
+    sunAzimuthDeg: 68,
+    lanternEmissive: 1.45,
+    exposure: 1.06,
+    starIntensity: 0.08,
+    moonIntensity: 0.12,
+  },
+  {
+    hour: 8.5,
+    zenith: new THREE.Color(0x3c79b5),
+    horizon: new THREE.Color(0xcfe2ee),
+    sunColor: new THREE.Color(0xfff1db),
+    sunIntensity: 2.15,
+    hemiSky: new THREE.Color(0xa2c8e6),
+    hemiGround: new THREE.Color(0x857056),
+    hemiIntensity: 0.82,
+    fillColor: new THREE.Color(0x9ab8d9),
+    fillIntensity: 0.35,
+    fogColor: new THREE.Color(0xcfdce5),
+    fogDensity: 0.0016,
+    sunElevationDeg: 38,
+    sunAzimuthDeg: 95,
+    lanternEmissive: 0.18,
+    exposure: 1.01,
+    starIntensity: 0.0,
+    moonIntensity: 0.0,
+  },
+  {
+    hour: 13.0,
+    zenith: new THREE.Color(0x3672af),
+    horizon: new THREE.Color(0xd2e3ee),
+    sunColor: new THREE.Color(0xfff6e8),
+    sunIntensity: 2.4,
+    hemiSky: new THREE.Color(0xaad0ed),
+    hemiGround: new THREE.Color(0x8c7759),
+    hemiIntensity: 0.86,
+    fillColor: new THREE.Color(0x9ab8d9),
+    fillIntensity: 0.36,
+    fogColor: new THREE.Color(0xd2e0e8),
+    fogDensity: 0.00145,
+    sunElevationDeg: 66,
+    sunAzimuthDeg: 145,
+    lanternEmissive: 0.08,
+    exposure: 1.0,
+    starIntensity: 0.0,
+    moonIntensity: 0.0,
+  },
+  {
+    hour: 17.2,
+    zenith: new THREE.Color(0x345c8a),
+    horizon: new THREE.Color(0xedc28c),
+    sunColor: new THREE.Color(0xffcb84),
+    sunIntensity: 2.15,
+    hemiSky: new THREE.Color(0x90b3d4),
+    hemiGround: new THREE.Color(0x7c5b3e),
+    hemiIntensity: 0.76,
+    fillColor: new THREE.Color(0x9ab8d9),
+    fillIntensity: 0.35,
+    fogColor: new THREE.Color(0xdec099),
+    fogDensity: 0.00175,
+    sunElevationDeg: 24,
+    sunAzimuthDeg: 224,
+    lanternEmissive: 0.85,
+    exposure: 1.07,
+    starIntensity: 0.0,
+    moonIntensity: 0.0,
+  },
+  {
+    hour: 19.2,
+    zenith: new THREE.Color(0x1b2747),
+    horizon: new THREE.Color(0xc26c56),
+    sunColor: new THREE.Color(0xff844e),
+    sunIntensity: 1.15,
+    hemiSky: new THREE.Color(0x566a8f),
+    hemiGround: new THREE.Color(0x3f2e25),
+    hemiIntensity: 0.65,
+    fillColor: new THREE.Color(0x968cb8),
+    fillIntensity: 0.32,
+    fogColor: new THREE.Color(0x7d5753),
+    fogDensity: 0.0021,
+    sunElevationDeg: 7,
+    sunAzimuthDeg: 258,
+    lanternEmissive: 2.8,
+    exposure: 1.12,
+    starIntensity: 0.35,
+    moonIntensity: 0.32,
+  },
+  {
+    hour: 20.0,
+    zenith: new THREE.Color(0x060b1a),
+    horizon: new THREE.Color(0x14203c),
+    sunColor: new THREE.Color(0x9fc2ff),
+    sunIntensity: 0.6,
+    hemiSky: new THREE.Color(0x324a75),
+    hemiGround: new THREE.Color(0x181b26),
+    hemiIntensity: 0.5,
+    fillColor: new THREE.Color(0x748fc0),
+    fillIntensity: 0.3,
+    fogColor: new THREE.Color(0x111c32),
+    fogDensity: 0.0022,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    lanternEmissive: 4.3,
+    exposure: 1.12,
+    starIntensity: 0.94,
+    moonIntensity: 0.95,
+  },
+  {
+    hour: 24.0,
+    zenith: new THREE.Color(0x040814),
+    horizon: new THREE.Color(0x101c36),
+    sunColor: new THREE.Color(0x9fc2ff),
+    sunIntensity: 0.56,
+    hemiSky: new THREE.Color(0x2d446e),
+    hemiGround: new THREE.Color(0x151822),
+    hemiIntensity: 0.48,
+    fillColor: new THREE.Color(0x6d89b8),
+    fillIntensity: 0.28,
+    fogColor: new THREE.Color(0x0e182c),
+    fogDensity: 0.0022,
+    sunElevationDeg: 44,
+    sunAzimuthDeg: 210,
+    lanternEmissive: 4.4,
+    exposure: 1.12,
+    starIntensity: 1.0,
+    moonIntensity: 1.0,
+  },
+];
+
 export class AtmosphereSystem {
   public readonly sunLight: THREE.DirectionalLight;
   public readonly hemiLight: THREE.HemisphereLight;
@@ -95,9 +299,14 @@ export class AtmosphereSystem {
     uHorizon: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
+    uMoonDir: { value: THREE.Vector3 };
+    uStarIntensity: { value: number };
+    uMoonIntensity: { value: number };
+    uTime: { value: number };
   };
   private readonly dustPoints: THREE.Points;
   private readonly sunDirection = new THREE.Vector3(0.5, 0.5, 0.5).normalize();
+  private readonly moonDirection = new THREE.Vector3(-0.35, 0.55, -0.75).normalize();
   private readonly bgColor = new THREE.Color(0xddc09a);
   private readonly _tmpNightCol = new THREE.Color();
   private readonly shadowDistance = 58;
@@ -105,12 +314,16 @@ export class AtmosphereSystem {
 
   constructor(scene: THREE.Scene, isSoftwareGl: boolean) {
     this.currentShadowSize = isSoftwareGl ? 1024 : 2048;
-    // 1. Procedural Atmospheric Sky Dome
+    // 1. Procedural Atmospheric Sky Dome (Continuous Day + Starlit Moonlit Night)
     this.skyUniforms = {
       uZenith: { value: new THREE.Color(0x355b88) },
       uHorizon: { value: new THREE.Color(0xecc28e) },
       uSunDir: { value: this.sunDirection.clone() },
       uSunColor: { value: new THREE.Color(0xffcd8a) },
+      uMoonDir: { value: this.moonDirection.clone() },
+      uStarIntensity: { value: 0 },
+      uMoonIntensity: { value: 0 },
+      uTime: { value: 0 },
     };
 
     const skyGeo = new THREE.SphereGeometry(520, 32, 20);
@@ -133,17 +346,47 @@ export class AtmosphereSystem {
         uniform vec3 uHorizon;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
+        uniform vec3 uMoonDir;
+        uniform float uStarIntensity;
+        uniform float uMoonIntensity;
+        uniform float uTime;
+
+        float starHash(vec3 p) {
+          p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+          p += dot(p, p.yxz + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y, 0.0, 1.0);
           float skyCurve = pow(h, 0.52);
           vec3 col = mix(uHorizon, uZenith, skyCurve);
 
-          // Warm horizon atmospheric scatter toward sun
+          // Solar atmospheric scatter & crisp sun disc
+          float sunVisibility = 1.0 - smoothstep(0.35, 0.85, uMoonIntensity);
           float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          col += uSunColor * pow(sunDot, 10.0) * 0.28;
-          // Crisp solar disc
-          col += uSunColor * smoothstep(0.9982, 0.9994, sunDot) * 1.4;
+          col += uSunColor * pow(sunDot, 10.0) * 0.28 * sunVisibility;
+          col += uSunColor * smoothstep(0.9982, 0.9994, sunDot) * 1.4 * sunVisibility;
+
+          // Starlit Night Sky & Moon Disc (fade in smoothly during twilight & night)
+          if (uStarIntensity > 0.01 && dir.y > 0.02) {
+            vec3 starCell = floor(dir * 210.0);
+            float h1 = starHash(starCell);
+            if (h1 > 0.992) {
+              float twinkle = 0.65 + 0.35 * sin(uTime * 2.1 + h1 * 180.0);
+              float fadeHoriz = smoothstep(0.03, 0.28, dir.y);
+              float brightness = (h1 - 0.992) / 0.008;
+              col += vec3(0.88, 0.93, 1.0) * brightness * twinkle * fadeHoriz * uStarIntensity * 1.15;
+            }
+          }
+          if (uMoonIntensity > 0.01) {
+            float mDot = max(dot(dir, normalize(uMoonDir)), 0.0);
+            float moonHalo = pow(mDot, 22.0) * 0.26;
+            float moonDisc = smoothstep(0.9984, 0.9991, mDot);
+            col += vec3(0.55, 0.72, 1.0) * moonHalo * uMoonIntensity;
+            col += vec3(0.94, 0.96, 1.0) * moonDisc * 1.35 * uMoonIntensity;
+          }
 
           // Ground bounce below horizon
           if (dir.y < 0.0) {
@@ -259,6 +502,86 @@ export class AtmosphereSystem {
     scene.add(this.dustPoints);
   }
 
+  public applyContinuousDayNight(
+    clockHour: number,
+    scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer,
+    materials: MaterialLibrary,
+    shadowsEnabled: boolean,
+    isSoftwareGl: boolean,
+    elapsedSec = 0,
+  ): void {
+    const h = ((clockHour % 24) + 24) % 24;
+    let k0 = CLOCK_KEYFRAMES[0];
+    let k1 = CLOCK_KEYFRAMES[CLOCK_KEYFRAMES.length - 1];
+    for (let i = 0; i < CLOCK_KEYFRAMES.length - 1; i++) {
+      if (h >= CLOCK_KEYFRAMES[i].hour && h <= CLOCK_KEYFRAMES[i + 1].hour) {
+        k0 = CLOCK_KEYFRAMES[i];
+        k1 = CLOCK_KEYFRAMES[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(1e-4, k1.hour - k0.hour);
+    const rawT = THREE.MathUtils.clamp((h - k0.hour) / span, 0, 1);
+    // Smoothstep ease so transitions across dawn/dusk/night are silky and organic
+    const t = rawT * rawT * (3 - 2 * rawT);
+
+    const elevDeg = THREE.MathUtils.lerp(k0.sunElevationDeg, k1.sunElevationDeg, t);
+    const azimDeg = THREE.MathUtils.lerp(k0.sunAzimuthDeg, k1.sunAzimuthDeg, t);
+    const elev = THREE.MathUtils.degToRad(elevDeg);
+    const azim = THREE.MathUtils.degToRad(azimDeg);
+
+    this.sunDirection.set(
+      Math.cos(elev) * Math.cos(azim),
+      Math.sin(elev),
+      Math.cos(elev) * Math.sin(azim),
+    ).normalize();
+
+    // Moon sweeps gently across the night sky from East (20:00) to West (06:00)
+    const nightProgress = h >= 20 ? (h - 20) / 10 : (h + 4) / 10;
+    const moonElev = THREE.MathUtils.degToRad(18 + Math.sin(THREE.MathUtils.clamp(nightProgress, 0, 1) * Math.PI) * 42);
+    const moonAzim = THREE.MathUtils.degToRad(85 + THREE.MathUtils.clamp(nightProgress, 0, 1) * 165);
+    this.moonDirection.set(
+      Math.cos(moonElev) * Math.cos(moonAzim),
+      Math.sin(moonElev),
+      Math.cos(moonElev) * Math.sin(moonAzim),
+    ).normalize();
+
+    this.skyDome.visible = true;
+    this.abyssSkyDome.visible = false;
+    this.dustPoints.visible = true;
+
+    this.skyUniforms.uZenith.value.copy(k0.zenith).lerp(k1.zenith, t);
+    this.skyUniforms.uHorizon.value.copy(k0.horizon).lerp(k1.horizon, t);
+    this.skyUniforms.uSunDir.value.copy(this.sunDirection);
+    this.skyUniforms.uSunColor.value.copy(k0.sunColor).lerp(k1.sunColor, t);
+    this.skyUniforms.uMoonDir.value.copy(this.moonDirection);
+    this.skyUniforms.uStarIntensity.value = THREE.MathUtils.lerp(k0.starIntensity, k1.starIntensity, t);
+    this.skyUniforms.uMoonIntensity.value = THREE.MathUtils.lerp(k0.moonIntensity, k1.moonIntensity, t);
+    this.skyUniforms.uTime.value = elapsedSec;
+
+    this.sunLight.color.copy(k0.sunColor).lerp(k1.sunColor, t);
+    this.sunLight.intensity = THREE.MathUtils.lerp(k0.sunIntensity, k1.sunIntensity, t);
+    this.sunLight.castShadow = shadowsEnabled && !isSoftwareGl;
+
+    this.hemiLight.color.copy(k0.hemiSky).lerp(k1.hemiSky, t);
+    this.hemiLight.groundColor.copy(k0.hemiGround).lerp(k1.hemiGround, t);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiIntensity, k1.hemiIntensity, t);
+
+    this.fillLight.color.copy(k0.fillColor).lerp(k1.fillColor, t);
+    this.fillLight.intensity = THREE.MathUtils.lerp(k0.fillIntensity, k1.fillIntensity, t);
+
+    this.bgColor.copy(k0.fogColor).lerp(k1.fogColor, t);
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.copy(this.bgColor);
+      scene.fog.density = THREE.MathUtils.lerp(k0.fogDensity, k1.fogDensity, t);
+    }
+    scene.background = this.bgColor;
+
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(k0.exposure, k1.exposure, t);
+    materials.lanternGlow.emissiveIntensity = THREE.MathUtils.lerp(k0.lanternEmissive, k1.lanternEmissive, t);
+  }
+
   public applyTimeOfDay(
     tod: TimeOfDay,
     scene: THREE.Scene,
@@ -287,6 +610,8 @@ export class AtmosphereSystem {
     this.skyUniforms.uHorizon.value.copy(p.horizon);
     this.skyUniforms.uSunDir.value.copy(this.sunDirection);
     this.skyUniforms.uSunColor.value.copy(p.sunColor);
+    this.skyUniforms.uStarIntensity.value = 0;
+    this.skyUniforms.uMoonIntensity.value = 0;
 
     this.sunLight.color.copy(p.sunColor);
     this.sunLight.intensity = p.sunIntensity;
@@ -333,6 +658,8 @@ export class AtmosphereSystem {
     this.skyUniforms.uHorizon.value.setHex(0x142240).lerp(this._tmpNightCol.setHex(0x3a0f2c), t * 0.72);
     this.skyUniforms.uSunDir.value.copy(this.sunDirection);
     this.skyUniforms.uSunColor.value.setHex(0x9ec4ff).lerp(this._tmpNightCol.setHex(0xff5277), t * 0.55);
+    this.skyUniforms.uStarIntensity.value = 0.85;
+    this.skyUniforms.uMoonIntensity.value = 0.9;
 
     this.sunLight.color.setHex(0x8bb6ff).lerp(this._tmpNightCol.setHex(0xd96bff), t * 0.45);
     this.sunLight.intensity = 0.78;
@@ -505,6 +832,7 @@ export class AtmosphereSystem {
   public update(playerPos: THREE.Vector3, elapsed: number): void {
     // Keep sky domes centered on camera/player
     this.skyDome.position.set(playerPos.x, 0, playerPos.z);
+    this.skyUniforms.uTime.value = elapsed;
     if (this.abyssSkyDome.visible) {
       this.abyssSkyDome.position.set(playerPos.x, playerPos.y, playerPos.z);
       this.abyssUniforms.uTime.value = elapsed;

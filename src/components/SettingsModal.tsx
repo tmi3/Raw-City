@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CloudSyncStatus, CloudUserIdentity } from '../systems/cloudSave';
-import { ControlMode, GameSettings, GraphicsQuality, TimeOfDay } from '../types/game';
+import { ControlMode, GameSettings, GraphicsQuality } from '../types/game';
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -44,13 +44,6 @@ const QUALITY_OPTIONS: { value: GraphicsQuality; label: string }[] = [
   { value: 'low', label: 'منخفض (أداء أسرع)' },
   { value: 'high', label: 'عالي (متوازن)' },
   { value: 'ultra', label: 'فائق (120Hz)' },
-];
-
-const TIME_OPTIONS: { value: TimeOfDay; label: string }[] = [
-  { value: 'dawn', label: 'الفجر' },
-  { value: 'noon', label: 'الظهيرة' },
-  { value: 'golden', label: 'الغروب الذهبي' },
-  { value: 'dusk', label: 'المساء' },
 ];
 
 const CONTROL_OPTIONS: { value: ControlMode; label: string }[] = [
@@ -138,26 +131,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => update('controlMode', opt.value)}
                   className={`py-2 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     settings.controlMode === opt.value
-                      ? 'bg-[#d4a359] text-[#14110d]'
-                      : 'text-[#b8ae9e] hover:text-[#f5f0e8]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Time of Day */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-medium text-[#c5bba9]">الوقت والإضاءة</label>
-            <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#100e0c] rounded-lg border border-[#f5f0e8]/10">
-              {TIME_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => update('timeOfDay', opt.value)}
-                  className={`py-2 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    settings.timeOfDay === opt.value
                       ? 'bg-[#d4a359] text-[#14110d]'
                       : 'text-[#b8ae9e] hover:text-[#f5f0e8]'
                   }`}

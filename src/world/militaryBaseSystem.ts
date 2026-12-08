@@ -21,6 +21,7 @@ import {
   MilitaryTargetRegionId,
   MilitaryWeaponId,
   ShadowCompanion,
+  SoldierTacticalOrder,
 } from '../types/game';
 import { MaterialLibrary } from './materials';
 import { buildMilitaryBaseCompound, BuiltMilitaryBase } from './militaryBaseBuilder';
@@ -30,6 +31,7 @@ import {
   createDefaultMilitaryBaseState,
   getMilitaryRankSpec,
   getSoldierXpForNextLevel,
+  isSoldierEligibleForCompanion,
   MILITARY_ARMORY_TERMINAL_POS,
   MILITARY_BASE_BOUNDS,
   MILITARY_BASE_GATE_POS,
@@ -42,6 +44,7 @@ import {
   MILITARY_MISSIONS_CATALOG,
   MILITARY_POST_ANCHORS,
   MILITARY_SILO_POSITIONS,
+  MILITARY_TACTICAL_ORDERS,
   MILITARY_TRAINING_YARD_POS,
   MILITARY_WEAPONS_CATALOG,
   normalizeMilitaryBaseState,
@@ -88,6 +91,7 @@ interface SoldierRig {
   rightLeg: THREE.Mesh;
   gunMesh: THREE.Mesh;
   armorMesh: THREE.Mesh;
+  rankBadge: THREE.Mesh;
   muzzleFlash: THREE.Mesh;
   attackCooldown: number;
   flashTimer: number;
@@ -142,6 +146,7 @@ function formatClockSimple(ms: number): string {
 
 export class MilitaryBaseSystem {
   public readonly root = new THREE.Group();
+  public readonly companionRoot = new THREE.Group();
   private readonly compound: BuiltMilitaryBase;
   private readonly callbacks: MilitarySystemCallbacks;
   private state: MilitaryBaseSaveState;
@@ -180,6 +185,7 @@ export class MilitaryBaseSystem {
     initialState?: Partial<MilitaryBaseSaveState> | null,
   ) {
     this.root.name = 'MilitaryBaseSystemRoot';
+    this.companionRoot.name = 'MilitaryCompanionSoldiersRoot';
     this.callbacks = callbacks;
     this.state = initialState
       ? normalizeMilitaryBaseState(initialState)
@@ -923,6 +929,9 @@ export class MilitaryBaseSystem {
       enlistedAtMs: now,
       lastTrainedAtMs: now,
       alive: true,
+      recruitedByPlayer: true,
+      trainingCount: 0,
+      accompanyingPlayer: false,
       activeMission: null,
       missionTargetId: null,
       missionStartedAtMs: 0,
@@ -1029,6 +1038,7 @@ export class MilitaryBaseSystem {
     s.xp += xpGain;
     s.hp = s.maxHp;
     s.lastTrainedAtMs = now;
+    s.trainingCount = (s.trainingCount ?? 0) + 1;
     this.state.totalSpentCoins += cost;
     this.applySoldierProgress(s, now);
 
@@ -1036,7 +1046,7 @@ export class MilitaryBaseSystem {
     this.appendLog(
       'rank',
       `تدريب ميداني مكثف: ${s.nameAr}`,
-      `اكتسب +${xpGain} خبرة واستعاد كامل صحته (المستوى ${s.level}).`,
+      `اكتسب +${xpGain} خبرة واستعاد كامل صحته (المستوى ${s.level} · التدريب ×${s.trainingCount}).`,
       now,
     );
     this.hudDirty = true;
@@ -1044,7 +1054,160 @@ export class MilitaryBaseSystem {
     return {
       ok: true,
       cost: pay.fromPlayerCoins,
-      messageAr: `تم تدريب ${s.nameAr} (+${xpGain} XP) بتكلفة ${cost} عملة.`,
+      messageAr: `تم تدريب ${s.nameAr} (+${xpGain} XP) بتكلفة ${cost} عملة — مؤهل للمرافقة والقتال.`,
+    };
+  }
+
+  public setSoldiersAccompany(
+    soldierIds: string[],
+    accompany: boolean,
+    playerPos?: THREE.Vector3,
+  ): { ok: boolean; messageAr: string } {
+    if (soldierIds.length === 0) {
+      return { ok: false, messageAr: 'اختر جندياً واحداً على الأقل من قائمتك أولاً.' };
+    }
+
+    const targets = this.state.soldiers.filter((s) => soldierIds.includes(s.id));
+    if (targets.length === 0) {
+      return { ok: false, messageAr: 'لم يتم العثور على الجنود المحددين.' };
+    }
+
+    if (accompany) {
+      const blocked = targets.filter((s) => !isSoldierEligibleForCompanion(s));
+      const eligible = targets.filter((s) => isSoldierEligibleForCompanion(s));
+      if (eligible.length === 0) {
+        const first = blocked[0];
+        if (!first.alive) {
+          return { ok: false, messageAr: 'لا يمكن إرسال جندي سقط في المعركة.' };
+        }
+        if (first.activeMission) {
+          return { ok: false, messageAr: `الجندي ${first.nameAr} مرتبط بمهمة عسكرية حالياً.` };
+        }
+        if (!first.recruitedByPlayer) {
+          return {
+            ok: false,
+            messageAr: `غير مسموح: ${first.nameAr} لم يجنّده اللاعب (لا يُسمح إلا بالجنود الذين جنّدهم ودرّبهم اللاعب).`,
+          };
+        }
+        return {
+          ok: false,
+          messageAr: `يجب تدريب ${first.nameAr} يدوياً في ساحة التدريب قبل إرساله لمرافقتك.`,
+        };
+      }
+
+      eligible.forEach((s, idx) => {
+        s.accompanyingPlayer = true;
+        const rig = this.soldierRigs.get(s.id);
+        if (rig) {
+          if (rig.root.parent !== this.companionRoot) {
+            rig.root.parent?.remove(rig.root);
+            this.companionRoot.add(rig.root);
+          }
+          if (playerPos) {
+            const angle = (idx / Math.max(1, eligible.length)) * Math.PI * 2;
+            const distFromPlayer = Math.hypot(
+              rig.root.position.x - playerPos.x,
+              rig.root.position.z - playerPos.z,
+            );
+            if (distFromPlayer > 30) {
+              rig.root.position.set(
+                playerPos.x + Math.cos(angle) * 2.6,
+                playerPos.y,
+                playerPos.z + Math.sin(angle) * 2.6,
+              );
+            }
+          }
+          rig.root.visible = true;
+        }
+      });
+
+      this.callbacks.onTerminalBeepSfx();
+      this.appendLog(
+        'mission',
+        `مرافقة ميدانية: ${eligible.length} جندي`,
+        `انضم ${eligible.map((x) => x.nameAr).slice(0, 3).join('، ')} لمرافقة اللاعب والقتال بجانبه بأسلحتهم ورتبهم.`,
+      );
+      this.hudDirty = true;
+      this.callbacks.onStateDirty(true);
+      const blockedNote =
+        blocked.length > 0 ? ` (تم استبعاد ${blocked.length} لعدم استيفاء التجنيد والتدريب)` : '';
+      return {
+        ok: true,
+        messageAr: `انطلق ${eligible.length} جندي لمرافقتك والقتال بجانبك!${blockedNote}`,
+      };
+    }
+
+    const returned: MilitarySoldierState[] = [];
+    for (const s of targets) {
+      if (!s.accompanyingPlayer) continue;
+      s.accompanyingPlayer = false;
+      returned.push(s);
+      const rig = this.soldierRigs.get(s.id);
+      if (rig) {
+        if (rig.root.parent !== this.root) {
+          rig.root.parent?.remove(rig.root);
+          this.root.add(rig.root);
+        }
+        const anchor = MILITARY_POST_ANCHORS[s.post];
+        rig.root.position.set(anchor.x, anchor.y, anchor.z);
+        rig.root.visible = !s.activeMission && s.alive;
+      }
+    }
+
+    if (returned.length === 0) {
+      return { ok: false, messageAr: 'لا يوجد جنود مرافقون ضمن التحديد لإرجاعهم للقاعدة.' };
+    }
+
+    this.callbacks.onTerminalBeepSfx();
+    this.appendLog(
+      'equip',
+      `عودة ${returned.length} جندي إلى القاعدة`,
+      `عاد ${returned.map((x) => x.nameAr).slice(0, 3).join('، ')} إلى مواقعهم بالقاعدة.`,
+    );
+    this.hudDirty = true;
+    this.callbacks.onStateDirty(true);
+    return {
+      ok: true,
+      messageAr: `تمت إعادة ${returned.length} جندي إلى مواقعهم في القاعدة العسكرية.`,
+    };
+  }
+
+  public recallAllAccompaniedSoldiers(): { ok: boolean; messageAr: string } {
+    const ids = this.state.soldiers
+      .filter((s) => s.alive && s.accompanyingPlayer)
+      .map((s) => s.id);
+    if (ids.length === 0) {
+      return { ok: false, messageAr: 'لا يوجد جنود يرافقونك حالياً.' };
+    }
+    return this.setSoldiersAccompany(ids, false);
+  }
+
+  public setCompanionOrder(
+    order: SoldierTacticalOrder,
+    anchorPos?: THREE.Vector3,
+  ): { ok: boolean; messageAr: string } {
+    this.state.companionOrder = order;
+    if (order === 'defend' && anchorPos) {
+      this.state.defendAnchor = {
+        x: Number(anchorPos.x.toFixed(2)),
+        z: Number(anchorPos.z.toFixed(2)),
+      };
+    } else if (order !== 'defend') {
+      this.state.defendAnchor = null;
+    }
+
+    const orderSpec = MILITARY_TACTICAL_ORDERS.find((o) => o.id === order);
+    this.callbacks.onTerminalBeepSfx();
+    this.appendLog(
+      'mission',
+      `أمر تكتيكي للجنود: ${orderSpec?.labelAr ?? order}`,
+      orderSpec?.shortDescAr ?? 'تم تحديث التشكيل التكتيكي للجنود المرافقين.',
+    );
+    this.hudDirty = true;
+    this.callbacks.onStateDirty(true);
+    return {
+      ok: true,
+      messageAr: `تم تنفيذ أمر "${orderSpec?.labelAr ?? order}" للجنود المرافقين.`,
     };
   }
 
@@ -1064,12 +1227,19 @@ export class MilitaryBaseSystem {
     const now = Date.now();
     const chosenTarget = targetId ?? this.state.selectedTargetId;
     for (const s of ready) {
+      s.accompanyingPlayer = false;
       s.activeMission = missionType;
       s.missionTargetId = chosenTarget;
       s.missionStartedAtMs = now;
       s.missionEndsAtMs = now + spec.durationSec * 1000;
       const rig = this.soldierRigs.get(s.id);
-      if (rig) rig.root.visible = false;
+      if (rig) {
+        if (rig.root.parent !== this.root) {
+          rig.root.parent?.remove(rig.root);
+          this.root.add(rig.root);
+        }
+        rig.root.visible = false;
+      }
     }
 
     this.callbacks.onTerminalBeepSfx();
@@ -2087,6 +2257,7 @@ export class MilitaryBaseSystem {
 
     if (s.hp <= 0) {
       s.alive = false;
+      s.accompanyingPlayer = false;
       s.activeMission = null;
       s.missionEndsAtMs = 0;
       const weaponSpec = MILITARY_WEAPONS_CATALOG[s.weaponId];
@@ -2098,7 +2269,7 @@ export class MilitaryBaseSystem {
 
       const rig = this.soldierRigs.get(s.id);
       if (rig) {
-        this.root.remove(rig.root);
+        rig.root.parent?.remove(rig.root);
         this.soldierRigs.delete(s.id);
       }
 
@@ -2200,7 +2371,7 @@ export class MilitaryBaseSystem {
 
   private rebuildSoldierRigs(): void {
     for (const [, rig] of this.soldierRigs) {
-      this.root.remove(rig.root);
+      rig.root.parent?.remove(rig.root);
     }
     this.soldierRigs.clear();
     for (const s of this.state.soldiers) {
@@ -2212,6 +2383,7 @@ export class MilitaryBaseSystem {
     if (this.soldierRigs.has(s.id)) return;
     const gearSpec = MILITARY_GEAR_CATALOG[s.gearId];
     const weaponSpec = MILITARY_WEAPONS_CATALOG[s.weaponId];
+    const rankSpec = getMilitaryRankSpec(s.rank);
     const grp = new THREE.Group();
 
     const armorMat = new THREE.MeshStandardMaterial({
@@ -2227,6 +2399,9 @@ export class MilitaryBaseSystem {
       metalness: 0.8,
       roughness: 0.3,
     });
+    const rankMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(rankSpec.color),
+    });
 
     const armorMesh = new THREE.Mesh(this.soldierBodyGeo, armorMat);
     armorMesh.position.y = 0.98;
@@ -2237,6 +2412,12 @@ export class MilitaryBaseSystem {
       armorMat,
     );
     helmet.position.y = 1.66;
+
+    const rankBadge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.06, 0.08),
+      rankMat,
+    );
+    rankBadge.position.set(0, 1.78, 0);
 
     const leftLeg = new THREE.Mesh(this.soldierLegGeo, armorMat);
     leftLeg.position.set(-0.12, 0.31, 0);
@@ -2253,11 +2434,16 @@ export class MilitaryBaseSystem {
     muzzleFlash.position.set(0.28, 1.04, 0.82);
     muzzleFlash.visible = false;
 
-    grp.add(armorMesh, head, helmet, leftLeg, rightLeg, gunMesh, muzzleFlash);
+    grp.add(armorMesh, head, helmet, rankBadge, leftLeg, rightLeg, gunMesh, muzzleFlash);
+    const isCompanion = Boolean(s.accompanyingPlayer && isSoldierEligibleForCompanion(s));
     const anchor = MILITARY_POST_ANCHORS[s.post];
     grp.position.set(anchor.x, anchor.y, anchor.z);
     grp.visible = !s.activeMission;
-    this.root.add(grp);
+    if (isCompanion) {
+      this.companionRoot.add(grp);
+    } else {
+      this.root.add(grp);
+    }
 
     this.soldierRigs.set(s.id, {
       soldierId: s.id,
@@ -2266,6 +2452,7 @@ export class MilitaryBaseSystem {
       rightLeg,
       gunMesh,
       armorMesh,
+      rankBadge,
       muzzleFlash,
       attackCooldown: Math.random() * 0.8,
       flashTimer: 0,
@@ -2326,6 +2513,7 @@ export class MilitaryBaseSystem {
     ownedShadows: ShadowCompanion[],
     hostileTargets: MilitaryHostileTarget[],
     inRawCity: boolean,
+    playerRotY = 0,
   ): void {
     const dt = Math.min(0.1, Math.max(0, delta));
     const nowMs = Date.now();
@@ -2452,6 +2640,11 @@ export class MilitaryBaseSystem {
 
     // 7. Soldier, Shadow & Turret Defense Engagement (NO auto missile firing)
     this.defenseEngageAccum += dt;
+    const companionOrder = this.state.companionOrder ?? 'escort';
+    const accompaniedSquad = this.state.soldiers.filter(
+      (s) => s.accompanyingPlayer && isSoldierEligibleForCompanion(s),
+    );
+
     for (const s of this.state.soldiers) {
       if (!s.alive || s.activeMission) continue;
       const rig = this.soldierRigs.get(s.id);
@@ -2462,6 +2655,184 @@ export class MilitaryBaseSystem {
         rig.muzzleFlash.visible = rig.flashTimer > 0;
       }
       if (rig.attackCooldown > 0) rig.attackCooldown = Math.max(0, rig.attackCooldown - dt);
+
+      const rankSpec = getMilitaryRankSpec(s.rank);
+      const rankMat = rig.rankBadge.material as THREE.MeshBasicMaterial;
+      rankMat.color.set(rankSpec.color);
+
+      const isCompanion = Boolean(s.accompanyingPlayer && isSoldierEligibleForCompanion(s));
+      if (isCompanion) {
+        if (rig.root.parent !== this.companionRoot) {
+          rig.root.parent?.remove(rig.root);
+          this.companionRoot.add(rig.root);
+        }
+        rig.root.visible = true;
+
+        const sqIdx = Math.max(0, accompaniedSquad.findIndex((c) => c.id === s.id));
+        const sqTotal = Math.max(1, accompaniedSquad.length);
+        const weapon = MILITARY_WEAPONS_CATALOG[s.weaponId];
+
+        // Compute tactical formation slot based on active order
+        let slotX = playerPos.x;
+        let slotZ = playerPos.z;
+        const baseFwdX = Math.sin(playerRotY);
+        const baseFwdZ = Math.cos(playerRotY);
+        const sideX = baseFwdZ;
+        const sideZ = -baseFwdX;
+
+        if (companionOrder === 'gather') {
+          const ringAngle = (sqIdx / sqTotal) * Math.PI * 2 + elapsed * 0.22;
+          const rad = 1.9 + (sqIdx % 2) * 0.55;
+          slotX = playerPos.x + Math.cos(ringAngle) * rad;
+          slotZ = playerPos.z + Math.sin(ringAngle) * rad;
+        } else if (companionOrder === 'scatter') {
+          const scatterAngle = (sqIdx / sqTotal) * Math.PI * 2 + 0.35;
+          const rad = 7.2 + (sqIdx % 3) * 1.65;
+          slotX = playerPos.x + Math.cos(scatterAngle) * rad;
+          slotZ = playerPos.z + Math.sin(scatterAngle) * rad;
+        } else if (companionOrder === 'defend') {
+          const anchor = this.state.defendAnchor ?? { x: playerPos.x, z: playerPos.z };
+          const defAngle = (sqIdx / sqTotal) * Math.PI * 2;
+          const rad = sqTotal === 1 ? 1.8 : 2.8 + (sqIdx % 2) * 1.1;
+          slotX = anchor.x + Math.cos(defAngle) * rad;
+          slotZ = anchor.z + Math.sin(defAngle) * rad;
+        } else {
+          // 'escort' — trailing V-wedge beside/behind player
+          const sideSign = sqIdx % 2 === 0 ? -1 : 1;
+          const row = Math.floor(sqIdx / 2) + 1;
+          const backDist = 2.0 + row * 1.35;
+          const latDist = (1.6 + row * 0.95) * sideSign;
+          slotX = playerPos.x - baseFwdX * backDist + sideX * latDist;
+          slotZ = playerPos.z - baseFwdZ * backDist + sideZ * latDist;
+        }
+
+        // Smart enemy target acquisition & combat maneuvering
+        let chosenTarget: MilitaryHostileTarget | null = null;
+        if (hostileTargets.length > 0) {
+          const engageRange = Math.max(weapon.range, 28);
+          let bestScore = Infinity;
+          for (let hIdx = 0; hIdx < hostileTargets.length; hIdx++) {
+            const h = hostileTargets[hIdx];
+            const distSoldier = Math.hypot(h.x - rig.root.position.x, h.z - rig.root.position.z);
+            const distRef =
+              companionOrder === 'defend' && this.state.defendAnchor
+                ? Math.hypot(h.x - this.state.defendAnchor.x, h.z - this.state.defendAnchor.z)
+                : Math.hypot(h.x - playerPos.x, h.z - playerPos.z);
+            if (distSoldier > engageRange + 8 && distRef > engageRange + 6) continue;
+            // In scatter order, spread squad fire across different nearby threats
+            const spreadBias =
+              companionOrder === 'scatter' && hostileTargets.length > 1 && hIdx % sqTotal !== sqIdx % hostileTargets.length
+                ? 5.0
+                : 0;
+            const score = distRef * 0.65 + distSoldier * 0.35 + spreadBias;
+            if (score < bestScore) {
+              bestScore = score;
+              chosenTarget = h;
+            }
+          }
+        }
+
+        // Tactical positioning during combat: flank or kite slightly while respecting order
+        let moveTargetX = slotX;
+        let moveTargetZ = slotZ;
+        if (chosenTarget && companionOrder !== 'gather') {
+          const dxT = chosenTarget.x - rig.root.position.x;
+          const dzT = chosenTarget.z - rig.root.position.z;
+          const distT = Math.hypot(dxT, dzT);
+          if (distT < 3.4 && distT > 0.05) {
+            // Smartly kite back slightly from close melee danger
+            moveTargetX = rig.root.position.x - (dxT / distT) * 2.2;
+            moveTargetZ = rig.root.position.z - (dzT / distT) * 2.2;
+          } else if (companionOrder === 'scatter' && distT > weapon.range * 0.72) {
+            // Flank closer while staying within 15m of player
+            const flankAngle = Math.atan2(dzT, dxT) + ((sqIdx % 2 === 0 ? 1 : -1) * 0.55);
+            const candX = chosenTarget.x - Math.cos(flankAngle) * Math.min(11, weapon.range * 0.45);
+            const candZ = chosenTarget.z - Math.sin(flankAngle) * Math.min(11, weapon.range * 0.45);
+            if (Math.hypot(candX - playerPos.x, candZ - playerPos.z) <= 16) {
+              moveTargetX = candX;
+              moveTargetZ = candZ;
+            }
+          }
+        }
+
+        // Teleport catch-up if player entered portal or teleported far away
+        const distFromSlot = Math.hypot(
+          moveTargetX - rig.root.position.x,
+          moveTargetZ - rig.root.position.z,
+        );
+        if (
+          companionOrder !== 'defend' &&
+          (distFromSlot > 40 || Math.abs(rig.root.position.y - playerPos.y) > 8)
+        ) {
+          rig.root.position.set(slotX, playerPos.y, slotZ);
+        } else if (distFromSlot > 0.22) {
+          const speed =
+            companionOrder === 'defend'
+              ? 6.4
+              : distFromSlot > 10
+                ? 12.2
+                : distFromSlot > 4
+                  ? 8.4
+                  : 5.2;
+          const step = Math.min(distFromSlot, dt * speed);
+          rig.root.position.x += ((moveTargetX - rig.root.position.x) / distFromSlot) * step;
+          rig.root.position.z += ((moveTargetZ - rig.root.position.z) / distFromSlot) * step;
+          rig.root.position.y = THREE.MathUtils.lerp(rig.root.position.y, playerPos.y, Math.min(1, dt * 10));
+          rig.root.rotation.y = Math.atan2(
+            moveTargetX - rig.root.position.x,
+            moveTargetZ - rig.root.position.z,
+          );
+          const stride = Math.sin(elapsed * 11 + rig.patrolPhase) * 0.55;
+          rig.leftLeg.rotation.x = stride;
+          rig.rightLeg.rotation.x = -stride;
+        } else {
+          rig.root.position.y = THREE.MathUtils.lerp(rig.root.position.y, playerPos.y, Math.min(1, dt * 10));
+          rig.leftLeg.rotation.x = 0;
+          rig.rightLeg.rotation.x = 0;
+        }
+
+        if (chosenTarget) {
+          const distEnemy = Math.hypot(
+            chosenTarget.x - rig.root.position.x,
+            chosenTarget.z - rig.root.position.z,
+          );
+          rig.root.rotation.y = Math.atan2(
+            chosenTarget.x - rig.root.position.x,
+            chosenTarget.z - rig.root.position.z,
+          );
+          if (distEnemy <= Math.max(weapon.range, 26) && rig.attackCooldown <= 0) {
+            rig.attackCooldown = weapon.fireRateSec;
+            rig.flashTimer = 0.09;
+            rig.muzzleFlash.visible = true;
+            const trainingMult = 1 + Math.min(0.45, (s.trainingCount ?? 1) * 0.04);
+            const dmg = Math.round(
+              (weapon.attackBonus + s.level * 8) * rankSpec.powerMultiplier * trainingMult,
+            );
+            const killed = this.callbacks.onDamageHostile(chosenTarget.id, dmg);
+            this.callbacks.onExplosionVfx(
+              _tmpVec.set(chosenTarget.x, chosenTarget.y + 0.9, chosenTarget.z),
+              weapon.accentHex,
+              1.6,
+            );
+            if (killed) {
+              s.kills += 1;
+              s.xp += 35;
+              this.state.totalEnemiesNeutralized += 1;
+              this.applySoldierProgress(s, nowMs);
+              this.hudDirty = true;
+            }
+          }
+          if (distEnemy <= 3.6 && this.defenseEngageAccum >= 1.0) {
+            this.damageSoldier(s.id, chosenTarget.damagePerSec);
+          }
+        }
+        continue;
+      }
+
+      if (rig.root.parent !== this.root) {
+        rig.root.parent?.remove(rig.root);
+        this.root.add(rig.root);
+      }
 
       const anchor = MILITARY_POST_ANCHORS[s.post];
       const idxOffset = (Math.abs(s.nameAr.charCodeAt(0)) % 5) - 2;
@@ -2494,7 +2865,6 @@ export class MilitaryBaseSystem {
 
       if (this.state.autoDefenseEnabled && hostileTargets.length > 0) {
         const weapon = MILITARY_WEAPONS_CATALOG[s.weaponId];
-        const rankSpec = getMilitaryRankSpec(s.rank);
         let closest: MilitaryHostileTarget | null = null;
         let bestDist = weapon.range;
         for (const h of hostileTargets) {
@@ -2784,6 +3154,12 @@ export class MilitaryBaseSystem {
   public getHudSnapshot(playerPos: THREE.Vector3): MilitaryBaseHudSnapshot {
     const aliveSoldiers = this.getAliveSoldiers();
     const deployedSoldiers = aliveSoldiers.filter((s) => Boolean(s.activeMission));
+    const accompaniedSoldiers = aliveSoldiers.filter(
+      (s) => Boolean(s.accompanyingPlayer && isSoldierEligibleForCompanion(s)),
+    );
+    const eligibleCompanionSoldiers = aliveSoldiers.filter((s) =>
+      isSoldierEligibleForCompanion(s),
+    );
     return {
       insideBase: this.isPointInsideBase(playerPos.x, playerPos.z),
       insideCommandRoom: this.isPointInsideCommandRoom(playerPos.x, playerPos.z),
@@ -2802,6 +3178,10 @@ export class MilitaryBaseSystem {
       aliveSoldiersCount: aliveSoldiers.length,
       totalSoldiersCount: this.state.soldiers.length,
       deployedSoldiersCount: deployedSoldiers.length,
+      accompaniedSoldiersCount: accompaniedSoldiers.length,
+      eligibleCompanionSoldiersCount: eligibleCompanionSoldiers.length,
+      companionOrder: this.state.companionOrder ?? 'escort',
+      defendAnchor: this.state.defendAnchor ? { ...this.state.defendAnchor } : null,
       assignedShadowsCount: this.state.shadowAssignments.length,
       totalForcePower: this.computeTotalForcePower(),
       militaryBudgetCoins: this.state.militaryBudgetCoins,

@@ -78,23 +78,47 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 />
               ))}
 
-              {/* Hama River Channel (x = 56..68, z = -76..69) & Bridges (z = -28, +26) */}
+              {/* Hama River Channel (x = 56..68, z = -76..69) & Bridges (z = -28, +25) */}
               <rect x={toSvgX(56)} y={toSvgY(-76)} width={12} height={145} fill="#255d6e" fillOpacity={0.85} />
               <rect x={toSvgX(54)} y={toSvgY(-31)} width={16} height={6} fill="#cbb999" />
-              <rect x={toSvgX(54)} y={toSvgY(23)} width={16} height={6} fill="#cbb999" />
+              <rect x={toSvgX(54)} y={toSvgY(22)} width={16} height={6} fill="#cbb999" />
 
-              {/* Main RAW CITY Roads */}
-              <line x1={toSvgX(0)} y1={toSvgY(-72)} x2={toSvgX(0)} y2={toSvgY(69)} stroke="#49453e" strokeWidth={8} />
-              <line x1={toSvgX(-34)} y1={toSvgY(-28)} x2={toSvgX(54)} y2={toSvgY(-28)} stroke="#49453e" strokeWidth={7} />
+              {/* Main Paved Asphalt Road Network & Lane Markings */}
+              <line x1={toSvgX(0)} y1={toSvgY(-76)} x2={toSvgX(0)} y2={toSvgY(69)} stroke="#2b2d31" strokeWidth={8.5} />
+              <line x1={toSvgX(-84)} y1={toSvgY(14)} x2={toSvgX(-18)} y2={toSvgY(14)} stroke="#2b2d31" strokeWidth={7.5} />
+              <line x1={toSvgX(-34)} y1={toSvgY(-28)} x2={toSvgX(86)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={7} />
+              <line x1={toSvgX(6)} y1={toSvgY(25)} x2={toSvgX(88)} y2={toSvgY(25)} stroke="#2b2d31" strokeWidth={6} />
+              <line x1={toSvgX(-38)} y1={toSvgY(42.5)} x2={toSvgX(52)} y2={toSvgY(42.5)} stroke="#2b2d31" strokeWidth={5.2} />
+              <line x1={toSvgX(-86)} y1={toSvgY(-10)} x2={toSvgX(-4)} y2={toSvgY(-10)} stroke="#2b2d31" strokeWidth={5.5} />
+              <line x1={toSvgX(-24)} y1={toSvgY(-62)} x2={toSvgX(-24)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={5} />
+              <line x1={toSvgX(41)} y1={toSvgY(-64)} x2={toSvgX(41)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={5} />
+
+              {/* Dashed center markings */}
+              <line x1={toSvgX(0)} y1={toSvgY(-74)} x2={toSvgX(0)} y2={toSvgY(68)} stroke="#f5f0e8" strokeOpacity={0.5} strokeWidth={0.55} strokeDasharray="2.5 2.5" />
+              <line x1={toSvgX(-82)} y1={toSvgY(14)} x2={toSvgX(-20)} y2={toSvgY(14)} stroke="#fbbf24" strokeOpacity={0.65} strokeWidth={0.5} strokeDasharray="2.5 2.5" />
+              <line x1={toSvgX(-32)} y1={toSvgY(-28)} x2={toSvgX(84)} y2={toSvgY(-28)} stroke="#f5f0e8" strokeOpacity={0.45} strokeWidth={0.5} strokeDasharray="2.5 2.5" />
+              <line x1={toSvgX(8)} y1={toSvgY(25)} x2={toSvgX(86)} y2={toSvgY(25)} stroke="#c084fc" strokeOpacity={0.55} strokeWidth={0.45} strokeDasharray="2.2 2.2" />
+
+              {/* District Labels */}
+              <text x={toSvgX(-52)} y={toSvgY(1.2)} textAnchor="middle" fontSize="4.2" fill="#fcd34d" fontWeight="800">
+                منطقة المحلات التجارية
+              </text>
+              <text x={toSvgX(20)} y={toSvgY(39)} textAnchor="middle" fontSize="3.9" fill="#d8b4fe" fontWeight="800">
+                التطويرات والظلال
+              </text>
+              <text x={toSvgX(0)} y={toSvgY(-44)} textAnchor="middle" fontSize="4.3" fill="#fca5a5" fontWeight="800">
+                منطقة الزعماء وساحات التحدي
+              </text>
 
               {/* Connecting Royal Highway between RAW CITY South Gate (z=69) and CITY CONQUEST Main Gate (z=124) */}
-              <rect x={toSvgX(-7)} y={toSvgY(69)} width={14} height={56} fill="#5e5446" />
-              <rect x={toSvgX(-1.6)} y={toSvgY(69)} width={3.2} height={56} fill="#991b1b" fillOpacity={0.9} />
+              <rect x={toSvgX(-7)} y={toSvgY(69)} width={14} height={56} fill="#2b2d31" />
+              <rect x={toSvgX(-1.4)} y={toSvgY(69)} width={2.8} height={56} fill="#991b1b" fillOpacity={0.8} />
               <line x1={toSvgX(-7)} y1={toSvgY(69)} x2={toSvgX(-7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
               <line x1={toSvgX(7)} y1={toSvgY(69)} x2={toSvgX(7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
 
-              {/* Military Base Access Road & Fortified Compound (x: 18..66, z: 72..114) */}
-              <rect x={toSvgX(7)} y={toSvgY(88)} width={11} height={8} fill="#4b5563" />
+              {/* Military Boulevard (x: -22..18, z: 88..96) linking War Commander HQ (-16, 92) & Military Base (18..66, 72..114) */}
+              <rect x={toSvgX(-22)} y={toSvgY(88)} width={40} height={8} fill="#2b2d31" />
+              <line x1={toSvgX(-20)} y1={toSvgY(92)} x2={toSvgX(18)} y2={toSvgY(92)} stroke="#38bdf8" strokeOpacity={0.65} strokeWidth={0.55} strokeDasharray="2.5 2.2" />
               <rect
                 x={toSvgX(18)}
                 y={toSvgY(72)}
@@ -134,7 +158,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 fill="#bae6fd"
                 fontWeight="800"
               >
-                القاعدة العسكرية
+                المنطقة العسكرية
               </text>
 
               {/* CITY CONQUEST Neighboring Walled Kingdom (x: -74..74, z: 124..268) */}

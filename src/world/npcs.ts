@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NpcDialogueData, RawCityCitizenStatus, ShopType, TimeOfDay } from '../types/game';
 import { CollisionWorld } from './physics';
 import { ProceduralTextureSet } from './textures';
-import type { RawCityCitizenDirective } from './rawCityLife';
+import type { RawCityCitizenDirective, ShopInteractionEvent } from './rawCityLife';
 
 type NpcAiState = 'walk' | 'idle' | 'sit' | 'chat' | 'react' | 'defeated';
 export type EnemyAiState =
@@ -141,6 +141,10 @@ export interface NpcActor {
   lifeHomeZ?: number;
   lifeSpeed?: number;
   lifeAmbientLine?: string | null;
+  shopVisitStage?: 'to_door' | 'browsing' | 'at_counter' | 'exiting' | null;
+  doorPassX?: number | null;
+  doorPassZ?: number | null;
+  facingYawHint?: number | null;
 }
 
 export interface EnemyActor {
@@ -303,12 +307,12 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
     waypoints: [
       { x: -24, z: 14, action: 'walk' },
       { x: -38, z: 14, action: 'idle' },
-      { x: -56, z: 14, action: 'walk' },
-      { x: -21, z: 22, action: 'idle' },
+      { x: -64, z: 14, action: 'walk' },
+      { x: -58, z: 14, action: 'idle' },
     ],
     dialogueLines: [
-      'سوق الحرير يعجّ بالألوان والأقمشة، ويمكنك شراء الأزياء في المتجر الكبير.',
-      'جئت من حلب بأجود أنواع القطن والكتان لركن السيوف والهودي والأزياء في المتجر.',
+      'الشارع التجاري يجمع المتجر الكبير وخان العاصي وسوق الحرير على طريق مزفّت واحد.',
+      'جئت من حلب بأجود أنواع القطن والكتان لركن السيوف والهودي والأزياء في المتجر الكبير.',
       'الحذر واجب حين تحمل السيف داخل الأسواق المزدحمة.',
     ],
   },
@@ -316,7 +320,7 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
     id: 'civ-souq-2',
     nameAr: 'ندى الشامية',
     roleAr: 'مصممة أزياء',
-    districtAr: 'سوق الحرير',
+    districtAr: 'منطقة المحلات · الشارع التجاري',
     appearance: {
       skinHex: 0xd4aa8c,
       shirtHex: 0x873f33,
@@ -328,14 +332,14 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
     },
     speed: 1.65,
     waypoints: [
-      { x: -21, z: 23, action: 'idle' },
-      { x: -26, z: 14, action: 'walk' },
-      { x: -46, z: 14, action: 'idle' },
-      { x: -21, z: 14, action: 'walk' },
+      { x: -66, z: 14, action: 'idle' },
+      { x: -46, z: 14, action: 'walk' },
+      { x: -26, z: 14, action: 'idle' },
+      { x: -56, z: 14, action: 'walk' },
     ],
     dialogueLines: [
       'التنسيق بين القميص والبنطال والحذاء يظهر أناقتك الحقيقية في المدينة.',
-      'السيدة سلمى في ركن الأزياء داخل المتجر تملك أجمل الأقمشة الدمشقية.',
+      'السيدة سلمى في ركن الأزياء داخل المتجر الكبير بالشارع التجاري تملك أجمل الأقمشة الدمشقية.',
     ],
   },
   {
@@ -412,7 +416,7 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
     ],
     dialogueLines: [
       'انظر إلى المئذنة المثمنة والقبة النحاسية، إنّها تجمع بين روح دمشق وحلب.',
-      'ورشة الأسطى طارق تقع شمال غرب الرحبة لتطوير معداتك.',
+      'منطقة التطويرات والظلال تقع جنوب غرب الرحبة وتضم ورشة الأسطى طارق وبيت تطوير الظلال.',
     ],
   },
   {
@@ -463,14 +467,14 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
     ],
     dialogueLines: [
       'تناسق الحجر الأبيض مع الأزرق الهادئ والزيتون عند النهر لوحة فنية متكاملة.',
-      'يمكنك تبديل وقت اليوم من الأعلى لتشاهد الألوان تتغير على صفحة النهر.',
+      'النهار والليل يتعاقبان تلقائياً على صفحة النهر، فيظهر جمال كل ساعة من اليوم.',
     ],
   },
   {
     id: 'civ-modern-1',
     nameAr: 'الدكتور فادي',
     roleAr: 'أستاذ جامعي',
-    districtAr: 'جادة الجلاء الحديثة',
+    districtAr: 'جادة الجلاء ومنطقة الزعماء',
     appearance: {
       skinHex: 0xc99c7c,
       shirtHex: 0x3b4859,
@@ -483,13 +487,13 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
     speed: 1.8,
     waypoints: [
       { x: -12, z: -25, action: 'walk' },
-      { x: -14, z: -40, action: 'idle' },
-      { x: -12, z: -56, action: 'walk' },
-      { x: 0, z: -36, action: 'idle' },
+      { x: -12, z: -40, action: 'idle' },
+      { x: 12, z: -34, action: 'walk' },
+      { x: 0, z: -32, action: 'idle' },
     ],
     dialogueLines: [
-      'خان العاصي للتجارة والمهمات أمامك مباشرة، تفقد لوحة المهمات لربح النقود!',
-      'أحذية العاصي السريعة تمنحك خطوة أسرع في الجادة الحديثة.',
+      'الجهة الشمالية خُصصت لساحات الزعماء وبوابات التحدي الكبرى بطرق مزفّتة واضحة!',
+      'أحذية العاصي السريعة تمنحك خطوة أسرع، ويمكنك زيارة خان العاصي في الشارع التجاري غرباً.',
     ],
   },
   {
@@ -539,8 +543,8 @@ const CIVILIAN_PRESETS: CivilianPreset[] = [
       { x: 0, z: -4, action: 'idle' },
     ],
     dialogueLines: [
-      'أهلاً بك في بوابة باب السلام! هنا يلتقي التاريخ بالحداثة.',
-      'زر ورشة الأسطى طارق إلى الشرق لتطوير سيفك أو سترتك.',
+      'أهلاً بك في بوابة باب السلام! شمالك منطقة الزعماء، وغربك الشارع التجاري، وشرقك منطقة التطويرات والظلال.',
+      'تجد ورشة الأسطى طارق وبيت تطوير الظلال معاً في منطقة التطويرات والظلال جنوب شرق الساحة.',
     ],
   },
   {
@@ -686,11 +690,11 @@ const SHOPKEEPER_DIALOGUE: Record<ShopType, { roleAr: string; greetingAr: string
     ],
   },
   shadows: {
-    roleAr: 'تاجر ركن الظلال في المتجر',
-    greetingAr: 'مرحباً بك في ركن الظلال! اقتنِ أقوى رفاق الظل من الرتبة E حتى الرتبة K الأسطورية.',
+    roleAr: 'أمين ركن الظلال في المتجر',
+    greetingAr: 'مرحباً بك في ركن الظلال! تم إيقاف بيع وشراء الظلال هنا نهائياً.',
     linesAr: [
-      'كل ظل تقتنيه هنا ينضم فوراً إلى جيش ظلالك ويمكنك استدعاؤه للقتال.',
-      'تتوفر هنا ظلال الحراس والعمالقة والزعماء لتقوية صفوفك.',
+      'جميع ظلالك ورتبها وتطويراتها محفوظة بأمان في مخزونك ولا يمكن بيعها.',
+      'يمكنك استخراج الظلال الجديدة من القتال بالضغط على (F) وتطويرها في بيت تطوير الظلال.',
     ],
   },
   upgrade: {
@@ -1999,6 +2003,10 @@ export class NpcManager {
 
       const wasHidden = Boolean(actor.hiddenIndoors);
       const wasEmergency = Boolean(actor.isEmergency);
+      const prevStage = actor.shopVisitStage ?? null;
+      const targetChanged =
+        Math.hypot((actor.lifeTargetX ?? d.targetX) - d.targetX, (actor.lifeTargetZ ?? d.targetZ) - d.targetZ) > 0.65;
+
       actor.isChild = d.isChild;
       actor.familyId = d.familyId;
       actor.houseId = d.houseId;
@@ -2011,6 +2019,26 @@ export class NpcManager {
       actor.lifeHomeZ = d.homeDoorZ;
       actor.lifeSpeed = d.speed;
       actor.lifeAmbientLine = d.ambientLineAr;
+      actor.shopVisitStage = d.shopVisitStage ?? null;
+      actor.doorPassX = d.doorPassX ?? null;
+      actor.doorPassZ = d.doorPassZ ?? null;
+      actor.facingYawHint = d.facingYawHint ?? null;
+
+      if (
+        d.status === 'shopping' &&
+        (prevStage !== actor.shopVisitStage || targetChanged) &&
+        actor.state !== 'defeated' &&
+        !d.hiddenIndoors
+      ) {
+        actor.state = 'walk';
+        actor.stateTimer = 0;
+        actor.navPath = [];
+        actor.navTimer = 0;
+        if (actor.shopVisitStage === 'browsing' && d.ambientLineAr) {
+          actor.speechText = d.ambientLineAr;
+          actor.speechTimer = 2.6;
+        }
+      }
 
       if (d.hiddenIndoors) {
         actor.hiddenIndoors = true;
@@ -2044,6 +2072,37 @@ export class NpcManager {
           }
         }
       }
+    }
+  }
+
+  public triggerShopInteraction(ev: ShopInteractionEvent): void {
+    const buyer = this.actors.find((x) => x.id === ev.buyerCitizenId);
+    const keeper = this.actors.find((x) => x.id === ev.keeperNpcId);
+
+    if (keeper && !keeper.hiddenIndoors) {
+      if (buyer) {
+        keeper.yaw = Math.atan2(
+          buyer.position.x - keeper.position.x,
+          buyer.position.z - keeper.position.z,
+        );
+      }
+      keeper.browMood = 'friendly';
+      keeper.greetWaveTimer = 1.4;
+      keeper.speechText = `تفضّل يا ${ev.buyerNameAr}، ${ev.itemLabelAr} بـ ${ev.spend} د.س!`;
+      keeper.speechTimer = 3.4;
+    }
+
+    if (buyer && !buyer.hiddenIndoors) {
+      if (keeper) {
+        buyer.yaw = Math.atan2(
+          keeper.position.x - buyer.position.x,
+          keeper.position.z - buyer.position.z,
+        );
+      }
+      buyer.browMood = 'friendly';
+      buyer.greetWaveTimer = 0.95;
+      buyer.speechText = `شكراً! اشتريت ${ev.itemLabelAr} بـ ${ev.spend} د.س`;
+      buyer.speechTimer = 3.2;
     }
   }
 
@@ -3461,6 +3520,8 @@ export class NpcManager {
             a.chatPartnerId = null;
             a.stateTimer = Math.min(a.stateTimer, 0.8);
           }
+        } else if (a.state === 'idle' && a.shopVisitStage === 'at_counter' && a.facingYawHint != null) {
+          a.yaw += wrapAngleDiff(a.facingYawHint, a.yaw) * (1 - Math.exp(-6 * stepDt));
         } else if (a.state === 'idle' && playerOnSameFloor && distPlayer < 3.4) {
           a.yaw += wrapAngleDiff(angleToPlayer, a.yaw) * (1 - Math.exp(-5 * stepDt));
         }
@@ -3538,24 +3599,58 @@ export class NpcManager {
           const tx = a.isEmergency && a.lifeHomeX !== undefined ? a.lifeHomeX : a.lifeTargetX;
           const tz = a.isEmergency && a.lifeHomeZ !== undefined ? a.lifeHomeZ : a.lifeTargetZ;
           const distGoal = Math.hypot(tx - a.position.x, tz - a.position.z);
-          if (distGoal < 1.35) {
+          if (distGoal < 1.25) {
             if (!a.isEmergency) {
               a.state = 'idle';
-              a.stateTimer = a.isChild ? 1.8 + Math.random() * 2.2 : 3.2 + Math.random() * 3.5;
+              a.stateTimer =
+                a.lifeStatus === 'shopping'
+                  ? 2.2
+                  : a.isChild
+                    ? 1.8 + Math.random() * 2.2
+                    : 3.2 + Math.random() * 3.5;
             }
           } else {
-            const targetY = physics.getGroundAt(tx, tz, a.position.y + 4).height;
-            const navPt = this.getSteeredNavPoint(a, tx, tz, targetY, physics, stepDt, 1.4);
+            let steerX = tx;
+            let steerZ = tz;
+            let directShopStep = false;
+            if (
+              !a.isEmergency &&
+              a.lifeStatus === 'shopping' &&
+              a.doorPassX != null &&
+              a.doorPassZ != null
+            ) {
+              const dPass = Math.hypot(a.doorPassX - a.position.x, a.doorPassZ - a.position.z);
+              const directClear = physics.isSegmentClear(a.position.x, a.position.z, tx, tz, a.position.y, 0.36);
+              if (directClear) {
+                directShopStep = true;
+              } else if (
+                dPass > 1.2 &&
+                physics.isSegmentClear(a.position.x, a.position.z, a.doorPassX, a.doorPassZ, a.position.y, 0.32)
+              ) {
+                steerX = a.doorPassX;
+                steerZ = a.doorPassZ;
+                directShopStep = true;
+              }
+            }
+
+            let navX = steerX;
+            let navZ = steerZ;
+            if (!directShopStep) {
+              const targetY = physics.getGroundAt(steerX, steerZ, a.position.y + 4).height;
+              const navPt = this.getSteeredNavPoint(a, steerX, steerZ, targetY, physics, stepDt, 1.4);
+              navX = navPt.x;
+              navZ = navPt.z;
+            }
             const res = this.stepBotMotion(
               a,
-              navPt.x,
-              navPt.z,
+              navX,
+              navZ,
               a.lifeSpeed ?? a.speed,
               a.isEmergency ? 10 : 7,
               stepDt,
               physics,
               avoidAll,
-              0.64,
+              directShopStep ? 0.42 : 0.64,
             );
             moveSpeed = res.movedSpeed;
             a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);

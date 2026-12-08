@@ -1,26 +1,30 @@
-import {
-  RawCityCitizenState,
-  RawCityCitizenStatus,
-  RawCityHouseState,
-  RawCityLedgerCategory,
-  RawCityLifeHudSnapshot,
-  RawCityLifeSaveState,
-  RawCityProfessionId,
-} from '../types/game';
+import { ActivePromptInfo, RawCityCitizenState, RawCityCitizenStatus, RawCityHouseState, RawCityLedgerCategory, RawCityLifeHudSnapshot, RawCityLifeSaveState, RawCityProfessionId, TimeOfDay } from '../types/game';
 import {
   createDefaultRawCityLifeState,
   formatCityClockLabel,
   getDailyPhaseFromHour,
   getDailyPhaseLabelAr,
+  getShopScheduleAndTraffic,
   makeExtraHouseSpec,
   normalizeRawCityLifeState,
   RAW_CITY_BASE_BUILD_HOUSE_COST,
   RAW_CITY_MAX_EXTRA_HOUSES,
   RAW_CITY_MAX_POPULATION_CAP,
   RAW_CITY_PLAY_ZONES,
+  RAW_CITY_SHOP_ROUTING,
   RAW_CITY_SOCIAL_SPOTS,
   RAW_CITY_WORKPLACES,
 } from './rawCityLifeData';
+
+export interface ShopInteractionEvent {
+  shopId: string;
+  shopNameAr: string;
+  keeperNpcId: string;
+  buyerCitizenId: string;
+  buyerNameAr: string;
+  itemLabelAr: string;
+  spend: number;
+}
 
 export interface RawCityCitizenDirective {
   id: string;
@@ -41,6 +45,10 @@ export interface RawCityCitizenDirective {
   speed: number;
   appearance: RawCityCitizenState['appearance'];
   ambientLineAr: string | null;
+  shopVisitStage?: 'to_door' | 'browsing' | 'at_counter' | 'exiting' | null;
+  doorPassX?: number | null;
+  doorPassZ?: number | null;
+  facingYawHint?: number | null;
 }
 
 export interface RawCitySimulationContext {
@@ -106,11 +114,29 @@ export class RawCityLifeSystem {
   private citizenSocialPick = new Map<string, number>();
   private fleeStartTimer = new Map<string, number>();
   private recoveryDelay = new Map<string, number>();
+  private shopTrips = new Map<
+    string,
+    {
+      shopId: string;
+      stage: 'to_door' | 'browsing' | 'at_counter' | 'exiting';
+      browseIndex: number;
+      stageTimer: number;
+      purchased: boolean;
+    }
+  >();
+  private pendingShopInteractions: ShopInteractionEvent[] = [];
+  private lastLiveSaleAtMs = 0;
+  private liveSalesSinceCycle = 0;
   private seqCounter = 0;
   private hudDirty = true;
 
-  // Real-time clock rate: 24 game hours in 360 real seconds (15 sec = 1 game hour)
-  private readonly HOURS_PER_REAL_SECOND = 1 / 15;
+  // Automatic real-time Day/Night cycle (immutable by player):
+  // - Daytime (06:00 -> 20:00 = 14 game hours): 15 real minutes (900 seconds)
+  // - Nighttime (20:00 -> 06:00 = 10 game hours): 10 real minutes (600 seconds)
+  private readonly DAY_DURATION_SEC = 15 * 60;
+  private readonly NIGHT_DURATION_SEC = 10 * 60;
+  private readonly DAY_RATE_HRS_PER_SEC = 14.0 / (15 * 60);
+  private readonly NIGHT_RATE_HRS_PER_SEC = 10.0 / (10 * 60);
 
   constructor(initial?: Partial<RawCityLifeSaveState> | null) {
     this.state = initial
@@ -125,6 +151,10 @@ export class RawCityLifeSystem {
     this.seqCounter = Math.max(this.state.ledgerSeq, this.state.ledger.reduce((m, e) => Math.max(m, e.seq), 1));
     this.citizenShopPick.clear();
     this.citizenSocialPick.clear();
+    this.shopTrips.clear();
+    this.pendingShopInteractions.length = 0;
+    this.lastLiveSaleAtMs = 0;
+    this.liveSalesSinceCycle = 0;
     this.fleeStartTimer.clear();
     this.recoveryDelay.clear();
     this.recomputeAggregateMetrics();
@@ -156,6 +186,41 @@ export class RawCityLifeSystem {
     const dirty = this.hudDirty;
     this.hudDirty = false;
     return dirty;
+  }
+
+  public consumeShopInteractions(): ShopInteractionEvent[] {
+    if (this.pendingShopInteractions.length === 0) return [];
+    const copy = this.pendingShopInteractions.slice();
+    this.pendingShopInteractions.length = 0;
+    return copy;
+  }
+
+  public getClockHour(): number {
+    return this.state.cityClockHour;
+  }
+
+  public isNightTime(): boolean {
+    const h = this.state.cityClockHour;
+    return h >= 20.0 || h < 6.0;
+  }
+
+  public getDerivedTimeOfDay(): TimeOfDay {
+    const h = this.state.cityClockHour;
+    if (h >= 6.0 && h < 8.5) return 'dawn';
+    if (h >= 8.5 && h < 16.5) return 'noon';
+    if (h >= 16.5 && h < 19.3) return 'golden';
+    return 'dusk';
+  }
+
+  public getShopVisualStates(): Record<string, { isOpen: boolean; activeVisitorsCount: number }> {
+    const out: Record<string, { isOpen: boolean; activeVisitorsCount: number }> = {};
+    for (const s of this.state.shops) {
+      out[s.id] = {
+        isOpen: Boolean(s.isOpen ?? true),
+        activeVisitorsCount: s.activeVisitorsCount ?? 0,
+      };
+    }
+    return out;
   }
 
   public getCitizens(): readonly RawCityCitizenState[] {
@@ -329,19 +394,8 @@ export class RawCityLifeSystem {
         }
       }
 
-      // Advance city autonomous clock even when player is far away
-      const nextHour = this.state.cityClockHour + clampedDelta * this.HOURS_PER_REAL_SECOND;
-      if (nextHour >= 24) {
-        this.state.cityClockHour = nextHour % 24;
-        this.state.cityDay += 1;
-        this.state.lastDayIncome = Math.round(this.state.todayIncome);
-        this.state.lastDayExpenses = Math.round(this.state.todayExpenses);
-        this.state.todayIncome = 0;
-        this.state.todayExpenses = 0;
-        this.hudDirty = true;
-      } else {
-        this.state.cityClockHour = nextHour;
-      }
+      // Advance city autonomous clock smoothly (15m Day [06:00-20:00], 10m Night [20:00-06:00])
+      this.advanceRealTimeClock(clampedDelta);
       this.state.dailyPhase = getDailyPhaseFromHour(this.state.cityClockHour);
       if (this.state.dailyPhase !== prevPhase) {
         this.hudDirty = true;
@@ -354,7 +408,7 @@ export class RawCityLifeSystem {
         this.scheduleRollAccumSec = 0;
       }
 
-      this.stepCitizensScheduleAndTargets(clampedDelta, shouldRollSchedule, ctx.citizenPositions);
+      this.stepCitizensScheduleAndTargets(clampedDelta, shouldRollSchedule, ctx.citizenPositions, nowMs);
 
       // Economic cycles run continuously (pause shop profits/wages growth only slightly slowed in emergencies)
       this.wageAccumSec += clampedDelta;
@@ -481,11 +535,32 @@ export class RawCityLifeSystem {
     delta: number,
     shouldRollSchedule: boolean,
     citizenPositions?: ReadonlyMap<string, { x: number; z: number }>,
+    nowMs = Date.now(),
   ): void {
     const houseById = new Map<string, RawCityHouseState>(this.state.houses.map((h) => [h.id, h]));
     const hour = this.state.cityClockHour;
-    const isNightSleepTime = hour >= 21.35 || hour < 6.0;
-    const isEveningReturnHome = hour >= 20.1 && hour < 21.35;
+    const isNightSleepTime = hour >= 20.0 || hour < 6.0;
+    const isEveningReturnHome = hour >= 19.35 && hour < 20.0;
+
+    // Update each shop's live Open/Closed status & reset activeVisitorsCount before counting
+    const shopScheduleMap = new Map<string, { isOpen: boolean; demandWeight: number; targetVisitorsCap: number }>();
+    for (const s of this.state.shops) {
+      const sched = getShopScheduleAndTraffic(s.id, hour, this.emergency);
+      if (Boolean(s.isOpen) !== sched.isOpen) {
+        s.isOpen = sched.isOpen;
+        this.hudDirty = true;
+      }
+      s.activeVisitorsCount = 0;
+      shopScheduleMap.set(s.id, sched);
+    }
+
+    // Count existing visitors inside/heading to each shop
+    const visitorsByShop = new Map<string, number>();
+    for (const trip of this.shopTrips.values()) {
+      if (trip.stage !== 'exiting') {
+        visitorsByShop.set(trip.shopId, (visitorsByShop.get(trip.shopId) ?? 0) + 1);
+      }
+    }
 
     for (let idx = 0; idx < this.state.citizens.length; idx++) {
       const c = this.state.citizens[idx];
@@ -495,6 +570,9 @@ export class RawCityLifeSystem {
 
       // 1. Emergency behavior: flee home & stay sheltered
       if (this.emergency) {
+        this.shopTrips.delete(c.id);
+        c.shopVisitStage = null;
+        c.activeShopId = null;
         c.targetX = home.doorX;
         c.targetZ = home.doorZ;
         if (c.status !== 'sleeping' && c.status !== 'sheltered') {
@@ -526,11 +604,14 @@ export class RawCityLifeSystem {
 
       // 3. Nighttime sleep inside family home
       if (isNightSleepTime) {
+        this.shopTrips.delete(c.id);
+        c.shopVisitStage = null;
+        c.activeShopId = null;
         c.targetX = home.doorX;
         c.targetZ = home.doorZ;
         if (c.status !== 'sleeping') {
           c.status = 'returning_home';
-          if ((pos && distHome <= 2.35) || hour >= 22.0 || hour < 5.7) {
+          if ((pos && distHome <= 2.35) || hour >= 20.6 || hour < 5.7) {
             c.status = 'sleeping';
             this.hudDirty = true;
           }
@@ -544,8 +625,30 @@ export class RawCityLifeSystem {
         this.hudDirty = true;
       }
 
-      // Children go home slightly earlier in the evening (19:45+)
-      if ((c.isChild && hour >= 19.75) || (!c.isChild && isEveningReturnHome)) {
+      // Children go home slightly earlier in the evening (19:15+), adults at 19:35+
+      if ((c.isChild && hour >= 19.25) || (!c.isChild && isEveningReturnHome)) {
+        const trip = this.shopTrips.get(c.id);
+        if (trip && (trip.stage === 'browsing' || trip.stage === 'at_counter')) {
+          // Step out of the shop door before heading home
+          const routing = RAW_CITY_SHOP_ROUTING[trip.shopId];
+          if (routing) {
+            trip.stage = 'exiting';
+            c.shopVisitStage = 'exiting';
+            c.targetX = routing.doorOutside.x;
+            c.targetZ = routing.doorOutside.z;
+            if (!pos || Math.hypot(pos.x - routing.doorOutside.x, pos.z - routing.doorOutside.z) < 2.1) {
+              this.shopTrips.delete(c.id);
+              c.shopVisitStage = null;
+              c.activeShopId = null;
+            } else {
+              continue;
+            }
+          }
+        } else {
+          this.shopTrips.delete(c.id);
+          c.shopVisitStage = null;
+          c.activeShopId = null;
+        }
         c.status = 'returning_home';
         c.targetX = home.doorX;
         c.targetZ = home.doorZ;
@@ -554,6 +657,8 @@ export class RawCityLifeSystem {
 
       // Daytime & Early Evening autonomous decisions
       if (c.isChild) {
+        this.shopTrips.delete(c.id);
+        c.shopVisitStage = null;
         if (shouldRollSchedule || c.status === 'awake_home' || c.status === 'returning_home') {
           const playIdx = (idx + Math.floor(hour * 0.5)) % RAW_CITY_PLAY_ZONES.length;
           const pz = RAW_CITY_PLAY_ZONES[playIdx];
@@ -564,33 +669,233 @@ export class RawCityLifeSystem {
         continue;
       }
 
-      // Adult routine
-      if (shouldRollSchedule || c.status === 'awake_home' || c.status === 'returning_home') {
-        const seed = (idx * 7 + Math.floor(hour * 2) + this.state.cityDay * 3) % 10;
-        const work = RAW_CITY_WORKPLACES[c.profession];
-        if (hour >= 12 && hour < 20.1 && seed <= 2 && c.walletCoins >= 20 && this.state.shops.length > 0) {
-          const shop = this.state.shops[(idx + Math.floor(hour)) % this.state.shops.length];
+      // 4. Advance active customer shop visit (to_door -> browsing -> at_counter -> exiting)
+      const activeTrip = this.shopTrips.get(c.id);
+      if (activeTrip) {
+        const shop = this.state.shops.find((s) => s.id === activeTrip.shopId);
+        const routing = RAW_CITY_SHOP_ROUTING[activeTrip.shopId];
+        const sched = shopScheduleMap.get(activeTrip.shopId);
+
+        if (!shop || !routing) {
+          this.shopTrips.delete(c.id);
+          c.shopVisitStage = null;
+          c.activeShopId = null;
+        } else if (!sched?.isOpen && activeTrip.stage === 'to_door') {
+          // Shop closed while walking there -> abort neatly
+          this.shopTrips.delete(c.id);
+          c.shopVisitStage = null;
+          c.activeShopId = null;
+          c.status = 'working';
+        } else {
           c.status = 'shopping';
           c.activeShopId = shop.id;
-          this.citizenShopPick.set(c.id, shop.id);
-          c.targetX = shop.x + ((idx % 3) - 1) * 0.9;
-          c.targetZ = shop.z + 1.1;
-        } else if (hour >= 17.5 && hour < 20.1 && seed >= 7) {
+          c.shopVisitStage = activeTrip.stage;
+
+          if (activeTrip.stage === 'to_door') {
+            c.targetX = routing.doorOutside.x;
+            c.targetZ = routing.doorOutside.z;
+            const dDoor = pos ? Math.hypot(pos.x - routing.doorOutside.x, pos.z - routing.doorOutside.z) : 99;
+            if (dDoor < 2.0) {
+              activeTrip.stage = 'browsing';
+              c.shopVisitStage = 'browsing';
+              activeTrip.stageTimer = 3.0 + (idx % 3) * 1.1;
+              const spot = routing.browseSpots[activeTrip.browseIndex % routing.browseSpots.length];
+              c.targetX = spot.x;
+              c.targetZ = spot.z;
+            }
+          } else if (activeTrip.stage === 'browsing') {
+            const spot = routing.browseSpots[activeTrip.browseIndex % routing.browseSpots.length];
+            c.targetX = spot.x;
+            c.targetZ = spot.z;
+            shop.activeVisitorsCount = (shop.activeVisitorsCount ?? 0) + 1;
+            const dSpot = pos ? Math.hypot(pos.x - spot.x, pos.z - spot.z) : 0;
+            if (!pos || dSpot < 1.85) {
+              activeTrip.stageTimer -= delta;
+              if (activeTrip.stageTimer <= 0) {
+                activeTrip.stage = 'at_counter';
+                c.shopVisitStage = 'at_counter';
+                activeTrip.stageTimer = 2.6;
+                c.targetX = routing.counterSpot.x;
+                c.targetZ = routing.counterSpot.z;
+              }
+            }
+          } else if (activeTrip.stage === 'at_counter') {
+            c.targetX = routing.counterSpot.x;
+            c.targetZ = routing.counterSpot.z;
+            shop.activeVisitorsCount = (shop.activeVisitorsCount ?? 0) + 1;
+            const dCounter = pos ? Math.hypot(pos.x - routing.counterSpot.x, pos.z - routing.counterSpot.z) : 0;
+            if (!pos || dCounter < 1.85) {
+              activeTrip.stageTimer -= delta;
+              if (!activeTrip.purchased && activeTrip.stageTimer <= 1.7) {
+                activeTrip.purchased = true;
+                this.executeShopPurchaseTransaction(shop, c, routing, nowMs);
+              }
+              if (activeTrip.stageTimer <= 0) {
+                activeTrip.stage = 'exiting';
+                c.shopVisitStage = 'exiting';
+                c.targetX = routing.doorOutside.x;
+                c.targetZ = routing.doorOutside.z;
+              }
+            }
+          } else if (activeTrip.stage === 'exiting') {
+            c.targetX = routing.doorOutside.x;
+            c.targetZ = routing.doorOutside.z;
+            const dExit = pos ? Math.hypot(pos.x - routing.doorOutside.x, pos.z - routing.doorOutside.z) : 0;
+            if (!pos || dExit < 2.0) {
+              this.shopTrips.delete(c.id);
+              c.shopVisitStage = null;
+              c.activeShopId = null;
+              const work = RAW_CITY_WORKPLACES[c.profession];
+              c.status = hour >= 18.0 ? 'socializing' : 'working';
+              c.targetX = work.x;
+              c.targetZ = work.z;
+            }
+          }
+          continue;
+        }
+      }
+
+      // 5. Assign new autonomous adult routine (working / weighted shopping / socializing)
+      if (shouldRollSchedule || c.status === 'awake_home' || c.status === 'returning_home') {
+        const seed = (idx * 7 + Math.floor(hour * 2.5) + this.state.cityDay * 3) % 10;
+        const work = RAW_CITY_WORKPLACES[c.profession];
+
+        // Pick an open shop weighted by time-of-day demand & visitor cap
+        const openShops = this.state.shops.filter((s) => {
+          const sched = shopScheduleMap.get(s.id);
+          if (!sched || !sched.isOpen) return false;
+          const curCount = visitorsByShop.get(s.id) ?? 0;
+          return curCount < sched.targetVisitorsCap + 1;
+        });
+
+        const totalActiveShoppers = this.shopTrips.size;
+        const maxConcurrentShoppers = hour >= 12 && hour < 19.6 ? 6 : 4;
+        const wantsToShop =
+          openShops.length > 0 &&
+          totalActiveShoppers < maxConcurrentShoppers &&
+          c.walletCoins >= 22 &&
+          ((hour >= 11.5 && hour < 19.6 && seed <= 3) || (hour >= 6.4 && hour < 11.5 && seed <= 2));
+
+        if (wantsToShop) {
+          let totalWeight = 0;
+          const weights = openShops.map((s) => {
+            const sched = shopScheduleMap.get(s.id)!;
+            const cur = visitorsByShop.get(s.id) ?? 0;
+            const roomFactor = cur < sched.targetVisitorsCap ? 1.5 : 0.45;
+            const w = Math.max(0.1, sched.demandWeight * roomFactor);
+            totalWeight += w;
+            return w;
+          });
+          let pickVal = ((idx * 13 + Math.floor(hour * 10) + this.seqCounter) % 100) / 100 * totalWeight;
+          let chosenShop = openShops[0];
+          for (let sIdx = 0; sIdx < openShops.length; sIdx++) {
+            pickVal -= weights[sIdx];
+            if (pickVal <= 0) {
+              chosenShop = openShops[sIdx];
+              break;
+            }
+          }
+          const routing = RAW_CITY_SHOP_ROUTING[chosenShop.id];
+          if (routing) {
+            c.status = 'shopping';
+            c.activeShopId = chosenShop.id;
+            c.shopVisitStage = 'to_door';
+            this.citizenShopPick.set(c.id, chosenShop.id);
+            this.shopTrips.set(c.id, {
+              shopId: chosenShop.id,
+              stage: 'to_door',
+              browseIndex: (idx + this.seqCounter) % routing.browseSpots.length,
+              stageTimer: 0,
+              purchased: false,
+            });
+            visitorsByShop.set(chosenShop.id, (visitorsByShop.get(chosenShop.id) ?? 0) + 1);
+            c.targetX = routing.doorOutside.x;
+            c.targetZ = routing.doorOutside.z;
+            continue;
+          }
+        }
+
+        if (hour >= 17.5 && hour < 19.35 && seed >= 7) {
           const socIdx = (idx + Math.floor(hour)) % RAW_CITY_SOCIAL_SPOTS.length;
           this.citizenSocialPick.set(c.id, socIdx);
           const sp = RAW_CITY_SOCIAL_SPOTS[socIdx];
           c.status = 'socializing';
           c.activeShopId = null;
+          c.shopVisitStage = null;
           c.targetX = sp.x + ((idx % 3) - 1) * 1.1;
           c.targetZ = sp.z + ((idx % 2) - 0.5) * 1.1;
         } else {
           c.status = hour < 7.2 && c.status === 'awake_home' ? 'commuting' : 'working';
           c.activeShopId = null;
+          c.shopVisitStage = null;
           c.targetX = work.x + ((idx % 3) - 1) * 1.25;
           c.targetZ = work.z + (((idx + 1) % 3) - 1) * 1.25;
         }
       }
     }
+  }
+
+  private executeShopPurchaseTransaction(
+    shop: RawCityLifeSaveState['shops'][number],
+    buyer: RawCityCitizenState,
+    routing: (typeof RAW_CITY_SHOP_ROUTING)[string],
+    nowMs: number,
+  ): void {
+    const [minP, maxP] = routing.priceRange;
+    const rawPrice = minP + ((this.seqCounter + buyer.nameAr.length * 5) % Math.max(1, maxP - minP + 1));
+    const spend = Math.min(Math.max(0, Math.floor(buyer.walletCoins - 6)), rawPrice);
+    if (spend <= 0) return;
+
+    const itemLabelAr = routing.goodsAr[(this.seqCounter + shop.transactionsCount) % routing.goodsAr.length];
+    const shopProfit = Math.max(4, Math.round(spend * 0.54));
+    const taxScale = Math.max(0, this.state.taxRatePct / 15);
+    const salesTax = Math.max(0, Math.round(spend * 0.14 * taxScale));
+    const producedRes = 1 + (this.state.families.length >= 9 ? 1 : 0);
+
+    // Single authoritative accounting write (zero double-counting)
+    buyer.walletCoins -= spend;
+    buyer.spentAtShops += spend;
+
+    shop.totalRevenue += spend;
+    shop.totalProfit += shopProfit;
+    shop.taxPaidTotal += salesTax;
+    shop.resourceUnits += producedRes;
+    shop.transactionsCount += 1;
+    shop.lastBuyerNameAr = buyer.nameAr;
+    shop.lastSaleAtMs = nowMs;
+
+    this.state.totalShopRevenue += spend;
+    this.state.totalShopProfits += shopProfit;
+    this.state.totalTaxesCollected += salesTax;
+    this.state.todayIncome += shopProfit + salesTax;
+    this.state.treasuryAvailable += shopProfit + salesTax;
+    this.state.commercialResources += producedRes;
+    this.state.lastCycleIncome = shopProfit + salesTax;
+
+    this.lastLiveSaleAtMs = nowMs;
+    this.liveSalesSinceCycle += 1;
+
+    this.appendLedgerEntry(
+      'shop_profit',
+      `بيع ${itemLabelAr} — ${shop.nameAr} (${buyer.nameAr})`,
+      shopProfit + salesTax,
+      shop.nameAr,
+      nowMs,
+    );
+
+    this.pendingShopInteractions.push({
+      shopId: shop.id,
+      shopNameAr: shop.nameAr,
+      keeperNpcId: routing.keeperNpcId,
+      buyerCitizenId: buyer.id,
+      buyerNameAr: buyer.nameAr,
+      itemLabelAr,
+      spend,
+    });
+    if (this.pendingShopInteractions.length > 16) {
+      this.pendingShopInteractions.shift();
+    }
+    this.hudDirty = true;
   }
 
   private runWageCycle(nowMs: number): void {
@@ -633,89 +938,41 @@ export class RawCityLifeSystem {
       return;
     }
 
-    // Active shoppers first, or pick up to 2 adults with sufficient wallet coins
-    const candidates = this.state.citizens.filter(
-      (c) => !c.isChild && c.walletCoins >= 20 && c.status !== 'sleeping' && c.status !== 'sheltered',
-    );
-    if (candidates.length === 0) return;
-
-    const shoppers = candidates.filter((c) => c.status === 'shopping');
-    const selectedBuyers =
-      shoppers.length > 0
-        ? shoppers.slice(0, 2)
-        : [candidates[(this.seqCounter + this.state.cityDay) % candidates.length]];
-
-    let batchProfit = 0;
-    let batchTax = 0;
-    let lastShopName = '';
-    let lastBuyerName = '';
-
-    for (const buyer of selectedBuyers) {
-      const shop =
-        this.state.shops.find((s) => s.id === (buyer.activeShopId || this.citizenShopPick.get(buyer.id))) ??
-        this.state.shops[this.seqCounter % this.state.shops.length];
-      const spend = Math.min(buyer.walletCoins - 8, 18 + (this.seqCounter % 5) * 6);
-      if (spend <= 0) continue;
-
-      const shopProfit = Math.max(4, Math.round(spend * 0.52));
-      const taxScale = Math.max(0, this.state.taxRatePct / 15);
-      const salesTax = Math.max(0, Math.round(spend * 0.16 * taxScale));
-      const producedRes = 1 + (this.state.families.length >= 9 ? 1 : 0);
-
-      buyer.walletCoins -= spend;
-      buyer.spentAtShops += spend;
-
-      shop.totalRevenue += spend;
-      shop.totalProfit += shopProfit;
-      shop.taxPaidTotal += salesTax;
-      shop.resourceUnits += producedRes;
-      shop.transactionsCount += 1;
-      shop.lastBuyerNameAr = buyer.nameAr;
-
-      this.state.totalShopRevenue += spend;
-      this.state.totalShopProfits += shopProfit;
-      this.state.totalTaxesCollected += salesTax;
-      this.state.todayIncome += shopProfit + salesTax;
-      this.state.treasuryAvailable += shopProfit + salesTax;
-      this.state.commercialResources += producedRes;
-
-      batchProfit += shopProfit;
-      batchTax += salesTax;
-      lastShopName = shop.nameAr;
-      lastBuyerName = buyer.nameAr;
+    // If live NPC counter transactions happened in this window, NEVER double-count them!
+    if (this.liveSalesSinceCycle > 0) {
+      this.liveSalesSinceCycle = 0;
+      return;
     }
 
-    // Steady background wholesale commerce scaled by population & active businesses
-    const popFactor = Math.max(1, this.state.citizens.length / 24);
-    const passiveCommercialProfit = Math.round(12 * popFactor);
-    const mainShop = this.state.shops[this.seqCounter % this.state.shops.length];
-    mainShop.totalRevenue += Math.round(passiveCommercialProfit * 1.8);
-    mainShop.totalProfit += passiveCommercialProfit;
+    const openShops = this.state.shops.filter((s) => s.isOpen !== false);
+    if (openShops.length === 0) return;
+
+    // Gentle wholesale background commerce only when no live customer checkout occurred recently
+    if (nowMs - this.lastLiveSaleAtMs < 18_000) return;
+
+    const popFactor = Math.max(1, this.state.citizens.length / 26);
+    const wholesaleProfit = Math.round(10 * popFactor);
+    const wholesaleRev = Math.round(wholesaleProfit * 1.7);
+    const mainShop = openShops[this.seqCounter % openShops.length];
+
+    mainShop.totalRevenue += wholesaleRev;
+    mainShop.totalProfit += wholesaleProfit;
     mainShop.resourceUnits += 1;
-    this.state.totalShopRevenue += Math.round(passiveCommercialProfit * 1.8);
-    this.state.totalShopProfits += passiveCommercialProfit;
-    this.state.todayIncome += passiveCommercialProfit;
-    this.state.treasuryAvailable += passiveCommercialProfit;
-    this.state.commercialResources += 1;
-    this.state.lastCycleIncome = batchProfit + batchTax + passiveCommercialProfit;
 
-    if (batchProfit > 0) {
-      this.appendLedgerEntry(
-        'shop_profit',
-        `أرباح ومبيعات ${lastShopName} (${lastBuyerName})`,
-        batchProfit + passiveCommercialProfit,
-        lastShopName || 'أسواق RAW CITY',
-        nowMs,
-      );
-    } else {
-      this.appendLedgerEntry(
-        'shop_profit',
-        `عوائد تجارية مستمرة — ${mainShop.nameAr}`,
-        passiveCommercialProfit,
-        mainShop.nameAr,
-        nowMs,
-      );
-    }
+    this.state.totalShopRevenue += wholesaleRev;
+    this.state.totalShopProfits += wholesaleProfit;
+    this.state.todayIncome += wholesaleProfit;
+    this.state.treasuryAvailable += wholesaleProfit;
+    this.state.commercialResources += 1;
+    this.state.lastCycleIncome = wholesaleProfit;
+
+    this.appendLedgerEntry(
+      'shop_profit',
+      `توريد تجاري بالجملة — ${mainShop.nameAr}`,
+      wholesaleProfit,
+      mainShop.nameAr,
+      nowMs,
+    );
     this.hudDirty = true;
   }
 
@@ -1077,15 +1334,28 @@ export class RawCityLifeSystem {
               : 1.65;
 
       let ambientLineAr: string | null = null;
+      const trip = this.shopTrips.get(c.id);
+      const routing = trip ? RAW_CITY_SHOP_ROUTING[trip.shopId] : null;
       if (c.status === 'fleeing') {
         ambientLineAr = c.isChild ? 'أمي! لنعد إلى البيت بسرعة!' : 'الخطر قريب، احتموا داخل المنازل!';
       } else if (c.status === 'shopping') {
-        ambientLineAr = 'أشتري مؤناً ولوازم للعائلة من السوق.';
+        if (trip?.stage === 'browsing') {
+          ambientLineAr = 'أتفحص البضائع والعروض داخل المتجر.';
+        } else if (trip?.stage === 'exiting') {
+          ambientLineAr = 'تسوقت كل ما أحتاجه، يوم مبارك!';
+        } else {
+          ambientLineAr = 'أتوجه إلى المتجر لشراء احتياجات العائلة.';
+        }
       } else if (c.status === 'playing') {
         ambientLineAr = 'ما أجمل اللعب مع الأصدقاء في RAW CITY!';
       } else if (c.status === 'returning_home') {
         ambientLineAr = 'اقترب المساء، أعود إلى عائلتي في البيت.';
       }
+
+      const passPt =
+        trip && routing && (trip.stage === 'browsing' || trip.stage === 'at_counter' || trip.stage === 'exiting')
+          ? routing.doorInside
+          : null;
 
       return {
         id: c.id,
@@ -1106,7 +1376,56 @@ export class RawCityLifeSystem {
         speed,
         appearance: { ...c.appearance },
         ambientLineAr,
+        shopVisitStage: trip?.stage ?? null,
+        doorPassX: passPt ? passPt.x : null,
+        doorPassZ: passPt ? passPt.z : null,
+        facingYawHint: trip?.stage === 'at_counter' && routing ? routing.counterYaw : null,
       };
     });
+  }
+
+  private advanceRealTimeClock(deltaSec: number): void {
+    let remaining = deltaSec;
+    // Integrate piecewise across exact [06:00..20:00] day & [20:00..24:00, 00:00..06:00] night boundaries
+    while (remaining > 1e-6) {
+      const h = this.state.cityClockHour;
+      if (h >= 6.0 && h < 20.0) {
+        const hrsToDusk = 20.0 - h;
+        const secToDusk = hrsToDusk / this.DAY_RATE_HRS_PER_SEC;
+        if (remaining < secToDusk) {
+          this.state.cityClockHour = h + remaining * this.DAY_RATE_HRS_PER_SEC;
+          remaining = 0;
+        } else {
+          this.state.cityClockHour = 20.0;
+          remaining -= secToDusk;
+        }
+      } else if (h >= 20.0) {
+        const hrsToMidnight = 24.0 - h;
+        const secToMidnight = hrsToMidnight / this.NIGHT_RATE_HRS_PER_SEC;
+        if (remaining < secToMidnight) {
+          this.state.cityClockHour = h + remaining * this.NIGHT_RATE_HRS_PER_SEC;
+          remaining = 0;
+        } else {
+          this.state.cityClockHour = 0.0;
+          this.state.cityDay += 1;
+          this.state.lastDayIncome = Math.round(this.state.todayIncome);
+          this.state.lastDayExpenses = Math.round(this.state.todayExpenses);
+          this.state.todayIncome = 0;
+          this.state.todayExpenses = 0;
+          this.hudDirty = true;
+          remaining -= secToMidnight;
+        }
+      } else {
+        const hrsToDawn = 6.0 - h;
+        const secToDawn = hrsToDawn / this.NIGHT_RATE_HRS_PER_SEC;
+        if (remaining < secToDawn) {
+          this.state.cityClockHour = h + remaining * this.NIGHT_RATE_HRS_PER_SEC;
+          remaining = 0;
+        } else {
+          this.state.cityClockHour = 6.0;
+          remaining -= secToDawn;
+        }
+      }
+    }
   }
 }
