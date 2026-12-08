@@ -1583,6 +1583,41 @@ export function getItemImageUrl(itemId: string): string {
       ctx.lineTo(62, 86);
       ctx.stroke();
       break;
+    case 'elemental-sword': {
+      drawBackdrop(ctx, '#08263b');
+      ctx.save();
+      ctx.translate(80, 80);
+      ctx.rotate(-Math.PI / 5);
+      const bGrad = ctx.createLinearGradient(-8, -60, 8, 18);
+      bGrad.addColorStop(0, '#67e8f9');
+      bGrad.addColorStop(0.5, '#0ea5e9');
+      bGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -64);
+      ctx.lineTo(13, -18);
+      ctx.lineTo(10, 16);
+      ctx.lineTo(-10, 16);
+      ctx.lineTo(-13, -18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-2.5, -52, 5, 64);
+      ctx.fillStyle = '#d4a348';
+      ctx.fillRect(-16, 16, 32, 6);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4, 22, 8, 28);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-16, -40);
+      ctx.lineTo(10, -20);
+      ctx.lineTo(-12, -2);
+      ctx.lineTo(14, 10);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
     case 'sasuke-developed-sword': {
       drawBackdrop(ctx, '#2d1245');
       ctx.save();
@@ -1782,6 +1817,89 @@ export function getItemImageUrl(itemId: string): string {
       ctx.moveTo(52, 54);
       ctx.quadraticCurveTo(80, 76, 106, 102);
       ctx.stroke();
+      break;
+    }
+    case 'coins-boost-2x-10m': {
+      drawBackdrop(ctx, '#332108');
+      const cg = ctx.createRadialGradient(80, 80, 6, 80, 80, 50);
+      cg.addColorStop(0, '#fef08a');
+      cg.addColorStop(0.55, '#eab308');
+      cg.addColorStop(1, '#713f12');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(80, 80, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.fillStyle = '#422006';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('×2', 80, 72);
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('COINS · 10m', 80, 102);
+      break;
+    }
+    case 'xp-boost-2x-10m': {
+      drawBackdrop(ctx, '#200c36');
+      const xg = ctx.createRadialGradient(80, 80, 6, 80, 80, 50);
+      xg.addColorStop(0, '#f3e8ff');
+      xg.addColorStop(0.5, '#a855f7');
+      xg.addColorStop(1, '#3b0764');
+      ctx.fillStyle = xg;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        const x = 80 + Math.cos(a) * 44;
+        const y = 80 + Math.sin(a) * 44;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('×2 XP', 80, 74);
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('10 MIN', 80, 102);
+      break;
+    }
+    case 's-rank-chest-rare': {
+      drawBackdrop(ctx, '#2b0912');
+      // Chest base
+      ctx.fillStyle = '#5c1421';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(30, 52, 100, 72, 10);
+      ctx.fill();
+      ctx.stroke();
+      // Lid seam & gold bands
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(30, 52, 100, 26);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(46, 52, 10, 72);
+      ctx.fillRect(104, 52, 10, 72);
+      ctx.fillRect(30, 76, 100, 6);
+      // Crimson S-RANK clasp
+      ctx.fillStyle = '#e11d48';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(80, 80, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('S', 80, 81);
       break;
     }
     case 'damascus-silk':

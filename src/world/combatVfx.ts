@@ -501,6 +501,8 @@ export class CombatVfxSystem {
       | 'ragna-heaven-inversion'
       | 'sasuke-amaterasu-chidori'
       | 'toji-inverted-spear'
+      | 'elemental-water-combo'
+      | 'elemental-lightning-thunder'
       | null,
   ): void {
     const slot = this.allocArc();
@@ -649,6 +651,66 @@ export class CombatVfxSystem {
         slot2.baseOpacity = 0.9;
         slot2.mesh.visible = true;
         mat2.opacity = 0.9;
+      }
+    } else if (abilityId === 'elemental-water-combo') {
+      const isFinisher = comboStep >= 4;
+      const dir = comboStep % 2 === 0 ? -1 : 1;
+      mat.color.setHex(isFinisher ? 0x0ea5e9 : 0x22d3ee);
+      slot.mesh.position.set(origin.x, origin.y + (isFinisher ? 1.32 : 1.12), origin.z);
+      slot.mesh.rotation.set(
+        isFinisher ? Math.PI * 0.14 : 0.28 * dir,
+        yaw + (comboStep === 3 ? 0.18 : -0.25 * dir),
+        isFinisher ? 0.08 : 0.34 * dir,
+      );
+      slot.mesh.scale.set(
+        isFinisher ? 2.15 : 1.56 + comboStep * 0.12,
+        isFinisher ? 2.15 : 1.56 + comboStep * 0.12,
+        isFinisher ? 2.45 : 1.82 + comboStep * 0.12,
+      );
+      slot.maxLife = isFinisher ? 0.42 : 0.3;
+      slot.spinSpeed = (isFinisher ? 13.5 : 11.2) * dir;
+      slot.expandSpeed = isFinisher ? 3.8 : 2.8;
+      slot.baseOpacity = 0.95;
+
+      const slot2 = this.arcs.find((a) => a !== slot && a.life <= 0);
+      if (slot2) {
+        const mat2 = slot2.mesh.material as THREE.MeshBasicMaterial;
+        mat2.color.setHex(0xe0f2fe);
+        slot2.mesh.position.set(origin.x, origin.y + 1.18, origin.z);
+        slot2.mesh.rotation.set(-0.22 * dir, yaw + 0.2 * dir, -0.28 * dir);
+        slot2.mesh.scale.setScalar(isFinisher ? 1.85 : 1.38);
+        slot2.maxLife = isFinisher ? 0.36 : 0.26;
+        slot2.life = slot2.maxLife;
+        slot2.spinSpeed = -12.5 * dir;
+        slot2.expandSpeed = 3.2;
+        slot2.baseOpacity = 0.88;
+        slot2.mesh.visible = true;
+        mat2.opacity = 0.88;
+      }
+    } else if (abilityId === 'elemental-lightning-thunder') {
+      mat.color.setHex(0xfde047);
+      slot.mesh.position.set(origin.x, origin.y + 1.28, origin.z);
+      slot.mesh.rotation.set(Math.PI * 0.34, yaw, 0.26);
+      slot.mesh.scale.set(2.15, 2.15, 2.45);
+      slot.maxLife = 0.44;
+      slot.spinSpeed = 16.5;
+      slot.expandSpeed = 4.5;
+      slot.baseOpacity = 0.98;
+
+      const slot2 = this.arcs.find((a) => a !== slot && a.life <= 0);
+      if (slot2) {
+        const mat2 = slot2.mesh.material as THREE.MeshBasicMaterial;
+        mat2.color.setHex(0x38bdf8);
+        slot2.mesh.position.set(origin.x, origin.y + 1.36, origin.z);
+        slot2.mesh.rotation.set(-Math.PI * 0.28, yaw + 0.45, -0.32);
+        slot2.mesh.scale.set(1.95, 1.95, 2.25);
+        slot2.maxLife = 0.4;
+        slot2.life = 0.4;
+        slot2.spinSpeed = -15.0;
+        slot2.expandSpeed = 4.2;
+        slot2.baseOpacity = 0.94;
+        slot2.mesh.visible = true;
+        mat2.opacity = 0.94;
       }
     } else if (abilityId === 'darkness-king-combo') {
       mat.color.setHex(0xff1e42);
@@ -2715,6 +2777,305 @@ export class CombatVfxSystem {
       p.mesh.scale.setScalar(1.45 + Math.random() * 0.45);
       p.mesh.visible = true;
       spawned++;
+    }
+  }
+
+  public spawnWaterComboSlash(
+    origin: THREE.Vector3,
+    yaw: number,
+    step: number,
+    scale = 1.0,
+  ): void {
+    const dir = step % 2 === 0 ? -1 : 1;
+    const isFinisher = step >= 4;
+    const arc1 = this.allocArc();
+    const m1 = arc1.mesh.material as THREE.MeshBasicMaterial;
+    m1.color.setHex(isFinisher ? 0x0284c7 : 0x38bdf8);
+    arc1.mesh.position.set(origin.x, origin.y + (1.2 + (step - 1) * 0.22) * scale, origin.z);
+    arc1.mesh.rotation.set(
+      isFinisher ? Math.PI * 0.14 : 0.24 * dir,
+      yaw + (step === 3 ? 0.18 : -0.22 * dir),
+      0.32 * dir,
+    );
+    arc1.mesh.scale.set(
+      (1.65 + step * 0.2) * scale,
+      (1.65 + step * 0.2) * scale,
+      (1.95 + step * 0.22) * scale,
+    );
+    arc1.maxLife = isFinisher ? 0.48 : 0.34;
+    arc1.life = arc1.maxLife;
+    arc1.spinSpeed = (isFinisher ? 13.0 : 10.5) * dir;
+    arc1.expandSpeed = (isFinisher ? 4.4 : 3.1) * scale;
+    arc1.baseOpacity = 0.96;
+    m1.opacity = 0.96;
+    arc1.mesh.visible = true;
+
+    const arc2 = this.arcs.find((a) => a !== arc1 && a.life <= 0);
+    if (arc2) {
+      const m2 = arc2.mesh.material as THREE.MeshBasicMaterial;
+      m2.color.setHex(0xe0f2fe);
+      arc2.mesh.position.set(origin.x, origin.y + (1.1 + step * 0.15) * scale, origin.z);
+      arc2.mesh.rotation.set(-0.2 * dir, yaw + 0.18 * dir, -0.25 * dir);
+      arc2.mesh.scale.setScalar((1.42 + step * 0.16) * scale);
+      arc2.maxLife = isFinisher ? 0.42 : 0.28;
+      arc2.life = arc2.maxLife;
+      arc2.spinSpeed = -12.0 * dir;
+      arc2.expandSpeed = 3.4 * scale;
+      arc2.baseOpacity = 0.88;
+      m2.opacity = 0.88;
+      arc2.mesh.visible = true;
+    }
+
+    // Surging aqua wave droplets
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    let spawned = 0;
+    const targetCount = Math.max(4, Math.round((isFinisher ? 18 : 11) * this.particleScale));
+    for (let i = 0; i < this.sparks.length && spawned < targetCount; i++) {
+      const p = this.sparks[i];
+      if (p.active) continue;
+      p.active = true;
+      p.maxLife = 0.38 + Math.random() * 0.22;
+      p.life = p.maxLife;
+      const spread = (Math.random() - 0.5) * 2.1 * scale;
+      p.mesh.position.set(
+        origin.x + fwdX * 0.7 * scale + Math.cos(yaw) * spread,
+        origin.y + (0.7 + Math.random() * 1.4) * scale,
+        origin.z + fwdZ * 0.7 * scale - Math.sin(yaw) * spread,
+      );
+      const spd = (4.2 + Math.random() * 4.5) * Math.min(1.6, scale);
+      p.vel.set(
+        fwdX * spd + (Math.random() - 0.5) * 2.6,
+        2.2 + Math.random() * 3.8,
+        fwdZ * spd + (Math.random() - 0.5) * 2.6,
+      );
+      const sm = p.mesh.material as THREE.MeshBasicMaterial;
+      sm.color.setHex(spawned % 3 === 0 ? 0xe0f2fe : spawned % 3 === 1 ? 0x22d3ee : 0x0284c7);
+      sm.opacity = 0.96;
+      p.mesh.scale.setScalar((1.3 + Math.random() * 0.45) * Math.min(1.5, scale));
+      p.mesh.visible = true;
+      spawned++;
+    }
+  }
+
+  public spawnWaterTidalBurst(pos: THREE.Vector3, radius = 4.6): void {
+    const waveColors = [0x0284c7, 0x22d3ee, 0xe0f2fe];
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(waveColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.16 + k * 0.24, pos.z);
+      ring.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      ring.mesh.scale.setScalar(1.0 + k * 0.55);
+      ring.maxLife = 0.54 + k * 0.08;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = Math.max(7.5, radius * 2.6 - k * 2.4);
+      ring.baseOpacity = 0.94 - k * 0.1;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+
+    let spawned = 0;
+    const dropTarget = Math.max(8, Math.round(24 * this.particleScale));
+    for (let i = 0; i < this.sparks.length && spawned < dropTarget; i++) {
+      const p = this.sparks[i];
+      if (p.active) continue;
+      p.active = true;
+      p.maxLife = 0.46 + Math.random() * 0.28;
+      p.life = p.maxLife;
+      const ang = (spawned / dropTarget) * Math.PI * 2 + Math.random() * 0.3;
+      const rad = 0.35 + Math.random() * 1.1;
+      p.mesh.position.set(
+        pos.x + Math.cos(ang) * rad,
+        pos.y + 0.3 + Math.random() * 0.85,
+        pos.z + Math.sin(ang) * rad,
+      );
+      const out = 3.2 + Math.random() * (radius * 0.95);
+      p.vel.set(Math.cos(ang) * out, 3.8 + Math.random() * 4.4, Math.sin(ang) * out);
+      const sm = p.mesh.material as THREE.MeshBasicMaterial;
+      sm.color.setHex(waveColors[spawned % 3]);
+      sm.opacity = 0.98;
+      p.mesh.scale.setScalar(1.55 + Math.random() * 0.5);
+      p.mesh.visible = true;
+      spawned++;
+    }
+  }
+
+  public spawnLightningThunderCombo(
+    targetPos: THREE.Vector3,
+    strikeNum = 1,
+    radius = 4.6,
+  ): void {
+    const boltCount = Math.min(3, this.bolts.length);
+    for (let b = 0; b < boltCount; b++) {
+      const bolt = this.bolts[(strikeNum * 2 + b) % this.bolts.length];
+      bolt.maxLife = 0.38 + b * 0.05;
+      bolt.life = bolt.maxLife;
+      bolt.mat.color.setHex(b === 0 ? 0xfef08a : b === 1 ? 0x38bdf8 : 0xffffff);
+      bolt.mat.opacity = 0.98;
+
+      const ang = (b / Math.max(1, boltCount)) * Math.PI * 2 + strikeNum * 0.9;
+      const startSpread = 0.4 + Math.random() * 0.9;
+      let prevX = targetPos.x + Math.cos(ang) * startSpread;
+      let prevY = targetPos.y + 11.5 + b * 1.4;
+      let prevZ = targetPos.z + Math.sin(ang) * startSpread;
+      const endX = targetPos.x + Math.cos(ang + 0.4) * (b === 0 ? 0.15 : radius * 0.42);
+      const endY = targetPos.y + 0.15;
+      const endZ = targetPos.z + Math.sin(ang + 0.4) * (b === 0 ? 0.15 : radius * 0.42);
+
+      const segCount = bolt.segments.length;
+      for (let s = 0; s < segCount; s++) {
+        const tNext = (s + 1) / segCount;
+        const isLast = s === segCount - 1;
+        const nextX = isLast
+          ? endX
+          : THREE.MathUtils.lerp(prevX, endX, 0.42) + (Math.random() - 0.5) * 1.15;
+        const nextY = THREE.MathUtils.lerp(prevY, endY, tNext) + (isLast ? 0 : (Math.random() - 0.5) * 0.55);
+        const nextZ = isLast
+          ? endZ
+          : THREE.MathUtils.lerp(prevZ, endZ, 0.42) + (Math.random() - 0.5) * 1.15;
+
+        _p0.set(prevX, prevY, prevZ);
+        _p1.set(nextX, nextY, nextZ);
+        _segMid.addVectors(_p0, _p1).multiplyScalar(0.5);
+        _segDir.subVectors(_p1, _p0);
+        const len = Math.max(0.05, _segDir.length());
+        _segDir.multiplyScalar(1 / len);
+
+        const segMesh = bolt.segments[s];
+        segMesh.position.copy(_segMid);
+        segMesh.quaternion.setFromUnitVectors(_upVec, _segDir);
+        const thickness = b === 0 ? 1.7 : 1.15;
+        segMesh.scale.set(thickness, len * 1.06, thickness);
+        segMesh.visible = true;
+
+        prevX = nextX;
+        prevY = nextY;
+        prevZ = nextZ;
+      }
+    }
+
+    // Twin golden-thunder & cyan-plasma shockwaves
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(k === 0 ? 0xfde047 : k === 1 ? 0x38bdf8 : 0xf8fafc);
+      ring.mesh.position.set(targetPos.x, targetPos.y + 0.16 + k * 0.25, targetPos.z);
+      ring.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      ring.mesh.scale.setScalar(0.85 + k * 0.45);
+      ring.maxLife = 0.46 + k * 0.06;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = Math.max(8.5, radius * 2.8 - k * 2.2);
+      ring.baseOpacity = 0.96 - k * 0.12;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+
+    // High-voltage electric sparks
+    let spawned = 0;
+    const sparkCount = Math.max(8, Math.round(22 * this.particleScale));
+    for (let i = 0; i < this.sparks.length && spawned < sparkCount; i++) {
+      const p = this.sparks[i];
+      if (p.active) continue;
+      p.active = true;
+      p.maxLife = 0.36 + Math.random() * 0.26;
+      p.life = p.maxLife;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 0.2 + Math.random() * (radius * 0.45);
+      p.mesh.position.set(
+        targetPos.x + Math.cos(ang) * rad,
+        targetPos.y + 0.35 + Math.random() * 2.4,
+        targetPos.z + Math.sin(ang) * rad,
+      );
+      const out = 4.2 + Math.random() * 5.8;
+      p.vel.set(Math.cos(ang) * out, 3.2 + Math.random() * 4.8, Math.sin(ang) * out);
+      const sm = p.mesh.material as THREE.MeshBasicMaterial;
+      sm.color.setHex(spawned % 3 === 0 ? 0xfef08a : spawned % 3 === 1 ? 0x38bdf8 : 0xffffff);
+      sm.opacity = 1;
+      p.mesh.scale.setScalar(1.6 + Math.random() * 0.5);
+      p.mesh.visible = true;
+      spawned++;
+    }
+  }
+
+  public spawnAirVortex(pos: THREE.Vector3, radius = 4.4): void {
+    const airColors = [0xa7f3d0, 0x6ee7b7, 0xf1f5f9];
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(airColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.4 + k * 0.85, pos.z);
+      ring.mesh.rotation.set(-Math.PI / 2 + (k - 1) * 0.14, k * 0.5, 0);
+      ring.mesh.scale.setScalar(0.95 + k * 0.5);
+      ring.maxLife = 0.52;
+      ring.life = 0.52;
+      ring.expandSpeed = Math.max(7.2, radius * 2.4);
+      ring.baseOpacity = 0.88 - k * 0.12;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+
+    for (let sIdx = 0; sIdx < 6; sIdx++) {
+      const s = this.airStreaks.find((item) => !item.active);
+      if (!s) break;
+      s.active = true;
+      s.maxLife = 0.42;
+      s.life = 0.42;
+      s.baseOpacity = 0.58;
+      const ang = (sIdx / 6) * Math.PI * 2;
+      s.mesh.position.set(
+        pos.x + Math.cos(ang) * 1.1,
+        pos.y + 0.8 + (sIdx % 3) * 0.7,
+        pos.z + Math.sin(ang) * 1.1,
+      );
+      s.mesh.rotation.set(0, -ang + Math.PI * 0.5, 0.18);
+      s.mesh.scale.set(1.4, 1.4, 2.2);
+      s.vel.set(-Math.sin(ang) * 7.5 + Math.cos(ang) * 3.5, 1.8, Math.cos(ang) * 7.5 + Math.sin(ang) * 3.5);
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = s.baseOpacity;
+      s.mesh.visible = true;
+    }
+  }
+
+  public spawnEarthQuakeSlam(pos: THREE.Vector3, radius = 4.8): void {
+    const earthColors = [0xd97706, 0xf59e0b, 0x78350f];
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(earthColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.14 + k * 0.18, pos.z);
+      ring.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      ring.mesh.scale.setScalar(1.0 + k * 0.45);
+      ring.maxLife = 0.58 + k * 0.08;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = Math.max(7.6, radius * 2.5 - k * 2.0);
+      ring.baseOpacity = 0.92 - k * 0.12;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+
+    let spawnedChunks = 0;
+    const maxChunks = Math.max(4, Math.round(10 * this.particleScale));
+    for (let i = 0; i < this.debrisChunks.length && spawnedChunks < maxChunks; i++) {
+      const c = this.debrisChunks[i];
+      if (c.active) continue;
+      c.active = true;
+      c.maxLife = 1.15 + Math.random() * 0.45;
+      c.life = c.maxLife;
+      c.floorY = pos.y + 0.1;
+      const ang = (spawnedChunks / maxChunks) * Math.PI * 2 + Math.random() * 0.35;
+      const rad = 0.6 + Math.random() * 1.4;
+      c.mesh.position.set(pos.x + Math.cos(ang) * rad, pos.y + 0.28, pos.z + Math.sin(ang) * rad);
+      const outSpd = 2.8 + Math.random() * (radius * 0.9);
+      c.vel.set(Math.cos(ang) * outSpd, 4.4 + Math.random() * 3.6, Math.sin(ang) * outSpd);
+      c.rotVel.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
+      const s = 0.52 + Math.random() * 0.52;
+      c.baseScaleX = s;
+      c.baseScaleY = s * 0.78;
+      c.baseScaleZ = s;
+      c.mesh.scale.set(c.baseScaleX, c.baseScaleY, c.baseScaleZ);
+      (c.mesh.material as THREE.MeshStandardMaterial).opacity = 1;
+      c.mesh.visible = true;
+      spawnedChunks++;
     }
   }
 

@@ -161,7 +161,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   );
   const bossActive =
     hud.boss &&
-    ((hud.boss.bossId === 'sasuke-boss' && hud.boss.status === 'dormant') ||
+    (((hud.boss.bossId === 'sasuke-boss' || hud.boss.bossId === 'elemental-monster') &&
+      hud.boss.status === 'dormant') ||
       hud.boss.status === 'awakening' ||
       hud.boss.status === 'fighting' ||
       hud.boss.status === 'transforming' ||
@@ -1167,11 +1168,18 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {bossActive && hud.boss && !invasionActive && (() => {
               const isDarknessBoss = hud.boss.bossId === 'darkness-king';
               const isSasukeBoss = hud.boss.bossId === 'sasuke-boss';
+              const isElementalBoss = hud.boss.bossId === 'elemental-monster';
               const isAstralBoss = hud.boss.bossId === 'astral-titan';
               const isRagnaBoss = hud.boss.bossId === 'ragna-boss';
               return (
                 <div
-                  data-testid={isRagnaBoss ? 'ragna-boss-health-bar' : undefined}
+                  data-testid={
+                    isRagnaBoss
+                      ? 'ragna-boss-health-bar'
+                      : isElementalBoss
+                        ? 'elemental-boss-health-bar'
+                        : undefined
+                  }
                   className={`${isRagnaBoss ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
                 >
                   <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
@@ -1181,11 +1189,13 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                           ? 'text-[#ffe4e6]'
                           : isAstralBoss
                             ? 'text-[#f5d0fe]'
-                            : 'text-[#f5f0e8]'
+                            : isElementalBoss
+                              ? 'text-[#cffafe]'
+                              : 'text-[#f5f0e8]'
                       }`}
                     >
                       {hud.boss.nameAr}
-                      {(isDarknessBoss || isSasukeBoss || isAstralBoss || isRagnaBoss) &&
+                      {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isRagnaBoss) &&
                       hud.boss.phaseLabelAr
                         ? ` · ${hud.boss.phaseLabelAr}`
                         : ''}
@@ -1227,23 +1237,29 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                               : hud.boss.phase === 2
                                 ? 'bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]'
                                 : 'bg-gradient-to-l from-[#a855f7] to-[#6d28d9]'
-                            : isSasukeBoss
+                            : isElementalBoss
                               ? hud.boss.phase === 3
-                                ? 'bg-gradient-to-l from-[#dc2626] via-[#991b1b] to-[#38bdf8]'
+                                ? 'bg-gradient-to-l from-[#facc15] via-[#22d3ee] to-[#0ea5e9]'
                                 : hud.boss.phase === 2
-                                  ? 'bg-gradient-to-l from-[#e11d48] to-[#38bdf8]'
-                                  : 'bg-[#dc2626]'
-                              : isDarknessBoss
+                                  ? 'bg-gradient-to-l from-[#22d3ee] via-[#0ea5e9] to-[#facc15]'
+                                  : 'bg-gradient-to-l from-[#38bdf8] to-[#0284c7]'
+                              : isSasukeBoss
                                 ? hud.boss.phase === 3
-                                  ? 'bg-gradient-to-l from-[#f43f5e] to-[#c026d3]'
+                                  ? 'bg-gradient-to-l from-[#dc2626] via-[#991b1b] to-[#38bdf8]'
                                   : hud.boss.phase === 2
-                                    ? 'bg-[#a855f7]'
+                                    ? 'bg-gradient-to-l from-[#e11d48] to-[#38bdf8]'
                                     : 'bg-[#dc2626]'
-                                : hud.boss.isEnraged
-                                  ? 'bg-[#7dd3fc]'
-                                  : hud.boss.phase === 2
-                                    ? 'bg-[#38bdf8]'
-                                    : 'bg-[#e85342]'
+                                : isDarknessBoss
+                                  ? hud.boss.phase === 3
+                                    ? 'bg-gradient-to-l from-[#f43f5e] to-[#c026d3]'
+                                    : hud.boss.phase === 2
+                                      ? 'bg-[#a855f7]'
+                                      : 'bg-[#dc2626]'
+                                  : hud.boss.isEnraged
+                                    ? 'bg-[#7dd3fc]'
+                                    : hud.boss.phase === 2
+                                      ? 'bg-[#38bdf8]'
+                                      : 'bg-[#e85342]'
                       }`}
                       style={{ width: `${bossHpPct}%` }}
                     />
@@ -1259,6 +1275,11 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                         <div className="absolute top-0 bottom-0 right-1/2 w-[1.5px] bg-[#f0abfc]/90 pointer-events-none" />
                         {/* 1,000,000 HP Final Phase Threshold (10%) */}
                         <div className="absolute top-0 bottom-0 right-[10%] w-[1.5px] bg-[#fda4af]/95 pointer-events-none" />
+                      </>
+                    ) : isElementalBoss ? (
+                      <>
+                        <div className="absolute top-0 bottom-0 left-[70%] w-[1px] bg-[#67e8f9]/75 pointer-events-none" />
+                        <div className="absolute top-0 bottom-0 left-[35%] w-[1px] bg-[#facc15]/85 pointer-events-none" />
                       </>
                     ) : isSasukeBoss ? (
                       <>
@@ -1282,29 +1303,33 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       وحوش الظلام المستدعاة: {hud.boss.minionsAlive}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isAstralBoss || isRagnaBoss) && hud.boss.warningAr && (
+                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isRagnaBoss) && hud.boss.warningAr && (
                     <span
                       className={`px-2.5 py-0.5 rounded text-[10px] font-extrabold border ${
                         isRagnaBoss
                           ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]'
                           : isAstralBoss
                             ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
-                            : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
+                            : isElementalBoss
+                              ? 'bg-[#082230]/92 border-[#22d3ee]/75 text-[#cffafe] shadow-[0_0_12px_rgba(34,211,238,0.35)]'
+                              : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
                       }`}
                     >
                       {hud.boss.warningAr}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isAstralBoss || isRagnaBoss) && hud.boss.phaseBannerAr && (
+                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isRagnaBoss) && hud.boss.phaseBannerAr && (
                     <span
                       className={`px-3 py-0.5 rounded text-[11px] font-extrabold border ${
                         isRagnaBoss
                           ? 'bg-[#29050e]/95 border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_16px_rgba(225,29,72,0.5)]'
                           : isAstralBoss
                             ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
-                            : isSasukeBoss
-                              ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
-                              : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
+                            : isElementalBoss
+                              ? 'bg-[#082032]/92 border-[#38bdf8]/75 text-[#e0f2fe] shadow-[0_0_14px_rgba(56,189,248,0.4)]'
+                              : isSasukeBoss
+                                ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
+                                : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
                       }`}
                     >
                       {hud.boss.phaseBannerAr}

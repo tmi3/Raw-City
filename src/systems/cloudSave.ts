@@ -373,6 +373,7 @@ function boundRandomGates(
   rawCityLife?: RawCityLifeSaveState,
   militaryBase?: MilitaryBaseSaveState,
   tojiInvasion?: TojiInvasionSaveState,
+  playerBoosts?: { coinsBoost2xRemainingSec: number; xpBoost2xRemainingSec: number },
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -390,6 +391,12 @@ function boundRandomGates(
   out.__rawCityLife = boundRawCityLife(rawCityLife);
   out.__militaryBase = boundMilitaryBase(militaryBase);
   out.__tojiInvasion = boundTojiInvasion(tojiInvasion);
+  if (playerBoosts) {
+    out.__playerBoosts = {
+      coinsBoost2xRemainingSec: toSafeInt(playerBoosts.coinsBoost2xRemainingSec, 0, 0, 86400),
+      xpBoost2xRemainingSec: toSafeInt(playerBoosts.xpBoost2xRemainingSec, 0, 0, 86400),
+    };
+  }
   return out;
 }
 
@@ -430,6 +437,8 @@ const ASTRAL_KEY_SAVED_HP = 'astral-titan-saved-hp';
 const LEGACY_ASTRAL_KEY_CLEARS = '__astral-titan-clear-count';
 const LEGACY_ASTRAL_KEY_SAVED_HP = '__astral-titan-saved-hp';
 const RAGNA_KEY_CLEARS = 'ragna-clear-count';
+const ELEMENTAL_KEY_CLEARS = 'elemental-clear-count';
+const MUZAN_KEY_CLEARS = 'muzan-clear-count';
 
 const HOUSE_TOKEN_PREFIX = 'house:';
 const HOUSE_OWNED_MEDIUM = 'house:owned:medium-house';
@@ -557,11 +566,15 @@ export function buildMutableCloudSavePayload(
             k !== ASTRAL_KEY_SAVED_HP &&
             k !== LEGACY_ASTRAL_KEY_CLEARS &&
             k !== LEGACY_ASTRAL_KEY_SAVED_HP &&
-            k !== RAGNA_KEY_CLEARS,
+            k !== RAGNA_KEY_CLEARS &&
+            k !== ELEMENTAL_KEY_CLEARS &&
+            k !== MUZAN_KEY_CLEARS,
         ),
       ),
       [ASTRAL_KEY_CLEARS]: toSafeInt(normalized.astralTitanClearCount, 0, 0, 100000),
       [RAGNA_KEY_CLEARS]: toSafeInt(normalized.ragnaClearCount, 0, 0, 100000),
+      [ELEMENTAL_KEY_CLEARS]: toSafeInt(normalized.elementalClearCount, 0, 0, 100000),
+      [MUZAN_KEY_CLEARS]: toSafeInt(normalized.muzanGuardClearCount, 0, 0, 100000),
       [ASTRAL_KEY_SAVED_HP]: toSafeInt(
         normalized.astralTitanDefeated ? 0 : (normalized.astralTitanSavedHp ?? 10_000_000),
         10_000_000,
@@ -597,6 +610,10 @@ export function buildMutableCloudSavePayload(
       normalized.rawCityLife,
       normalized.militaryBase,
       normalized.tojiInvasion,
+      {
+        coinsBoost2xRemainingSec: normalized.coinsBoost2xRemainingSec ?? 0,
+        xpBoost2xRemainingSec: normalized.xpBoost2xRemainingSec ?? 0,
+      },
     ),
   };
 }
@@ -654,6 +671,12 @@ export function computeSaveContentFingerprint(save: SaveData): string {
     ti.savedHp = Math.floor((Number(ti.savedHp) || 0) / 1000) * 1000;
     ti.pos = { x: 0, y: 0, z: 0 };
     rg.__tojiInvasion = ti;
+  }
+  if (rg.__playerBoosts && typeof rg.__playerBoosts === 'object') {
+    const pb = { ...(rg.__playerBoosts as Record<string, unknown>) };
+    pb.coinsBoost2xRemainingSec = Math.ceil((Number(pb.coinsBoost2xRemainingSec) || 0) / 60);
+    pb.xpBoost2xRemainingSec = Math.ceil((Number(pb.xpBoost2xRemainingSec) || 0) / 60);
+    rg.__playerBoosts = pb;
   }
   const stable = {
     ...payload,
@@ -752,6 +775,32 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
           ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[RAGNA_KEY_CLEARS] ?? 0)
           : (rawDoc.ragnaClearCount as number | undefined)
         : (rawDoc.ragnaClearCount as number | undefined),
+    elementalClearCount:
+      rawDoc.bossExtractionAttempts && typeof rawDoc.bossExtractionAttempts === 'object'
+        ? typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[ELEMENTAL_KEY_CLEARS] === 'number'
+          ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[ELEMENTAL_KEY_CLEARS] ?? 0)
+          : (rawDoc.elementalClearCount as number | undefined)
+        : (rawDoc.elementalClearCount as number | undefined),
+    muzanGuardClearCount:
+      rawDoc.bossExtractionAttempts && typeof rawDoc.bossExtractionAttempts === 'object'
+        ? typeof (rawDoc.bossExtractionAttempts as Record<string, unknown>)[MUZAN_KEY_CLEARS] === 'number'
+          ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[MUZAN_KEY_CLEARS] ?? 0)
+          : (rawDoc.muzanGuardClearCount as number | undefined)
+        : (rawDoc.muzanGuardClearCount as number | undefined),
+    coinsBoost2xRemainingSec: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      const pb = rg?.__playerBoosts as Record<string, unknown> | undefined;
+      return typeof pb?.coinsBoost2xRemainingSec === 'number'
+        ? pb.coinsBoost2xRemainingSec
+        : (rawDoc.coinsBoost2xRemainingSec as number | undefined);
+    })(),
+    xpBoost2xRemainingSec: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      const pb = rg?.__playerBoosts as Record<string, unknown> | undefined;
+      return typeof pb?.xpBoost2xRemainingSec === 'number'
+        ? pb.xpBoost2xRemainingSec
+        : (rawDoc.xpBoost2xRemainingSec as number | undefined);
+    })(),
     astralTitanDefeated:
       Boolean(rawDoc.astralTitanDefeated) ||
       (Array.isArray(rawDoc.claimedBossShardRewardIds) &&
@@ -842,7 +891,9 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
                 k !== ASTRAL_KEY_SAVED_HP &&
                 k !== LEGACY_ASTRAL_KEY_CLEARS &&
                 k !== LEGACY_ASTRAL_KEY_SAVED_HP &&
-                k !== RAGNA_KEY_CLEARS,
+                k !== RAGNA_KEY_CLEARS &&
+                k !== ELEMENTAL_KEY_CLEARS &&
+                k !== MUZAN_KEY_CLEARS,
             ),
           )
         : undefined,
@@ -857,6 +908,7 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__rawCityLife;
       delete clone.__militaryBase;
       delete clone.__tojiInvasion;
+      delete clone.__playerBoosts;
       return clone as unknown as RandomGateSaveState;
     })(),
     cityConquest: (() => {

@@ -57,7 +57,8 @@ export interface SwordAbilitySpec {
     | 'dimension-cutter-rift'
     | 'sasuke-amaterasu-chidori'
     | 'ragna-heaven-inversion'
-    | 'toji-inverted-spear';
+    | 'toji-inverted-spear'
+    | 'elemental-lightning-thunder';
   nameAr: string;
   descriptionAr: string;
   cooldownSec: number;
@@ -531,6 +532,10 @@ export interface SaveData {
   darknessKingIntroSeen?: boolean;
   sasukeClearCount?: number;
   ragnaClearCount?: number;
+  elementalClearCount?: number;
+  muzanGuardClearCount?: number;
+  coinsBoost2xRemainingSec?: number;
+  xpBoost2xRemainingSec?: number;
   astralTitanDefeated?: boolean;
   astralTitanClearCount?: number;
   astralTitanRewardClaimed?: boolean;
@@ -1624,10 +1629,11 @@ export type BossPhase = 1 | 2 | 3;
 export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
 
 export interface BossHudSnapshot {
-  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss';
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard';
   status: BossStatus;
   nameEn: string;
   nameAr: string;
+  rankBadge?: string;
   hp: number;
   maxHp: number;
   phase: BossPhase;
@@ -1706,7 +1712,7 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard';
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
@@ -1741,6 +1747,8 @@ export interface HudSnapshot {
   coins: number;
   devCoinsClaimed?: boolean;
   shadowShards: number;
+  coinsBoost2xRemainingSec?: number;
+  xpBoost2xRemainingSec?: number;
   xp: number;
   level: number;
   xpToNextLevel: number;

@@ -232,10 +232,11 @@ export function buildSyrianCity(
   addPavedRoad(38, 25, 34, 5.8, 0.018, 'ns');
   addPavedRoad(81, 25, 22, 6.8, 0.018, 'ns');
 
-  // Zone 4 — North Bosses Boulevard (z = -28, x = -64..55) & Arena Spurs (Ragna -24,-56 & Sasuke 41,-64)
+  // Zone 4 — North Bosses Boulevard (z = -28, x = -64..55) & Arena Spurs (Ragna -24,-56, Sasuke 41,-64, Elemental -16.5,-68.5)
   addPavedRoad(-4.5, -28, 119, 8.2, 0.018, 'ns');
   addPavedRoad(-24, -42, 6.4, 24, 0.018, 'ew');
   addPavedRoad(41, -43, 6.4, 28, 0.018, 'ew');
+  addWalkableSlab(-6.8, -66.8, 6.2, 3.2, 0.04, materials.travertine);
 
   // Old Damascus Southern Residential Collector Street (z = 42.0, x = -72..48)
   addPavedRoad(-12, 42.0, 120, 5.0, 0.016, 'ns');

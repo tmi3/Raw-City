@@ -155,9 +155,11 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
   const isAstral = rewards.bossId === 'astral-titan';
   const isRagna = rewards.bossId === 'ragna-boss';
   const isToji = rewards.bossId === 'toji-boss';
+  const isElemental = rewards.bossId === 'elemental-monster';
+  const isMuzanGuard = rewards.bossId === 'muzan-guard';
   const isDarkness =
-    !isAstral && !isRagna && !isToji && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
-  const isSasuke = rewards.bossId === 'sasuke-boss' || (!isRagna && !isToji && rewards.accentTheme === 'crimson');
+    !isAstral && !isRagna && !isToji && !isElemental && !isMuzanGuard && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
+  const isSasuke = rewards.bossId === 'sasuke-boss' || isMuzanGuard || (!isRagna && !isToji && !isElemental && rewards.accentTheme === 'crimson');
 
   return (
     <div
@@ -239,11 +241,15 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                     ? 'أول انتصار أسطوري!'
                     : isRagna
                       ? 'انتصار في عرين راغنا السري · عرض غنائم ثلاثي الأبعاد'
-                      : isAstral
-                        ? 'انتصار في البُعد النجمي'
-                        : isSasuke
-                          ? 'انتصار في ساحة ساسكي'
-                          : 'انتصار متكرر في الدهليز'}
+                      : isElemental
+                        ? 'انتصار في ساحة وحش العناصر الأربعة · ELEMENTAL MONSTER'
+                        : isMuzanGuard
+                          ? 'انتصار على حارس النفق · رتبة S-RANK'
+                          : isAstral
+                            ? 'انتصار في البُعد النجمي'
+                            : isSasuke
+                              ? 'انتصار في ساحة ساسكي'
+                              : 'انتصار متكرر في الدهليز'}
               </span>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#f5f0e8]">
                 {rewards.titleAr
@@ -252,11 +258,15 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                     ? 'هزيمة TOJI — إيقاف الغزو الأسطوري!'
                     : isRagna
                       ? 'هزيمة الزعيم راغنا · RAGNA'
-                      : isAstral
-                        ? 'هزيمة العملاق النجمي · ASTRAL TITAN'
-                        : isDarkness
-                          ? 'هزيمة ملك الظلام · THE DARKNESS KING'
-                          : 'هزيمة العملاق المؤسس والعملاق المهاجم · THE FOUNDING TITAN'}
+                      : isElemental
+                        ? 'هزيمة وحش العناصر الأربعة · ELEMENTAL MONSTER'
+                        : isMuzanGuard
+                          ? 'هزيمة حارس النفق S-RANK · موزان'
+                          : isAstral
+                            ? 'هزيمة العملاق النجمي · ASTRAL TITAN'
+                            : isDarkness
+                              ? 'هزيمة ملك الظلام · THE DARKNESS KING'
+                              : 'هزيمة العملاق المؤسس والعملاق المهاجم · THE FOUNDING TITAN'}
               </h2>
             </div>
           </div>
@@ -358,11 +368,13 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                   ? 'المكافآت المضمونة 100% (مرة واحدة فقط — تم الحفظ الدائم)'
                   : isRagna
                     ? 'غنائم عرين راغنا السري ثلاثية الأبعاد (تُضاف تلقائياً دون تكرار · مجانية وقابلة للتطوير)'
-                    : isSasuke
-                      ? 'غنائم ساحة ساسكي (سيف ساسكي 10% · سيف ساسكي المطور 3% · عيون الشارينغان 15%)'
-                      : rewards.isFirstClear
-                        ? 'غنائم الانتصار الأول والمضمونة'
-                        : 'غنائم بوابة الزعيم'}
+                    : isElemental
+                      ? 'غنائم ساحة وحش العناصر (سيف العناصر الأربعة 5% · تكلفة الدمـج 800,000 د.س)'
+                      : isSasuke
+                        ? 'غنائم ساحة ساسكي (سيف ساسكي 10% · سيف ساسكي المطور 3% · عيون الشارينغان 15%)'
+                        : rewards.isFirstClear
+                          ? 'غنائم الانتصار الأول والمضمونة'
+                          : 'غنائم بوابة الزعيم'}
               </span>
               <div className="grid grid-cols-1 gap-2.5">
                 {rewards.dropEntries.map((drop, idx) => (
@@ -495,13 +507,15 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
               ? 'متابعة · إصلاح الأضرار عبر BUILD & REPAIR'
               : isRagna
                 ? 'متابعة · راغنا جاهز للمواجهة مجدداً'
-                : isAstral
-                  ? 'متابعة · استخرج الظل (مضمون 100%)'
-                  : isSasuke
-                    ? 'العودة إلى ساحة ساسكي · واصل القتال'
-                    : isDarkness
-                      ? 'متابعة · استخرج الظل أو غادر الساحة'
-                      : 'متابعة · استخدم بوابة الخروج'}
+                : isElemental
+                  ? 'العودة إلى ساحة وحش العناصر · يعاد ظهوره تلقائياً'
+                  : isAstral
+                    ? 'متابعة · استخرج الظل (مضمون 100%)'
+                    : isSasuke
+                      ? 'العودة إلى ساحة ساسكي · واصل القتال'
+                      : isDarkness
+                        ? 'متابعة · استخرج الظل أو غادر الساحة'
+                        : 'متابعة · استخدم بوابة الخروج'}
           </button>
         </div>
       </div>

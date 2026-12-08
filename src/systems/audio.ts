@@ -870,12 +870,17 @@ export class AudioEngine {
       | 'dimension-cutter-rift'
       | 'ragna-heaven-inversion'
       | 'sasuke-amaterasu-chidori'
-      | 'toji-inverted-spear',
+      | 'toji-inverted-spear'
+      | 'elemental-lightning-thunder',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
     if (kind === 'guardian-execution') {
       this.playGuardianExecutionPrep();
+      return;
+    }
+    if (kind === 'elemental-lightning-thunder') {
+      this.playElementalThunderCombo(1);
       return;
     }
     if (kind === 'dimension-cutter-rift' || kind === 'infinity-ten-slash') {
@@ -1130,6 +1135,188 @@ export class AudioEngine {
         osc.stop(t + 0.3);
       });
     }
+  }
+
+  public playWaterComboSwing(step = 1): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const isFinisher = step >= 4;
+
+    // Fluid surging hydro rush
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = isFinisher ? 0.92 : 1.15 + step * 0.08;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 2.4;
+    filter.frequency.setValueAtTime(isFinisher ? 420 : 560, now);
+    filter.frequency.exponentialRampToValueAtTime(isFinisher ? 2200 : 1650, now + 0.09);
+    filter.frequency.exponentialRampToValueAtTime(260, now + (isFinisher ? 0.36 : 0.24));
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(isFinisher ? 0.34 : 0.24, now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isFinisher ? 0.38 : 0.26));
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now, Math.random() * 1.1, 0.4);
+
+    // Bubbling aquatic chime harmonic
+    const drop = this.ctx.createOscillator();
+    const dropG = this.ctx.createGain();
+    drop.type = 'sine';
+    const baseFreq = 460 + step * 85;
+    drop.frequency.setValueAtTime(baseFreq, now);
+    drop.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.12);
+    dropG.gain.setValueAtTime(0.001, now);
+    dropG.gain.linearRampToValueAtTime(isFinisher ? 0.14 : 0.09, now + 0.02);
+    dropG.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    drop.connect(dropG);
+    dropG.connect(this.masterGain);
+    drop.start(now);
+    drop.stop(now + 0.24);
+  }
+
+  public playWaterBurst(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 0.78;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2100, now);
+    filter.frequency.exponentialRampToValueAtTime(220, now + 0.65);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(0.36, now + 0.04);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.masterGain);
+    src.start(now, 0.05, 0.7);
+
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, now);
+    sub.frequency.exponentialRampToValueAtTime(48, now + 0.36);
+    subG.gain.setValueAtTime(0.24, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    sub.connect(subG);
+    subG.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.4);
+  }
+
+  public playElementalThunderCombo(strikeNum = 1): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const pitchBoost = 1 + (strikeNum - 1) * 0.12;
+
+    // Electric plasma snap
+    const snap = this.ctx.createOscillator();
+    const snapG = this.ctx.createGain();
+    snap.type = 'sawtooth';
+    snap.frequency.setValueAtTime(2200 * pitchBoost, now);
+    snap.frequency.exponentialRampToValueAtTime(175, now + 0.18);
+    snapG.gain.setValueAtTime(0.22, now);
+    snapG.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    snap.connect(snapG);
+    snapG.connect(this.masterGain);
+    snap.start(now);
+    snap.stop(now + 0.24);
+
+    // Thunderclap boom
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 0.72;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1950, now);
+    filter.frequency.exponentialRampToValueAtTime(135, now + 0.72);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(0.4, now + 0.02);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.masterGain);
+    src.start(now, 0.08, 0.8);
+
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+    subG.gain.setValueAtTime(0.32, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+    sub.connect(subG);
+    subG.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.46);
+  }
+
+  public playAirVortex(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 1.35;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 3.2;
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.exponentialRampToValueAtTime(1950, now + 0.26);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.56);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now, 0.15, 0.62);
+  }
+
+  public playEarthQuakeSlam(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(112, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.55);
+    subG.gain.setValueAtTime(0.42, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+    sub.connect(subG);
+    subG.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.6);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 0.52;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(860, now);
+    filter.frequency.exponentialRampToValueAtTime(110, now + 0.55);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(0.35, now + 0.03);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.masterGain);
+    src.start(now, 0.12, 0.62);
   }
 
   public playWarHorn(): void {

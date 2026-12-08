@@ -201,6 +201,15 @@ export const LANDMARKS: LandmarkInfo[] = [
     radius: 11,
   },
   {
+    id: 'elemental-monster-arena',
+    name: 'ساحة وحش العناصر — ELEMENTAL MONSTER',
+    arabicName: 'ساحة وحش العناصر الأربعة',
+    districtId: 'bosses-zone',
+    description: 'ساحة مفتوحة في شمال منطقة الزعماء يقف فيها ELEMENTAL MONSTER (200,000 HP) بقوى الماء والكهرباء والهواء والأرض.',
+    position: { x: -16.5, y: 0, z: -68.5 },
+    radius: 11,
+  },
+  {
     id: 'military-base-hq',
     name: 'المنطقة العسكرية والقاعدة الحربية',
     arabicName: 'المنطقة العسكرية',

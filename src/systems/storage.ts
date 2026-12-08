@@ -473,6 +473,10 @@ export function createFreshSave(): SaveData {
     darknessKingIntroSeen: false,
     sasukeClearCount: 0,
     ragnaClearCount: 0,
+    elementalClearCount: 0,
+    muzanGuardClearCount: 0,
+    coinsBoost2xRemainingSec: 0,
+    xpBoost2xRemainingSec: 0,
     astralTitanDefeated: false,
     astralTitanClearCount: 0,
     astralTitanRewardClaimed: false,
@@ -1760,6 +1764,10 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (parsed.tojiInvasion !== undefined && typeof parsed.tojiInvasion === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
     (typeof parsed.ragnaClearCount === 'number' && parsed.ragnaClearCount > 0) ||
+    (typeof parsed.elementalClearCount === 'number' && parsed.elementalClearCount > 0) ||
+    (typeof parsed.muzanGuardClearCount === 'number' && parsed.muzanGuardClearCount > 0) ||
+    (typeof parsed.coinsBoost2xRemainingSec === 'number' && parsed.coinsBoost2xRemainingSec > 0) ||
+    (typeof parsed.xpBoost2xRemainingSec === 'number' && parsed.xpBoost2xRemainingSec > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
   );
 }
@@ -1914,6 +1922,23 @@ export function normalizeSaveData(
     ragnaClearCount:
       typeof parsed.ragnaClearCount === 'number' && Number.isFinite(parsed.ragnaClearCount)
         ? Math.max(0, Math.floor(parsed.ragnaClearCount))
+        : 0,
+    elementalClearCount:
+      typeof parsed.elementalClearCount === 'number' && Number.isFinite(parsed.elementalClearCount)
+        ? Math.max(0, Math.floor(parsed.elementalClearCount))
+        : 0,
+    muzanGuardClearCount:
+      typeof parsed.muzanGuardClearCount === 'number' && Number.isFinite(parsed.muzanGuardClearCount)
+        ? Math.max(0, Math.floor(parsed.muzanGuardClearCount))
+        : 0,
+    coinsBoost2xRemainingSec:
+      typeof parsed.coinsBoost2xRemainingSec === 'number' &&
+      Number.isFinite(parsed.coinsBoost2xRemainingSec)
+        ? Math.max(0, Math.min(86400, Math.floor(parsed.coinsBoost2xRemainingSec)))
+        : 0,
+    xpBoost2xRemainingSec:
+      typeof parsed.xpBoost2xRemainingSec === 'number' && Number.isFinite(parsed.xpBoost2xRemainingSec)
+        ? Math.max(0, Math.min(86400, Math.floor(parsed.xpBoost2xRemainingSec)))
         : 0,
     astralTitanDefeated: Boolean(parsed.astralTitanDefeated),
     astralTitanClearCount:
@@ -2105,6 +2130,10 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.darknessKingClearCount ?? 0) === 0 &&
     (save.sasukeClearCount ?? 0) === 0 &&
     (save.ragnaClearCount ?? 0) === 0 &&
+    (save.elementalClearCount ?? 0) === 0 &&
+    (save.muzanGuardClearCount ?? 0) === 0 &&
+    (save.coinsBoost2xRemainingSec ?? 0) === 0 &&
+    (save.xpBoost2xRemainingSec ?? 0) === 0 &&
     !save.astralTitanDefeated &&
     !save.astralTitanRewardClaimed &&
     !save.astralTitanShadowExtracted &&
@@ -2187,6 +2216,8 @@ export function computeSaveProgressScore(save: SaveData): number {
     (save.darknessKingClearCount ?? 0) * 1200 +
     (save.sasukeClearCount ?? 0) * 900 +
     (save.ragnaClearCount ?? 0) * 2400 +
+    (save.elementalClearCount ?? 0) * 1200 +
+    (save.muzanGuardClearCount ?? 0) * 950 +
     (save.astralTitanDefeated ? 6000 : 0) +
     (save.astralTitanShadowExtracted ? 4000 : 0) +
     (save.astralTitanPortalUnlocked ? 1200 : 0) +

@@ -20,6 +20,11 @@ export const GUARDIAN_CROWN_ID = 'guardian-crown';
 export const GUARDIAN_SLAYER_SWORD_ID = 'guardian-slayer-sword';
 export const GUARDIAN_HUNTER_HOODIE_ID = 'guardian-hunter-hoodie';
 
+// S-RANK Tunnel Guard (Muzan) Rewards: Timed Boosts (10 min) & Rare S-RANK Chest
+export const COINS_BOOST_2X_10M_ID = 'coins-boost-2x-10m';
+export const XP_BOOST_2X_10M_ID = 'xp-boost-2x-10m';
+export const S_RANK_CHEST_RARE_ID = 's-rank-chest-rare';
+
 // New Legendary Shop Gear: Brooks Sword & Pro Hoodie
 export const BROOKS_SWORD_ID = 'brooks-sword';
 export const PRO_HOODIE_ID = 'pro-hoodie';
@@ -287,6 +292,22 @@ export const TOJI_HOODIE_UPGRADE_COSTS = [
   105_000,
   160_000,
   240_000,
+] as const;
+
+// ELEMENTAL MONSTER Boss Exclusive Drop (5% drop rate, 800,000 coin merge/upgrade cost)
+export const ELEMENTAL_SWORD_ID = 'elemental-sword';
+export const ELEMENTAL_SWORD_DAMAGE_BY_LEVEL = [
+  240_000,
+  320_000,
+  415_000,
+  525_000,
+  650_000,
+] as const;
+export const ELEMENTAL_SWORD_UPGRADE_COSTS = [
+  800_000,
+  1_150_000,
+  1_600_000,
+  2_200_000,
 ] as const;
 
 export function getEffectiveSwordDamage(item: GameItem | null | undefined): number {
@@ -713,6 +734,29 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLevel,
       ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === ELEMENTAL_SWORD_ID) {
+    const maxLevel = ELEMENTAL_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...ELEMENTAL_SWORD_ITEM,
+      ...item,
+      name: ELEMENTAL_SWORD_ITEM.name,
+      nameAr: ELEMENTAL_SWORD_ITEM.nameAr,
+      description: ELEMENTAL_SWORD_ITEM.description,
+      descriptionAr: ELEMENTAL_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...ELEMENTAL_SWORD_ITEM.stats,
+        damage: ELEMENTAL_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? ELEMENTAL_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: ELEMENTAL_SWORD_ITEM.specialAbility
+        ? { ...ELEMENTAL_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      powerMultiplier: mult,
     };
   }
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
@@ -2190,6 +2234,94 @@ export const TOJI_HOODIE_ITEM: GameItem = {
   maxUpgradeLevel: 5,
 };
 
+export const ELEMENTAL_SWORD_ITEM: GameItem = {
+  id: ELEMENTAL_SWORD_ID,
+  name: 'ELEMENTAL MONSTER BLADE',
+  nameAr: 'نصل العناصر الأربعة (ELEMENTAL SWORD)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · سقوط 5% من الوحش العنصري',
+  category: 'sword',
+  description:
+    'Forged from the four primal elements (Water, Lightning, Air, Earth) of the Elemental Monster. Features chained WATER COMBO normal strikes and the devastating LIGHTNING & THUNDER COMBO special. Upgradable/mergeable starting at 800,000 coins.',
+  descriptionAr:
+    'سيف العناصر الأربعة النادر (احتمال سقوط 5% من ELEMENTAL MONSTER)؛ يجمع قوة المياه والبرق والهواء والأرض مع ضربات WATER COMBO المترابطة وقدرة LIGHTNING & THUNDER COMBO الرعدية. تكلفة الدمـج الأساسية 800,000 عملة.',
+  stats: {
+    damage: 240_000,
+    attackSpeed: 1.55,
+    speedBonusPct: 24,
+    swordDamagePct: 22,
+    weightKg: 1.4,
+  },
+  specialAbility: {
+    id: 'elemental-lightning-thunder',
+    nameAr: 'LIGHTNING & THUNDER COMBO',
+    descriptionAr: 'عاصفة برق ورعد متتابعة تُنزل 3 صواعق رعدية مدمرة متصلة مع موجات صدمة كهربائية.',
+    cooldownSec: 7.0,
+    damageMultiplier: 2.95,
+  },
+  sellPrice: 400_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 4,
+};
+
+export const COINS_BOOST_2X_10M_ITEM: GameItem = {
+  id: COINS_BOOST_2X_10M_ID,
+  name: '×2 Coins Boost (10 min)',
+  nameAr: 'تعزيز ×2 العملات (10 دقائق)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · تعزيز مؤقت',
+  category: 'other',
+  description:
+    'Doubles all earned Coins from battles, bosses, missions, and chests for 10 minutes upon activation.',
+  descriptionAr:
+    'يُضاعف جميع العملات المكتسبة (×2 Coins) من المعارك والزعماء والمهام والصناديق لمدة 10 دقائق كاملة فور تفعيله من الحقيبة.',
+  stats: {
+    weightKg: 0.1,
+  },
+  specialAbility: null,
+  sellPrice: 600,
+  quantity: 1,
+};
+
+export const XP_BOOST_2X_10M_ITEM: GameItem = {
+  id: XP_BOOST_2X_10M_ID,
+  name: '×2 XP Boost (10 min)',
+  nameAr: 'تعزيز ×2 الخبرة XP (10 دقائق)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · تعزيز مؤقت',
+  category: 'other',
+  description:
+    'Doubles all earned XP from battles, bosses, and missions for 10 minutes upon activation.',
+  descriptionAr:
+    'يُضاعف جميع نقاط الخبرة المكتسبة (×2 XP) لمدة 10 دقائق كاملة فور تفعيله من الحقيبة في الوقت الذي تختاره.',
+  stats: {
+    weightKg: 0.1,
+  },
+  specialAbility: null,
+  sellPrice: 600,
+  quantity: 1,
+};
+
+export const S_RANK_CHEST_RARE_ITEM: GameItem = {
+  id: S_RANK_CHEST_RARE_ID,
+  name: 'Rare S-RANK Chest',
+  nameAr: 'صندوق S-RANK النادر',
+  rarity: 'Legendary',
+  rarityAr: 'نادر · رتبة S-RANK',
+  category: 'other',
+  description:
+    'A rare crimson-sealed S-RANK supply chest dropped by the S-RANK Tunnel Guard. Open from inventory for Shadow Shards, Coins, and upgrade treasures.',
+  descriptionAr:
+    'صندوق S-RANK النادر مختوم بالدم القرمزي من حارس النفق رتبة S؛ افتحه من الحقيبة للحصول على عملات وشظايا ظلال ومواد تطوير نادرة.',
+  stats: {
+    weightKg: 1.0,
+  },
+  specialAbility: null,
+  sellPrice: 2500,
+  quantity: 1,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
@@ -2249,6 +2381,10 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [RAGNA_TOKEN_ID]: RAGNA_TOKEN_ITEM,
   [TOJI_CURSED_SWORD_ID]: TOJI_CURSED_SWORD_ITEM,
   [TOJI_HOODIE_ID]: TOJI_HOODIE_ITEM,
+  [ELEMENTAL_SWORD_ID]: ELEMENTAL_SWORD_ITEM,
+  [COINS_BOOST_2X_10M_ID]: COINS_BOOST_2X_10M_ITEM,
+  [XP_BOOST_2X_10M_ID]: XP_BOOST_2X_10M_ITEM,
+  [S_RANK_CHEST_RARE_ID]: S_RANK_CHEST_RARE_ITEM,
   [ALEPPO_WHETSTONE_ID]: ALEPPO_WHETSTONE_ITEM,
   [DAMASCUS_SILK_ID]: DAMASCUS_SILK_ITEM,
   [JASMINE_TONIC_ID]: JASMINE_TONIC_ITEM,
@@ -2343,7 +2479,8 @@ export function getAllCatalogSwordsAndHoodies(): GameItem[] {
       item.id === SASUKE_DEVELOPED_SWORD_ID ||
       item.id === RAGNA_SWORD_ID ||
       item.id === TOJI_CURSED_SWORD_ID ||
-      item.id === TOJI_HOODIE_ID
+      item.id === TOJI_HOODIE_ID ||
+      item.id === ELEMENTAL_SWORD_ID
     ) {
       return;
     }
@@ -2378,7 +2515,11 @@ export function getAllCatalogItems(): GameItem[] {
       item.id === RAGNA_SWORD_ID ||
       item.id === RAGNA_TOKEN_ID ||
       item.id === TOJI_CURSED_SWORD_ID ||
-      item.id === TOJI_HOODIE_ID
+      item.id === TOJI_HOODIE_ID ||
+      item.id === ELEMENTAL_SWORD_ID ||
+      item.id === COINS_BOOST_2X_10M_ID ||
+      item.id === XP_BOOST_2X_10M_ID ||
+      item.id === S_RANK_CHEST_RARE_ID
     ) {
       return;
     }
@@ -2844,6 +2985,26 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  if (item.id === ELEMENTAL_SWORD_ID) {
+    const maxLevel = ELEMENTAL_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      ELEMENTAL_SWORD_DAMAGE_BY_LEVEL[level] ?? ELEMENTAL_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? ELEMENTAL_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? ELEMENTAL_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
   if (gatedSpec) {
     const maxLevel = gatedSpec.damageByLevel.length - 1;
@@ -2982,6 +3143,9 @@ export interface EquipmentMaterialSet {
   tojiHoodieRib: THREE.MeshStandardMaterial;
   tojiSpearSteel: THREE.MeshStandardMaterial;
   tojiSpearSlotGlow: THREE.MeshStandardMaterial;
+  elementalBladeSteel: THREE.MeshStandardMaterial;
+  elementalWaterGlow: THREE.MeshStandardMaterial;
+  elementalThunderGlow: THREE.MeshStandardMaterial;
   guardSteel: THREE.MeshStandardMaterial;
   guardBrass: THREE.MeshStandardMaterial;
   gripLeather: THREE.MeshStandardMaterial;
@@ -3626,6 +3790,33 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
+  const elementalBladeSteel = new THREE.MeshStandardMaterial({
+    color: 0x16293d,
+    roughness: 0.22,
+    metalness: 0.9,
+    emissive: new THREE.Color(0x0b3b54),
+    emissiveIntensity: 0.42,
+    envMapIntensity: 1.8,
+  });
+
+  const elementalWaterGlow = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: new THREE.Color(0x0ea5e9),
+    emissiveIntensity: 2.05,
+    roughness: 0.14,
+    metalness: 0.15,
+    toneMapped: false,
+  });
+
+  const elementalThunderGlow = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: new THREE.Color(0xfacc15),
+    emissiveIntensity: 2.2,
+    roughness: 0.12,
+    metalness: 0.12,
+    toneMapped: false,
+  });
+
   return {
     hoodieFabric,
     hoodieRib,
@@ -3692,6 +3883,9 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     tojiHoodieRib,
     tojiSpearSteel,
     tojiSpearSlotGlow,
+    elementalBladeSteel,
+    elementalWaterGlow,
+    elementalThunderGlow,
     guardSteel,
     guardBrass,
     gripLeather,
@@ -3763,6 +3957,9 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       tojiHoodieRib.dispose();
       tojiSpearSteel.dispose();
       tojiSpearSlotGlow.dispose();
+      elementalBladeSteel.dispose();
+      elementalWaterGlow.dispose();
+      elementalThunderGlow.dispose();
       guardSteel.dispose();
       guardBrass.dispose();
       gripLeather.dispose();
@@ -3967,6 +4164,132 @@ export function createSwordModelById(
     spearLight.position.set(0, 0.44, 0.05);
     spear.add(grip, pommelRing, tsuba, habaki, blade, slot, spearLight);
     return spear;
+  }
+
+  if (swordId === ELEMENTAL_SWORD_ID) {
+    // 4-Element Sovereign Sword: stormsteel core, aqua water stream fuller, crackling golden-cyan thunder edges, storm ring guard
+    const elemSword = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.019, 0.018, 0.27, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    elemSword.add(grip);
+
+    const wrapGeo = reg(new THREE.TorusGeometry(0.02, 0.0032, 6, 12));
+    wrapGeo.rotateX(Math.PI / 2);
+    for (const wy of [-0.08, -0.02, 0.04, 0.1]) {
+      const wrap = new THREE.Mesh(wrapGeo, mats.guardBrass);
+      wrap.position.y = wy;
+      elemSword.add(wrap);
+    }
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.032, 1)),
+      mats.elementalWaterGlow,
+    );
+    pommel.position.y = -0.15;
+    elemSword.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.32, 0.04, 0.054)),
+      mats.elementalBladeSteel,
+    );
+    guard.position.y = 0.142;
+    elemSword.add(guard);
+
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(
+        reg(new THREE.ConeGeometry(0.02, 0.11, 5)),
+        mats.guardBrass,
+      );
+      wing.position.set(side * 0.165, 0.175, 0);
+      wing.rotation.z = -side * 0.62;
+      elemSword.add(wing);
+    }
+
+    const prismCore = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.036, 0)),
+      mats.elementalThunderGlow,
+    );
+    prismCore.position.set(0, 0.145, 0.026);
+    elemSword.add(prismCore);
+
+    const elemHalo = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.068, 0.005, 8, 22)),
+      mats.elementalWaterGlow,
+    );
+    elemHalo.position.set(0, 0.145, 0);
+    elemSword.add(elemHalo);
+
+    const elemShape = new THREE.Shape();
+    elemShape.moveTo(-0.04, 0);
+    elemShape.lineTo(-0.048, 0.42);
+    elemShape.lineTo(-0.032, 0.62);
+    elemShape.lineTo(-0.046, 0.88);
+    elemShape.lineTo(0, 1.14);
+    elemShape.lineTo(0.046, 0.88);
+    elemShape.lineTo(0.032, 0.62);
+    elemShape.lineTo(0.048, 0.42);
+    elemShape.lineTo(0.04, 0);
+    elemShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(elemShape, {
+        depth: 0.015,
+        bevelEnabled: true,
+        bevelThickness: 0.005,
+        bevelSize: 0.0055,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.16, -0.0075);
+    const blade = new THREE.Mesh(bladeGeo, mats.elementalBladeSteel);
+    blade.castShadow = true;
+    elemSword.add(blade);
+
+    const waterCore = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.018, 0.92, 0.025)),
+      mats.elementalWaterGlow,
+    );
+    waterCore.position.set(0, 0.66, 0);
+    elemSword.add(waterCore);
+
+    const thunderLeft = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.88, 0.018)),
+      mats.elementalThunderGlow,
+    );
+    thunderLeft.position.set(-0.043, 0.64, 0);
+    const thunderRight = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.88, 0.018)),
+      mats.elementalWaterGlow,
+    );
+    thunderRight.position.set(0.043, 0.64, 0);
+    elemSword.add(thunderLeft, thunderRight);
+
+    const moteGeo = reg(new THREE.OctahedronGeometry(0.012, 0));
+    const motes: THREE.Mesh[] = [];
+    for (let i = 0; i < 8; i++) {
+      const mote = new THREE.Mesh(
+        moteGeo,
+        i % 2 === 0 ? mats.elementalWaterGlow : mats.elementalThunderGlow,
+      );
+      const yPos = 0.24 + i * 0.105;
+      const angle = i * 1.15;
+      mote.position.set(Math.cos(angle) * 0.064, yPos, Math.sin(angle) * 0.05);
+      mote.userData.baseY = yPos;
+      mote.userData.angle = angle;
+      mote.userData.speed = 2.1 + (i % 3) * 0.45;
+      motes.push(mote);
+      elemSword.add(mote);
+    }
+
+    const elemLight = new THREE.PointLight(0x38bdf8, 1.9, 4.8, 1.8);
+    elemLight.position.set(0, 0.65, 0.07);
+    elemSword.add(elemLight);
+    elemSword.userData.brooksEmbers = motes;
+    elemSword.userData.odoHaloRing = elemHalo;
+    return elemSword;
   }
 
   if (swordId === SASUKE_SWORD_ID) {

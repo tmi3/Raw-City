@@ -27,6 +27,8 @@ import { buildFoundingTitanShadowRig, FoundingTitanShadowRig } from './titanMode
 import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 import { createSasukeRig, SasukeRig } from './sasukeModel';
 import { SasukeBoss } from './sasukeBoss';
+import { ElementalMonsterBoss } from './elementalMonsterBoss';
+import { MuzanTunnelGuardBoss } from './muzanTunnelGuard';
 import { AstralTitanBoss, ASTRAL_TITAN_SOURCE_ID } from './astralTitanBoss';
 import { AstralTitanRig, buildAstralTitanRig } from './astralTitanModel';
 import { ASTRAL_ARENA_CENTER, ASTRAL_ARENA_RADIUS } from './astralPortalArena';
@@ -1117,6 +1119,18 @@ export interface ShadowCombatHooks {
   ) => void;
   sasukeBoss?: SasukeBoss;
   onSasukeBossHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    labelAr: string,
+  ) => void;
+  elementalBoss?: ElementalMonsterBoss;
+  onElementalBossHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    labelAr: string,
+  ) => void;
+  muzanGuard?: MuzanTunnelGuardBoss;
+  onMuzanGuardHit?: (
     rawDamage: number,
     attackerPos: THREE.Vector3,
     labelAr: string,
@@ -5634,6 +5648,8 @@ export class ShadowSystem {
           let supportBoss = false;
           let supportDarknessBoss = false;
           let supportSasukeBoss = false;
+          let supportElementalBoss = false;
+          let supportMuzanGuard = false;
           let supportAstralBoss = false;
           let supportDarknessMinionId: string | null = null;
           let supportDarknessMinionRadius = 0.7;
@@ -5706,6 +5722,22 @@ export class ShadowSystem {
           ) {
             supportSasukeBoss = true;
             hooks.sasukeBoss.getCombatPosition(_targetTmp);
+          } else if (
+            hooks.elementalBoss &&
+            hooks.elementalBoss.isAlive() &&
+            hooks.elementalBoss.getStatus() === 'fighting' &&
+            hooks.elementalBoss.isPlayerNearArena(hooks.playerPos)
+          ) {
+            supportElementalBoss = true;
+            hooks.elementalBoss.getCombatPosition(_targetTmp);
+          } else if (
+            hooks.muzanGuard &&
+            hooks.muzanGuard.isAlive() &&
+            hooks.muzanGuard.getStatus() === 'fighting' &&
+            hooks.muzanGuard.isPlayerNearArena(hooks.playerPos)
+          ) {
+            supportMuzanGuard = true;
+            hooks.muzanGuard.getCombatPosition(_targetTmp);
           } else {
             let bestDist = 15.5;
             for (let eIdx = 0; eIdx < hooks.npcs.enemies.length; eIdx++) {
@@ -5733,6 +5765,8 @@ export class ShadowSystem {
             supportDarknessBoss ||
             supportAstralBoss ||
             supportSasukeBoss ||
+            supportElementalBoss ||
+            supportMuzanGuard ||
             supportDarknessMinionId ||
             supportGiant ||
             supportWarTarget ||
@@ -5747,7 +5781,11 @@ export class ShadowSystem {
                 ? hooks.darknessKing.getCombatRadius() + 2.35
                 : supportSasukeBoss && hooks.sasukeBoss
                   ? hooks.sasukeBoss.getCombatRadius() + 2.1
-                : supportDarknessMinionId
+                  : supportElementalBoss && hooks.elementalBoss
+                    ? hooks.elementalBoss.getCombatRadius() + 2.35
+                    : supportMuzanGuard && hooks.muzanGuard
+                      ? hooks.muzanGuard.getCombatRadius() + 2.1
+                      : supportDarknessMinionId
                   ? supportDarknessMinionRadius + 1.85
                   : supportBoss
                     ? hooks.firstGuardian.getCombatRadius() + 2.35
@@ -5802,6 +5840,12 @@ export class ShadowSystem {
               } else if (supportSasukeBoss && hooks.sasukeBoss && hooks.sasukeBoss.isAlive()) {
                 hooks.combatVfx.spawnShadowSlash(_targetTmp, rig.yaw, false);
                 hooks.onSasukeBossHit?.(hitDmg, rig.position, rig.data.nameAr);
+              } else if (supportElementalBoss && hooks.elementalBoss && hooks.elementalBoss.isAlive()) {
+                hooks.combatVfx.spawnShadowSlash(_targetTmp, rig.yaw, false);
+                hooks.onElementalBossHit?.(hitDmg, rig.position, rig.data.nameAr);
+              } else if (supportMuzanGuard && hooks.muzanGuard && hooks.muzanGuard.isAlive()) {
+                hooks.combatVfx.spawnShadowSlash(_targetTmp, rig.yaw, false);
+                hooks.onMuzanGuardHit?.(hitDmg, rig.position, rig.data.nameAr);
               } else if (supportDarknessMinionId) {
                 hooks.combatVfx.spawnShadowSlash(_targetTmp, rig.yaw, false);
                 hooks.onDarknessMinionHit?.(supportDarknessMinionId, hitDmg, rig.position, rig.data.nameAr);
@@ -6287,6 +6331,8 @@ export class ShadowSystem {
       let combatRagnaBoss = false;
       let combatTojiBoss = false;
       let combatSasukeBoss = false;
+      let combatElementalBoss = false;
+      let combatMuzanGuard = false;
       let combatDarknessMinionId: string | null = null;
       let combatDarknessMinionRadius = 0.7;
       let combatGiant: GiantUnit | null = null;
@@ -6377,6 +6423,22 @@ export class ShadowSystem {
         ) {
           combatSasukeBoss = true;
           hooks.sasukeBoss.getCombatPosition(_targetTmp);
+        } else if (
+          hooks.elementalBoss &&
+          hooks.elementalBoss.isAlive() &&
+          hooks.elementalBoss.getStatus() === 'fighting' &&
+          hooks.elementalBoss.isPlayerNearArena(hooks.playerPos)
+        ) {
+          combatElementalBoss = true;
+          hooks.elementalBoss.getCombatPosition(_targetTmp);
+        } else if (
+          hooks.muzanGuard &&
+          hooks.muzanGuard.isAlive() &&
+          hooks.muzanGuard.getStatus() === 'fighting' &&
+          hooks.muzanGuard.isPlayerNearArena(hooks.playerPos)
+        ) {
+          combatMuzanGuard = true;
+          hooks.muzanGuard.getCombatPosition(_targetTmp);
         } else {
           let bestDist = 15.0;
           for (let eIdx = 0; eIdx < hooks.npcs.enemies.length; eIdx++) {
@@ -6423,6 +6485,8 @@ export class ShadowSystem {
         combatRagnaBoss ||
         combatTojiBoss ||
         combatSasukeBoss ||
+        combatElementalBoss ||
+        combatMuzanGuard ||
         combatDarknessMinionId ||
         combatGiant ||
         combatEnemy ||
@@ -6446,7 +6510,11 @@ export class ShadowSystem {
                 ? hooks.darknessKing.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
                 : combatSasukeBoss && hooks.sasukeBoss
                   ? hooks.sasukeBoss.getCombatRadius() + 1.9
-                  : combatDarknessMinionId
+                  : combatElementalBoss && hooks.elementalBoss
+                    ? hooks.elementalBoss.getCombatRadius() + 2.25
+                    : combatMuzanGuard && hooks.muzanGuard
+                      ? hooks.muzanGuard.getCombatRadius() + 1.95
+                      : combatDarknessMinionId
                     ? combatDarknessMinionRadius + 1.65
                     : combatBoss
                       ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
@@ -6669,6 +6737,12 @@ export class ShadowSystem {
           } else if (combatSasukeBoss && hooks.sasukeBoss && hooks.sasukeBoss.isAlive()) {
             spawnImpactVfx(_targetTmp, true);
             hooks.onSasukeBossHit?.(baseAtk, rig.position, hitLabel);
+          } else if (combatElementalBoss && hooks.elementalBoss && hooks.elementalBoss.isAlive()) {
+            spawnImpactVfx(_targetTmp, true);
+            hooks.onElementalBossHit?.(baseAtk, rig.position, hitLabel);
+          } else if (combatMuzanGuard && hooks.muzanGuard && hooks.muzanGuard.isAlive()) {
+            spawnImpactVfx(_targetTmp, true);
+            hooks.onMuzanGuardHit?.(baseAtk, rig.position, hitLabel);
           } else if (combatDarknessMinionId) {
             spawnImpactVfx(_targetTmp, rig.data.isBossShadow || isSasukeShadow);
             hooks.onDarknessMinionHit?.(

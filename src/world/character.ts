@@ -20,6 +20,7 @@ import {
   DARKNESS_KING_SWORD_ID,
   DIMENSION_CUTTER_HOODIE_ID,
   DIMENSION_CUTTER_SWORD_ID,
+  ELEMENTAL_SWORD_ID,
   EquipmentMaterialSet,
   GUARDIAN_CROWN_ID,
   GUARDIAN_HOODIE_ID,
@@ -91,7 +92,8 @@ export type SwordSpecialAnimId =
   | 'dimension-cutter-rift'
   | 'sasuke-amaterasu-chidori'
   | 'ragna-heaven-inversion'
-  | 'toji-inverted-spear';
+  | 'toji-inverted-spear'
+  | 'elemental-lightning-thunder';
 
 export interface CharacterAnimResult {
   footstep: boolean;
@@ -256,6 +258,7 @@ export class PlayerCharacter {
   private hitCheckedThisSwing = false;
   private activeSpecial: SwordSpecialAnimId | null = null;
   private infinityStrikeFired = [false, false, false, false, false, false, false, false, false, false];
+  private elementalThunderStrikeFired = [false, false, false];
 
   // Guardian Anime Combo state machine (4 synchronized strike hit windows)
   private isGuardianComboActive = false;
@@ -1838,6 +1841,7 @@ export class PlayerCharacter {
       SASUKE_DEVELOPED_SWORD_ID,
       RAGNA_SWORD_ID,
       TOJI_CURSED_SWORD_ID,
+      ELEMENTAL_SWORD_ID,
     ]) {
       const m = createSwordModelById(sId, equipMaterials, this.geometriesToDispose);
       m.visible = false;
@@ -2378,6 +2382,7 @@ export class PlayerCharacter {
     if (this.swordEquippedId === RAGNA_SWORD_ID) return 4;
     if (this.swordEquippedId === TOJI_CURSED_SWORD_ID) return 4;
     if (this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID) return 4;
+    if (this.swordEquippedId === ELEMENTAL_SWORD_ID) return 4;
     if (this.swordEquippedId === VOID_DESTROYER_SWORD_ID) return 2;
     return 3;
   }
@@ -2412,6 +2417,7 @@ export class PlayerCharacter {
     const isRagna = this.swordEquippedId === RAGNA_SWORD_ID;
     const isTojiSword = this.swordEquippedId === TOJI_CURSED_SWORD_ID;
     const isSasukeDev = this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID;
+    const isElemental = this.swordEquippedId === ELEMENTAL_SWORD_ID;
     this.comboStep = step;
     this.isAttacking = true;
     this.activeSpecial = null;
@@ -2424,32 +2430,40 @@ export class PlayerCharacter {
         ? step === 4
           ? 0.38
           : 0.26
-        : isRagna
+        : isElemental
           ? step === 4
-            ? 0.42
-            : 0.29
-          : isSasukeDev
+            ? 0.44
+            : 0.3
+          : isRagna
             ? step === 4
-              ? 0.44
-              : 0.31
-            : isIronChain
+              ? 0.42
+              : 0.29
+            : isSasukeDev
               ? step === 4
-                ? 0.56
-                : 0.42
-              : isDimensionCutter
+                ? 0.44
+                : 0.31
+              : isIronChain
                 ? step === 4
-                  ? 0.5
-                  : 0.38
-                : isVoid
-                  ? step === 2
-                    ? 0.48
-                    : 0.38
-                  : step === 3
+                  ? 0.56
+                  : 0.42
+                : isDimensionCutter
+                  ? step === 4
                     ? 0.5
-                    : 0.36;
+                    : 0.38
+                  : isVoid
+                    ? step === 2
+                      ? 0.48
+                      : 0.38
+                    : step === 3
+                      ? 0.5
+                      : 0.36;
     this.hitCheckedThisSwing = false;
     this.bufferedAttack = false;
-    this.comboResetTimer = isInfinity ? 1.45 : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev ? 1.25 : 1.05;
+    this.comboResetTimer = isInfinity
+      ? 1.45
+      : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev || isElemental
+        ? 1.25
+        : 1.05;
   }
 
   public triggerSpecialAttack(abilityId: SwordSpecialAnimId): boolean {
@@ -2471,32 +2485,35 @@ export class PlayerCharacter {
           ? 1.55
           : abilityId === 'darkness-king-combo' || abilityId === 'toji-inverted-spear'
             ? 1.25
-            : abilityId === 'void-destroyer-cataclysm'
-              ? 1.2
-              : abilityId === 'odo-sovereign-slash' ||
-                  abilityId === 'iron-chain-tempest' ||
-                  abilityId === 'dimension-cutter-rift' ||
-                  abilityId === 'ragna-heaven-inversion'
-                ? 1.15
-                : abilityId === 'guardian-execution'
-                  ? 1.05
-                  : abilityId === 'jump-combo'
-                    ? 0.95
-                    : abilityId === 'darkness-abyss-rend' ||
-                        abilityId === 'sasuke-amaterasu-chidori'
-                      ? 0.78
-                      : abilityId === 'seismic-lava-smash' || abilityId === 'abyssal-void-cleave'
-                        ? 0.72
-                        : abilityId === 'whirlwind' || abilityId === 'shadow-phantom-strike'
-                          ? 0.62
-                          : abilityId === 'crimson-blood-slash' ||
-                              abilityId === 'crescent-wave' ||
-                              abilityId === 'katana-iaido-slash'
-                            ? 0.48
-                            : 0.4;
+            : abilityId === 'elemental-lightning-thunder'
+              ? 1.22
+              : abilityId === 'void-destroyer-cataclysm'
+                ? 1.2
+                : abilityId === 'odo-sovereign-slash' ||
+                    abilityId === 'iron-chain-tempest' ||
+                    abilityId === 'dimension-cutter-rift' ||
+                    abilityId === 'ragna-heaven-inversion'
+                  ? 1.15
+                  : abilityId === 'guardian-execution'
+                    ? 1.05
+                    : abilityId === 'jump-combo'
+                      ? 0.95
+                      : abilityId === 'darkness-abyss-rend' ||
+                          abilityId === 'sasuke-amaterasu-chidori'
+                        ? 0.78
+                        : abilityId === 'seismic-lava-smash' || abilityId === 'abyssal-void-cleave'
+                          ? 0.72
+                          : abilityId === 'whirlwind' || abilityId === 'shadow-phantom-strike'
+                            ? 0.62
+                            : abilityId === 'crimson-blood-slash' ||
+                                abilityId === 'crescent-wave' ||
+                                abilityId === 'katana-iaido-slash'
+                              ? 0.48
+                              : 0.4;
     this.hitCheckedThisSwing = false;
     this.brooksIgniteFired = false;
     this.infinityStrikeFired.fill(false);
+    this.elementalThunderStrikeFired.fill(false);
     this.bufferedAttack = false;
     this.comboStep = 0;
     return true;
@@ -4044,7 +4061,8 @@ export class PlayerCharacter {
         this.activeSpecial !== 'odo-sovereign-slash' &&
         this.activeSpecial !== 'void-destroyer-cataclysm' &&
         this.activeSpecial !== 'dimension-cutter-rift' &&
-        this.activeSpecial !== 'iron-chain-tempest')
+        this.activeSpecial !== 'iron-chain-tempest' &&
+        this.activeSpecial !== 'elemental-lightning-thunder')
     ) {
       this.rightHandSocket.rotation.x = THREE.MathUtils.damp(
         this.rightHandSocket.rotation.x,
@@ -4062,6 +4080,7 @@ export class PlayerCharacter {
       const isInfinitySword = this.swordEquippedId === INFINITY_SWORD_ID;
       const isIronChainSword = this.swordEquippedId === IRON_CHAIN_SWORD_ID;
       const isDimensionCutterSword = this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID;
+      const isElementalSword = this.swordEquippedId === ELEMENTAL_SWORD_ID;
 
       if (this.activeSpecial === 'infinity-ten-slash') {
         const thresholds = [0.08, 0.17, 0.26, 0.35, 0.44, 0.53, 0.62, 0.71, 0.80, 0.90];
@@ -4070,6 +4089,17 @@ export class PlayerCharacter {
             this.infinityStrikeFired[sIdx] = true;
             specialMultiStrikeIndex = sIdx + 1;
             triggeredSpecialId = 'infinity-ten-slash';
+            attackKind = 'special';
+            break;
+          }
+        }
+      } else if (this.activeSpecial === 'elemental-lightning-thunder') {
+        const thresholds = [0.22, 0.52, 0.82];
+        for (let sIdx = 0; sIdx < thresholds.length; sIdx++) {
+          if (t >= thresholds[sIdx] && !this.elementalThunderStrikeFired[sIdx]) {
+            this.elementalThunderStrikeFired[sIdx] = true;
+            specialMultiStrikeIndex = sIdx + 1;
+            triggeredSpecialId = 'elemental-lightning-thunder';
             attackKind = 'special';
             break;
           }
@@ -4108,7 +4138,40 @@ export class PlayerCharacter {
         }
       }
 
-      if (this.activeSpecial === 'toji-inverted-spear') {
+      if (this.activeSpecial === 'elemental-lightning-thunder') {
+        if (t < 0.2) {
+          const w = t / 0.2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 0.78, w);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.04, 0.32, w);
+          j.chest.rotation.y = THREE.MathUtils.lerp(0, -0.62, w);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.28, -2.35, w), -0.4 * w, -0.32);
+          j.rightElbow.rotation.x = -0.78;
+          this.rightHandSocket.rotation.x = Math.PI * 0.72;
+          j.leftShoulder.rotation.set(-0.85 * w, 0.2 * w, 0.38);
+        } else if (t < 0.78) {
+          const p = (t - 0.2) / 0.58;
+          const flick = Math.sin(p * Math.PI * 3);
+          this.visualRoot.rotation.y = p * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.78, 1.04, Math.sin(p * Math.PI));
+          j.spine.rotation.x = 0.24;
+          j.chest.rotation.y = flick * 0.72;
+          j.rightShoulder.rotation.set(-1.18 + flick * 0.85, flick * 0.95, -0.35 + flick * 0.58);
+          j.rightElbow.rotation.x = -0.16;
+          this.rightHandSocket.rotation.x = Math.PI * 0.94;
+          j.leftShoulder.rotation.set(-0.72, -flick * 0.45, 0.42);
+        } else {
+          const r = (t - 0.78) / 0.22;
+          const slam = Math.min(1, r * 1.45);
+          this.visualRoot.rotation.y = 0;
+          j.hips.position.y = THREE.MathUtils.lerp(0.82, 0.93, r);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.45, 0.04, r);
+          j.chest.rotation.y = THREE.MathUtils.lerp(0.32, 0, r);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-1.2 * slam, -0.28, r), 0, -0.18);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.12, -0.62, r);
+          this.rightHandSocket.rotation.x = THREE.MathUtils.lerp(Math.PI * 0.94, Math.PI * 0.44, r);
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-0.9, 0.04, r), 0, 0.09);
+        }
+      } else if (this.activeSpecial === 'toji-inverted-spear') {
         if (t < 0.18) {
           const ease = 1 - Math.pow(1 - t / 0.18, 2);
           j.hips.position.y = THREE.MathUtils.lerp(0.93, 0.74, ease);
@@ -4628,6 +4691,37 @@ export class PlayerCharacter {
           j.chest.rotation.y = THREE.MathUtils.lerp(-0.46 * dir, 0.64 * dir, ease);
           j.spine.rotation.x = 0.18;
         }
+      } else if (isElementalSword) {
+        // Flowing 4-step Water Combo choreography
+        const step = this.comboStep;
+        if (step === 4) {
+          const spin = Math.min(1, t / 0.72);
+          this.visualRoot.rotation.y = spin * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 1.08, Math.sin(t * Math.PI));
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.72, -0.14, t), 0.28 * t, 0.18 * t);
+          j.rightElbow.rotation.x = -0.14;
+          j.spine.rotation.x = THREE.MathUtils.lerp(-0.18, 0.42, t);
+        } else if (step === 3) {
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.4), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(0.28, -2.25, ease),
+            THREE.MathUtils.lerp(-0.28, 0.42, ease),
+            -0.22,
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.28, -0.5, ease);
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.26, -0.16, ease);
+        } else {
+          const dir = step === 2 ? -1 : 1;
+          const ease = 1 - Math.pow(1 - Math.min(1, t * 1.42), 3);
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.62, -0.38, ease),
+            THREE.MathUtils.lerp(-0.88 * dir, 1.06 * dir, ease),
+            THREE.MathUtils.lerp(-0.68 * dir, 0.52 * dir, ease),
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.82, -0.14, ease);
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.48 * dir, 0.62 * dir, ease);
+          j.spine.rotation.x = 0.18;
+        }
       } else if (isVoidSword && this.comboStep === 1) {
         // Void Destroyer Unique Combo 1: Low-stance inverted Void Rift Cross-Slash
         if (t < 0.26) {
@@ -4760,8 +4854,10 @@ export class PlayerCharacter {
           this.activeSpecial === 'iron-chain-tempest' ||
           this.activeSpecial === 'dimension-cutter-rift' ||
           this.activeSpecial === 'toji-inverted-spear' ||
+          this.activeSpecial === 'elemental-lightning-thunder' ||
           this.swordEquippedId === INFINITY_SWORD_ID ||
-          this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID
+          this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID ||
+          this.swordEquippedId === ELEMENTAL_SWORD_ID
         ) {
           this.visualRoot.rotation.y = 0;
         }

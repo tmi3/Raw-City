@@ -20,7 +20,13 @@ import {
 } from 'lucide-react';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import { EquippedGear, GameItem, ItemCategory } from '../types/game';
-import { getEffectiveSwordDamage, RAGNA_TOKEN_ID } from '../world/items';
+import {
+  COINS_BOOST_2X_10M_ID,
+  getEffectiveSwordDamage,
+  RAGNA_TOKEN_ID,
+  S_RANK_CHEST_RARE_ID,
+  XP_BOOST_2X_10M_ID,
+} from '../world/items';
 
 interface InventoryModalProps {
   inventory: GameItem[];
@@ -787,7 +793,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             <span>
                               {selectedItem.id === RAGNA_TOKEN_ID
                                 ? 'تفعيل رمز راغنا (مضاعفة ×2)'
-                                : 'استخدام'}
+                                : selectedItem.id === COINS_BOOST_2X_10M_ID
+                                  ? 'تفعيل تعزيز ×2 عملات (10 د)'
+                                  : selectedItem.id === XP_BOOST_2X_10M_ID
+                                    ? 'تفعيل تعزيز ×2 XP (10 د)'
+                                    : selectedItem.id === S_RANK_CHEST_RARE_ID
+                                      ? 'فتح صندوق S-RANK النادر'
+                                      : 'استخدام'}
                             </span>
                           </>
                         )}

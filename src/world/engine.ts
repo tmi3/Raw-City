@@ -125,6 +125,8 @@ import {
   DARKNESS_KING_SWORD_ITEM,
   DARKNESS_SWORD_ID,
   DIMENSION_CUTTER_SWORD_ID,
+  ELEMENTAL_SWORD_ID,
+  ELEMENTAL_SWORD_ITEM,
   FALAFEL_ID,
   JASMINE_TEA_ID,
   KEBAB_ID,
@@ -205,6 +207,12 @@ import {
   SasukeBoss,
   SasukeBossCallbacks,
 } from './sasukeBoss';
+import {
+  ELEMENTAL_XP_REWARD,
+  ElementalMonsterBoss,
+  ElementalMonsterCallbacks,
+  rollElementalMonsterDrops,
+} from './elementalMonsterBoss';
 import {
   ASTRAL_ARENA_BOUNDS,
   ASTRAL_ARENA_CENTER,
@@ -345,6 +353,7 @@ const _carryPos = new THREE.Vector3();
 const _wingTargetPos = new THREE.Vector3();
 const _brooksBladeWorldTmp = new THREE.Vector3();
 const _sasukePosTmp = new THREE.Vector3();
+const _elementalPosTmp = new THREE.Vector3();
 const _astralPosTmp = new THREE.Vector3();
 const _ragnaPosTmp = new THREE.Vector3();
 const _tojiPosTmp = new THREE.Vector3();
@@ -448,6 +457,7 @@ export class RawCityEngine {
   private firstGuardian: FirstGuardianBoss;
   private darknessKing: DarknessKingBoss;
   private sasukeBoss: SasukeBoss;
+  private elementalBoss: ElementalMonsterBoss;
   private astralEyeTex: THREE.CanvasTexture;
   private astralPortalArena: AstralPortalArenaSystem;
   private astralTitan: AstralTitanBoss;
@@ -503,6 +513,7 @@ export class RawCityEngine {
   private readonly bossCallbacks: BossUpdateCallbacks;
   private readonly darknessCallbacks: DarknessKingCallbacks;
   private readonly sasukeCallbacks: SasukeBossCallbacks;
+  private readonly elementalCallbacks: ElementalMonsterCallbacks;
   private readonly astralHitCallbacks: AstralTitanHitCallbacks;
   private readonly ragnaCallbacks: RagnaBossCallbacks;
   private readonly giantCallbacks: GiantInvasionCallbacks;
@@ -556,6 +567,7 @@ export class RawCityEngine {
   private darknessKingClearCount = 0;
   private darknessKingIntroSeen = false;
   private sasukeClearCount = 0;
+  private elementalClearCount = 0;
   private astralTitanDefeated = false;
   private astralTitanClearCount = 0;
   private astralTitanRewardClaimed = false;
@@ -573,6 +585,8 @@ export class RawCityEngine {
   private astralRunRewardClaimed = false;
   private activeSasukeRunId: string | null = null;
   private sasukeRunRewardClaimed = false;
+  private activeElementalRunId: string | null = null;
+  private elementalRunRewardClaimed = false;
   private founderShardRewardAwardedForRun = false;
 
   // Automatic Rescue Flight & Raised Stone Sanctuary state
@@ -614,18 +628,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -923,6 +937,7 @@ export class RawCityEngine {
     this.darknessKing = new DarknessKingBoss(this.scene);
 
     this.sasukeBoss = new SasukeBoss(this.scene, this.physics);
+    this.elementalBoss = new ElementalMonsterBoss(this.scene, this.physics);
 
     this.astralEyeTex = createAstralEyeTexture(512);
     this.astralPortalArena = new AstralPortalArenaSystem(this.physics, this.astralEyeTex);
@@ -1063,6 +1078,48 @@ export class RawCityEngine {
         this.bossRewardRunSeq += 1;
         this.activeSasukeRunId = `sasuke-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
         this.sasukeRunRewardClaimed = false;
+      },
+    };
+
+    this.elementalCallbacks = {
+      onPlayerDamaged: (amount, labelAr) => this.applyPlayerDamage(amount, labelAr),
+      onWaterComboSlash: (origin, yaw, step) => {
+        this.combatVfx.spawnWaterComboSlash(origin, yaw, step, 2.2);
+      },
+      onWaterTidalBurst: (pos, radius) => {
+        this.combatVfx.spawnWaterTidalBurst(pos, radius);
+      },
+      onThunderComboStrike: (targetPos, strikeNum, radius) => {
+        this.combatVfx.spawnLightningThunderCombo(targetPos, strikeNum, radius);
+        this.cameraShake = Math.max(this.cameraShake, 0.32);
+      },
+      onAirVortex: (pos, radius) => {
+        this.combatVfx.spawnAirVortex(pos, radius);
+      },
+      onEarthQuakeSlam: (pos, radius) => {
+        this.combatVfx.spawnEarthQuakeSlam(pos, radius);
+        this.cameraShake = Math.max(this.cameraShake, 0.38);
+      },
+      onAudioEvent: (kind, step) => {
+        if (kind === 'water_swing') {
+          this.audio.playWaterComboSwing(step ?? 1);
+        } else if (kind === 'water_burst') {
+          this.audio.playWaterBurst();
+        } else if (kind === 'thunder') {
+          this.audio.playElementalThunderCombo(step ?? 1);
+        } else if (kind === 'air') {
+          this.audio.playAirVortex();
+        } else if (kind === 'earth') {
+          this.audio.playEarthQuakeSlam();
+        } else if (kind === 'impact') {
+          this.audio.playSwordHit('combo');
+        }
+      },
+      onDefeated: (pos) => this.handleElementalBossDefeated(pos),
+      onRespawned: () => {
+        this.bossRewardRunSeq += 1;
+        this.activeElementalRunId = `elem-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+        this.elementalRunRewardClaimed = false;
       },
     };
 
@@ -1666,6 +1723,7 @@ export class RawCityEngine {
     this.bossArena?.setZoneVisibility(this.inBossArena, this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena);
     this.secondBossGate?.setArenaVisible(this.inSecondBossWorld, onSurface);
     this.sasukeBoss?.setVisible(onSurface);
+    this.elementalBoss?.setVisible(onSurface);
     this.astralPortalArena?.setZoneVisibility(this.inAstralDimension, onSurface);
     this.astralTitan?.setZoneVisibility(this.inAstralDimension, onSurface);
     this.ragnaArena?.setZoneVisibility(this.inRagnaArena, onSurface);
@@ -1982,6 +2040,7 @@ export class RawCityEngine {
     this.darknessKing.group.visible = false;
     this.giantInvasion.root.visible = false;
     this.sasukeBoss.setVisible(false);
+    this.elementalBoss.setVisible(false);
     this.astralPortalArena.setZoneVisibility(false, false);
     this.astralTitan.setZoneVisibility(false, false);
 
@@ -2172,6 +2231,10 @@ export class RawCityEngine {
       typeof save.sasukeClearCount === 'number' && Number.isFinite(save.sasukeClearCount)
         ? Math.max(0, Math.floor(save.sasukeClearCount))
         : 0;
+    this.elementalClearCount =
+      typeof save.elementalClearCount === 'number' && Number.isFinite(save.elementalClearCount)
+        ? Math.max(0, Math.floor(save.elementalClearCount))
+        : 0;
     const wasAstralDefeated = Boolean(save.astralTitanDefeated);
     this.astralTitanDefeated = wasAstralDefeated;
     this.astralTitanClearCount =
@@ -2243,8 +2306,12 @@ export class RawCityEngine {
     this.bossRewardRunSeq += 1;
     this.activeSasukeRunId = `sasuke-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
     this.sasukeRunRewardClaimed = false;
+    this.bossRewardRunSeq += 1;
+    this.activeElementalRunId = `elem-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+    this.elementalRunRewardClaimed = false;
     this.founderShardRewardAwardedForRun = false;
     this.sasukeBoss.resetToDormant();
+    this.elementalBoss.resetToDormant();
     this.darknessKing.hideAndReset();
     this.darknessKing.setIntroSeen(this.darknessKingIntroSeen);
     this.audio.stopAllDarknessVoices(0.15);
@@ -2502,6 +2569,7 @@ export class RawCityEngine {
       darknessKingClearCount: this.darknessKingClearCount,
       darknessKingIntroSeen: this.darknessKingIntroSeen,
       sasukeClearCount: this.sasukeClearCount,
+      elementalClearCount: this.elementalClearCount,
       astralTitanDefeated: this.astralTitanDefeated || astralState.defeated,
       astralTitanClearCount: this.astralTitanClearCount,
       astralTitanRewardClaimed: this.astralTitanRewardClaimed,
@@ -5214,6 +5282,16 @@ export class RawCityEngine {
         damagePerSec: 36,
       });
     }
+    if (this.elementalBoss.isFightable()) {
+      const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+      out.push({
+        id: 'elemental:boss',
+        x: ePos.x,
+        y: ePos.y,
+        z: ePos.z,
+        damagePerSec: 40,
+      });
+    }
     return out;
   }
 
@@ -5368,6 +5446,14 @@ export class RawCityEngine {
         this.emitProjectedDamage(sPos, applied, 'مساندة الجنود', 'normal');
       }
       return !this.sasukeBoss.isFightable();
+    }
+    if (targetId === 'elemental:boss' && this.elementalBoss.isFightable()) {
+      const applied = this.elementalBoss.applyHit(damage, this.playerPos, this.elementalCallbacks);
+      if (applied > 0) {
+        const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+        this.emitProjectedDamage(ePos, applied, 'مساندة الجنود', 'normal');
+      }
+      return !this.elementalBoss.isFightable();
     }
     return false;
   }
@@ -7550,18 +7636,22 @@ export class RawCityEngine {
       const isInfinitySword = sword.id === INFINITY_SWORD_ID;
       const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
       const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
+      const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
       const isFinisherStep =
         (isVoidSword && res.comboStep === 2) ||
         (isInfinitySword && res.comboStep === 10) ||
-        ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID || isTojiSword) && res.comboStep === 4) ||
+        ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID || isTojiSword || isElementalSword) && res.comboStep === 4) ||
         (!isVoidSword &&
           !isInfinitySword &&
           !isIronChainSword &&
           !isDimensionCutterSword &&
           sword.id !== RAGNA_SWORD_ID &&
           !isTojiSword &&
+          !isElementalSword &&
           res.comboStep === 3);
-      if (isFinisherStep) {
+      if (isElementalSword) {
+        this.audio.playWaterComboSwing(res.comboStep);
+      } else if (isFinisherStep) {
         this.audio.playComboFinisher();
       } else {
         this.audio.playSwordSwing(((res.comboStep - 1) % 3) + 1);
@@ -7578,7 +7668,9 @@ export class RawCityEngine {
               ? 'dimension-combo-hit'
               : isTojiSword
                 ? 'toji-inverted-spear'
-                : null;
+                : isElementalSword
+                  ? 'elemental-water-combo'
+                  : null;
       this.combatVfx.spawnSlashTrail(
         this.playerPos,
         this.playerRotY,
@@ -7601,13 +7693,13 @@ export class RawCityEngine {
   private findCombatTarget(
     maxRange: number,
   ): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
   } | null {
     let bestTarget: {
-      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
       id?: string;
       pos: THREE.Vector3;
       dist: number;
@@ -7771,6 +7863,17 @@ export class RawCityEngine {
           };
         }
       }
+      if (this.elementalBoss.isFightable()) {
+        const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+        const dElem = Math.hypot(ePos.x - this.playerPos.x, ePos.z - this.playerPos.z);
+        if (dElem <= maxRange + this.elementalBoss.getCombatRadius() && (!bestTarget || dElem < bestTarget.dist)) {
+          bestTarget = {
+            kind: 'elemental_boss',
+            pos: ePos.clone(),
+            dist: dElem,
+          };
+        }
+      }
       if (this.astralTitan.isFightable(false)) {
         const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
         const dAstral = Math.hypot(aPos.x - this.playerPos.x, aPos.z - this.playerPos.z);
@@ -7799,7 +7902,7 @@ export class RawCityEngine {
   }
 
   private resolveCombatTargetPos(
-    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
+    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
     if (target.kind === 'boss') {
@@ -7821,6 +7924,10 @@ export class RawCityEngine {
     if (target.kind === 'sasuke_boss') {
       if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.sasukeBoss.isAlive()) return null;
       return this.sasukeBoss.getCombatPosition(_sasukePosTmp);
+    }
+    if (target.kind === 'elemental_boss') {
+      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.elementalBoss.isAlive()) return null;
+      return this.elementalBoss.getCombatPosition(_elementalPosTmp);
     }
     if (target.kind === 'darkness_boss') {
       if (!this.inSecondBossWorld || this.darknessKing.status !== 'fighting') return null;
@@ -7967,7 +8074,8 @@ export class RawCityEngine {
         ability.id === 'iron-chain-tempest' ||
         ability.id === 'dimension-cutter-rift' ||
         ability.id === 'ragna-heaven-inversion' ||
-        ability.id === 'toji-inverted-spear'
+        ability.id === 'toji-inverted-spear' ||
+        ability.id === 'elemental-lightning-thunder'
       ) {
         const bestTarget = this.findCombatTarget(16.0);
         if (bestTarget) {
@@ -8213,6 +8321,19 @@ export class RawCityEngine {
         this.emitProjectedDamage(sPos, applied, labelAr, 'special');
       }
     } else if (
+      this.thunderTarget?.kind === 'elemental_boss' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inCityConquest &&
+      this.elementalBoss.isFightable()
+    ) {
+      const applied = this.elementalBoss.applyHit(finalDamage, this.playerPos, this.elementalCallbacks);
+      if (applied > 0) {
+        const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+        this.emitProjectedDamage(ePos, applied, labelAr, 'special');
+      }
+    } else if (
       this.thunderTarget?.kind === 'ragna_boss' &&
       this.inRagnaArena &&
       this.ragnaBoss.isFightable(true)
@@ -8377,6 +8498,7 @@ export class RawCityEngine {
       this.animeComboTarget?.kind === 'boss' ||
       this.animeComboTarget?.kind === 'darkness_boss' ||
       this.animeComboTarget?.kind === 'ragna_boss' ||
+      this.animeComboTarget?.kind === 'elemental_boss' ||
       this.animeComboTarget?.kind === 'city_conquest_king'
         ? 4.8
         : this.animeComboTarget?.kind === 'giant'
@@ -8480,6 +8602,19 @@ export class RawCityEngine {
         this.combatVfx.spawnHitSparks(sPos, 'special', 0xdc2626);
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(sPos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.animeComboTarget?.kind === 'elemental_boss' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      this.elementalBoss.isFightable()
+    ) {
+      const applied = this.elementalBoss.applyHit(finalDamage, this.playerPos, this.elementalCallbacks);
+      if (applied > 0) {
+        const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+        this.combatVfx.spawnHitSparks(ePos, 'special', 0x22d3ee);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(ePos, applied, labelAr, 'special');
       }
     } else if (
       this.animeComboTarget?.kind === 'ragna_boss' &&
@@ -9274,6 +9409,92 @@ export class RawCityEngine {
     this.callbacks.onBossVictory(rewards);
   }
 
+  private handleElementalBossDefeated(defeatPos: THREE.Vector3): void {
+    if (
+      this.elementalRunRewardClaimed ||
+      this.elementalBoss.getStatus() !== 'defeated' ||
+      this.elementalBoss.getHp() > 0
+    ) {
+      return;
+    }
+
+    if (!this.activeElementalRunId) {
+      this.bossRewardRunSeq += 1;
+      this.activeElementalRunId = `elem-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+    }
+    const runRewardId = this.activeElementalRunId;
+    if (this.claimedBossShardRewardIds.has(runRewardId)) {
+      this.elementalRunRewardClaimed = true;
+      return;
+    }
+
+    // Strict per-defeat idempotency: lock claim & record token BEFORE rolling/granting XP & drops
+    this.elementalRunRewardClaimed = true;
+    this.claimedBossShardRewardIds.add(runRewardId);
+    if (this.claimedBossShardRewardIds.size > 250) {
+      const oldest = this.claimedBossShardRewardIds.values().next().value;
+      if (oldest) this.claimedBossShardRewardIds.delete(oldest);
+    }
+    this.activeElementalRunId = null;
+
+    this.audio.playBossDefeatCollapse();
+    this.audio.playVictoryFanfare();
+    this.combatVfx.spawnWaterTidalBurst(defeatPos, 7.2);
+    this.combatVfx.spawnLightningThunderCombo(defeatPos, 3, 5.5);
+    this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري · سقوط وحش العناصر!', 0.34);
+    this.cameraShake = Math.max(this.cameraShake, 0.56);
+
+    const dropRoll = rollElementalMonsterDrops();
+    const dropEntries: BossRewardDropEntry[] = [];
+
+    if (dropRoll.swordDropped) {
+      this.addItemToInventory(ELEMENTAL_SWORD_ITEM, 1);
+      this.callbacks.onItemCollected(ELEMENTAL_SWORD_ITEM, 1);
+      this.elementalBoss.spawnGroundDrops([{ ...ELEMENTAL_SWORD_ITEM }], defeatPos, () => {
+        this.audio.playCoin();
+      });
+    }
+    dropEntries.push({
+      item: { ...ELEMENTAL_SWORD_ITEM },
+      obtained: dropRoll.swordDropped,
+      chanceLabelAr: 'احتمال السقوط 5% · تكلفة الدمـج 800,000 عملة',
+    });
+
+    const xpEarned = ELEMENTAL_XP_REWARD;
+    this.elementalClearCount += 1;
+    const leveledUp = this.grantXp(xpEarned, true);
+
+    this.callbacks.onToast(
+      dropRoll.swordDropped
+        ? `هزمت وحش العناصر الأربعة (+1,000 XP)! وسقط سيف ELEMENTAL SWORD النادر!`
+        : `هزمت وحش العناصر الأربعة (+1,000 XP)! يعاد ظهوره تلقائياً بعد 5 ثوانٍ.`,
+    );
+
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'elemental-monster',
+      isFirstClear: false,
+      guaranteedCoins: 0,
+      bonusCoinsWon: false,
+      bonusCoinsAmount: 0,
+      bonusCoins10kWon: false,
+      bonusCoins50kWon: false,
+      totalCoinsEarned: 0,
+      shadowShardsEarned: 0,
+      xpEarned,
+      newLevel: this.level,
+      leveledUp,
+      dropEntries,
+      titleAr: 'هزيمة وحش العناصر الأربعة · ELEMENTAL MONSTER',
+      accentTheme: 'cyan',
+      footerSummaryAr:
+        'حصلت على 1,000 XP لهذه الهزيمة (مع منع التكرار)، واحتمال سقوط نصل العناصر 5% بتكلفة دمج 800,000 عملة، ويعاد ظهور الوحش تلقائياً بلا حدود!',
+    };
+    this.callbacks.onBossVictory(rewards);
+  }
+
   public triggerDodge(): void {
     if (
       this.mode !== 'playing' ||
@@ -9505,6 +9726,11 @@ export class RawCityEngine {
     ) {
       yOffset = 2.05;
     } else if (
+      this.elementalBoss.isPlayerNearArena(this.playerPos) &&
+      worldPos.distanceToSquared(this.elementalBoss.getCombatPosition(_elementalPosTmp)) < 0.04
+    ) {
+      yOffset = 4.2;
+    } else if (
       this.astralTitan.isAlive() &&
       !this.astralTitan.inDimension &&
       worldPos.distanceToSquared(this.astralTitan.getCombatPosition(_astralPosTmp)) < 0.09
@@ -9542,12 +9768,14 @@ export class RawCityEngine {
     const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
     const isRagnaSword = sword.id === RAGNA_SWORD_ID;
     const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
+    const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
       sword.id === ASTRAL_TITAN_SWORD_ID ||
       isRagnaSword ||
       isTojiSword ||
+      isElementalSword ||
       isVoidSword ||
       isDimensionCutterSword;
 
@@ -9558,7 +9786,7 @@ export class RawCityEngine {
           ? 5.9
           : specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
         ? 5.8
-        : specialId === 'void-destroyer-cataclysm'
+        : specialId === 'void-destroyer-cataclysm' || specialId === 'elemental-lightning-thunder'
           ? 5.6
           : specialId === 'odo-sovereign-slash'
             ? 5.2
@@ -9590,15 +9818,17 @@ export class RawCityEngine {
                                       ? 4.8
                                       : isTojiSword || isIronChainSword
                                         ? 4.6
-                                        : isDimensionCutterSword
-                                          ? 3.8
-                                          : isInfinitySword
-                                            ? 3.6
-                                            : isVoidSword
-                                              ? comboStep === 2
-                                                ? 3.55
-                                                : 3.25
-                                              : 2.9;
+                                        : isElementalSword
+                                          ? 3.95
+                                          : isDimensionCutterSword
+                                            ? 3.8
+                                            : isInfinitySword
+                                              ? 3.6
+                                              : isVoidSword
+                                                ? comboStep === 2
+                                                  ? 3.55
+                                                  : 3.25
+                                                : 2.9;
     const fwdX = Math.sin(this.playerRotY);
     const fwdZ = Math.cos(this.playerRotY);
 
@@ -9610,9 +9840,33 @@ export class RawCityEngine {
         const hitNum = Math.max(1, Math.min(10, comboStep));
         multiplier = (hitNum === 10 ? 0.85 : 0.42 + hitNum * 0.02) * this.getSpecialEnergyMultiplier();
         labelAr = hitNum === 10 ? 'ضربة اللانهاية الختامية (10/10)!' : `ضربة اللانهاية ${hitNum}/10`;
+      } else if (specialId === 'elemental-lightning-thunder') {
+        const hitNum = Math.max(1, Math.min(3, comboStep));
+        const strikeMults = [0, 1.05, 1.32, 2.25];
+        multiplier = (strikeMults[hitNum] ?? 1.2) * this.getSpecialEnergyMultiplier();
+        labelAr =
+          hitNum === 3
+            ? 'عاصفة البرق والرعد الخاتمة (3/3)!'
+            : hitNum === 2
+              ? 'صاعقة الرعد الثانية (2/3)!'
+              : 'ضربة البرق الأولى (1/3)';
       } else {
         multiplier = sword.specialAbility.damageMultiplier * this.getSpecialEnergyMultiplier();
         labelAr = sword.specialAbility.nameAr;
+      }
+    } else if (isElementalSword) {
+      if (comboStep === 4) {
+        multiplier = 1.85;
+        labelAr = 'انفجار الطوفان المائي (WATER COMBO 4/4)!';
+      } else if (comboStep === 3) {
+        multiplier = 1.38;
+        labelAr = 'دوامة المدّ المائي (WATER COMBO 3/4)!';
+      } else if (comboStep === 2) {
+        multiplier = 1.18;
+        labelAr = 'انسياب الموج (WATER COMBO 2/4)';
+      } else {
+        multiplier = 1.0;
+        labelAr = 'ضربة الماء (WATER COMBO 1/4)';
       }
     } else if (isVoidSword) {
       if (comboStep === 2) {
@@ -9664,7 +9918,7 @@ export class RawCityEngine {
       comboStep === 3 ||
       (isVoidSword && comboStep === 2) ||
       (isInfinitySword && comboStep === 10) ||
-      ((isIronChainSword || isDimensionCutterSword || isRagnaSword || isTojiSword) && comboStep === 4);
+      ((isIronChainSword || isDimensionCutterSword || isRagnaSword || isTojiSword || isElementalSword) && comboStep === 4);
     const isAoe =
       specialId === 'ragna-heaven-inversion' ||
       specialId === 'toji-inverted-spear' ||
@@ -9673,20 +9927,25 @@ export class RawCityEngine {
       specialId === 'darkness-king-combo' ||
       specialId === 'dimension-cutter-rift' ||
       specialId === 'iron-chain-tempest' ||
+      specialId === 'elemental-lightning-thunder' ||
       specialId === 'darkness-abyss-rend' ||
       specialId === 'whirlwind' ||
       specialId === 'jump-combo' ||
       specialId === 'seismic-lava-smash' ||
       specialId === 'abyssal-void-cleave' ||
       (isVoidSword && comboStep === 2) ||
-      ((isIronChainSword || isRagnaSword || isTojiSword) && (comboStep === 3 || comboStep === 4)) ||
+      ((isIronChainSword || isRagnaSword || isTojiSword || isElementalSword) && (comboStep === 3 || comboStep === 4)) ||
       (isDimensionCutterSword && comboStep === 4) ||
       (isInfinitySword && comboStep === 10);
     const isExecution = specialId === 'guardian-execution';
     const isBrooksCombo = specialId === 'brooks-fire-combo';
     const minDotRequired = isExecution || isBrooksCombo ? 0.12 : 0.08;
     const sparkHex =
-      specialId === 'ragna-heaven-inversion' || isRagnaSword || specialId === 'toji-inverted-spear' || isTojiSword
+      specialId === 'elemental-lightning-thunder'
+        ? 0xfacc15
+        : isElementalSword
+          ? 0x22d3ee
+          : specialId === 'ragna-heaven-inversion' || isRagnaSword || specialId === 'toji-inverted-spear' || isTojiSword
         ? 0xf43f5e
         : specialId === 'dimension-cutter-rift' || isDimensionCutterSword
         ? 0x22d3ee
@@ -9990,6 +10249,26 @@ export class RawCityEngine {
         }
       }
 
+      if (this.elementalBoss.isFightable()) {
+        const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+        const edx = ePos.x - this.playerPos.x;
+        const edz = ePos.z - this.playerPos.z;
+        const eDist = Math.hypot(edx, edz);
+        const eReach = maxRange + this.elementalBoss.getCombatRadius() + 0.35;
+        const eDot = (edx / Math.max(0.01, eDist)) * fwdX + (edz / Math.max(0.01, eDist)) * fwdZ;
+        if (eDist <= eReach && (isAoe || eDist <= 2.9 || eDot >= (isExecution ? 0.14 : -0.08))) {
+          const applied = this.elementalBoss.applyHit(finalDamage, this.playerPos, this.elementalCallbacks);
+          if (applied > 0) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? ePos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(ePos, attackKind, sparkHex);
+            }
+            this.emitProjectedDamage(ePos, applied, labelAr, attackKind);
+          }
+        }
+      }
+
       if (this.astralTitan.isFightable(false)) {
         const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
         const adx = aPos.x - this.playerPos.x;
@@ -10243,6 +10522,15 @@ export class RawCityEngine {
         this.triggerImpactFrame('execution', 'إعصار السلسلة الحديدية!', 0.18);
         this.cameraShake = Math.max(this.cameraShake, 0.56);
         this.audio.playSwordHit('special');
+      } else if (specialId === 'elemental-lightning-thunder') {
+        if (comboStep === 3) {
+          this.triggerImpactFrame('electric-surge', 'LIGHTNING & THUNDER COMBO!', 0.2);
+          this.cameraShake = Math.max(this.cameraShake, 0.56);
+          this.audio.playSwordHit('special');
+        } else {
+          this.audio.playSwordHit('combo');
+          this.cameraShake = Math.max(this.cameraShake, 0.24);
+        }
       } else if (specialId === 'infinity-ten-slash') {
         if (comboStep === 10) {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x38bdf8, 10.2);
@@ -10295,7 +10583,11 @@ export class RawCityEngine {
         this.cameraShake = Math.max(this.cameraShake, 0.48);
       } else {
         this.audio.playSwordHit(attackKind);
-        if (attackKind === 'special') {
+        if (isElementalSword && comboStep === 4) {
+          this.combatVfx.spawnWaterTidalBurst(executionHitPos ?? this.playerPos, 3.8);
+          this.audio.playWaterBurst();
+          this.cameraShake = Math.max(this.cameraShake, 0.34);
+        } else if (attackKind === 'special') {
           this.cameraShake = Math.max(this.cameraShake, 0.34);
         } else if (isVoidSword && comboStep === 2) {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xd946ef, 4.0);
@@ -10374,11 +10666,15 @@ export class RawCityEngine {
         ? 6.5
         : landmark.id === 'boss-arena-gate'
           ? 4.2
-          : landmark.id === 'sasuke-arena'
+          : landmark.id === 'sasuke-arena' || landmark.id === 'elemental-monster-arena'
             ? 10.5
             : 0;
     this.playerPos.set(landmark.position.x, landmark.position.y + 0.15, landmark.position.z + offsetZ);
-    if (landmark.id === 'boss-arena-gate' || landmark.id === 'sasuke-arena') {
+    if (
+      landmark.id === 'boss-arena-gate' ||
+      landmark.id === 'sasuke-arena' ||
+      landmark.id === 'elemental-monster-arena'
+    ) {
       this.playerRotY = Math.PI;
     }
     this.playerVel.set(0, 0, 0);
@@ -11778,6 +12074,22 @@ export class RawCityEngine {
       this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, strikeIdx, 'infinity-ten-slash');
       this.resolveMeleeHit('special', strikeIdx, 'infinity-ten-slash');
     }
+    if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'elemental-lightning-thunder') {
+      const strikeIdx = animRes.specialMultiStrikeIndex;
+      const strikeFwd = strikeIdx === 3 ? 2.8 : 2.2;
+      const strikePos = _npcImpactTmp.set(
+        this.playerPos.x + Math.sin(this.playerRotY) * strikeFwd,
+        this.playerPos.y,
+        this.playerPos.z + Math.cos(this.playerRotY) * strikeFwd,
+      );
+      this.audio.playElementalThunderCombo(strikeIdx);
+      this.combatVfx.spawnLightningThunderCombo(
+        strikePos,
+        strikeIdx,
+        strikeIdx === 3 ? 4.8 : 3.2,
+      );
+      this.resolveMeleeHit('special', strikeIdx, 'elemental-lightning-thunder');
+    }
     if (animRes.thunderStrikeTriggered) {
       this.resolveGuardianThunderStrike();
     }
@@ -12108,6 +12420,25 @@ export class RawCityEngine {
             const overlap = minSasukeDist - distS;
             this.playerPos.x += (dxS / distS) * overlap;
             this.playerPos.z += (dzS / distS) * overlap;
+          }
+        }
+        this.elementalBoss.update(
+          delta,
+          this.playerPos,
+          this.mode === 'playing' && this.hp > 0,
+          firstShadowPos,
+          this.elementalCallbacks,
+        );
+        if (!skipPlayerPush && this.elementalBoss.isAlive()) {
+          const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+          const dxE = this.playerPos.x - ePos.x;
+          const dzE = this.playerPos.z - ePos.z;
+          const distE = Math.hypot(dxE, dzE);
+          const minElemDist = this.elementalBoss.getCombatRadius();
+          if (distE < minElemDist && distE > 0.001) {
+            const overlap = minElemDist - distE;
+            this.playerPos.x += (dxE / distE) * overlap;
+            this.playerPos.z += (dzE / distE) * overlap;
           }
         }
         this.astralPortalArena.update(delta, false);
@@ -12464,6 +12795,15 @@ export class RawCityEngine {
         if (applied > 0) {
           const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
           this.emitProjectedDamage(sPos, applied, labelAr, 'combo');
+        }
+      },
+      elementalBoss: this.elementalBoss,
+      onElementalBossHit: (rawDamage, attackerPos, labelAr) => {
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRandomGateWorld || this.inRagnaArena || this.inCityConquest || !this.elementalBoss.isFightable()) return;
+        const applied = this.elementalBoss.applyHit(rawDamage, attackerPos, this.elementalCallbacks);
+        if (applied > 0) {
+          const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+          this.emitProjectedDamage(ePos, applied, labelAr, 'combo');
         }
       },
       astralTitan: this.astralTitan,
@@ -13594,9 +13934,12 @@ export class RawCityEngine {
           ? this.darknessKing.getHudSnapshot(this.shadows.hasDarknessKingRemnant())
           : nearAstralCity
             ? this.astralTitan.getHudSnapshot(awaitingAstralExtraction)
-            : this.sasukeBoss.isPlayerNearArena(this.playerPos) && this.sasukeBoss.getStatus() !== 'defeated'
-              ? this.sasukeBoss.getHudSnapshot()
-              : null;
+            : this.elementalBoss.isPlayerNearArena(this.playerPos) &&
+                this.elementalBoss.getStatus() !== 'defeated'
+              ? this.elementalBoss.getHudSnapshot()
+              : this.sasukeBoss.isPlayerNearArena(this.playerPos) && this.sasukeBoss.getStatus() !== 'defeated'
+                ? this.sasukeBoss.getHudSnapshot()
+                : null;
 
     // Far-away visible beacon markers anchored to Boss Gate Tower, Second Boss Gate, Astral Titan Esplanade, RAGNA Gate & City Conquest Royal Gate
     let towerBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
@@ -14122,6 +14465,7 @@ export class RawCityEngine {
     this.firstGuardian.dispose();
     this.darknessKing.dispose();
     this.sasukeBoss.dispose();
+    this.elementalBoss.dispose();
     this.astralTitan.dispose();
     this.astralPortalArena.dispose();
     this.astralEyeTex.dispose();
