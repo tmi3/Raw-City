@@ -156,29 +156,37 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                   ? 'دخول البوابة'
                   : hud.activePrompt?.kind === 'ragna_arena_enter'
                     ? 'عرين راغنا'
-                    : hud.activePrompt?.kind === 'random_gate_enter'
-                      ? 'دخول البوابة'
-                      : hud.activePrompt?.kind === 'city_conquest_enter'
-                        ? 'دخول الغزو'
-                        : hud.activePrompt?.kind === 'city_conquest_exit'
-                          ? 'RAW CITY'
-                          : hud.activePrompt?.kind === 'city_conquest_throne'
-                            ? 'العرش والقيادة'
-                            : hud.activePrompt?.kind === 'city_conquest_command_table'
-                              ? 'خريطة القيادة'
-                              : hud.activePrompt?.kind === 'city_conquest_treasury'
-                                ? 'خزينة القصر'
-                                : hud.activePrompt?.kind === 'city_conquest_admin_shop'
-                                  ? 'متجر المدينة'
-                                  : hud.activePrompt?.kind === 'city_conquest_royal_bed'
-                                    ? 'استراحة 100%'
-                                  : hud.activePrompt?.kind === 'arena_exit' ||
-                                      hud.activePrompt?.kind === 'second_arena_exit' ||
-                                      hud.activePrompt?.kind === 'astral_arena_exit' ||
-                                      hud.activePrompt?.kind === 'ragna_arena_exit' ||
-                                      hud.activePrompt?.kind === 'random_gate_exit'
-                                    ? 'خروج'
-                                    : 'تفاعل';
+                    : hud.activePrompt?.kind === 'muzan_tunnel_enter'
+                      ? 'النفق السري'
+                      : hud.activePrompt?.kind === 'k_plus_gate_enter'
+                        ? 'بوابة K+'
+                        : hud.activePrompt?.kind === 'k_plus_gate_sealed'
+                          ? 'باب مختوم'
+                          : hud.activePrompt?.kind === 'random_gate_enter'
+                            ? 'دخول البوابة'
+                            : hud.activePrompt?.kind === 'city_conquest_enter'
+                              ? 'دخول الغزو'
+                              : hud.activePrompt?.kind === 'city_conquest_exit'
+                                ? 'RAW CITY'
+                                : hud.activePrompt?.kind === 'city_conquest_throne'
+                                  ? 'العرش والقيادة'
+                                  : hud.activePrompt?.kind === 'city_conquest_command_table'
+                                    ? 'خريطة القيادة'
+                                    : hud.activePrompt?.kind === 'city_conquest_treasury'
+                                      ? 'خزينة القصر'
+                                      : hud.activePrompt?.kind === 'city_conquest_admin_shop'
+                                        ? 'متجر المدينة'
+                                        : hud.activePrompt?.kind === 'city_conquest_royal_bed'
+                                          ? 'استراحة 100%'
+                                          : hud.activePrompt?.kind === 'arena_exit' ||
+                                              hud.activePrompt?.kind === 'second_arena_exit' ||
+                                              hud.activePrompt?.kind === 'astral_arena_exit' ||
+                                              hud.activePrompt?.kind === 'ragna_arena_exit' ||
+                                              hud.activePrompt?.kind === 'muzan_tunnel_exit' ||
+                                              hud.activePrompt?.kind === 'k_plus_gate_exit' ||
+                                              hud.activePrompt?.kind === 'random_gate_exit'
+                                            ? 'خروج'
+                                            : 'تفاعل';
   const cdReady = hud.abilityCooldownRemaining <= 0.05;
   const hoodieAbilityActive = hud.isGuardianAnimeComboActive || hud.isGuardianThunderActive;
   const guardianComboReady =
@@ -187,7 +195,12 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
     hud.hoodieAbilityCooldownRemaining <= 0.05;
   const isRagnaGatePrompt =
     hud.activePrompt?.kind === 'ragna_arena_enter' ||
-    hud.activePrompt?.kind === 'ragna_arena_exit';
+    hud.activePrompt?.kind === 'ragna_arena_exit' ||
+    hud.activePrompt?.kind === 'muzan_tunnel_enter' ||
+    hud.activePrompt?.kind === 'muzan_tunnel_exit' ||
+    hud.activePrompt?.kind === 'k_plus_gate_enter' ||
+    hud.activePrompt?.kind === 'k_plus_gate_exit' ||
+    hud.activePrompt?.kind === 'k_plus_gate_sealed';
   const isAstralGatePrompt =
     hud.activePrompt?.kind === 'astral_arena_enter' ||
     hud.activePrompt?.kind === 'astral_arena_exit';

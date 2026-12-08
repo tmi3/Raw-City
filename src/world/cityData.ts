@@ -210,6 +210,15 @@ export const LANDMARKS: LandmarkInfo[] = [
     radius: 11,
   },
   {
+    id: 'muzan-secret-tunnel',
+    name: 'النفق السري تحت RAW CITY — موزان (S-RANK)',
+    arabicName: 'النفق السري · موزان (S-RANK)',
+    districtId: 'bosses-zone',
+    description: 'مدخل سري تحت الأرض في قلب منطقة الزعماء يحرسه موزان برتبة S-RANK أمام الباب الضخم المؤدي إلى بوابة K+.',
+    position: { x: -13.5, y: 0, z: -42.5 },
+    radius: 10,
+  },
+  {
     id: 'military-base-hq',
     name: 'المنطقة العسكرية والقاعدة الحربية',
     arabicName: 'المنطقة العسكرية',

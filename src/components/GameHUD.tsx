@@ -161,7 +161,10 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   );
   const bossActive =
     hud.boss &&
-    (((hud.boss.bossId === 'sasuke-boss' || hud.boss.bossId === 'elemental-monster') &&
+    (((hud.boss.bossId === 'sasuke-boss' ||
+      hud.boss.bossId === 'elemental-monster' ||
+      hud.boss.bossId === 'muzan-guard' ||
+      hud.boss.bossId === 'k-plus-boss') &&
       hud.boss.status === 'dormant') ||
       hud.boss.status === 'awakening' ||
       hud.boss.status === 'fighting' ||
@@ -170,6 +173,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
       Boolean(hud.boss.awaitingFoundingExtraction) ||
       Boolean(hud.boss.awaitingDarknessExtraction) ||
       Boolean(hud.boss.awaitingAstralExtraction) ||
+      (hud.boss.bossId === 'muzan-guard' && hud.boss.status === 'defeated') ||
       (hud.boss.status === 'defeated' && Boolean(hud.boss.phaseBannerAr)));
   const bossHpPct = hud.boss
     ? Math.max(0, Math.min(100, (hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100))
@@ -187,6 +191,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
       !hud.inRandomGateWorld &&
       !hud.inAstralDimension &&
       !hud.inRagnaArena &&
+      !hud.inMuzanTunnel &&
+      !hud.inKPlusGateArena &&
       !hud.inCityConquest,
   );
   const tojiHpPct = tojiInvasion
@@ -213,6 +219,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inSecondBossWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.towerBeaconScreen && (
@@ -243,6 +251,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inSecondBossWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.secondBossBeaconScreen && (
@@ -274,6 +284,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.astralBeaconScreen && (
@@ -305,6 +317,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.ragnaBeaconScreen && (
@@ -336,6 +350,41 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.muzanTunnelBeaconScreen && (
+              <div
+                data-testid="muzan-tunnel-beacon-marker"
+                style={{
+                  left: `${hud.muzanTunnelBeaconScreen.x}px`,
+                  top: `${hud.muzanTunnelBeaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_22px_rgba(225,29,72,0.55)] ${
+                  hud.muzanTunnelBeaconScreen.onScreen
+                    ? 'bg-[#24050c]/94 border-[#e11d48]/90 text-[#ffe4e6]'
+                    : 'bg-[#24050c]/88 border-[#be123c]/70 text-[#fecdd3] opacity-90'
+                }`}
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-[#e11d48] border border-[#fecdd3] shrink-0 shadow-[0_0_8px_#e11d48]" />
+                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                  النفق السري · موزان (S)
+                </span>
+                <span className="text-[10px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
+                  {hud.muzanTunnelBeaconScreen.distance}م
+                </span>
+              </div>
+            )}
+
+          {!hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.randomGate?.active &&
@@ -372,6 +421,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.inCityConquest &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
@@ -405,6 +456,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRandomGateWorld &&
             !hud.inAstralDimension &&
             !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
             !hud.inCityConquest &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
@@ -659,6 +712,23 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       : `${hud.coins.toLocaleString('en-US')} د.س`}
                   </span>
                 </div>
+
+                {((hud.coinsBoost2xRemainingSec ?? 0) > 0 || (hud.xpBoost2xRemainingSec ?? 0) > 0) && (
+                  <div className="flex flex-wrap items-center gap-1 pt-1">
+                    {(hud.coinsBoost2xRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#2d1e07]/95 border border-[#facc15]/60 text-[9px] font-mono-tabular font-extrabold text-[#fef08a]">
+                        ×2 عملات {String(Math.floor((hud.coinsBoost2xRemainingSec ?? 0) / 60)).padStart(2, '0')}:
+                        {String((hud.coinsBoost2xRemainingSec ?? 0) % 60).padStart(2, '0')}
+                      </span>
+                    )}
+                    {(hud.xpBoost2xRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#0c1f33]/95 border border-[#38bdf8]/60 text-[9px] font-mono-tabular font-extrabold text-[#7dd3fc]">
+                        ×2 XP {String(Math.floor((hud.xpBoost2xRemainingSec ?? 0) / 60)).padStart(2, '0')}:
+                        {String((hud.xpBoost2xRemainingSec ?? 0) % 60).padStart(2, '0')}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {hud.isOwnerAccount && onOpenOwnerAdmin && (
@@ -808,6 +878,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 !hud.inRandomGateWorld &&
                 !hud.inAstralDimension &&
                 !hud.inRagnaArena &&
+                !hud.inMuzanTunnel &&
+                !hud.inKPlusGateArena &&
                 !hud.inCityConquest &&
                 hud.kingdomDefense &&
                 onOpenSurveillance && (
@@ -838,6 +910,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 !hud.inRandomGateWorld &&
                 !hud.inAstralDimension &&
                 !hud.inRagnaArena &&
+                !hud.inMuzanTunnel &&
+                !hud.inKPlusGateArena &&
                 !hud.inCityConquest &&
                 hud.militaryBase &&
                 onOpenMilitaryBase && (
@@ -870,7 +944,9 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     !hud.inSecondBossWorld &&
                     !hud.inRandomGateWorld &&
                     !hud.inAstralDimension &&
-                    !hud.inRagnaArena)) && (
+                    !hud.inRagnaArena &&
+                    !hud.inMuzanTunnel &&
+                    !hud.inKPlusGateArena)) && (
                   <button
                     type="button"
                     data-testid="soldier-control-hud-chip"
@@ -896,6 +972,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 !hud.inRandomGateWorld &&
                 !hud.inAstralDimension &&
                 !hud.inRagnaArena &&
+                !hud.inMuzanTunnel &&
+                !hud.inKPlusGateArena &&
                 !hud.inCityConquest &&
                 hud.rawCityLife && (
                   <div
@@ -1151,6 +1229,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               !hud.inRandomGateWorld &&
               !hud.inAstralDimension &&
               !hud.inRagnaArena &&
+              !hud.inMuzanTunnel &&
+              !hud.inKPlusGateArena &&
               !hud.inCityConquest && (
                 <button
                   type="button"
@@ -1164,28 +1244,35 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </button>
               )}
 
-            {/* Minimal Thin Short Boss Health Bar (Titan Boss, Darkness King, Sasuke, Astral Titan & RAGNA) */}
+            {/* Minimal Thin Short Boss Health Bar (Titan Boss, Darkness King, Sasuke, Astral Titan, RAGNA, Muzan S-RANK & K+ Overlord) */}
             {bossActive && hud.boss && !invasionActive && (() => {
               const isDarknessBoss = hud.boss.bossId === 'darkness-king';
               const isSasukeBoss = hud.boss.bossId === 'sasuke-boss';
               const isElementalBoss = hud.boss.bossId === 'elemental-monster';
               const isAstralBoss = hud.boss.bossId === 'astral-titan';
               const isRagnaBoss = hud.boss.bossId === 'ragna-boss';
+              const isMuzanGuard = hud.boss.bossId === 'muzan-guard';
+              const isKPlusBoss = hud.boss.bossId === 'k-plus-boss';
+              const isCrimsonTop = isRagnaBoss || isMuzanGuard || isKPlusBoss;
               return (
                 <div
                   data-testid={
-                    isRagnaBoss
-                      ? 'ragna-boss-health-bar'
-                      : isElementalBoss
-                        ? 'elemental-boss-health-bar'
-                        : undefined
+                    isMuzanGuard
+                      ? 'muzan-boss-health-bar'
+                      : isKPlusBoss
+                        ? 'k-plus-boss-health-bar'
+                        : isRagnaBoss
+                          ? 'ragna-boss-health-bar'
+                          : isElementalBoss
+                            ? 'elemental-boss-health-bar'
+                            : undefined
                   }
-                  className={`${isRagnaBoss ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
+                  className={`${isCrimsonTop ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
                 >
                   <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                     <span
-                      className={`font-bold truncate ${
-                        isRagnaBoss
+                      className={`font-bold truncate flex items-center gap-1.5 ${
+                        isCrimsonTop
                           ? 'text-[#ffe4e6]'
                           : isAstralBoss
                             ? 'text-[#f5d0fe]'
@@ -1194,15 +1281,28 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                               : 'text-[#f5f0e8]'
                       }`}
                     >
-                      {hud.boss.nameAr}
-                      {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isRagnaBoss) &&
-                      hud.boss.phaseLabelAr
-                        ? ` · ${hud.boss.phaseLabelAr}`
-                        : ''}
+                      {hud.boss.rankBadge && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-black leading-none shrink-0 ${
+                            isKPlusBoss
+                              ? 'bg-[#e11d48] text-white border border-[#fda4af]/70'
+                              : 'bg-[#3b0714] text-[#fda4af] border border-[#f43f5e]/75'
+                          }`}
+                        >
+                          {hud.boss.rankBadge}
+                        </span>
+                      )}
+                      <span className="truncate">
+                        {hud.boss.nameAr}
+                        {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) &&
+                        hud.boss.phaseLabelAr
+                          ? ` · ${hud.boss.phaseLabelAr}`
+                          : ''}
+                      </span>
                     </span>
                     <span
                       className={`font-mono-tabular shrink-0 ${
-                        isRagnaBoss
+                        isCrimsonTop
                           ? 'text-[#fda4af]'
                           : isAstralBoss
                             ? 'text-[#fecdd3]'
@@ -1214,7 +1314,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   </div>
                   <div
                     className={`relative w-full ${
-                      isRagnaBoss
+                      isCrimsonTop
                         ? 'h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/75 shadow-[0_0_16px_rgba(225,29,72,0.5)]'
                         : isAstralBoss
                           ? 'h-2.5 bg-[#12061c]/95 border border-[#a855f7]/60 shadow-[0_0_14px_rgba(147,51,234,0.45)]'
@@ -1223,7 +1323,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   >
                     <div
                       className={`h-full transition-all duration-200 ${
-                        isRagnaBoss
+                        isCrimsonTop
                           ? hud.boss.phase >= 4
                             ? 'bg-gradient-to-l from-[#e2e8f0] via-[#f43f5e] to-[#881337]'
                             : hud.boss.phase === 3
@@ -1263,7 +1363,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       }`}
                       style={{ width: `${bossHpPct}%` }}
                     />
-                    {isRagnaBoss ? (
+                    {isCrimsonTop ? (
                       <>
                         <div className="absolute top-0 bottom-0 left-[70%] w-[1.5px] bg-[#e2e8f0]/80 pointer-events-none" />
                         <div className="absolute top-0 bottom-0 left-[40%] w-[1.5px] bg-[#fda4af]/85 pointer-events-none" />
@@ -1303,10 +1403,10 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       وحوش الظلام المستدعاة: {hud.boss.minionsAlive}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isRagnaBoss) && hud.boss.warningAr && (
+                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.warningAr && (
                     <span
                       className={`px-2.5 py-0.5 rounded text-[10px] font-extrabold border ${
-                        isRagnaBoss
+                        isCrimsonTop
                           ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]'
                           : isAstralBoss
                             ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
@@ -1318,10 +1418,10 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       {hud.boss.warningAr}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isRagnaBoss) && hud.boss.phaseBannerAr && (
+                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.phaseBannerAr && (
                     <span
                       className={`px-3 py-0.5 rounded text-[11px] font-extrabold border ${
-                        isRagnaBoss
+                        isCrimsonTop
                           ? 'bg-[#29050e]/95 border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_16px_rgba(225,29,72,0.5)]'
                           : isAstralBoss
                             ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
@@ -1334,6 +1434,20 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     >
                       {hud.boss.phaseBannerAr}
                     </span>
+                  )}
+                  {isMuzanGuard && hud.boss.status === 'defeated' && (
+                    <div className="px-3 py-1 rounded bg-[#16050b]/95 border border-[#f43f5e]/70 text-[10px] font-extrabold text-[#ffe4e6] flex items-center gap-2">
+                      <span>
+                        {hud.muzanTunnelDoorUnlocked
+                          ? 'الباب الضخم مفتوح نحو بوابة K+!'
+                          : 'سقط الحارس موزان'}
+                      </span>
+                      {(hud.muzanRespawnRemainingSec ?? 0) > 0 && (
+                        <span className="font-mono-tabular text-[#fda4af]">
+                          · عودة موزان خلال {Math.ceil(hud.muzanRespawnRemainingSec ?? 0)}ث
+                        </span>
+                      )}
+                    </div>
                   )}
                   {hud.boss.awaitingFoundingExtraction && hud.boss.status === 'defeated' && (
                     <span className="text-[10px] font-bold text-[#7dd3fc] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
@@ -1465,7 +1579,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               )}
 
             {/* Kingdom War Compact Top Status */}
-            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inRagnaArena && !hud.inCityConquest && hud.kingdomWar && (
+            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inRagnaArena && !hud.inMuzanTunnel && !hud.inKPlusGateArena && !hud.inCityConquest && hud.kingdomWar && (
               <div className="flex flex-col items-center gap-1 max-w-[92vw]">
                 {hud.kingdomWar.phase === 'countdown' && hud.kingdomWar.level5AttackTriggered && (
                   <div className="px-3 py-1.5 rounded-lg bg-[#1c0f12]/90 border border-[#ef4444]/55 flex flex-wrap items-center justify-center gap-2 text-[11px] shadow-lg">
@@ -1601,6 +1715,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {!bossActive &&
               !hud.inBossArena &&
               !hud.inSecondBossWorld &&
+              !hud.inMuzanTunnel &&
+              !hud.inKPlusGateArena &&
               hud.randomGate?.active && (() => {
                 const rg = hud.randomGate;
                 const mins = Math.floor(rg.remainingSec / 60);
@@ -1799,7 +1915,12 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   onClick={onInteractWorld}
                   className={`pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold text-[#f5f0e8] cursor-pointer transition-colors ${
                     hud.activePrompt.kind === 'ragna_arena_enter' ||
-                    hud.activePrompt.kind === 'ragna_arena_exit'
+                    hud.activePrompt.kind === 'ragna_arena_exit' ||
+                    hud.activePrompt.kind === 'muzan_tunnel_enter' ||
+                    hud.activePrompt.kind === 'muzan_tunnel_exit' ||
+                    hud.activePrompt.kind === 'k_plus_gate_enter' ||
+                    hud.activePrompt.kind === 'k_plus_gate_exit' ||
+                    hud.activePrompt.kind === 'k_plus_gate_sealed'
                       ? 'bg-[#2b0610]/95 hover:bg-[#3f0918] border border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_22px_rgba(225,29,72,0.55)]'
                       : hud.activePrompt.kind === 'astral_arena_enter' ||
                           hud.activePrompt.kind === 'astral_arena_exit'
@@ -1849,9 +1970,15 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <MessageSquare className="w-3.5 h-3.5 text-[#d4a359]" />
                   ) : hud.activePrompt.kind === 'arena_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#38d9ff]" />
-                  ) : hud.activePrompt.kind === 'ragna_arena_enter' ? (
+                  ) : hud.activePrompt.kind === 'ragna_arena_enter' ||
+                      hud.activePrompt.kind === 'muzan_tunnel_enter' ||
+                      hud.activePrompt.kind === 'k_plus_gate_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#f43f5e]" />
-                  ) : hud.activePrompt.kind === 'ragna_arena_exit' ? (
+                  ) : hud.activePrompt.kind === 'k_plus_gate_sealed' ? (
+                    <Lock className="w-3.5 h-3.5 text-[#fb7185]" />
+                  ) : hud.activePrompt.kind === 'ragna_arena_exit' ||
+                      hud.activePrompt.kind === 'muzan_tunnel_exit' ||
+                      hud.activePrompt.kind === 'k_plus_gate_exit' ? (
                     <DoorOpen className="w-3.5 h-3.5 text-[#fb7185]" />
                   ) : hud.activePrompt.kind === 'astral_arena_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#f43f5e]" />
@@ -2012,6 +2139,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               !hud.inBossArena &&
               !hud.inSecondBossWorld &&
               !hud.inRagnaArena &&
+              !hud.inMuzanTunnel &&
+              !hud.inKPlusGateArena &&
               !hud.inCityConquest &&
               hud.kingdomWar?.commanderSummoned && (
               <div className="pointer-events-none fixed bottom-2.5 right-2.5 z-10 flex items-center gap-1">

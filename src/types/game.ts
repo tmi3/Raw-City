@@ -1570,7 +1570,12 @@ export type BuildingInteractionKind =
   | 'military_training_yard'
   | 'military_base_gate'
   | 'ragna_arena_enter'
-  | 'ragna_arena_exit';
+  | 'ragna_arena_exit'
+  | 'muzan_tunnel_enter'
+  | 'muzan_tunnel_exit'
+  | 'k_plus_gate_sealed'
+  | 'k_plus_gate_enter'
+  | 'k_plus_gate_exit';
 
 export interface ActivePromptInfo {
   id: string;
@@ -1629,7 +1634,7 @@ export type BossPhase = 1 | 2 | 3;
 export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
 
 export interface BossHudSnapshot {
-  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard';
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss';
   status: BossStatus;
   nameEn: string;
   nameAr: string;
@@ -1712,7 +1717,7 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss';
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
@@ -1781,6 +1786,11 @@ export interface HudSnapshot {
   inRagnaArena?: boolean;
   ragnaAmbushActive?: boolean;
   ragnaBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  inMuzanTunnel?: boolean;
+  inKPlusGateArena?: boolean;
+  muzanTunnelDoorUnlocked?: boolean;
+  muzanRespawnRemainingSec?: number;
+  muzanTunnelBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   astralPortalTransition?: { active: boolean; progress: number; stageAr: string } | null;
   boss: BossHudSnapshot | null;
   activePrompt: ActivePromptInfo | null;

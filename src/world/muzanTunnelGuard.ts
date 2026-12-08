@@ -3,13 +3,14 @@ import { BossHudSnapshot, BossPhase, BossStatus } from '../types/game';
 import { createMuzanGuardRig, MuzanGuardRig } from './muzanGuardModel';
 import { CollisionWorld } from './physics';
 
-export const MUZAN_ARENA_CENTER = { x: -13.5, y: 0, z: -42.5 } as const;
-export const MUZAN_ARENA_RADIUS = 5.6;
-export const MUZAN_ARENA_FLOOR_Y = 0.04;
+export const MUZAN_ARENA_CENTER = { x: 0, y: -304, z: -1258 } as const;
+export const MUZAN_ARENA_RADIUS = 6.2;
+export const MUZAN_ARENA_FLOOR_Y = -304;
 export const MUZAN_BOSS_MAX_HP = 320_000;
 export const MUZAN_XP_REWARD = 740;
 export const MUZAN_SHADOW_SHARDS_REWARD = 20;
 export const MUZAN_BOOST_DURATION_SEC = 600;
+export const MUZAN_RESPAWN_DELAY_SEC = 20.0;
 
 export interface MuzanTunnelGuardCallbacks {
   onPlayerDamaged: (amount: number, labelAr: string, knockDir?: THREE.Vector3) => void;
@@ -163,7 +164,7 @@ export class MuzanTunnelGuardBoss {
     MUZAN_ARENA_FLOOR_Y,
     MUZAN_ARENA_CENTER.z,
   );
-  private yaw = 0.35;
+  private yaw = 0;
 
   private state: MuzanMoveState = 'idle';
   private stateTimer = 0;
@@ -195,7 +196,7 @@ export class MuzanTunnelGuardBoss {
   private readonly _scratchVec = new THREE.Vector3();
   private readonly _scratchKnock = new THREE.Vector3();
 
-  constructor(private readonly scene: THREE.Scene, physics: CollisionWorld) {
+  constructor(private readonly scene: THREE.Scene, _physics: CollisionWorld) {
     this.sealTex = createSRankSealTexture(512);
     this.telegraphTex = createTendrilTelegraphTexture(256);
 
@@ -215,8 +216,8 @@ export class MuzanTunnelGuardBoss {
       return m;
     };
 
-    // Open-city obsidian ritual pad beside the tunnel entrance (no walls or gate)
-    this.arenaGroup.position.set(MUZAN_ARENA_CENTER.x, 0, MUZAN_ARENA_CENTER.z);
+    // Obsidian S-RANK guard pad inside the underground tunnel right before the Giant K+ Door
+    this.arenaGroup.position.set(MUZAN_ARENA_CENTER.x, MUZAN_ARENA_FLOOR_Y, MUZAN_ARENA_CENTER.z);
 
     const baseStoneMat = regM(
       new THREE.MeshStandardMaterial({
@@ -246,10 +247,10 @@ export class MuzanTunnelGuardBoss {
     );
 
     const padDisc = new THREE.Mesh(
-      regG(new THREE.CylinderGeometry(MUZAN_ARENA_RADIUS, MUZAN_ARENA_RADIUS + 0.32, MUZAN_ARENA_FLOOR_Y, 44)),
+      regG(new THREE.CylinderGeometry(MUZAN_ARENA_RADIUS, MUZAN_ARENA_RADIUS + 0.32, 0.08, 44)),
       baseStoneMat,
     );
-    padDisc.position.y = MUZAN_ARENA_FLOOR_Y * 0.5;
+    padDisc.position.y = 0.02;
     padDisc.receiveShadow = true;
     this.arenaGroup.add(padDisc);
 
@@ -258,14 +259,14 @@ export class MuzanTunnelGuardBoss {
       rimMat,
     );
     outerRim.rotation.x = Math.PI / 2;
-    outerRim.position.y = MUZAN_ARENA_FLOOR_Y + 0.02;
+    outerRim.position.y = 0.06;
     this.arenaGroup.add(outerRim);
 
     this.sealMat = regM(
       new THREE.MeshBasicMaterial({
         map: this.sealTex,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.84,
         depthWrite: false,
         side: THREE.DoubleSide,
         toneMapped: false,
@@ -276,10 +277,10 @@ export class MuzanTunnelGuardBoss {
       this.sealMat,
     );
     this.sealMesh.rotation.x = -Math.PI / 2;
-    this.sealMesh.position.y = MUZAN_ARENA_FLOOR_Y + 0.015;
+    this.sealMesh.position.y = 0.055;
     this.arenaGroup.add(this.sealMesh);
 
-    // 4 compact low perimeter rune markers (no tall pillars obstructing sightlines)
+    // 4 compact perimeter rune markers flanking the tunnel pad
     const bollardGeo = regG(new THREE.CylinderGeometry(0.2, 0.28, 0.62, 8));
     const crystalGeo = regG(new THREE.OctahedronGeometry(0.18, 0));
     const markerRadius = MUZAN_ARENA_RADIUS - 0.18;
@@ -296,18 +297,6 @@ export class MuzanTunnelGuardBoss {
       const gem = new THREE.Mesh(crystalGeo, crystalMat);
       gem.position.set(ox, 0.8, oz);
       this.arenaGroup.add(bollard, gem);
-
-      physics.addCenteredBox(
-        MUZAN_ARENA_CENTER.x + ox,
-        0.4,
-        MUZAN_ARENA_CENTER.z + oz,
-        0.55,
-        0.9,
-        0.55,
-        'solid',
-        'stone',
-        'muzan-arena-marker',
-      );
     }
 
     this.scene.add(this.arenaGroup);
@@ -439,16 +428,21 @@ export class MuzanTunnelGuardBoss {
   public isPlayerNearArena(playerPos: THREE.Vector3): boolean {
     const dx = playerPos.x - MUZAN_ARENA_CENTER.x;
     const dz = playerPos.z - MUZAN_ARENA_CENTER.z;
-    return dx * dx + dz * dz <= (MUZAN_ARENA_RADIUS + 4.2) ** 2;
+    return Math.abs(playerPos.y - MUZAN_ARENA_FLOOR_Y) < 8 && dx * dx + dz * dz <= (MUZAN_ARENA_RADIUS + 26) ** 2;
   }
 
   public isPlayerInsideArena(playerPos: THREE.Vector3): boolean {
     const dx = playerPos.x - MUZAN_ARENA_CENTER.x;
     const dz = playerPos.z - MUZAN_ARENA_CENTER.z;
-    return dx * dx + dz * dz <= (MUZAN_ARENA_RADIUS + 0.35) ** 2;
+    return Math.abs(playerPos.y - MUZAN_ARENA_FLOOR_Y) < 6 && dx * dx + dz * dz <= (MUZAN_ARENA_RADIUS + 14.0) ** 2;
   }
 
-  public getHudSnapshot(): BossHudSnapshot {
+  public getRespawnRemainingSec(): number {
+    if (this.status !== 'defeated') return 0;
+    return Math.max(0, Math.ceil(MUZAN_RESPAWN_DELAY_SEC - this.defeatedTimer));
+  }
+
+  public getHudSnapshot(doorUnlocked = false): BossHudSnapshot {
     const phaseLabelAr =
       this.phase >= 2
         ? 'S-RANK · الطور ٢ · هيجان الدم الحيوي'
@@ -467,7 +461,7 @@ export class MuzanTunnelGuardBoss {
       warningAr: this.warningAr,
       phaseBannerAr: this.phaseBannerAr,
       entranceBannerActive: this.entranceBannerActive,
-      gateLocked: false,
+      gateLocked: !doorUnlocked,
       exitUnlocked: true,
     };
   }
@@ -512,14 +506,14 @@ export class MuzanTunnelGuardBoss {
     callbacks: MuzanTunnelGuardCallbacks,
   ): void {
     this.status = 'awakening';
-    this.awakeningTimer = 1.25;
+    this.awakeningTimer = 1.45;
     this.entranceBannerActive = true;
-    this.phaseBannerAr = 'حارس النفق S-RANK · موزان كيبوتسوجي';
-    this.phaseBannerTimer = 2.6;
+    this.phaseBannerAr = 'موزان: إذن... تجرؤ على تحدّيي؟';
+    this.phaseBannerTimer = 3.2;
     this.yaw = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
     callbacks.onAudioEvent?.('phase');
     this._scratchVec.copy(this.pos).setY(this.pos.y + 1.4);
-    callbacks.onCrimsonBurst?.(this._scratchVec, 3.8);
+    callbacks.onCrimsonBurst?.(this._scratchVec, 4.2);
   }
 
   private triggerDefeat(callbacks: MuzanTunnelGuardCallbacks): void {
@@ -542,7 +536,7 @@ export class MuzanTunnelGuardBoss {
     this.phase2Triggered = false;
     this.hp = this.maxHp;
     this.pos.set(MUZAN_ARENA_CENTER.x, MUZAN_ARENA_FLOOR_Y, MUZAN_ARENA_CENTER.z);
-    this.yaw = 0.35;
+    this.yaw = 0;
     this.state = 'idle';
     this.stateTimer = 0;
     this.attackCooldown = 0.85;
@@ -573,7 +567,7 @@ export class MuzanTunnelGuardBoss {
     this.phase2Triggered = false;
     this.hp = this.maxHp;
     this.pos.set(MUZAN_ARENA_CENTER.x, MUZAN_ARENA_FLOOR_Y, MUZAN_ARENA_CENTER.z);
-    this.yaw = 0.35;
+    this.yaw = 0;
     this.state = 'idle';
     this.stateTimer = 0;
     this.attackCooldown = 0.85;
@@ -638,7 +632,7 @@ export class MuzanTunnelGuardBoss {
 
     if (this.status === 'defeated') {
       this.defeatedTimer += dt;
-      if (this.defeatedTimer >= 5.5) {
+      if (this.defeatedTimer >= MUZAN_RESPAWN_DELAY_SEC) {
         this.resetForRematch(callbacks);
       }
       return;
@@ -661,7 +655,7 @@ export class MuzanTunnelGuardBoss {
 
     if (this.status === 'awakening') {
       this.awakeningTimer -= dt;
-      const p = 1 - Math.max(0, this.awakeningTimer) / 1.25;
+      const p = 1 - Math.max(0, this.awakeningTimer) / 1.45;
       this.rig.setAuraIntensity(0.6 + p * 0.9, this.animTime);
       this.rig.setTendrilAttack(0.2 + p * 0.75, this.animTime * 4.5, p);
 
@@ -686,22 +680,22 @@ export class MuzanTunnelGuardBoss {
       return;
     }
 
-    // Disengage cleanly if player leaves well outside the tunnel guard pad
+    // Disengage cleanly if player retreats to south tunnel exit
     const distFromCenter = Math.hypot(
       playerPos.x - MUZAN_ARENA_CENTER.x,
       playerPos.z - MUZAN_ARENA_CENTER.z,
     );
-    if (!playerAlive || distFromCenter > MUZAN_ARENA_RADIUS + 8.0) {
+    if (!playerAlive || distFromCenter > 42.0) {
       if (this.pos.distanceToSquared(this._scratchVec.set(MUZAN_ARENA_CENTER.x, MUZAN_ARENA_FLOOR_Y, MUZAN_ARENA_CENTER.z)) > 0.25) {
         const rx = MUZAN_ARENA_CENTER.x - this.pos.x;
         const rz = MUZAN_ARENA_CENTER.z - this.pos.z;
         const d = Math.max(0.01, Math.hypot(rx, rz));
-        this.pos.x += (rx / d) * 4.2 * dt;
-        this.pos.z += (rz / d) * 4.2 * dt;
+        this.pos.x += (rx / d) * 4.8 * dt;
+        this.pos.z += (rz / d) * 4.8 * dt;
         this.yaw = Math.atan2(rx, rz);
       }
       this.hp = Math.min(this.maxHp, this.hp + dt * 4000);
-      if (distFromCenter > MUZAN_ARENA_RADIUS + 11.0) {
+      if (distFromCenter > 46.0) {
         this.resetToDormant();
         return;
       }
@@ -729,6 +723,14 @@ export class MuzanTunnelGuardBoss {
     this.clampToArena();
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = this.yaw;
+  }
+
+  public tickRespawnWhileAway(dt: number, callbacks: MuzanTunnelGuardCallbacks): void {
+    if (this.status !== 'defeated') return;
+    this.defeatedTimer += dt;
+    if (this.defeatedTimer >= MUZAN_RESPAWN_DELAY_SEC) {
+      this.resetForRematch(callbacks);
+    }
   }
 
   private updateDormantStance(dt: number): void {
@@ -1010,11 +1012,11 @@ export class MuzanTunnelGuardBoss {
       return;
     }
 
-    // DEFAULT 'chase' — composed menacing stalk toward target
-    faceSmooth(12);
-    const speed = this.phase >= 2 ? 6.4 : 5.3;
+    // DEFAULT 'chase' — agile high-speed stalk inside the secret tunnel
+    faceSmooth(14);
+    const speed = this.phase >= 2 ? 7.6 : 6.2;
     if (dist > 2.2) {
-      const strafe = Math.sin(this.animTime * 2.4) * 0.22;
+      const strafe = Math.sin(this.animTime * 2.8) * 0.26;
       const fx = Math.sin(this.yaw);
       const fz = Math.cos(this.yaw);
       const rx = fz;
@@ -1023,7 +1025,7 @@ export class MuzanTunnelGuardBoss {
       this.pos.z += (fz + rz * strafe) * speed * dt;
     }
 
-    const stride = this.animTime * (this.phase >= 2 ? 9.5 : 7.8);
+    const stride = this.animTime * (this.phase >= 2 ? 10.5 : 8.6);
     const legSwing = dist > 2.2 ? Math.sin(stride) * 0.5 : Math.sin(this.animTime * 2.2) * 0.06;
     this.rig.hips.position.y = 0.98 + Math.abs(Math.sin(stride)) * (dist > 2.2 ? 0.045 : 0.01);
     this.rig.torso.rotation.x = dist > 2.2 ? 0.14 : 0.04;
@@ -1041,7 +1043,7 @@ export class MuzanTunnelGuardBoss {
     this.rig.coatTailR.rotation.z = 0.12 + Math.abs(legSwing) * 0.14;
     this.rig.setTendrilAttack(this.phase >= 2 ? 0.42 : 0.26, this.animTime * 4.2, 0.2);
 
-    if (this.phase >= 2 && this.shockwaveCooldown <= 0 && dist <= 4.8) {
+    if (this.phase >= 2 && this.shockwaveCooldown <= 0 && dist <= 5.2) {
       this.state = 'shockwave_cast';
       this.stateTimer = 0.68;
       this.shockwaveHitApplied = false;
@@ -1062,7 +1064,7 @@ export class MuzanTunnelGuardBoss {
       return;
     }
 
-    if (this.flashCooldown <= 0 && dist >= 3.2 && dist <= 8.5) {
+    if (this.flashCooldown <= 0 && dist >= 3.2 && dist <= 13.5) {
       this.state = 'flash_windup';
       this.stateTimer = 0.42;
       this.warningAr = 'تحذير: خطوة الدم الخاطفة!';
@@ -1071,23 +1073,17 @@ export class MuzanTunnelGuardBoss {
       return;
     }
 
-    if (this.attackCooldown <= 0 && dist <= 3.35) {
+    if (this.attackCooldown <= 0 && dist <= 3.55) {
       this.state = 'whip_windup';
-      this.stateTimer = 0.28;
+      this.stateTimer = 0.26;
       this.whipStep = 0;
     }
   }
 
   private clampToArena(): void {
-    const dx = this.pos.x - MUZAN_ARENA_CENTER.x;
-    const dz = this.pos.z - MUZAN_ARENA_CENTER.z;
-    const maxR = MUZAN_ARENA_RADIUS - 0.75;
-    const dSq = dx * dx + dz * dz;
-    if (dSq > maxR * maxR) {
-      const d = Math.sqrt(dSq);
-      this.pos.x = MUZAN_ARENA_CENTER.x + (dx / d) * maxR;
-      this.pos.z = MUZAN_ARENA_CENTER.z + (dz / d) * maxR;
-    }
+    // Keep Muzan strictly inside the secret underground tunnel combat zone in front of the Giant K+ Door
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -7.8, 7.8);
+    this.pos.z = THREE.MathUtils.clamp(this.pos.z, -1267.8, -1220.0);
     this.pos.y = MUZAN_ARENA_FLOOR_Y;
   }
 

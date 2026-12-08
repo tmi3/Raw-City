@@ -29,6 +29,8 @@ import { createSasukeRig, SasukeRig } from './sasukeModel';
 import { SasukeBoss } from './sasukeBoss';
 import { ElementalMonsterBoss } from './elementalMonsterBoss';
 import { MuzanTunnelGuardBoss } from './muzanTunnelGuard';
+import { MUZAN_TUNNEL_FLOOR_Y, MuzanTunnelArena } from './muzanTunnelArena';
+import { K_PLUS_ARENA_FLOOR_Y, KPlusGateArena } from './kPlusGateArena';
 import { AstralTitanBoss, ASTRAL_TITAN_SOURCE_ID } from './astralTitanBoss';
 import { AstralTitanRig, buildAstralTitanRig } from './astralTitanModel';
 import { ASTRAL_ARENA_CENTER, ASTRAL_ARENA_RADIUS } from './astralPortalArena';
@@ -1130,7 +1132,16 @@ export interface ShadowCombatHooks {
     labelAr: string,
   ) => void;
   muzanGuard?: MuzanTunnelGuardBoss;
+  muzanTunnelArena?: MuzanTunnelArena;
+  inMuzanTunnel?: boolean;
   onMuzanGuardHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    labelAr: string,
+  ) => void;
+  kPlusGateArena?: KPlusGateArena;
+  inKPlusGateArena?: boolean;
+  onKPlusBossHit?: (
     rawDamage: number,
     attackerPos: THREE.Vector3,
     labelAr: string,
@@ -6333,12 +6344,23 @@ export class ShadowSystem {
       let combatSasukeBoss = false;
       let combatElementalBoss = false;
       let combatMuzanGuard = false;
+      let combatKPlusBoss = false;
       let combatDarknessMinionId: string | null = null;
       let combatDarknessMinionRadius = 0.7;
       let combatGiant: GiantUnit | null = null;
       let combatWarTarget = false;
 
-      if (hooks.inRagnaArena && hooks.ragnaBoss) {
+      if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
+        if (hooks.kPlusGateArena.isFightable()) {
+          combatKPlusBoss = true;
+          hooks.kPlusGateArena.getCombatPosition(_targetTmp);
+        }
+      } else if (hooks.inMuzanTunnel && hooks.muzanGuard) {
+        if (hooks.muzanGuard.isAlive() && hooks.muzanGuard.getStatus() === 'fighting') {
+          combatMuzanGuard = true;
+          hooks.muzanGuard.getCombatPosition(_targetTmp);
+        }
+      } else if (hooks.inRagnaArena && hooks.ragnaBoss) {
         if (hooks.ragnaBoss.isFightable(true)) {
           combatRagnaBoss = true;
           hooks.ragnaBoss.getCombatPosition(_targetTmp);
@@ -6431,14 +6453,6 @@ export class ShadowSystem {
         ) {
           combatElementalBoss = true;
           hooks.elementalBoss.getCombatPosition(_targetTmp);
-        } else if (
-          hooks.muzanGuard &&
-          hooks.muzanGuard.isAlive() &&
-          hooks.muzanGuard.getStatus() === 'fighting' &&
-          hooks.muzanGuard.isPlayerNearArena(hooks.playerPos)
-        ) {
-          combatMuzanGuard = true;
-          hooks.muzanGuard.getCombatPosition(_targetTmp);
         } else {
           let bestDist = 15.0;
           for (let eIdx = 0; eIdx < hooks.npcs.enemies.length; eIdx++) {
@@ -6487,6 +6501,7 @@ export class ShadowSystem {
         combatSasukeBoss ||
         combatElementalBoss ||
         combatMuzanGuard ||
+        combatKPlusBoss ||
         combatDarknessMinionId ||
         combatGiant ||
         combatEnemy ||
@@ -6500,29 +6515,31 @@ export class ShadowSystem {
         const isAstralShadow = Boolean(rig.astralRig);
         const isRagnaShadow = Boolean(rig.ragnaRig);
         const isTojiShadow = Boolean(rig.tojiRig);
-        const reachBase = combatRagnaBoss && hooks.ragnaBoss
-          ? hooks.ragnaBoss.getCombatRadius() + (isRagnaShadow ? 2.6 : 2.15)
-          : combatTojiBoss && hooks.tojiInvasion
-            ? hooks.tojiInvasion.getCombatRadius() + (isTojiShadow ? 2.45 : 2.05)
-            : combatAstralBoss && hooks.astralTitan
-              ? hooks.astralTitan.getCombatRadius() + (isAstralShadow ? 2.6 : 2.15)
-              : combatDarknessBoss && hooks.darknessKing
-                ? hooks.darknessKing.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
-                : combatSasukeBoss && hooks.sasukeBoss
-                  ? hooks.sasukeBoss.getCombatRadius() + 1.9
-                  : combatElementalBoss && hooks.elementalBoss
-                    ? hooks.elementalBoss.getCombatRadius() + 2.25
-                    : combatMuzanGuard && hooks.muzanGuard
-                      ? hooks.muzanGuard.getCombatRadius() + 1.95
-                      : combatDarknessMinionId
-                    ? combatDarknessMinionRadius + 1.65
-                    : combatBoss
-                      ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
-                      : combatGiant
-                        ? combatGiant.radius + 1.65
-                        : combatWarTarget
-                          ? 3.1
-                          : 2.3;
+        const reachBase = combatKPlusBoss && hooks.kPlusGateArena
+          ? hooks.kPlusGateArena.getCombatRadius() + 2.2
+          : combatRagnaBoss && hooks.ragnaBoss
+            ? hooks.ragnaBoss.getCombatRadius() + (isRagnaShadow ? 2.6 : 2.15)
+            : combatTojiBoss && hooks.tojiInvasion
+              ? hooks.tojiInvasion.getCombatRadius() + (isTojiShadow ? 2.45 : 2.05)
+              : combatAstralBoss && hooks.astralTitan
+                ? hooks.astralTitan.getCombatRadius() + (isAstralShadow ? 2.6 : 2.15)
+                : combatDarknessBoss && hooks.darknessKing
+                  ? hooks.darknessKing.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
+                  : combatSasukeBoss && hooks.sasukeBoss
+                    ? hooks.sasukeBoss.getCombatRadius() + 1.9
+                    : combatElementalBoss && hooks.elementalBoss
+                      ? hooks.elementalBoss.getCombatRadius() + 2.25
+                      : combatMuzanGuard && hooks.muzanGuard
+                        ? hooks.muzanGuard.getCombatRadius() + 1.95
+                        : combatDarknessMinionId
+                      ? combatDarknessMinionRadius + 1.65
+                      : combatBoss
+                        ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
+                        : combatGiant
+                          ? combatGiant.radius + 1.65
+                          : combatWarTarget
+                            ? 3.1
+                            : 2.3;
         const reach = reachBase + (isRankKDarkness || isSasukeShadow || isAstralShadow || isRagnaShadow || isTojiShadow ? 0.9 : 0);
 
         const desiredYaw = Math.atan2(dx, dz);
@@ -6582,6 +6599,8 @@ export class ShadowSystem {
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
             hooks.inRagnaArena ||
+            hooks.inMuzanTunnel ||
+            hooks.inKPlusGateArena ||
             hooks.inRandomGateWorld ||
             sRankLockedInBossArena ||
             (!hooks.physics.isRiverWater(nx, nz, rig.position.y) &&
@@ -6720,6 +6739,9 @@ export class ShadowSystem {
           if (combatTojiBoss && hooks.tojiInvasion && hooks.tojiInvasion.isFightable()) {
             spawnImpactVfx(_targetTmp, true);
             hooks.tojiInvasion.applyHit(baseAtk, rig.position, hitLabel);
+          } else if (combatKPlusBoss && hooks.kPlusGateArena && hooks.kPlusGateArena.isFightable()) {
+            spawnImpactVfx(_targetTmp, true);
+            hooks.onKPlusBossHit?.(baseAtk, rig.position, hitLabel);
           } else if (combatRagnaBoss && hooks.ragnaBoss && hooks.ragnaBoss.isFightable(Boolean(hooks.inRagnaArena))) {
             spawnImpactVfx(_targetTmp, true);
             hooks.onRagnaBossHit?.(baseAtk, rig.position, hitLabel);
@@ -6845,6 +6867,8 @@ export class ShadowSystem {
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
             hooks.inRagnaArena ||
+            hooks.inMuzanTunnel ||
+            hooks.inKPlusGateArena ||
             hooks.inRandomGateWorld ||
             (!hooks.physics.isRiverWater(nx, nz, rig.position.y) &&
               !hooks.physics.isPointBlocked(nx, nz, rig.position.y, 0.36, 1.7))
@@ -6875,7 +6899,13 @@ export class ShadowSystem {
       }
 
       // Grounding & obstacle bounds
-      if (hooks.inRagnaArena && hooks.ragnaArena) {
+      if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
+        hooks.kPlusGateArena.resolveArenaConstraints(rig.position, 0.45);
+        rig.position.y = K_PLUS_ARENA_FLOOR_Y;
+      } else if (hooks.inMuzanTunnel && hooks.muzanTunnelArena) {
+        hooks.muzanTunnelArena.resolveArenaConstraints(rig.position, 0.45);
+        rig.position.y = MUZAN_TUNNEL_FLOOR_Y;
+      } else if (hooks.inRagnaArena && hooks.ragnaArena) {
         hooks.ragnaArena.resolveArenaConstraints(rig.position, 0.45);
       } else if (hooks.inAstralDimension) {
         const dxA = rig.position.x - ASTRAL_ARENA_CENTER.x;

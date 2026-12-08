@@ -314,6 +314,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 const isSasukeArena = lm.id === 'sasuke-arena';
                 const isAstralEsplanade = lm.id === 'astral-titan-esplanade';
                 const isRagnaGate = lm.id === 'ragna-underground-gate';
+                const isMuzanTunnel = lm.id === 'muzan-secret-tunnel';
                 return (
                   <g
                     key={lm.id}
@@ -344,37 +345,53 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                         strokeDasharray="2 1.2"
                       />
                     )}
+                    {isMuzanTunnel && (
+                      <circle
+                        cx={toSvgX(lm.position.x)}
+                        cy={toSvgY(lm.position.z)}
+                        r={8.2}
+                        fill="#4c0519"
+                        fillOpacity={0.42}
+                        stroke="#e11d48"
+                        strokeWidth={1.0}
+                        strokeDasharray="2 1.2"
+                      />
+                    )}
                     <circle
                       cx={toSvgX(lm.position.x)}
                       cy={toSvgY(lm.position.z)}
-                      r={isAstralEsplanade || isRagnaGate ? 5.8 : isSecondGate ? 5.6 : isBossGate || isSasukeArena ? 5.2 : 4.5}
+                      r={isAstralEsplanade || isRagnaGate || isMuzanTunnel ? 5.8 : isSecondGate ? 5.6 : isBossGate || isSasukeArena ? 5.2 : 4.5}
                       fill={
-                        isRagnaGate
-                          ? '#9f1239'
-                          : isAstralEsplanade
-                            ? '#2e0844'
-                            : isSasukeArena
-                              ? '#dc2626'
-                              : isSecondGate
-                                ? '#c026d3'
-                                : isBossGate
-                                  ? '#38d9ff'
-                                  : discovered
-                                    ? '#d4a359'
-                                    : '#575046'
+                        isMuzanTunnel
+                          ? '#7f1d1d'
+                          : isRagnaGate
+                            ? '#9f1239'
+                            : isAstralEsplanade
+                              ? '#2e0844'
+                              : isSasukeArena
+                                ? '#dc2626'
+                                : isSecondGate
+                                  ? '#c026d3'
+                                  : isBossGate
+                                    ? '#38d9ff'
+                                    : discovered
+                                      ? '#d4a359'
+                                      : '#575046'
                       }
                       stroke={
-                        isRagnaGate
-                          ? '#ffe4e6'
-                          : isAstralEsplanade
-                            ? '#f43f5e'
-                            : isSasukeArena
-                              ? '#fca5a5'
-                              : isSecondGate
-                                ? '#ff4d6d'
-                                : '#161310'
+                        isMuzanTunnel
+                          ? '#fecdd3'
+                          : isRagnaGate
+                            ? '#ffe4e6'
+                            : isAstralEsplanade
+                              ? '#f43f5e'
+                              : isSasukeArena
+                                ? '#fca5a5'
+                                : isSecondGate
+                                  ? '#ff4d6d'
+                                  : '#161310'
                       }
-                      strokeWidth={isRagnaGate || isAstralEsplanade || isSecondGate || isSasukeArena ? 1.5 : 1.1}
+                      strokeWidth={isMuzanTunnel || isRagnaGate || isAstralEsplanade || isSecondGate || isSasukeArena ? 1.5 : 1.1}
                     />
                     {isAstralEsplanade && (
                       <circle
@@ -386,21 +403,23 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                     )}
                     <text
                       x={isAstralEsplanade ? toSvgX(lm.position.x) - 8 : toSvgX(lm.position.x)}
-                      y={toSvgY(lm.position.z) - (isAstralEsplanade || isRagnaGate ? 9.5 : 6.5)}
+                      y={toSvgY(lm.position.z) - (isAstralEsplanade || isRagnaGate || isMuzanTunnel ? 9.5 : 6.5)}
                       textAnchor="middle"
                       fontSize="5.2"
                       fill={
-                        isRagnaGate
-                          ? '#ffe4e6'
-                          : isAstralEsplanade
-                            ? '#fecdd3'
-                            : isSasukeArena
-                              ? '#fca5a5'
-                              : isSecondGate
-                                ? '#f5b8ff'
-                                : isBossGate
-                                  ? '#7ef3ff'
-                                  : '#f5f0e8'
+                        isMuzanTunnel
+                          ? '#fecdd3'
+                          : isRagnaGate
+                            ? '#ffe4e6'
+                            : isAstralEsplanade
+                              ? '#fecdd3'
+                              : isSasukeArena
+                                ? '#fca5a5'
+                                : isSecondGate
+                                  ? '#f5b8ff'
+                                  : isBossGate
+                                    ? '#7ef3ff'
+                                    : '#f5f0e8'
                       }
                       fontWeight="700"
                     >
@@ -596,37 +615,42 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
               const isSasukeArena = lm.id === 'sasuke-arena';
               const isAstralEsplanade = lm.id === 'astral-titan-esplanade';
               const isRagnaGate = lm.id === 'ragna-underground-gate';
+              const isMuzanTunnel = lm.id === 'muzan-secret-tunnel';
               return (
                 <button
                   key={lm.id}
                   onClick={() => onTeleport(lm)}
                   className={`text-right p-3 rounded-lg transition-colors cursor-pointer flex flex-col gap-1 border ${
-                    isRagnaGate
-                      ? 'bg-gradient-to-l from-[#360714] to-[#1a0a10] hover:from-[#4a091c] hover:to-[#240d15] border-[#f43f5e]/75'
-                      : isAstralEsplanade
-                        ? 'bg-gradient-to-l from-[#260836] to-[#1a081d] hover:from-[#340b4a] hover:to-[#240a28] border-[#f43f5e]/65'
-                        : isSasukeArena
-                          ? 'bg-[#281014] hover:bg-[#38141a] border-[#ef4444]/55'
-                          : isSecondGate
-                            ? 'bg-[#22112a] hover:bg-[#2d1638] border-[#c026d3]/55'
-                            : 'bg-[#1d1915] hover:bg-[#26211c] border-[#f5f0e8]/10'
+                    isMuzanTunnel
+                      ? 'bg-gradient-to-l from-[#2d0611] to-[#13070b] hover:from-[#3d0817] hover:to-[#1d0a10] border-[#e11d48]/80'
+                      : isRagnaGate
+                        ? 'bg-gradient-to-l from-[#360714] to-[#1a0a10] hover:from-[#4a091c] hover:to-[#240d15] border-[#f43f5e]/75'
+                        : isAstralEsplanade
+                          ? 'bg-gradient-to-l from-[#260836] to-[#1a081d] hover:from-[#340b4a] hover:to-[#240a28] border-[#f43f5e]/65'
+                          : isSasukeArena
+                            ? 'bg-[#281014] hover:bg-[#38141a] border-[#ef4444]/55'
+                            : isSecondGate
+                              ? 'bg-[#22112a] hover:bg-[#2d1638] border-[#c026d3]/55'
+                              : 'bg-[#1d1915] hover:bg-[#26211c] border-[#f5f0e8]/10'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#f5f0e8] flex items-center gap-1.5">
                       <MapPin
                         className={`w-3.5 h-3.5 ${
-                          isRagnaGate
+                          isMuzanTunnel
                             ? 'text-[#fb7185]'
-                            : isAstralEsplanade
-                              ? 'text-[#f43f5e]'
-                              : isSasukeArena
-                                ? 'text-[#f87171]'
-                                : isSecondGate
-                                  ? 'text-[#e879f9]'
-                                  : discovered
-                                    ? 'text-[#d4a359]'
-                                    : 'text-[#6e665b]'
+                            : isRagnaGate
+                              ? 'text-[#fb7185]'
+                              : isAstralEsplanade
+                                ? 'text-[#f43f5e]'
+                                : isSasukeArena
+                                  ? 'text-[#f87171]'
+                                  : isSecondGate
+                                    ? 'text-[#e879f9]'
+                                    : discovered
+                                      ? 'text-[#d4a359]'
+                                      : 'text-[#6e665b]'
                         }`}
                       />
                       {lm.arabicName}

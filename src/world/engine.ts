@@ -113,6 +113,8 @@ import {
   BROOKS_SWORD_DAMAGE_BY_LEVEL,
   BROOKS_SWORD_ID,
   CITADEL_SABRE_ITEM,
+  COINS_BOOST_2X_10M_ID,
+  COINS_BOOST_2X_10M_ITEM,
   computePlayerMaxHp,
   computePlayerSpeedMultiplier,
   createEquipmentMaterials,
@@ -162,6 +164,8 @@ import {
   RAGNA_SWORD_ITEM,
   RAGNA_TOKEN_ID,
   RAGNA_TOKEN_ITEM,
+  S_RANK_CHEST_RARE_ID,
+  S_RANK_CHEST_RARE_ITEM,
   SASUKE_SWORD_ID,
   SASUKE_SWORD_ITEM,
   SHADOW_SWORD_ID,
@@ -175,6 +179,8 @@ import {
   TOJI_HOODIE_ITEM,
   VOID_DESTROYER_SHOP_NOTIFICATION,
   VOID_DESTROYER_SWORD_ID,
+  XP_BOOST_2X_10M_ID,
+  XP_BOOST_2X_10M_ITEM,
 } from './items';
 import { createMaterialLibrary, MaterialLibrary } from './materials';
 import { AvoidCircle, EnemyActor, NpcManager, NpcPlayerContext } from './npcs';
@@ -194,6 +200,33 @@ import {
   RagnaBossCallbacks,
   rollRagnaTokenDrop,
 } from './ragnaBoss';
+import {
+  MUZAN_TUNNEL_BEACON_WORLD,
+  MUZAN_TUNNEL_BOUNDS,
+  MUZAN_TUNNEL_DOOR_Z,
+  MUZAN_TUNNEL_ENTRANCE_POS,
+  MUZAN_TUNNEL_ENTRY_SPAWN,
+  MUZAN_TUNNEL_FLOOR_Y,
+  MUZAN_TUNNEL_SURFACE_RETURN,
+  MuzanTunnelArena,
+} from './muzanTunnelArena';
+import {
+  MUZAN_BOOST_DURATION_SEC,
+  MUZAN_SHADOW_SHARDS_REWARD,
+  MUZAN_XP_REWARD,
+  MuzanTunnelGuardBoss,
+  MuzanTunnelGuardCallbacks,
+} from './muzanTunnelGuard';
+import {
+  K_PLUS_ARENA_BOUNDS,
+  K_PLUS_ARENA_ENTRY_SPAWN,
+  K_PLUS_ARENA_FLOOR_Y,
+  K_PLUS_BOSS_COINS_REWARD,
+  K_PLUS_BOSS_SHARDS_REWARD,
+  K_PLUS_BOSS_XP_REWARD,
+  KPlusBossCallbacks,
+  KPlusGateArena,
+} from './kPlusGateArena';
 import {
   RANDOM_GATE_ARENA_BOUNDS,
   RANDOM_GATE_ARENA_CENTER,
@@ -357,8 +390,11 @@ const _elementalPosTmp = new THREE.Vector3();
 const _astralPosTmp = new THREE.Vector3();
 const _ragnaPosTmp = new THREE.Vector3();
 const _tojiPosTmp = new THREE.Vector3();
+const _muzanPosTmp = new THREE.Vector3();
+const _kPlusPosTmp = new THREE.Vector3();
 const _astralBgColor = new THREE.Color(0x090414);
 const _ragnaBgColor = new THREE.Color(0x0b040a);
+const _muzanBgColor = new THREE.Color(0x090307);
 const _npcPlayerCtx: NpcPlayerContext = {
   pos: new THREE.Vector3(),
   vel: new THREE.Vector3(),
@@ -463,6 +499,9 @@ export class RawCityEngine {
   private astralTitan: AstralTitanBoss;
   private ragnaArena: RagnaUndergroundArena;
   private ragnaBoss: RagnaBoss;
+  private muzanTunnelArena: MuzanTunnelArena;
+  private muzanGuard: MuzanTunnelGuardBoss;
+  private kPlusGateArena: KPlusGateArena;
   private tojiInvasion: TojiInvasionSystem;
   private tojiLastSavedHp = TOJI_INVASION_MAX_HP;
   private giantInvasion: GiantInvasionManager;
@@ -516,6 +555,8 @@ export class RawCityEngine {
   private readonly elementalCallbacks: ElementalMonsterCallbacks;
   private readonly astralHitCallbacks: AstralTitanHitCallbacks;
   private readonly ragnaCallbacks: RagnaBossCallbacks;
+  private readonly muzanCallbacks: MuzanTunnelGuardCallbacks;
+  private readonly kPlusCallbacks: KPlusBossCallbacks;
   private readonly giantCallbacks: GiantInvasionCallbacks;
   private readonly warCallbacks: WarSimulationCallbacks;
   private readonly randomGateCallbacks: RandomGateCallbacks;
@@ -575,6 +616,12 @@ export class RawCityEngine {
   private astralLastSavedHp = ASTRAL_TITAN_MAX_HP;
   private ragnaClearCount = 0;
   private ragnaDefeatLock = false;
+  private muzanGuardClearCount = 0;
+  private muzanDefeatLock = false;
+  private activeMuzanRunId: string | null = null;
+  private kPlusDefeatLock = false;
+  private coinsBoost2xRemainingSec = 0;
+  private xpBoost2xRemainingSec = 0;
   private unlockedAchievements = new Set<string>();
   private darknessRunRewardClaimed = false;
   private claimedBossShardRewardIds = new Set<string>();
@@ -628,18 +675,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -686,6 +733,10 @@ export class RawCityEngine {
   private ragnaAmbushPhase: 'idle' | 'ambush_kicking' | 'ambush_flying' = 'idle';
   private ragnaAmbushTimer = 0;
   private ragnaAmbushKickApplied = false;
+
+  // Secret Underground Tunnel (Muzan S-RANK Guard) & separate K+ Gate Arena state
+  private inMuzanTunnel = false;
+  private inKPlusGateArena = false;
 
   // Inventory, Equipment & Missions state
   private inventory: GameItem[] = [];
@@ -910,7 +961,7 @@ export class RawCityEngine {
       },
       onGrantCoins: (amount) => {
         if (amount > 0) {
-          this.coins += amount;
+          this.grantEarnedCoins(amount);
           this.audio.playCoin();
         }
       },
@@ -950,6 +1001,11 @@ export class RawCityEngine {
     this.scene.add(this.ragnaArena.root);
 
     this.ragnaBoss = new RagnaBoss(this.scene);
+    this.muzanTunnelArena = new MuzanTunnelArena(this.physics);
+    this.scene.add(this.muzanTunnelArena.root);
+    this.muzanGuard = new MuzanTunnelGuardBoss(this.scene, this.physics);
+    this.kPlusGateArena = new KPlusGateArena();
+    this.scene.add(this.kPlusGateArena.root);
     this.tojiInvasion = new TojiInvasionSystem(this.scene);
 
     this.astralHitCallbacks = {
@@ -1003,6 +1059,91 @@ export class RawCityEngine {
           this.audio.playBossSlam();
         } else if (kind === 'magic') {
           this.audio.playBossParry();
+        } else if (kind === 'impact') {
+          this.audio.playSwordHit('special');
+        }
+      },
+    };
+
+    this.muzanCallbacks = {
+      onPlayerDamaged: (amount, labelAr, knockDir) => {
+        if (this.dodgeTimer > 0) return;
+        if (knockDir) {
+          this.playerVel.x += knockDir.x * 6.4;
+          this.playerVel.z += knockDir.z * 6.4;
+        }
+        this.applyPlayerDamage(amount, labelAr);
+      },
+      onCrimsonBurst: (pos, radius) => {
+        this.combatVfx.spawnHitSparks(pos, 'special', 0xe11d48);
+        this.combatVfx.spawnBossShockwave(pos, 0xe11d48, radius ?? 4.2);
+      },
+      onWhipSlash: (pos, yaw) => {
+        this.combatVfx.spawnShadowSlash(pos, yaw, true);
+      },
+      onTendrilEruption: (pos, radius) => {
+        this.combatVfx.spawnBossShockwave(pos, 0xf43f5e, radius);
+        this.cameraShake = Math.max(this.cameraShake, 0.36);
+      },
+      onFlashStep: (fromPos, toPos) => {
+        this.combatVfx.spawnHitSparks(fromPos, 'special', 0xe11d48);
+        this.combatVfx.spawnHitSparks(toPos, 'special', 0xf43f5e);
+      },
+      onDefeated: (pos) => this.handleMuzanGuardDefeated(pos),
+      onRespawned: () => {
+        this.muzanDefeatLock = false;
+        this.bossRewardRunSeq += 1;
+        this.activeMuzanRunId = `muzan-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+        this.muzanTunnelArena.setDoorUnlocked(false);
+        if (this.inMuzanTunnel && this.playerPos.z < MUZAN_TUNNEL_DOOR_Z + 1.5) {
+          this.playerPos.z = MUZAN_TUNNEL_DOOR_Z + 2.2;
+          this.character.root.position.copy(this.playerPos);
+        }
+        this.callbacks.onToast('عاد حارس النفق موزان (S-RANK) إلى موقعه أمام بوابة K+!');
+        this.emitHud();
+      },
+      onAudioEvent: (kind) => {
+        if (kind === 'whip') {
+          this.audio.playSwordSwing(2);
+        } else if (kind === 'surge' || kind === 'phase') {
+          this.audio.playBossParry();
+        } else if (kind === 'dash') {
+          this.audio.playGuardianExecutionDash();
+        } else if (kind === 'impact') {
+          this.audio.playSwordHit('special');
+        }
+      },
+    };
+
+    this.kPlusCallbacks = {
+      onPlayerDamaged: (amount, labelAr, knockDir) => {
+        if (this.dodgeTimer > 0) return;
+        if (knockDir) {
+          this.playerVel.x += knockDir.x * 7.4;
+          this.playerVel.z += knockDir.z * 7.4;
+        }
+        this.applyPlayerDamage(amount, labelAr);
+      },
+      onCrimsonBurst: (pos, radius, colorHex) => {
+        this.combatVfx.spawnHitSparks(pos, 'special', colorHex ?? 0xf43f5e);
+        this.combatVfx.spawnBossShockwave(pos, colorHex ?? 0xe11d48, radius);
+      },
+      onSwordSlash: (pos, yaw) => {
+        this.combatVfx.spawnShadowSlash(pos, yaw, true);
+      },
+      onDefeated: (pos) => this.handleKPlusBossDefeated(pos),
+      onRespawned: () => {
+        this.kPlusDefeatLock = false;
+        this.callbacks.onToast('عاد سيد بوابة K+ بكامل قوته للقتال مجدداً!');
+        this.emitHud();
+      },
+      onAudioEvent: (kind) => {
+        if (kind === 'sword') {
+          this.audio.playSwordSwing(3);
+        } else if (kind === 'slam' || kind === 'phase') {
+          this.audio.playBossSlam();
+        } else if (kind === 'dash') {
+          this.audio.playGuardianExecutionDash();
         } else if (kind === 'impact') {
           this.audio.playSwordHit('special');
         }
@@ -1423,11 +1564,10 @@ export class RawCityEngine {
         this.cameraShake = Math.max(this.cameraShake, giant.variant === 'main' ? 0.56 : 0.34);
 
         const wallTitanRewardCoins = 500;
-        let coinRewardGrantedNow = false;
+        let grantedWallCoins = 0;
         if (!this.rewardedGiantIdsForRun.has(giant.id)) {
           this.rewardedGiantIdsForRun.add(giant.id);
-          this.coins += wallTitanRewardCoins;
-          coinRewardGrantedNow = true;
+          grantedWallCoins = this.grantEarnedCoins(wallTitanRewardCoins);
           this.audio.playCoin();
           this.callbacks.onProgressChanged(true);
         }
@@ -1444,7 +1584,7 @@ export class RawCityEngine {
           }
         }
 
-        const coinNote = coinRewardGrantedNow ? ` (+${wallTitanRewardCoins} د.س)` : '';
+        const coinNote = grantedWallCoins > 0 ? ` (+${grantedWallCoins} د.س)` : '';
         this.callbacks.onToast(
           giant.variant === 'main'
             ? `سقط عملاق السور المدرع${coinNote}! يمكنك استخراج ظله (F)!`
@@ -1473,7 +1613,7 @@ export class RawCityEngine {
         this.emitProjectedDamage(pos, damage, labelAr, kind);
       },
       onGrantBossReward: (_bossId: WarBossId, coins: number, weaponId: string, nameAr: string) => {
-        this.coins += coins;
+        const grantedCoins = this.grantEarnedCoins(coins);
         const tpl = ITEM_CATALOG[weaponId];
         if (tpl && !this.inventory.some((i) => i.id === tpl.id)) {
           const added = this.addItemToInventory(tpl, 1);
@@ -1482,7 +1622,7 @@ export class RawCityEngine {
         this.grantXp(260);
         this.audio.playCoin();
         this.callbacks.onToast(
-          `هزمت ${nameAr}! +${coins.toLocaleString('en-US')} عملة وسلاح أسطوري!`,
+          `هزمت ${nameAr}! +${grantedCoins.toLocaleString('en-US')} عملة وسلاح أسطوري!`,
         );
         this.callbacks.onProgressChanged(true);
         this.emitHud();
@@ -1508,27 +1648,28 @@ export class RawCityEngine {
         return { coinsLost, shardsLost };
       },
       onGrantWarVictoryBonus: (_wave, coins, shards) => {
-        this.coins += coins;
+        const grantedCoins = this.grantEarnedCoins(coins);
         this.shadowShards += shards;
         this.grantXp(500);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
-          `نصر المملكة! +${coins.toLocaleString('en-US')} عملة و+${shards} شظايا ظلال`,
+          `نصر المملكة! +${grantedCoins.toLocaleString('en-US')} عملة و+${shards} شظايا ظلال`,
         );
         this.callbacks.onProgressChanged(true);
         this.emitHud();
       },
       onGrantLevel5VictoryReward: (xp, coins, weaponId) => {
-        this.coins += coins;
+        const grantedCoins = this.grantEarnedCoins(coins);
         const tpl = ITEM_CATALOG[weaponId] ?? ODO_SWORD_ITEM;
         if (tpl && !this.inventory.some((i) => i.id === tpl.id)) {
           const added = this.addItemToInventory(tpl, 1);
           this.callbacks.onItemCollected(added, 1);
         }
+        const effectiveXp = this.xpBoost2xRemainingSec > 0 ? xp * 2 : xp;
         this.grantXp(xp);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
-          `نصر المملكة الأسطوري! +${xp.toLocaleString('en-US')} XP · +${coins.toLocaleString('en-US')} عملة · ${tpl.nameAr}!`,
+          `نصر المملكة الأسطوري! +${effectiveXp.toLocaleString('en-US')} XP · +${grantedCoins.toLocaleString('en-US')} عملة · ${tpl.nameAr}!`,
         );
         this.triggerVoidSwordShopNotificationOnce();
         this.callbacks.onProgressChanged(true);
@@ -1624,13 +1765,14 @@ export class RawCityEngine {
             }
           }
         }
-        this.coins += totalCoins;
+        const grantedCoins = this.grantEarnedCoins(totalCoins);
         this.shadowShards += totalShards;
+        const effectiveGateXp = this.xpBoost2xRemainingSec > 0 ? reward.xp * 2 : reward.xp;
         this.grantXp(reward.xp);
         this.unlockedAchievements.add('ach-random-gate');
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
-          `تم تطهير بوابة رتبة ${reward.difficulty}! +${totalCoins.toLocaleString('en-US')} د.س · +${reward.xp.toLocaleString('en-US')} XP · +${totalShards} شظية ظل${itemNote}`,
+          `تم تطهير بوابة رتبة ${reward.difficulty}! +${grantedCoins.toLocaleString('en-US')} د.س · +${effectiveGateXp.toLocaleString('en-US')} XP · +${totalShards} شظية ظل${itemNote}`,
         );
         this.callbacks.onProgressChanged(true);
         this.emitHud();
@@ -1702,7 +1844,9 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
       !this.inAstralDimension &&
-      !this.inRagnaArena;
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena;
     if (this.city?.root) this.city.root.visible = onSurface;
     if (this.buildings?.root) this.buildings.root.visible = onSurface;
     if (this.playerHouses?.root) this.playerHouses.root.visible = onSurface;
@@ -1720,7 +1864,14 @@ export class RawCityEngine {
       this.darknessKing.group.visible = this.inSecondBossWorld && this.darknessKing.status !== 'dormant';
     }
     if (this.giantInvasion?.root) this.giantInvasion.root.visible = this.inBossArena;
-    this.bossArena?.setZoneVisibility(this.inBossArena, this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena);
+    this.bossArena?.setZoneVisibility(
+      this.inBossArena,
+      this.inSecondBossWorld ||
+        this.inAstralDimension ||
+        this.inRagnaArena ||
+        this.inMuzanTunnel ||
+        this.inKPlusGateArena,
+    );
     this.secondBossGate?.setArenaVisible(this.inSecondBossWorld, onSurface);
     this.sasukeBoss?.setVisible(onSurface);
     this.elementalBoss?.setVisible(onSurface);
@@ -1728,6 +1879,9 @@ export class RawCityEngine {
     this.astralTitan?.setZoneVisibility(this.inAstralDimension, onSurface);
     this.ragnaArena?.setZoneVisibility(this.inRagnaArena, onSurface);
     this.ragnaBoss?.setArenaActive(this.inRagnaArena);
+    this.muzanTunnelArena?.setZoneVisibility(this.inMuzanTunnel, onSurface);
+    this.muzanGuard?.setVisible(this.inMuzanTunnel);
+    this.kPlusGateArena?.setZoneVisibility(this.inKPlusGateArena);
     this.randomGates?.setZoneVisibility(onSurface, this.inRandomGateWorld);
     this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface);
     if (this.militaryBase?.root) this.militaryBase.root.visible = onSurface;
@@ -2043,6 +2197,9 @@ export class RawCityEngine {
     this.elementalBoss.setVisible(false);
     this.astralPortalArena.setZoneVisibility(false, false);
     this.astralTitan.setZoneVisibility(false, false);
+    this.muzanTunnelArena.setZoneVisibility(false, false);
+    this.muzanGuard.setVisible(false);
+    this.kPlusGateArena.setZoneVisibility(false);
 
     this.introHudAccum = 1;
     this.introLastSubtitleAr = '';
@@ -2142,13 +2299,19 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     }
-    if (this.inRagnaArena) {
+    if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) {
       this.inRagnaArena = false;
       this.ragnaAmbushPhase = 'idle';
       this.ragnaAmbushTimer = 0;
       this.ragnaAmbushKickApplied = false;
       this.ragnaDefeatLock = false;
       this.ragnaBoss.setArenaActive(false);
+      this.inMuzanTunnel = false;
+      this.inKPlusGateArena = false;
+      this.muzanDefeatLock = false;
+      this.kPlusDefeatLock = false;
+      this.muzanGuard.resetToDormant();
+      this.muzanTunnelArena.resetForTunnelEntry();
       this.audio.stopSecondBossMusic(true);
       this.physics.resetCityBounds();
       this.atmosphere.setSecondBossWorldMode(
@@ -2279,6 +2442,22 @@ export class RawCityEngine {
     this.ragnaAmbushPhase = 'idle';
     this.ragnaAmbushTimer = 0;
     this.ragnaAmbushKickApplied = false;
+    this.muzanGuardClearCount =
+      typeof save.muzanGuardClearCount === 'number' && Number.isFinite(save.muzanGuardClearCount)
+        ? Math.max(0, Math.floor(save.muzanGuardClearCount))
+        : 0;
+    this.coinsBoost2xRemainingSec =
+      typeof save.coinsBoost2xRemainingSec === 'number' && Number.isFinite(save.coinsBoost2xRemainingSec)
+        ? Math.max(0, save.coinsBoost2xRemainingSec)
+        : 0;
+    this.xpBoost2xRemainingSec =
+      typeof save.xpBoost2xRemainingSec === 'number' && Number.isFinite(save.xpBoost2xRemainingSec)
+        ? Math.max(0, save.xpBoost2xRemainingSec)
+        : 0;
+    this.muzanDefeatLock = false;
+    this.kPlusDefeatLock = false;
+    this.muzanGuard.resetToDormant();
+    this.muzanTunnelArena.resetForTunnelEntry();
     this.unlockedAchievements = new Set(
       Array.isArray(save.unlockedAchievements)
         ? save.unlockedAchievements
@@ -2309,6 +2488,8 @@ export class RawCityEngine {
     this.bossRewardRunSeq += 1;
     this.activeElementalRunId = `elem-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
     this.elementalRunRewardClaimed = false;
+    this.bossRewardRunSeq += 1;
+    this.activeMuzanRunId = `muzan-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
     this.founderShardRewardAwardedForRun = false;
     this.sasukeBoss.resetToDormant();
     this.elementalBoss.resetToDormant();
@@ -2441,7 +2622,9 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
       !this.inAstralDimension &&
-      !this.inRagnaArena;
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena;
     this.randomGates.loadState(save.randomGates);
     this.randomGates.setZoneVisibility(onSurfaceAfterLoad, this.inRandomGateWorld);
     const loadedOwnedShadows = this.shadows.getOwnedShadows();
@@ -2533,9 +2716,11 @@ export class RawCityEngine {
           ? ASTRAL_CITY_RETURN_SPAWN
           : this.inRagnaArena
             ? RAGNA_SURFACE_RETURN_POS
-            : this.inRandomGateWorld
-              ? this.randomGateReturnPos
-              : this.playerPos;
+            : this.inMuzanTunnel || this.inKPlusGateArena
+              ? MUZAN_TUNNEL_SURFACE_RETURN
+              : this.inRandomGateWorld
+                ? this.randomGateReturnPos
+                : this.playerPos;
     const district = findDistrictAt(savePos.x, savePos.z);
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();
@@ -2578,6 +2763,9 @@ export class RawCityEngine {
       astralTitanSavedHp: astralState.defeated ? 0 : astralState.savedHp,
       astralTitanPortalUnlocked: astralState.portalUnlocked,
       ragnaClearCount: this.ragnaClearCount,
+      muzanGuardClearCount: this.muzanGuardClearCount,
+      coinsBoost2xRemainingSec: Math.max(0, Math.round(this.coinsBoost2xRemainingSec)),
+      xpBoost2xRemainingSec: Math.max(0, Math.round(this.xpBoost2xRemainingSec)),
       unlockedAchievements: Array.from(this.unlockedAchievements).slice(0, 100),
       inventory: this.inventory.map((i) => ({
         ...i,
@@ -3324,9 +3512,17 @@ export class RawCityEngine {
     return lvl * 250;
   }
 
+  private grantEarnedCoins(baseAmount: number): number {
+    if (baseAmount <= 0) return 0;
+    const effective = this.coinsBoost2xRemainingSec > 0 ? Math.round(baseAmount * 2) : Math.round(baseAmount);
+    this.coins += effective;
+    return effective;
+  }
+
   private grantXp(amount: number, suppressLevelUpSave = false): boolean {
     if (amount <= 0) return false;
-    this.xp += amount;
+    const effectiveXp = this.xpBoost2xRemainingSec > 0 ? Math.round(amount * 2) : Math.round(amount);
+    this.xp += effectiveXp;
     let leveledUp = false;
     while (this.xp >= this.getXpForNextLevel(this.level)) {
       this.xp -= this.getXpForNextLevel(this.level);
@@ -3337,6 +3533,8 @@ export class RawCityEngine {
       this.level >= 5 &&
       !this.inBossArena &&
       !this.inSecondBossWorld &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       this.war.tryTriggerSuddenLevel5Attack(this.level, false)
     ) {
@@ -3360,6 +3558,8 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest;
     const triggeredNow = this.tojiInvasion.tryAutoTriggerAtLevel(
@@ -3532,6 +3732,12 @@ export class RawCityEngine {
         this.shadows.hasAstralTitanRemnant(),
       );
     }
+    if (this.inKPlusGateArena) {
+      return this.kPlusGateArena.getArenaExitPrompt(this.playerPos);
+    }
+    if (this.inMuzanTunnel) {
+      return this.muzanTunnelArena.getTunnelPrompt(this.playerPos);
+    }
     if (this.inRagnaArena) {
       return this.isRagnaAmbushLocked()
         ? null
@@ -3561,6 +3767,9 @@ export class RawCityEngine {
 
     const ragnaPrompt = this.ragnaArena.getCityPrompt(this.playerPos);
     if (ragnaPrompt) return ragnaPrompt;
+
+    const muzanTunnelPrompt = this.muzanTunnelArena.getCityPrompt(this.playerPos);
+    if (muzanTunnelPrompt) return muzanTunnelPrompt;
 
     const randomGatePrompt = this.randomGates.getSurfacePrompt(this.playerPos);
     if (randomGatePrompt) return randomGatePrompt;
@@ -4186,6 +4395,427 @@ export class RawCityEngine {
     this.emitHud();
   }
 
+  public enterMuzanTunnel(): void {
+    if (this.inMuzanTunnel || this.inKPlusGateArena) return;
+    this.audio.resume();
+    this.standUpFromSofa();
+    this.inMuzanTunnel = true;
+    this.inCityConquest = false;
+    this.muzanDefeatLock = false;
+
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.animeComboTarget = null;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+    this.impactFrame = null;
+    this.impactFrameTimer = 0;
+
+    if (this.muzanGuard.isAlive()) {
+      this.muzanTunnelArena.setDoorUnlocked(false, true);
+      if (!this.activeMuzanRunId) {
+        this.bossRewardRunSeq += 1;
+        this.activeMuzanRunId = `muzan-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+      }
+    } else {
+      this.muzanTunnelArena.setDoorUnlocked(true, true);
+    }
+
+    this.physics.setBounds(
+      MUZAN_TUNNEL_BOUNDS,
+      MUZAN_TUNNEL_FLOOR_Y - 12,
+      MUZAN_TUNNEL_FLOOR_Y,
+    );
+    this.atmosphere.setSecondBossWorldMode(
+      true,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.scene.background = _muzanBgColor.clone();
+    this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+
+    this.playerPos.copy(MUZAN_TUNNEL_ENTRY_SPAWN);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.22;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    this.syncZoneVisibility();
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, true);
+
+    const dist = Math.max(4.4, this.cameraDistance);
+    this.effectiveCamDistance = dist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.9 + Math.sin(this.cameraPitch) * dist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * dist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.55, this.playerPos.z - 2.0);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.callbacks.onToast(
+      this.muzanGuard.isAlive()
+        ? 'دخلت النفق السري تحت RAW CITY — اهزم الحارس موزان (S-RANK) لفتح الباب الضخم نحو بوابة K+!'
+        : 'دخلت النفق السري — الباب الضخم مفتوح الآن نحو بوابة K+!',
+    );
+    this.emitHud();
+  }
+
+  public exitMuzanTunnel(): void {
+    if (!this.inMuzanTunnel) return;
+    this.audio.resume();
+    this.inMuzanTunnel = false;
+
+    this.physics.resetCityBounds();
+    this.atmosphere.setSecondBossWorldMode(
+      false,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+
+    this.playerPos.copy(MUZAN_TUNNEL_SURFACE_RETURN);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.24;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    const exitDist = Math.max(3.6, this.cameraDistance);
+    this.effectiveCamDistance = exitDist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.74 + Math.sin(this.cameraPitch) * exitDist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * exitDist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+    this.syncZoneVisibility();
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  private handleMuzanGuardDefeated(defeatPos: THREE.Vector3): void {
+    if (
+      this.muzanDefeatLock ||
+      this.muzanGuard.getStatus() !== 'defeated' ||
+      this.muzanGuard.getHp() > 0
+    ) {
+      return;
+    }
+
+    if (!this.activeMuzanRunId) {
+      this.bossRewardRunSeq += 1;
+      this.activeMuzanRunId = `muzan-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+    }
+    const runRewardId = this.activeMuzanRunId;
+    if (this.claimedBossShardRewardIds.has(runRewardId)) {
+      this.muzanDefeatLock = true;
+      return;
+    }
+
+    // Strict per-defeat idempotency lock BEFORE mutating XP, shards, or inventory
+    this.muzanDefeatLock = true;
+    this.claimedBossShardRewardIds.add(runRewardId);
+    if (this.claimedBossShardRewardIds.size > 250) {
+      const oldest = this.claimedBossShardRewardIds.values().next().value;
+      if (oldest) this.claimedBossShardRewardIds.delete(oldest);
+    }
+    this.activeMuzanRunId = null;
+
+    this.muzanTunnelArena.setDoorUnlocked(true);
+    this.combatVfx.spawnBossDefeatPulse(defeatPos, true);
+    this.combatVfx.spawnBossShockwave(defeatPos.clone(), 0xe11d48, 9.8);
+    this.cameraShake = Math.max(this.cameraShake, 0.72);
+    this.triggerImpactFrame('boss-defeat', 'هزيمة موزان (S-RANK) — انفتح الطريق إلى بوابة K+!', 0.42);
+    this.audio.playBossDefeatCollapse();
+    this.audio.playVictoryFanfare();
+
+    const isFirstClear = this.muzanGuardClearCount === 0;
+    this.muzanGuardClearCount += 1;
+    this.unlockedAchievements.add('ach-muzan-guard');
+
+    const xpEarned =
+      this.xpBoost2xRemainingSec > 0 ? MUZAN_XP_REWARD * 2 : MUZAN_XP_REWARD;
+    const shadowShardsEarned = MUZAN_SHADOW_SHARDS_REWARD;
+    this.shadowShards += shadowShardsEarned;
+    const leveledUp = this.grantXp(MUZAN_XP_REWARD, true);
+
+    // Add both 10-minute boosts directly to inventory WITHOUT auto-activating them
+    const addedCoinsBoost = this.addItemToInventory(COINS_BOOST_2X_10M_ITEM, 1);
+    this.callbacks.onItemCollected(addedCoinsBoost, 1);
+
+    const addedXpBoost = this.addItemToInventory(XP_BOOST_2X_10M_ITEM, 1);
+    this.callbacks.onItemCollected(addedXpBoost, 1);
+
+    const addedChest = this.addItemToInventory(S_RANK_CHEST_RARE_ITEM, 1);
+    this.callbacks.onItemCollected(addedChest, 1);
+
+    const dropEntries: BossRewardDropEntry[] = [
+      {
+        item: { ...COINS_BOOST_2X_10M_ITEM },
+        obtained: true,
+        chanceLabelAr: 'أُضيف للمخزون · تفعيل يدوي وقت ما تشاء (10 دقائق)',
+      },
+      {
+        item: { ...XP_BOOST_2X_10M_ITEM },
+        obtained: true,
+        chanceLabelAr: 'أُضيف للمخزون · تفعيل يدوي وقت ما تشاء (10 دقائق)',
+      },
+      {
+        item: { ...S_RANK_CHEST_RARE_ITEM },
+        obtained: true,
+        chanceLabelAr: '100% مضمون · صندوق S-RANK نادر في المخزون',
+      },
+    ];
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'muzan-guard',
+      isFirstClear,
+      titleAr: 'هزيمة الحارس موزان (S-RANK) — انفتح الطريق نحو بوابة K+!',
+      accentTheme: 'crimson',
+      footerSummaryAr:
+        'انفتح الباب الضخم المؤدي إلى بوابة K+! تمت إضافة تعزيز ×2 عملات وتعزيز ×2 XP إلى المخزون لتفعلهما يدوياً وقت ما تريد، وسيعود موزان للظهور تلقائياً لاحقاً.',
+      guaranteedCoins: 0,
+      bonusCoinsWon: false,
+      bonusCoinsAmount: 0,
+      bonusCoins10kWon: false,
+      bonusCoins50kWon: false,
+      totalCoinsEarned: 0,
+      xpEarned,
+      newLevel: this.level,
+      leveledUp,
+      shadowShardsEarned,
+      dropEntries,
+    };
+
+    this.callbacks.onBossVictory(rewards);
+    this.callbacks.onToast(
+      `هزمت موزان (S-RANK)! +${xpEarned} XP · +${shadowShardsEarned} شظايا ظلال · تعزيزات ×2 + صندوق S-RANK في المخزون، وانفتح باب بوابة K+!`,
+    );
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  public enterKPlusGateArena(): void {
+    if (this.inKPlusGateArena) return;
+    if (!this.muzanTunnelArena.isDoorUnlocked()) {
+      this.callbacks.onToast('الباب الضخم مختوم! اهزم حارس النفق موزان (S-RANK) أولاً.');
+      return;
+    }
+    this.audio.resume();
+    this.inMuzanTunnel = false;
+    this.inKPlusGateArena = true;
+    this.inCityConquest = false;
+    this.kPlusDefeatLock = false;
+
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.animeComboTarget = null;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+    this.impactFrame = null;
+    this.impactFrameTimer = 0;
+
+    this.physics.setBounds(
+      K_PLUS_ARENA_BOUNDS,
+      K_PLUS_ARENA_FLOOR_Y - 12,
+      K_PLUS_ARENA_FLOOR_Y,
+    );
+    this.atmosphere.setSecondBossWorldMode(
+      true,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.scene.background = _ragnaBgColor.clone();
+    this.scene.fog = new THREE.FogExp2(0x18040c, 0.0044);
+
+    this.playerPos.copy(K_PLUS_ARENA_ENTRY_SPAWN);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.22;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    this.kPlusGateArena.startArenaEncounter();
+    this.syncZoneVisibility();
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, true);
+
+    const dist = Math.max(4.6, this.cameraDistance);
+    this.effectiveCamDistance = dist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.9 + Math.sin(this.cameraPitch) * dist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * dist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z - 3.0);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.audio.startSecondBossMusic();
+    this.callbacks.onToast('دخلت بوابة K+! واجه سيد بوابة K+ المنفصل عن حارس النفق!');
+    this.emitHud();
+  }
+
+  public exitKPlusGateArena(returnedToCity = false): void {
+    if (!this.inKPlusGateArena) return;
+    this.audio.resume();
+    this.inKPlusGateArena = false;
+    this.kPlusDefeatLock = false;
+    this.audio.stopSecondBossMusic(true);
+
+    if (returnedToCity) {
+      this.physics.resetCityBounds();
+      this.atmosphere.setSecondBossWorldMode(
+        false,
+        this.rawCityLife.getDerivedTimeOfDay(),
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+      );
+      this.atmosphere.applyContinuousDayNight(
+        this.rawCityLife.getClockHour(),
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+      );
+      this.playerPos.copy(MUZAN_TUNNEL_SURFACE_RETURN);
+      this.playerVel.set(0, 0, 0);
+      this.playerRotY = Math.PI;
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+    } else {
+      this.inMuzanTunnel = true;
+      this.physics.setBounds(
+        MUZAN_TUNNEL_BOUNDS,
+        MUZAN_TUNNEL_FLOOR_Y - 12,
+        MUZAN_TUNNEL_FLOOR_Y,
+      );
+      this.scene.background = _muzanBgColor.clone();
+      this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+      this.playerPos.set(0, MUZAN_TUNNEL_FLOOR_Y, MUZAN_TUNNEL_DOOR_Z - 1.6);
+      this.playerVel.set(0, 0, 0);
+      this.playerRotY = 0;
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, true);
+    }
+
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.24;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    const exitDist = Math.max(3.8, this.cameraDistance);
+    this.effectiveCamDistance = exitDist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.8 + Math.sin(this.cameraPitch) * exitDist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * exitDist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.syncZoneVisibility();
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  private handleKPlusBossDefeated(defeatPos: THREE.Vector3): void {
+    if (this.kPlusDefeatLock) return;
+    this.kPlusDefeatLock = true;
+
+    this.combatVfx.spawnBossDefeatPulse(defeatPos, true);
+    this.combatVfx.spawnBossShockwave(defeatPos.clone(), 0xf43f5e, 14.0);
+    this.cameraShake = Math.max(this.cameraShake, 0.8);
+    this.triggerImpactFrame('boss-defeat', 'سقوط سيد بوابة K+!', 0.45);
+    this.audio.playBossDefeatCollapse();
+    this.audio.playVictoryFanfare();
+
+    const grantedCoins = this.grantEarnedCoins(K_PLUS_BOSS_COINS_REWARD);
+    const xpEarned =
+      this.xpBoost2xRemainingSec > 0 ? K_PLUS_BOSS_XP_REWARD * 2 : K_PLUS_BOSS_XP_REWARD;
+    this.shadowShards += K_PLUS_BOSS_SHARDS_REWARD;
+    const leveledUp = this.grantXp(K_PLUS_BOSS_XP_REWARD, true);
+
+    const addedChest = this.addItemToInventory(S_RANK_CHEST_RARE_ITEM, 1);
+    this.callbacks.onItemCollected(addedChest, 1);
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'k-plus-boss',
+      isFirstClear: false,
+      titleAr: 'انتصار على سيد بوابة K+ · الإمبراطور القرمزي!',
+      accentTheme: 'crimson',
+      footerSummaryAr:
+        'هزمت زعيم بوابة K+ المنفصل! سيعاد ظهوره تلقائياً بعد بضع ثوانٍ إن أردت القتال مجدداً.',
+      guaranteedCoins: grantedCoins,
+      bonusCoinsWon: false,
+      bonusCoinsAmount: 0,
+      bonusCoins10kWon: false,
+      bonusCoins50kWon: false,
+      totalCoinsEarned: grantedCoins,
+      xpEarned,
+      newLevel: this.level,
+      leveledUp,
+      shadowShardsEarned: K_PLUS_BOSS_SHARDS_REWARD,
+      dropEntries: [
+        {
+          item: { ...S_RANK_CHEST_RARE_ITEM },
+          obtained: true,
+          chanceLabelAr: 'مكافأة نصر بوابة K+ · أُضيف للمخزون',
+        },
+      ],
+    };
+
+    this.callbacks.onBossVictory(rewards);
+    this.callbacks.onToast(
+      `انتصرت على سيد بوابة K+! +${grantedCoins.toLocaleString('en-US')} د.س · +${xpEarned} XP · +${K_PLUS_BOSS_SHARDS_REWARD} شظية ظل`,
+    );
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
   private handleRagnaBossDefeated(defeatPos: THREE.Vector3): void {
     if (this.ragnaDefeatLock) return;
     this.ragnaDefeatLock = true;
@@ -4201,10 +4831,10 @@ export class RawCityEngine {
 
     const guaranteedCoins = 50_000;
     const shadowShardsEarned = 120;
-    const xpEarned = 5_000;
-    this.coins += guaranteedCoins;
+    const xpEarned = this.xpBoost2xRemainingSec > 0 ? 5_000 * 2 : 5_000;
+    const totalCoinsGranted = this.grantEarnedCoins(guaranteedCoins);
     this.shadowShards += shadowShardsEarned;
-    const leveledUp = this.grantXp(xpEarned, true);
+    const leveledUp = this.grantXp(5_000, true);
 
     const dropEntries: BossVictoryRewards['dropEntries'] = [];
 
@@ -4279,12 +4909,12 @@ export class RawCityEngine {
       accentTheme: 'crimson',
       footerSummaryAr:
         'تمت إضافة المكافآت المستحقة تلقائياً إلى الحقيبة والظلال بدون تكاليف دمج أو شراء مع منع التكرار — وعاد راغنا للظهور فوراً!',
-      guaranteedCoins,
+      guaranteedCoins: totalCoinsGranted,
       bonusCoinsWon: false,
       bonusCoins10kWon: false,
       bonusCoins50kWon: false,
       bonusCoinsAmount: 0,
-      totalCoinsEarned: guaranteedCoins,
+      totalCoinsEarned: totalCoinsGranted,
       xpEarned,
       newLevel: this.level,
       leveledUp,
@@ -4383,8 +5013,9 @@ export class RawCityEngine {
       chanceLabelAr: hadHoodie ? 'في حقيبتك بالفعل' : 'مضمونة 100% (هودي 3500 صحة)',
     });
 
-    this.coins += guaranteedCoins;
+    const grantedAstralCoins = this.grantEarnedCoins(guaranteedCoins);
     this.shadowShards += shadowShardsEarned;
+    const effectiveAstralXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
 
     const rewards: BossVictoryRewards = {
@@ -4395,13 +5026,13 @@ export class RawCityEngine {
       footerSummaryAr: canExtract
         ? 'تم حفظ سيف وهودي الزعيم (مضمون 100%). اقترب من بقايا الظل لاستخراجه، وعند الخروج من البوابة سيعود الزعيم للظهور في المدينة!'
         : 'تم حفظ جوائز الهزيمة في مخزونك. عند الخروج من البوابة سيعود الزعيم للظهور في المدينة بكامل صحته!',
-      guaranteedCoins,
+      guaranteedCoins: grantedAstralCoins,
       bonusCoinsWon: false,
       bonusCoins10kWon: false,
       bonusCoins50kWon: false,
       bonusCoinsAmount: 0,
-      totalCoinsEarned: guaranteedCoins,
-      xpEarned,
+      totalCoinsEarned: grantedAstralCoins,
+      xpEarned: effectiveAstralXp,
       newLevel: this.level,
       leveledUp,
       shadowShardsEarned,
@@ -4411,7 +5042,7 @@ export class RawCityEngine {
     this.callbacks.onToast(
       canExtract
         ? 'هزمت ASTRAL TITAN! حصلت على سيفه وهوديه (100%) — اقترب من بقايا الظل واضغط E/F لاستخراجه!'
-        : `هزمت ASTRAL TITAN! (+${guaranteedCoins.toLocaleString()} د.س · +${shadowShardsEarned} شظية ظل · سيف وهودي مضمونان)`,
+        : `هزمت ASTRAL TITAN! (+${grantedAstralCoins.toLocaleString()} د.س · +${shadowShardsEarned} شظية ظل · سيف وهودي مضمونان)`,
     );
 
     this.callbacks.onProgressChanged(true);
@@ -6492,6 +7123,8 @@ export class RawCityEngine {
       this.inRandomGateWorld ||
       this.inAstralDimension ||
       this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena ||
       this.inCityConquest;
     if (!inAnyArenaWorld) {
       if (this.starterChest.isNear(this.playerPos) && !this.starterChest.isClaimed()) {
@@ -6511,7 +7144,12 @@ export class RawCityEngine {
     if (
       this.shadows.getNearestRemnant(
         this.playerPos,
-        this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena,
+        this.inBossArena ||
+          this.inSecondBossWorld ||
+          this.inAstralDimension ||
+          this.inRagnaArena ||
+          this.inMuzanTunnel ||
+          this.inKPlusGateArena,
       )
     ) {
       this.extractNearestShadow();
@@ -6572,6 +7210,27 @@ export class RawCityEngine {
     }
     if (prompt.kind === 'ragna_arena_exit') {
       this.exitRagnaArena();
+      return;
+    }
+    if (prompt.kind === 'muzan_tunnel_enter') {
+      this.enterMuzanTunnel();
+      return;
+    }
+    if (prompt.kind === 'muzan_tunnel_exit') {
+      this.exitMuzanTunnel();
+      return;
+    }
+    if (prompt.kind === 'k_plus_gate_enter') {
+      this.enterKPlusGateArena();
+      return;
+    }
+    if (prompt.kind === 'k_plus_gate_exit') {
+      this.exitKPlusGateArena(false);
+      return;
+    }
+    if (prompt.kind === 'k_plus_gate_sealed') {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast('الباب الضخم مختوم! اهزم الحارس موزان (S-RANK) لفتح الطريق نحو بوابة K+.');
       return;
     }
     if (prompt.kind === 'city_conquest_enter') {
@@ -7220,11 +7879,11 @@ export class RawCityEngine {
     if (customQuest) {
       this.completedMissionIds.add(missionId);
       this.hudMissionsDirty = true;
-      this.coins += customQuest.rewardCoins;
+      const grantedQuestCoins = this.grantEarnedCoins(customQuest.rewardCoins);
       if (customQuest.rewardXp > 0) this.grantXp(customQuest.rewardXp, true);
       this.audio.resume();
       this.audio.playCoin();
-      this.callbacks.onToast(`مكافأة مهمة الخريطة: +${customQuest.rewardCoins} د.س`);
+      this.callbacks.onToast(`مكافأة مهمة الخريطة: +${grantedQuestCoins} د.س`);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
       return true;
@@ -7255,10 +7914,10 @@ export class RawCityEngine {
 
     this.completedMissionIds.add(missionId);
     this.hudMissionsDirty = true;
-    this.coins += mission.rewardCoins;
+    const grantedMissionCoins = this.grantEarnedCoins(mission.rewardCoins);
     this.audio.resume();
     this.audio.playCoin();
-    this.callbacks.onToast(`مكافأة المهمة: +${mission.rewardCoins} د.س`);
+    this.callbacks.onToast(`مكافأة المهمة: +${grantedMissionCoins} د.س`);
     this.emitHud();
     this.callbacks.onProgressChanged(true);
     return true;
@@ -7542,6 +8201,55 @@ export class RawCityEngine {
       this.callbacks.onToast(`تم تدعيم ${hoodie.nameAr} (+${defBonus} دفاع)`);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (item.id === COINS_BOOST_2X_10M_ID) {
+      this.coinsBoost2xRemainingSec += MUZAN_BOOST_DURATION_SEC;
+      this.consumeOne(idx);
+      this.audio.playUpgradeSuccess();
+      const minsLeft = Math.ceil(this.coinsBoost2xRemainingSec / 60);
+      this.callbacks.onToast(`تم تفعيل تعزيز ×2 عملات! المدة المتبقية: ${minsLeft} دقيقة`);
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (item.id === XP_BOOST_2X_10M_ID) {
+      this.xpBoost2xRemainingSec += MUZAN_BOOST_DURATION_SEC;
+      this.consumeOne(idx);
+      this.audio.playUpgradeSuccess();
+      const minsLeft = Math.ceil(this.xpBoost2xRemainingSec / 60);
+      this.callbacks.onToast(`تم تفعيل تعزيز ×2 XP! المدة المتبقية: ${minsLeft} دقيقة`);
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (item.id === S_RANK_CHEST_RARE_ID) {
+      this.consumeOne(idx);
+      const chestCoins = this.grantEarnedCoins(2_500);
+      const chestShards = 15;
+      this.shadowShards += chestShards;
+      const chestXp = this.xpBoost2xRemainingSec > 0 ? 250 * 2 : 250;
+      this.grantXp(250, true);
+      const rarePool: GameItem[] = [
+        COINS_BOOST_2X_10M_ITEM,
+        XP_BOOST_2X_10M_ITEM,
+        ALEPPO_WHETSTONE_ITEM,
+        DAMASCUS_SILK_ITEM,
+        JASMINE_TONIC_ITEM,
+      ];
+      const bonusTpl = rarePool[Math.floor(Math.random() * rarePool.length)] ?? ALEPPO_WHETSTONE_ITEM;
+      const bonusAdded = this.addItemToInventory(bonusTpl, 1);
+      this.callbacks.onItemCollected(bonusAdded, 1);
+      this.audio.playChestOpen();
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(
+        `فتحت صندوق S-RANK النادر! +${chestCoins.toLocaleString('en-US')} د.س · +${chestShards} شظية ظل · +${chestXp} XP · ${bonusTpl.nameAr}!`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
     }
   }
 
@@ -7683,7 +8391,7 @@ export class RawCityEngine {
       if (this.inRagnaArena && this.ragnaBoss.isFightable(true)) {
         this.ragnaBoss.notifyPlayerAttack(this.playerPos);
       }
-      if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena) {
+      if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena) {
         this.npcs.notifyPlayerCombatNearby(this.playerPos);
       }
       this.emitHud();
@@ -7693,13 +8401,13 @@ export class RawCityEngine {
   private findCombatTarget(
     maxRange: number,
   ): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
   } | null {
     let bestTarget: {
-      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
       id?: string;
       pos: THREE.Vector3;
       dist: number;
@@ -7754,6 +8462,30 @@ export class RawCityEngine {
             kind: 'ragna_boss',
             pos: rPos.clone(),
             dist: dRagna,
+          };
+        }
+      }
+    } else if (this.inKPlusGateArena) {
+      if (this.kPlusGateArena.isFightable()) {
+        const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+        const dKPlus = Math.hypot(kPos.x - this.playerPos.x, kPos.z - this.playerPos.z);
+        if (dKPlus <= maxRange + this.kPlusGateArena.getCombatRadius()) {
+          bestTarget = {
+            kind: 'kplus_boss',
+            pos: kPos.clone(),
+            dist: dKPlus,
+          };
+        }
+      }
+    } else if (this.inMuzanTunnel) {
+      if (this.muzanGuard.isFightable()) {
+        const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+        const dMuzan = Math.hypot(mPos.x - this.playerPos.x, mPos.z - this.playerPos.z);
+        if (dMuzan <= maxRange + this.muzanGuard.getCombatRadius()) {
+          bestTarget = {
+            kind: 'muzan_boss',
+            pos: mPos.clone(),
+            dist: dMuzan,
           };
         }
       }
@@ -7902,9 +8634,18 @@ export class RawCityEngine {
   }
 
   private resolveCombatTargetPos(
-    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
+    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
+    const inSeparateWorld =
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inRandomGateWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena ||
+      this.inCityConquest;
     if (target.kind === 'boss') {
       if (!this.inBossArena || this.firstGuardian.status !== 'fighting') return null;
       return this.firstGuardian.position;
@@ -7917,16 +8658,24 @@ export class RawCityEngine {
       if (!this.ragnaBoss.isFightable(this.inRagnaArena)) return null;
       return this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
     }
+    if (target.kind === 'muzan_boss') {
+      if (!this.inMuzanTunnel || !this.muzanGuard.isFightable()) return null;
+      return this.muzanGuard.getCombatPosition(_muzanPosTmp);
+    }
+    if (target.kind === 'kplus_boss') {
+      if (!this.inKPlusGateArena || !this.kPlusGateArena.isFightable()) return null;
+      return this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+    }
     if (target.kind === 'toji_boss') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.tojiInvasion.isFightable()) return null;
+      if (inSeparateWorld || !this.tojiInvasion.isFightable()) return null;
       return this.tojiInvasion.getCombatPosition(_tojiPosTmp);
     }
     if (target.kind === 'sasuke_boss') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.sasukeBoss.isAlive()) return null;
+      if (inSeparateWorld || !this.sasukeBoss.isAlive()) return null;
       return this.sasukeBoss.getCombatPosition(_sasukePosTmp);
     }
     if (target.kind === 'elemental_boss') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest || !this.elementalBoss.isAlive()) return null;
+      if (inSeparateWorld || !this.elementalBoss.isAlive()) return null;
       return this.elementalBoss.getCombatPosition(_elementalPosTmp);
     }
     if (target.kind === 'darkness_boss') {
@@ -7953,18 +8702,18 @@ export class RawCityEngine {
       return this.cityConquest.getTargetPosition(target.kind, target.id);
     }
     if (target.kind === 'dummy') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
+      if (inSeparateWorld) return null;
       return this.trainingDummy.position;
     }
     if (target.kind === 'evolution_guardian') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
+      if (inSeparateWorld) return null;
       return this.buildings.getEvolutionGuardianTarget()?.pos ?? null;
     }
     if (target.kind === 'war_enemy') {
-      if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
+      if (inSeparateWorld) return null;
       return this.war.getNearestCombatTarget(this.playerPos, 30);
     }
-    if (this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inAstralDimension || this.inRagnaArena || this.inCityConquest) return null;
+    if (inSeparateWorld) return null;
     const enemy = this.npcs.enemies.find((e) => e.id === target.id && e.state !== 'defeated');
     return enemy ? enemy.position : null;
   }
@@ -8345,12 +9094,36 @@ export class RawCityEngine {
         this.emitProjectedDamage(rPos, applied, labelAr, 'special');
       }
     } else if (
+      this.thunderTarget?.kind === 'muzan_boss' &&
+      this.inMuzanTunnel &&
+      this.muzanGuard.isFightable()
+    ) {
+      const applied = this.muzanGuard.applyHit(finalDamage, this.playerPos, this.muzanCallbacks);
+      if (applied > 0) {
+        const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+        this.combatVfx.spawnHitSparks(mPos, 'special', 0xe11d48);
+        this.emitProjectedDamage(mPos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.thunderTarget?.kind === 'kplus_boss' &&
+      this.inKPlusGateArena &&
+      this.kPlusGateArena.isFightable()
+    ) {
+      const applied = this.kPlusGateArena.applyHit(finalDamage, this.playerPos, this.kPlusCallbacks);
+      if (applied > 0) {
+        const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+        this.combatVfx.spawnHitSparks(kPos, 'special', 0xf43f5e);
+        this.emitProjectedDamage(kPos, applied, labelAr, 'special');
+      }
+    } else if (
       this.thunderTarget?.kind === 'toji_boss' &&
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
       !this.inAstralDimension &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inCityConquest &&
       this.tojiInvasion.isFightable()
     ) {
@@ -8382,6 +9155,8 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inCityConquest
     ) {
       const evoGuardian = this.buildings.getEvolutionGuardianTarget();
@@ -8392,7 +9167,16 @@ export class RawCityEngine {
         this.emitProjectedDamage(evoGuardian.pos, 0, 'منيع لا يُقهر!', 'special');
         this.callbacks.onToast('أومبرا الخالد منيع تماماً ولا يتأثر بأي هجوم (0 ضرر)!');
       }
-    } else if (this.thunderTarget?.kind === 'enemy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena && !this.inCityConquest) {
+    } else if (
+      this.thunderTarget?.kind === 'enemy' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
+      !this.inCityConquest
+    ) {
       for (let i = 0; i < this.npcs.enemies.length; i++) {
         const enemy = this.npcs.enemies[i];
         if (enemy.state === 'defeated') continue;
@@ -8407,11 +9191,11 @@ export class RawCityEngine {
           this.playerPos,
           true,
           (defeatedEnemy) => {
-            this.coins += defeatedEnemy.rewardCoins;
+            const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
             this.grantXp(45);
             this.audio.playCoin();
             this.callbacks.onToast(
-              `انتصرت على ${defeatedEnemy.nameAr} (+${defeatedEnemy.rewardCoins} د.س)`,
+              `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
             );
             this.callbacks.onProgressChanged();
           },
@@ -8449,7 +9233,16 @@ export class RawCityEngine {
         labelAr,
         this.cityConquestCallbacks,
       );
-    } else if (this.thunderTarget?.kind === 'war_enemy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inRagnaArena && !this.inCityConquest) {
+    } else if (
+      this.thunderTarget?.kind === 'war_enemy' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
+      !this.inCityConquest
+    ) {
       this.war.applyPlayerOrShadowAoE(
         strikePos,
         4.8,
@@ -8498,6 +9291,8 @@ export class RawCityEngine {
       this.animeComboTarget?.kind === 'boss' ||
       this.animeComboTarget?.kind === 'darkness_boss' ||
       this.animeComboTarget?.kind === 'ragna_boss' ||
+      this.animeComboTarget?.kind === 'muzan_boss' ||
+      this.animeComboTarget?.kind === 'kplus_boss' ||
       this.animeComboTarget?.kind === 'elemental_boss' ||
       this.animeComboTarget?.kind === 'city_conquest_king'
         ? 4.8
@@ -8629,6 +9424,30 @@ export class RawCityEngine {
         this.emitProjectedDamage(rPos, applied, labelAr, 'special');
       }
     } else if (
+      this.animeComboTarget?.kind === 'muzan_boss' &&
+      this.inMuzanTunnel &&
+      this.muzanGuard.isFightable()
+    ) {
+      const applied = this.muzanGuard.applyHit(finalDamage, this.playerPos, this.muzanCallbacks);
+      if (applied > 0) {
+        const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+        this.combatVfx.spawnHitSparks(mPos, 'special', 0xe11d48);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(mPos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.animeComboTarget?.kind === 'kplus_boss' &&
+      this.inKPlusGateArena &&
+      this.kPlusGateArena.isFightable()
+    ) {
+      const applied = this.kPlusGateArena.applyHit(finalDamage, this.playerPos, this.kPlusCallbacks);
+      if (applied > 0) {
+        const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+        this.combatVfx.spawnHitSparks(kPos, 'special', 0xf43f5e);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(kPos, applied, labelAr, 'special');
+      }
+    } else if (
       this.animeComboTarget?.kind === 'toji_boss' &&
       this.tojiInvasion.isFightable()
     ) {
@@ -8655,7 +9474,7 @@ export class RawCityEngine {
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(aPos, res.appliedDamage, labelAr, 'special');
       }
-    } else if (this.animeComboTarget?.kind === 'evolution_guardian' && !this.inRagnaArena) {
+    } else if (this.animeComboTarget?.kind === 'evolution_guardian' && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena) {
       const evoGuardian = this.buildings.getEvolutionGuardianTarget();
       if (evoGuardian) {
         this.buildings.triggerEvolutionGuardianBarrierFlash();
@@ -8675,11 +9494,11 @@ export class RawCityEngine {
           this.playerPos,
           strikeIndex >= 3,
           (defeatedEnemy) => {
-            this.coins += defeatedEnemy.rewardCoins;
+            const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
             this.grantXp(45);
             this.audio.playCoin();
             this.callbacks.onToast(
-              `انتصرت على ${defeatedEnemy.nameAr} (+${defeatedEnemy.rewardCoins} د.س)`,
+              `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
             );
             this.callbacks.onProgressChanged();
           },
@@ -8730,6 +9549,8 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inCityConquest
     ) {
       const warRes = this.war.applyPlayerOrShadowAoE(
@@ -8751,7 +9572,13 @@ export class RawCityEngine {
 
   private getWarCallbacks(): WarSimulationCallbacks {
     this.warCallbacks.playerRotY = this.playerRotY;
-    this.warCallbacks.inBossArena = this.inBossArena || this.inSecondBossWorld || this.inRandomGateWorld || this.inCityConquest;
+    this.warCallbacks.inBossArena =
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inRandomGateWorld ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena ||
+      this.inCityConquest;
     return this.warCallbacks;
   }
 
@@ -9049,11 +9876,11 @@ export class RawCityEngine {
   }
 
   private handleEnemyDefeatedReward(defeatedEnemy: EnemyActor): void {
-    this.coins += defeatedEnemy.rewardCoins;
+    const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
     this.grantXp(45);
     this.audio.playCoin();
     this.callbacks.onToast(
-      `انتصرت على ${defeatedEnemy.nameAr} (+${defeatedEnemy.rewardCoins} د.س)`,
+      `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
     );
     this.callbacks.onProgressChanged(true);
   }
@@ -9187,25 +10014,26 @@ export class RawCityEngine {
 
     this.guardianClearCount += 1;
     this.unlockedAchievements.add('ach-first-guardian');
-    this.coins += totalCoinsEarned;
+    const grantedTotalCoins = this.grantEarnedCoins(totalCoinsEarned);
+    const effectiveGuardianXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned);
     this.audio.playVictoryFanfare();
     this.callbacks.onToast(
-      `انتصار عظيم! +${totalCoinsEarned.toLocaleString()} د.س و+${shadowShardsEarned} شظية ظلال!`,
+      `انتصار عظيم! +${grantedTotalCoins.toLocaleString()} د.س و+${shadowShardsEarned} شظية ظلال!`,
     );
     this.callbacks.onProgressChanged(true);
     this.emitHud();
 
     const rewards: BossVictoryRewards = {
       isFirstClear,
-      guaranteedCoins,
+      guaranteedCoins: this.coinsBoost2xRemainingSec > 0 ? guaranteedCoins * 2 : guaranteedCoins,
       bonusCoinsWon,
-      bonusCoinsAmount,
+      bonusCoinsAmount: this.coinsBoost2xRemainingSec > 0 ? bonusCoinsAmount * 2 : bonusCoinsAmount,
       bonusCoins10kWon,
       bonusCoins50kWon,
-      totalCoinsEarned,
+      totalCoinsEarned: grantedTotalCoins,
       shadowShardsEarned,
-      xpEarned,
+      xpEarned: effectiveGuardianXp,
       newLevel: this.level,
       leveledUp,
       dropEntries,
@@ -9277,7 +10105,8 @@ export class RawCityEngine {
       chanceLabelAr: hadHoodie ? 'في حقيبتك بالفعل' : 'مضمونة 100% (هودي 2000 صحة)',
     });
 
-    this.coins += guaranteedCoins;
+    const grantedDarknessCoins = this.grantEarnedCoins(guaranteedCoins);
+    const effectiveDarknessXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
     this.callbacks.onProgressChanged(true);
     this.callbacks.onToast(
@@ -9290,14 +10119,14 @@ export class RawCityEngine {
     const rewards: BossVictoryRewards = {
       bossId: 'darkness-king',
       isFirstClear,
-      guaranteedCoins,
+      guaranteedCoins: grantedDarknessCoins,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
       bonusCoins10kWon: false,
       bonusCoins50kWon: false,
-      totalCoinsEarned: guaranteedCoins,
+      totalCoinsEarned: grantedDarknessCoins,
       shadowShardsEarned,
-      xpEarned,
+      xpEarned: effectiveDarknessXp,
       newLevel: this.level,
       leveledUp,
       dropEntries,
@@ -9372,7 +10201,8 @@ export class RawCityEngine {
     const xpEarned = 450;
     this.sasukeClearCount += 1;
     this.unlockedAchievements.add('ach-sasuke-slayer');
-    this.coins += guaranteedCoins;
+    const grantedSasukeCoins = this.grantEarnedCoins(guaranteedCoins);
+    const effectiveSasukeXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
 
     const obtainedSummary: string[] = [];
@@ -9381,7 +10211,7 @@ export class RawCityEngine {
     this.callbacks.onToast(
       obtainedSummary.length > 0
         ? `هزمت ساسكي أوتشيها! حصلت على: ${obtainedSummary.join(' + ')}`
-        : 'هزمت ساسكي أوتشيها! (+1,500 د.س · حاول مجدداً لإسقاط السيف أو الشارينغان)',
+        : `هزمت ساسكي أوتشيها! (+${grantedSasukeCoins.toLocaleString('en-US')} د.س · حاول مجدداً لإسقاط السيف أو الشارينغان)`,
     );
 
     this.callbacks.onProgressChanged(true);
@@ -9390,14 +10220,14 @@ export class RawCityEngine {
     const rewards: BossVictoryRewards = {
       bossId: 'sasuke-boss',
       isFirstClear: false,
-      guaranteedCoins,
+      guaranteedCoins: grantedSasukeCoins,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
       bonusCoins10kWon: false,
       bonusCoins50kWon: false,
-      totalCoinsEarned: guaranteedCoins,
+      totalCoinsEarned: grantedSasukeCoins,
       shadowShardsEarned: 0,
-      xpEarned,
+      xpEarned: effectiveSasukeXp,
       newLevel: this.level,
       leveledUp,
       dropEntries,
@@ -9460,14 +10290,15 @@ export class RawCityEngine {
       chanceLabelAr: 'احتمال السقوط 5% · تكلفة الدمـج 800,000 عملة',
     });
 
-    const xpEarned = ELEMENTAL_XP_REWARD;
+    const effectiveElementalXp =
+      this.xpBoost2xRemainingSec > 0 ? ELEMENTAL_XP_REWARD * 2 : ELEMENTAL_XP_REWARD;
     this.elementalClearCount += 1;
-    const leveledUp = this.grantXp(xpEarned, true);
+    const leveledUp = this.grantXp(ELEMENTAL_XP_REWARD, true);
 
     this.callbacks.onToast(
       dropRoll.swordDropped
-        ? `هزمت وحش العناصر الأربعة (+1,000 XP)! وسقط سيف ELEMENTAL SWORD النادر!`
-        : `هزمت وحش العناصر الأربعة (+1,000 XP)! يعاد ظهوره تلقائياً بعد 5 ثوانٍ.`,
+        ? `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! وسقط سيف ELEMENTAL SWORD النادر!`
+        : `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! يعاد ظهوره تلقائياً بعد 5 ثوانٍ.`,
     );
 
     this.callbacks.onProgressChanged(true);
@@ -9483,7 +10314,7 @@ export class RawCityEngine {
       bonusCoins50kWon: false,
       totalCoinsEarned: 0,
       shadowShardsEarned: 0,
-      xpEarned,
+      xpEarned: effectiveElementalXp,
       newLevel: this.level,
       leveledUp,
       dropEntries,
@@ -9656,6 +10487,12 @@ export class RawCityEngine {
       } else if (this.inRagnaArena) {
         this.exitRagnaArena();
         this.callbacks.onToast('سقطت أمام راغنا · تمت إعادتك إلى المدينة واستعادة صحتك');
+      } else if (this.inKPlusGateArena) {
+        this.exitKPlusGateArena(true);
+        this.callbacks.onToast('سقطت داخل بوابة K+ · تمت إعادتك إلى المدينة واستعادة صحتك');
+      } else if (this.inMuzanTunnel) {
+        this.exitMuzanTunnel();
+        this.callbacks.onToast('سقطت أمام موزان في النفق السري · تمت إعادتك إلى المدينة واستعادة صحتك');
       } else if (this.inRandomGateWorld) {
         this.exitRandomGateWorld(false, 'defeated');
       } else if (this.inCityConquest) {
@@ -9718,6 +10555,10 @@ export class RawCityEngine {
       yOffset = 4.6;
     } else if (this.inRagnaArena) {
       yOffset = 3.85;
+    } else if (this.inMuzanTunnel) {
+      yOffset = 2.45;
+    } else if (this.inKPlusGateArena) {
+      yOffset = 3.2;
     } else if (this.inCityConquest) {
       yOffset = 2.65;
     } else if (
@@ -10093,6 +10934,46 @@ export class RawCityEngine {
           }
         }
       }
+    } else if (this.inMuzanTunnel) {
+      if (this.muzanGuard.isFightable()) {
+        const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+        const mdx = mPos.x - this.playerPos.x;
+        const mdz = mPos.z - this.playerPos.z;
+        const mDist = Math.hypot(mdx, mdz);
+        const mReach = maxRange + this.muzanGuard.getCombatRadius() + 0.5;
+        const mDot = (mdx / Math.max(0.01, mDist)) * fwdX + (mdz / Math.max(0.01, mDist)) * fwdZ;
+        if (mDist <= mReach && (isAoe || mDist <= 2.6 || mDot >= (isExecution ? 0.16 : -0.08))) {
+          const applied = this.muzanGuard.applyHit(finalDamage, this.playerPos, this.muzanCallbacks);
+          if (applied > 0) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? mPos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(mPos, attackKind, 0xe11d48);
+            }
+            this.emitProjectedDamage(mPos, applied, labelAr, attackKind);
+          }
+        }
+      }
+    } else if (this.inKPlusGateArena) {
+      if (this.kPlusGateArena.isFightable()) {
+        const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+        const kdx = kPos.x - this.playerPos.x;
+        const kdz = kPos.z - this.playerPos.z;
+        const kDist = Math.hypot(kdx, kdz);
+        const kReach = maxRange + this.kPlusGateArena.getCombatRadius() + 0.6;
+        const kDot = (kdx / Math.max(0.01, kDist)) * fwdX + (kdz / Math.max(0.01, kDist)) * fwdZ;
+        if (kDist <= kReach && (isAoe || kDist <= 2.9 || kDot >= (isExecution ? 0.16 : -0.08))) {
+          const applied = this.kPlusGateArena.applyHit(finalDamage, this.playerPos, this.kPlusCallbacks);
+          if (applied > 0) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? kPos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(kPos, attackKind, 0xf43f5e);
+            }
+            this.emitProjectedDamage(kPos, applied, labelAr, attackKind);
+          }
+        }
+      }
     } else if (this.inSecondBossWorld) {
       if (this.darknessKing.status === 'fighting') {
         const dx = this.darknessKing.position.x - this.playerPos.x;
@@ -10196,7 +11077,7 @@ export class RawCityEngine {
     }
 
     // 1. Immortal Training Dummy & Invincible Evolution Guardian checks
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inCityConquest) {
       const dx = this.trainingDummy.position.x - this.playerPos.x;
       const dz = this.trainingDummy.position.z - this.playerPos.z;
       const dist = Math.hypot(dx, dz);
@@ -10316,7 +11197,7 @@ export class RawCityEngine {
     }
 
     // 2. Enemy Bots check (grants coin reward on defeat, never triggers civilian penalty)
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inCityConquest) {
       for (let i = 0; i < this.npcs.enemies.length; i++) {
         const enemy = this.npcs.enemies[i];
         if (enemy.state === 'defeated') continue;
@@ -10333,11 +11214,11 @@ export class RawCityEngine {
           this.playerPos,
           isHeavy,
           (defeatedEnemy) => {
-            this.coins += defeatedEnemy.rewardCoins;
+            const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
             this.grantXp(45);
             this.audio.playCoin();
             this.callbacks.onToast(
-              `انتصرت على ${defeatedEnemy.nameAr} (+${defeatedEnemy.rewardCoins} د.س)`,
+              `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
             );
             this.callbacks.onProgressChanged();
           },
@@ -10367,11 +11248,11 @@ export class RawCityEngine {
         const dot = (dx / Math.max(0.01, dist)) * fwdX + (dz / Math.max(0.01, dist)) * fwdZ;
         if (!isAoe && dist > 1.25 && dot < minDotRequired) continue;
         const res = this.customMap.applyEnemyHit(ce, finalDamage, (defeated) => {
-          this.coins += defeated.spec.rewardCoins;
+          const grantedCoins = this.grantEarnedCoins(defeated.spec.rewardCoins);
           this.grantXp(45);
           this.audio.playCoin();
           this.callbacks.onToast(
-            `انتصرت على ${defeated.spec.nameAr} (+${defeated.spec.rewardCoins} د.س)`,
+            `انتصرت على ${defeated.spec.nameAr} (+${grantedCoins} د.س)`,
           );
           this.callbacks.onProgressChanged();
         });
@@ -10427,7 +11308,7 @@ export class RawCityEngine {
     }
 
     // 3. Smart City Civilian NPCs check (defeat deducts 200 coins, allowing negative balance)
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inCityConquest && !isExecution && !isBrooksCombo) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inCityConquest && !isExecution && !isBrooksCombo) {
       for (let i = 0; i < this.npcs.actors.length; i++) {
         const actor = this.npcs.actors[i];
         if (actor.state === 'defeated') continue;
@@ -10607,8 +11488,28 @@ export class RawCityEngine {
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
     if (this.inRagnaArena) this.exitRagnaArena();
+    if (this.inKPlusGateArena) this.exitKPlusGateArena(true);
+    if (this.inMuzanTunnel) this.exitMuzanTunnel();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
+    if (landmark.id === 'muzan-secret-tunnel') {
+      this.playerPos.copy(MUZAN_TUNNEL_SURFACE_RETURN);
+      this.playerRotY = Math.PI;
+      this.cameraYaw = 0;
+      this.cameraPitch = 0.22;
+      this.playerVel.set(0, 0, 0);
+      this.isGrounded = true;
+      this.character.root.position.copy(this.playerPos);
+      this.character.root.rotation.y = this.playerRotY;
+      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+      if (!this.discoveredIds.has(landmark.id)) {
+        this.discoveredIds.add(landmark.id);
+        this.hudLandmarksDirty = true;
+      }
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+      this.emitHud();
+      return;
+    }
     if (landmark.id === 'ragna-underground-gate') {
       this.playerPos.copy(RAGNA_SURFACE_RETURN_POS);
       this.playerRotY = Math.PI / 2;
@@ -10695,6 +11596,8 @@ export class RawCityEngine {
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
     if (this.inRagnaArena) this.exitRagnaArena();
+    if (this.inKPlusGateArena) this.exitKPlusGateArena(true);
+    if (this.inMuzanTunnel) this.exitMuzanTunnel();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
     const b = this.buildings.getBuildingById(buildingId);
@@ -11073,7 +11976,9 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
       !this.inAstralDimension &&
-      !this.inRagnaArena;
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena;
     const onRawCitySurface = onSurface && !this.inCityConquest;
 
     if (onRawCitySurface && this.mode !== 'paused') {
@@ -11218,6 +12123,8 @@ export class RawCityEngine {
               !this.inSecondBossWorld &&
               !this.inAstralDimension &&
               !this.inRagnaArena &&
+              !this.inMuzanTunnel &&
+              !this.inKPlusGateArena &&
               !this.inRandomGateWorld &&
               !this.inCityConquest,
           );
@@ -11240,6 +12147,22 @@ export class RawCityEngine {
     }
 
     this.playTimeSeconds += delta;
+    if (this.coinsBoost2xRemainingSec > 0) {
+      this.coinsBoost2xRemainingSec = Math.max(0, this.coinsBoost2xRemainingSec - delta);
+      if (this.coinsBoost2xRemainingSec <= 0) {
+        this.callbacks.onToast('انتهت مدة تعزيز ×2 عملات!');
+        this.callbacks.onProgressChanged(false);
+        this.emitHud();
+      }
+    }
+    if (this.xpBoost2xRemainingSec > 0) {
+      this.xpBoost2xRemainingSec = Math.max(0, this.xpBoost2xRemainingSec - delta);
+      if (this.xpBoost2xRemainingSec <= 0) {
+        this.callbacks.onToast('انتهت مدة تعزيز ×2 XP!');
+        this.callbacks.onProgressChanged(false);
+        this.emitHud();
+      }
+    }
     this.camera.getWorldDirection(_camForward);
     this.audio.updateSpatialListener(this.camera.position, _camForward, this.camera.up);
 
@@ -11248,7 +12171,9 @@ export class RawCityEngine {
       const inBossCombat =
         (this.inBossArena && this.firstGuardian.status === 'fighting') ||
         (this.inSecondBossWorld && this.darknessKing.status === 'fighting') ||
-        (this.inRagnaArena && this.ragnaBoss.isFightable(true));
+        (this.inRagnaArena && this.ragnaBoss.isFightable(true)) ||
+        (this.inMuzanTunnel && this.muzanGuard.getStatus() === 'fighting') ||
+        (this.inKPlusGateArena && this.kPlusGateArena.isFightable());
       const regenRate = inBossCombat ? 0.65 : 7.5;
       if (this.energy < this.maxEnergy) {
         this.energy = Math.min(this.maxEnergy, this.energy + regenRate * delta);
@@ -11899,6 +12824,10 @@ export class RawCityEngine {
         if (this.ragnaAmbushPhase === 'ambush_flying') {
           this.playerPos.y = Math.max(RAGNA_ARENA_FLOOR_Y, flyY);
         }
+      } else if (this.inMuzanTunnel) {
+        this.muzanTunnelArena.resolveArenaConstraints(this.playerPos, 0.38);
+      } else if (this.inKPlusGateArena) {
+        this.kPlusGateArena.resolveArenaConstraints(this.playerPos, 0.4);
       } else if (this.inRandomGateWorld) {
         this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
       }
@@ -11936,7 +12865,7 @@ export class RawCityEngine {
       }
 
       // Flat-ground Training Ember Brazier contact check (surface only)
-      if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inRandomGateWorld && !this.inCityConquest) {
+      if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inRandomGateWorld && !this.inCityConquest) {
         const distBrazier = Math.hypot(
           this.playerPos.x - this.brazierPos.x,
           this.playerPos.z - this.brazierPos.z,
@@ -12333,6 +13262,72 @@ export class RawCityEngine {
         this.exitRagnaArena();
         return;
       }
+    } else if (this.inMuzanTunnel) {
+      this.muzanTunnelArena.update(delta, true);
+      const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
+      const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
+      this.muzanGuard.update(
+        delta,
+        this.playerPos,
+        this.mode === 'playing' && this.hp > 0 && !rescueActive,
+        firstShadowPos,
+        this.muzanCallbacks,
+      );
+      if (!skipPlayerPush && this.muzanGuard.isFightable()) {
+        const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+        const dxM = this.playerPos.x - mPos.x;
+        const dzM = this.playerPos.z - mPos.z;
+        const distM = Math.hypot(dxM, dzM);
+        const minDistM = this.muzanGuard.getCombatRadius();
+        if (distM < minDistM && distM > 0.001) {
+          const overlap = minDistM - distM;
+          this.playerPos.x += (dxM / distM) * overlap;
+          this.playerPos.z += (dzM / distM) * overlap;
+        }
+      }
+      this.muzanTunnelArena.resolveArenaConstraints(this.playerPos, 0.38);
+      this.character.root.position.copy(this.playerPos);
+      if (this.mode === 'playing') {
+        if (this.muzanTunnelArena.isAtExitThreshold(this.playerPos)) {
+          this.exitMuzanTunnel();
+          return;
+        }
+        if (
+          this.muzanTunnelArena.isDoorUnlocked() &&
+          this.muzanTunnelArena.isAtKPlusGateThreshold(this.playerPos)
+        ) {
+          this.enterKPlusGateArena();
+          return;
+        }
+      }
+    } else if (this.inKPlusGateArena) {
+      const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
+      const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
+      this.kPlusGateArena.update(
+        delta,
+        this.playerPos,
+        this.mode === 'playing' && this.hp > 0 && !rescueActive,
+        firstShadowPos,
+        this.kPlusCallbacks,
+      );
+      if (!skipPlayerPush && this.kPlusGateArena.isFightable()) {
+        const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+        const dxK = this.playerPos.x - kPos.x;
+        const dzK = this.playerPos.z - kPos.z;
+        const distK = Math.hypot(dxK, dzK);
+        const minDistK = this.kPlusGateArena.getCombatRadius();
+        if (distK < minDistK && distK > 0.001) {
+          const overlap = minDistK - distK;
+          this.playerPos.x += (dxK / distK) * overlap;
+          this.playerPos.z += (dzK / distK) * overlap;
+        }
+      }
+      this.kPlusGateArena.resolveArenaConstraints(this.playerPos, 0.4);
+      this.character.root.position.copy(this.playerPos);
+      if (this.mode === 'playing' && this.kPlusGateArena.isAtExitThreshold(this.playerPos)) {
+        this.exitKPlusGateArena(false);
+        return;
+      }
     } else if (this.inRandomGateWorld) {
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
@@ -12443,16 +13438,22 @@ export class RawCityEngine {
         }
         this.astralPortalArena.update(delta, false);
         this.ragnaArena.update(delta, false);
+        this.muzanTunnelArena.update(delta, false);
         if (
           this.mode === 'playing' &&
           !bossGateCineActive &&
           !secondGateCineActive &&
           !summonCineActive &&
-          !rescueActive &&
-          this.ragnaArena.isAtEntranceThreshold(this.playerPos)
+          !rescueActive
         ) {
-          this.enterRagnaArena();
-          return;
+          if (this.ragnaArena.isAtEntranceThreshold(this.playerPos)) {
+            this.enterRagnaArena();
+            return;
+          }
+          if (this.muzanTunnelArena.isAtSurfaceEntranceThreshold(this.playerPos)) {
+            this.enterMuzanTunnel();
+            return;
+          }
         }
         this.astralTitan.update(
           delta,
@@ -12519,11 +13520,17 @@ export class RawCityEngine {
       }
     }
 
+    if (!this.inMuzanTunnel) {
+      this.muzanGuard.tickRespawnWhileAway(delta, this.muzanCallbacks);
+    }
+
     if (
       (!this.inBossArena || this.firstGuardian.status !== 'fighting') &&
       (!this.inSecondBossWorld || this.darknessKing.status !== 'fighting') &&
       (!this.inAstralDimension || this.astralTitan.status !== 'fighting') &&
-      (!this.inRagnaArena || !this.ragnaBoss.isFightable(true))
+      (!this.inRagnaArena || !this.ragnaBoss.isFightable(true)) &&
+      (!this.inMuzanTunnel || !this.muzanGuard.isAlive() || this.muzanGuard.getStatus() !== 'fighting') &&
+      (!this.inKPlusGateArena || !this.kPlusGateArena.isFightable())
     ) {
       this.shadows.healSRankShadowOutOfBattle(delta);
     }
@@ -12534,6 +13541,8 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest &&
       this.level >= 5 &&
@@ -12552,6 +13561,8 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest &&
       !this.voidSwordShopNotified &&
@@ -12569,6 +13580,8 @@ export class RawCityEngine {
         !this.inSecondBossWorld &&
         !this.inAstralDimension &&
         !this.inRagnaArena &&
+        !this.inMuzanTunnel &&
+        !this.inKPlusGateArena &&
         !this.inRandomGateWorld &&
         !this.inCityConquest,
       this.inRandomGateWorld,
@@ -12589,6 +13602,8 @@ export class RawCityEngine {
         this.inSecondBossWorld ||
         this.inAstralDimension ||
         this.inRagnaArena ||
+        this.inMuzanTunnel ||
+        this.inKPlusGateArena ||
         this.inRandomGateWorld ||
         this.inCityConquest,
       mode: this.mode,
@@ -12629,6 +13644,8 @@ export class RawCityEngine {
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
       !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest;
     this.militaryBase.update(
@@ -12790,7 +13807,7 @@ export class RawCityEngine {
       },
       sasukeBoss: this.sasukeBoss,
       onSasukeBossHit: (rawDamage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRandomGateWorld || this.inCityConquest || !this.sasukeBoss.isFightable()) return;
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inRandomGateWorld || this.inCityConquest || !this.sasukeBoss.isFightable()) return;
         const applied = this.sasukeBoss.applyHit(rawDamage, attackerPos, this.sasukeCallbacks);
         if (applied > 0) {
           const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
@@ -12799,7 +13816,7 @@ export class RawCityEngine {
       },
       elementalBoss: this.elementalBoss,
       onElementalBossHit: (rawDamage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRandomGateWorld || this.inRagnaArena || this.inCityConquest || !this.elementalBoss.isFightable()) return;
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inRandomGateWorld || this.inCityConquest || !this.elementalBoss.isFightable()) return;
         const applied = this.elementalBoss.applyHit(rawDamage, attackerPos, this.elementalCallbacks);
         if (applied > 0) {
           const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
@@ -12825,6 +13842,27 @@ export class RawCityEngine {
         if (applied > 0) {
           const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
           this.emitProjectedDamage(rPos, applied, labelAr, 'combo');
+        }
+      },
+      muzanGuard: this.muzanGuard,
+      muzanTunnelArena: this.muzanTunnelArena,
+      inMuzanTunnel: this.inMuzanTunnel,
+      onMuzanGuardHit: (rawDamage, attackerPos, labelAr) => {
+        if (!this.inMuzanTunnel || !this.muzanGuard.isFightable()) return;
+        const applied = this.muzanGuard.applyHit(rawDamage, attackerPos, this.muzanCallbacks);
+        if (applied > 0) {
+          const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+          this.emitProjectedDamage(mPos, applied, labelAr, 'combo');
+        }
+      },
+      kPlusGateArena: this.kPlusGateArena,
+      inKPlusGateArena: this.inKPlusGateArena,
+      onKPlusBossHit: (rawDamage, attackerPos, labelAr) => {
+        if (!this.inKPlusGateArena || !this.kPlusGateArena.isFightable()) return;
+        const applied = this.kPlusGateArena.applyHit(rawDamage, attackerPos, this.kPlusCallbacks);
+        if (applied > 0) {
+          const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+          this.emitProjectedDamage(kPos, applied, labelAr, 'combo');
         }
       },
       tojiInvasion: inSurfaceCity
@@ -12860,7 +13898,13 @@ export class RawCityEngine {
       giantInvasion: this.giantInvasion,
       giantCallbacks: this.giantCallbacks,
       combatVfx: this.combatVfx,
-      inBossArena: this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena,
+      inBossArena:
+        this.inBossArena ||
+        this.inSecondBossWorld ||
+        this.inAstralDimension ||
+        this.inRagnaArena ||
+        this.inMuzanTunnel ||
+        this.inKPlusGateArena,
       playerPos: this.playerPos,
       playerRotY: this.playerRotY,
       rescueActive,
@@ -12871,7 +13915,7 @@ export class RawCityEngine {
       onFloatingDamage: (pos, dmg, label, kind) => this.emitProjectedDamage(pos, dmg, label, kind),
       onShadowAttackSound: () => this.audio.playShadowAttack(),
       findWarTarget: (origin, maxRange) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena) return null;
+        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) return null;
         if (this.inRandomGateWorld) {
           return this.randomGates.getNearestTarget(origin, Math.max(maxRange, 28))?.pos ?? null;
         }
@@ -12881,7 +13925,7 @@ export class RawCityEngine {
         return this.war.getNearestCombatTarget(origin, maxRange);
       },
       onHitWarTarget: (origin, range, damage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena) return false;
+        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) return false;
         if (this.inRandomGateWorld) {
           const gateRes = this.randomGates.applyPlayerOrShadowAoE(
             origin,
@@ -13501,15 +14545,19 @@ export class RawCityEngine {
       const cosPitch = Math.cos(cinePitch);
       const minCamFloorY = this.inAstralDimension
         ? ASTRAL_ARENA_CENTER.y
-        : this.inRagnaArena
-          ? RAGNA_ARENA_FLOOR_Y
-          : this.inRandomGateWorld
-            ? RANDOM_GATE_ARENA_CENTER.y
-            : this.inSecondBossWorld
-              ? SECOND_ARENA_CENTER.y
-              : this.inBossArena
-                ? ARENA_CENTER.y
-                : -10;
+        : this.inKPlusGateArena
+          ? K_PLUS_ARENA_FLOOR_Y
+          : this.inMuzanTunnel
+            ? MUZAN_TUNNEL_FLOOR_Y
+            : this.inRagnaArena
+              ? RAGNA_ARENA_FLOOR_Y
+              : this.inRandomGateWorld
+                ? RANDOM_GATE_ARENA_CENTER.y
+                : this.inSecondBossWorld
+                  ? SECOND_ARENA_CENTER.y
+                  : this.inBossArena
+                    ? ARENA_CENTER.y
+                    : -10;
       _camDesired.set(
         _camOrigin.x + Math.sin(cineYaw) * cosPitch * cineDist,
         Math.max(minCamFloorY + 1.6, _camOrigin.y + Math.sin(cinePitch) * cineDist),
@@ -13561,7 +14609,7 @@ export class RawCityEngine {
     this.atmosphere.update(this.playerPos, elapsed);
     this.combatVfx.updateAmbientDust(this.playerPos, elapsed, delta);
     const gateProx =
-      !this.inBossArena && !this.inSecondBossWorld && !this.inRagnaArena && !this.inRandomGateWorld && !this.inCityConquest
+      !this.inBossArena && !this.inSecondBossWorld && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inRandomGateWorld && !this.inCityConquest
         ? THREE.MathUtils.clamp(
             1 -
               Math.hypot(
@@ -13577,7 +14625,7 @@ export class RawCityEngine {
     if (this.inSecondBossWorld) {
       this.audio.setSecondBossMusicCinematicDuck(summonCineActive || secondGateCineActive);
     }
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inRandomGateWorld && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inRandomGateWorld && !this.inCityConquest) {
       let nearestWaterDist = 999;
       for (let i = 0; i < this.city.waterSpots.length; i++) {
         const ws = this.city.waterSpots[i];
@@ -13632,20 +14680,32 @@ export class RawCityEngine {
       this.inBossArena ||
       this.inSecondBossWorld ||
       this.inAstralDimension ||
-      this.inRagnaArena;
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
     const inAnyArena = inAnyBossArena || this.inRandomGateWorld || this.inCityConquest;
     const district = this.inCityConquest
       ? {
           arabicName: 'مدينة الغزو الملكية — CITY CONQUEST',
           subtitle: this.cityConquest.getCurrentRoomNameAr(this.playerPos) ?? 'المملكة الملكية',
         }
-      : this.inRagnaArena
+      : this.inKPlusGateArena
         ? {
-            arabicName: 'عرين راغنا — الممر السري تحت الأرض',
-            subtitle: this.isRagnaAmbushLocked()
-              ? 'كمين الممر القرمزي تحت RAW CITY'
-              : 'ميدان السلاسل والنصل الجحيمي',
+            arabicName: 'بوابة K+ · الإمبراطور القرمزي',
+            subtitle: 'ساحة بوابة K+ المنفصلة عن حارس النفق',
           }
+        : this.inMuzanTunnel
+          ? {
+              arabicName: 'النفق السري تحت RAW CITY',
+              subtitle: 'عرين الحارس موزان (S-RANK) وباب بوابة K+ الضخم',
+            }
+          : this.inRagnaArena
+            ? {
+                arabicName: 'عرين راغنا — الممر السري تحت الأرض',
+                subtitle: this.isRagnaAmbushLocked()
+                  ? 'كمين الممر القرمزي تحت RAW CITY'
+                  : 'ميدان السلاسل والنصل الجحيمي',
+              }
       : this.inAstralDimension
         ? {
             arabicName: 'العالم البُعدي — ASTRAL TITAN',
@@ -13906,9 +14966,13 @@ export class RawCityEngine {
         this.astralTitan.isPortalTransitionActive() ||
         awaitingAstralExtraction);
 
-    const bossSnapshot = this.inRagnaArena
-      ? this.ragnaBoss.getHudSnapshot()
-      : this.inAstralDimension
+    const bossSnapshot = this.inKPlusGateArena
+      ? this.kPlusGateArena.getHudSnapshot()
+      : this.inMuzanTunnel
+        ? this.muzanGuard.getHudSnapshot(this.muzanTunnelArena.isDoorUnlocked())
+        : this.inRagnaArena
+          ? this.ragnaBoss.getHudSnapshot()
+          : this.inAstralDimension
       ? this.astralTitan.getHudSnapshot(awaitingAstralExtraction)
       : this.inBossArena
         ? {
@@ -13941,13 +15005,15 @@ export class RawCityEngine {
                 ? this.sasukeBoss.getHudSnapshot()
                 : null;
 
-    // Far-away visible beacon markers anchored to Boss Gate Tower, Second Boss Gate, Astral Titan Esplanade, RAGNA Gate & City Conquest Royal Gate
+    // Far-away visible beacon markers anchored to Boss Gate Tower, Second Boss Gate, Astral Titan Esplanade, RAGNA Gate, Muzan Tunnel & City Conquest Royal Gate
     let towerBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
     let secondBossBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
     let astralBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
     let ragnaBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
+      null;
+    let muzanTunnelBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
     let cityConquestBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
@@ -14114,6 +15180,34 @@ export class RawCityEngine {
           onScreen: rOnScreen,
         };
       }
+
+      const muzanDist = Math.round(
+        Math.hypot(
+          this.playerPos.x - MUZAN_TUNNEL_ENTRANCE_POS.x,
+          this.playerPos.z - MUZAN_TUNNEL_ENTRANCE_POS.z,
+        ),
+      );
+      if (muzanDist > 5) {
+        _projVec.copy(MUZAN_TUNNEL_BEACON_WORLD).project(this.camera);
+        const toMzX = MUZAN_TUNNEL_BEACON_WORLD.x - this.camera.position.x;
+        const toMzY = MUZAN_TUNNEL_BEACON_WORLD.y - this.camera.position.y;
+        const toMzZ = MUZAN_TUNNEL_BEACON_WORLD.z - this.camera.position.z;
+        const mzInFront =
+          toMzX * _camLookTarget.x + toMzY * _camLookTarget.y + toMzZ * _camLookTarget.z > 0;
+        let mzsx = ((_projVec.x + 1) * 0.5) * w;
+        let mzsy = ((-_projVec.y + 1) * 0.5) * h;
+        if (!mzInFront) {
+          mzsx = w - mzsx;
+          mzsy = h - 76;
+        }
+        const mzOnScreen = mzInFront && mzsx >= 44 && mzsx <= w - 44 && mzsy >= 48 && mzsy <= h - 72;
+        muzanTunnelBeaconScreen = {
+          x: Math.round(THREE.MathUtils.clamp(mzsx, 54, Math.max(54, w - 54))),
+          y: Math.round(THREE.MathUtils.clamp(mzsy, 64, Math.max(64, h - 84))),
+          distance: muzanDist,
+          onScreen: mzOnScreen,
+        };
+      }
     }
 
     let randomGateBeacon: { x: number; y: number; onScreen: boolean } | null = null;
@@ -14203,6 +15297,7 @@ export class RawCityEngine {
       secondBossBeaconScreen,
       astralBeaconScreen,
       ragnaBeaconScreen,
+      muzanTunnelBeaconScreen,
       cityConquestBeaconScreen,
       militaryBaseBeaconScreen,
       secondBossGateEntering: this.secondGateTransitionPhase !== 'idle',
@@ -14211,6 +15306,12 @@ export class RawCityEngine {
       inAstralDimension: this.inAstralDimension,
       inRagnaArena: this.inRagnaArena,
       ragnaAmbushActive: this.isRagnaAmbushLocked(),
+      inMuzanTunnel: this.inMuzanTunnel,
+      inKPlusGateArena: this.inKPlusGateArena,
+      muzanTunnelDoorUnlocked: this.muzanTunnelArena.isDoorUnlocked(),
+      muzanRespawnRemainingSec: this.muzanGuard.getRespawnRemainingSec(),
+      coinsBoost2xRemainingSec: Math.ceil(this.coinsBoost2xRemainingSec),
+      xpBoost2xRemainingSec: Math.ceil(this.xpBoost2xRemainingSec),
       inCityConquest: this.inCityConquest,
       astralPortalTransition: this.astralTitan.getPortalTransitionSnapshot(),
       boss: bossSnapshot,
@@ -14247,12 +15348,16 @@ export class RawCityEngine {
       foundingExtraction: this.shadows.getFoundingExtractionHudSnapshot(),
       activeCombatShadow: this.shadows.getSRankCombatShadowHud(
         inAnyBossArena,
-        this.inRagnaArena
-          ? this.ragnaBoss.getStatus()
-          : this.inSecondBossWorld
-            ? this.darknessKing.status
-            : this.firstGuardian.status,
-        this.inSecondBossWorld || this.inRagnaArena,
+        this.inKPlusGateArena
+          ? this.kPlusGateArena.getStatus()
+          : this.inMuzanTunnel
+            ? this.muzanGuard.getStatus()
+            : this.inRagnaArena
+              ? this.ragnaBoss.getStatus()
+              : this.inSecondBossWorld
+                ? this.darknessKing.status
+                : this.firstGuardian.status,
+        this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena,
       ),
       rescueState: this.buildRescueHudSnapshot(),
       kingdomWar: this.war.getHudSnapshot(
@@ -14298,6 +15403,8 @@ export class RawCityEngine {
       this.inSecondBossWorld ||
       this.inAstralDimension ||
       this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena ||
       this.inRandomGateWorld
     ) {
       return;
@@ -14358,6 +15465,8 @@ export class RawCityEngine {
       this.inSecondBossWorld ||
       this.inAstralDimension ||
       this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena ||
       this.inRandomGateWorld
     ) {
       return;
@@ -14471,6 +15580,9 @@ export class RawCityEngine {
     this.astralEyeTex.dispose();
     this.ragnaBoss.dispose();
     this.ragnaArena.dispose();
+    this.muzanGuard.dispose();
+    this.muzanTunnelArena.dispose();
+    this.kPlusGateArena.dispose();
     this.tojiInvasion.dispose();
     this.giantInvasion.dispose();
     this.shadows.dispose();
