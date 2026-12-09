@@ -44,7 +44,6 @@ export function batchStaticGroupMeshes(
   const freezeMatrices = options.freezeMatrices ?? true;
   const disposeSourceGeos = options.disposeSourceGeos ?? true;
   const sourceGeosToCheck = disposeSourceGeos ? new Set<THREE.BufferGeometry>() : null;
-  const disposeSourceGeos = options.disposeSourceGeos ?? true;
 
   root.updateMatrixWorld(true);
   _invRoot.copy(root.matrixWorld).invert();

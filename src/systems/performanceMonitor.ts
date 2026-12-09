@@ -26,6 +26,8 @@ export interface QualityProfileConfig {
   maxDpr: number;
   shadowMapSize: number;
   shadowCadence: number;
+  shadowCoverage: number;
+  cullDistanceScale: number;
   anisoCap: number;
   particleScale: number;
   lightDistanceScale: number;
@@ -51,6 +53,8 @@ export function resolveQualityProfile(
       maxDpr: 1,
       shadowMapSize: 512,
       shadowCadence: 0,
+      shadowCoverage: 32,
+      cullDistanceScale: 0.62,
       anisoCap: 2,
       particleScale: 0.45,
       lightDistanceScale: 0.55,
@@ -62,37 +66,43 @@ export function resolveQualityProfile(
   let base: QualityProfileConfig;
   if (preset === 'low') {
     base = {
-      maxDpr: isMobile ? 0.9 : 1.0,
+      maxDpr: isMobile ? 0.85 : 1.0,
       shadowMapSize: isMobile ? 512 : 1024,
       shadowCadence: 3,
+      shadowCoverage: isMobile ? 36 : 42,
+      cullDistanceScale: isMobile ? 0.72 : 0.82,
       anisoCap: 2,
-      particleScale: 0.55,
-      lightDistanceScale: 0.65,
+      particleScale: isMobile ? 0.48 : 0.55,
+      lightDistanceScale: isMobile ? 0.58 : 0.65,
       lowPowerLights: true,
-      glassClearcoat: 0.25,
+      glassClearcoat: isMobile ? 0.15 : 0.25,
     };
   } else if (preset === 'high') {
     base = {
-      maxDpr: isMobile ? 1.35 : 1.5,
+      maxDpr: isMobile ? 1.15 : 1.5,
       shadowMapSize: isMobile ? 1024 : 2048,
       shadowCadence: isMobile ? 2 : 1,
-      anisoCap: 8,
-      particleScale: 0.85,
-      lightDistanceScale: 0.9,
-      lowPowerLights: false,
-      glassClearcoat: 0.85,
+      shadowCoverage: isMobile ? 44 : 52,
+      cullDistanceScale: isMobile ? 0.84 : 0.96,
+      anisoCap: isMobile ? 4 : 8,
+      particleScale: isMobile ? 0.72 : 0.85,
+      lightDistanceScale: isMobile ? 0.78 : 0.9,
+      lowPowerLights: isMobile,
+      glassClearcoat: isMobile ? 0.45 : 0.85,
     };
   } else {
     // ultra
     base = {
-      maxDpr: isMobile ? 1.75 : 2.0,
-      shadowMapSize: isMobile ? 1536 : 2048,
-      shadowCadence: 1,
-      anisoCap: 16,
-      particleScale: 1.0,
-      lightDistanceScale: 1.15,
+      maxDpr: isMobile ? 1.45 : 2.0,
+      shadowMapSize: isMobile ? 1024 : 2048,
+      shadowCadence: isMobile ? 2 : 1,
+      shadowCoverage: isMobile ? 48 : 58,
+      cullDistanceScale: isMobile ? 0.92 : 1.0,
+      anisoCap: isMobile ? 8 : 16,
+      particleScale: isMobile ? 0.88 : 1.0,
+      lightDistanceScale: isMobile ? 0.92 : 1.15,
       lowPowerLights: false,
-      glassClearcoat: 1.0,
+      glassClearcoat: isMobile ? 0.65 : 1.0,
     };
   }
 
@@ -113,6 +123,8 @@ export function resolveQualityProfile(
     maxDpr: Math.max(isMobile ? 0.75 : 0.85, Number((base.maxDpr * dprScale).toFixed(2))),
     shadowMapSize: tier >= 2 ? Math.min(base.shadowMapSize, 1024) : base.shadowMapSize,
     shadowCadence,
+    shadowCoverage: Math.max(30, Math.round(base.shadowCoverage - tier * 5)),
+    cullDistanceScale: Math.max(0.62, Number((base.cullDistanceScale * (1 - tier * 0.08)).toFixed(2))),
     anisoCap: tier >= 2 ? Math.min(base.anisoCap, 4) : base.anisoCap,
     particleScale,
     lightDistanceScale: Math.max(0.55, base.lightDistanceScale * (1 - tier * 0.12)),
@@ -193,6 +205,8 @@ export class AdaptiveGraphicsController {
       prev.maxDpr !== this.currentProfile.maxDpr ||
       prev.shadowMapSize !== this.currentProfile.shadowMapSize ||
       prev.shadowCadence !== this.currentProfile.shadowCadence ||
+      prev.shadowCoverage !== this.currentProfile.shadowCoverage ||
+      prev.cullDistanceScale !== this.currentProfile.cullDistanceScale ||
       prev.particleScale !== this.currentProfile.particleScale
     );
   }

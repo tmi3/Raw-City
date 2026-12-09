@@ -85,6 +85,7 @@ interface InternalBuilding {
   statusLastOpen?: boolean;
   group: THREE.Group;
   interiorGroup: THREE.Group;
+  boundingSphere: THREE.Sphere;
 }
 
 export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
@@ -93,48 +94,48 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     nameAr: 'المتجر الكبير',
     kind: 'hoodie',
     x: -68,
-    z: 27.5,
+    z: 30.5,
     doorX: -68,
-    doorZ: 19.5,
+    doorZ: 22.5,
     npcNameAr: 'السيوف · الطعام · الظلال · الأزياء · العقارات',
   },
   {
     id: 'bldg-upgrade',
     nameAr: 'ورشة الصقل والتطوير',
     kind: 'upgrade',
-    x: 27.5,
-    z: 36,
-    doorX: 27.5,
-    doorZ: 32,
+    x: 28.5,
+    z: 38.0,
+    doorX: 28.5,
+    doorZ: 34.0,
     npcNameAr: 'الأسطى طارق',
   },
   {
     id: 'bldg-home',
     nameAr: 'دارك الدمشقية (المنزل)',
     kind: 'home',
-    x: 43,
-    z: 36,
-    doorX: 43,
-    doorZ: 32,
+    x: 44.5,
+    z: 38.0,
+    doorX: 44.5,
+    doorZ: 34.0,
   },
   {
     id: 'bldg-market',
     nameAr: 'خان العاصي للتجارة والمهمات',
     kind: 'market',
-    x: -61,
-    z: 2.5,
-    doorX: -61,
-    doorZ: 7,
+    x: -61.5,
+    z: 1.5,
+    doorX: -61.5,
+    doorZ: 5.8,
     npcNameAr: 'التاجر حسام',
   },
   {
     id: 'bldg-shadow-evolution',
     nameAr: 'بيت تطوير الظلال',
     kind: 'shadow_evolution',
-    x: 12,
-    z: 36,
-    doorX: 12,
-    doorZ: 31.5,
+    x: 11.5,
+    z: 38.0,
+    doorX: 11.5,
+    doorZ: 33.5,
     npcNameAr: 'أومبرا الخالد — حارس التطوير',
   },
   {
@@ -152,9 +153,9 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     nameAr: 'مكتب إدارة المدينة',
     kind: 'city_management_office',
     x: -16,
-    z: 36,
+    z: 37.5,
     doorX: -16,
-    doorZ: 31.5,
+    doorZ: 33.0,
     npcNameAr: 'السجل المدني واقتصاد RAW CITY',
   },
 ];
@@ -322,8 +323,6 @@ export class CityBuildingsSystem {
       group.rotation.y = rotY;
       this.root.add(group);
 
-      const interiorGroup = new THREE.Group();
-      group.add(interiorGroup);
       const interiorGroup = new THREE.Group();
       interiorGroup.userData.noStaticBatch = true;
       group.add(interiorGroup);
@@ -555,6 +554,7 @@ export class CityBuildingsSystem {
       const interiorHalfX = (facing === 'E' || facing === 'W' ? localD : localW) * 0.5 - 0.35;
       const interiorHalfZ = (facing === 'E' || facing === 'W' ? localW : localD) * 0.5 - 0.35;
 
+      const radius = Math.hypot(w * 0.5, d * 0.5, wallH * 0.5 + 1.5);
       const building: InternalBuilding = {
         id,
         nameAr,
@@ -587,6 +587,10 @@ export class CityBuildingsSystem {
         statusLastOpen: statusSignMat ? true : undefined,
         group,
         interiorGroup,
+        boundingSphere: new THREE.Sphere(
+          new THREE.Vector3(cx, floorY + wallH * 0.5, cz),
+          radius + 2.5,
+        ),
       };
       this.buildings.push(building);
 
@@ -605,7 +609,7 @@ export class CityBuildingsSystem {
         signLatin: 'AL-MATJAR · COMMERCIAL STREET EMPORIUM',
         kind: 'hoodie',
         cx: -68,
-        cz: 27.5,
+        cz: 30.5,
         w: 24,
         d: 16,
         wallH: 5.4,
@@ -876,8 +880,8 @@ export class CityBuildingsSystem {
         subtitleAr: 'تطوير السيوف والسترات بالمعادن الحلبية',
         signLatin: 'UPGRADE & SHADOWS ZONE · FORGE',
         kind: 'upgrade',
-        cx: 27.5,
-        cz: 36,
+        cx: 28.5,
+        cz: 38.0,
         w: 9,
         d: 8,
         floorY: 0.16,
@@ -931,8 +935,8 @@ export class CityBuildingsSystem {
         subtitleAr: 'الراحة واستعادة الصحة وخزانة الملابس',
         signLatin: 'YOUR DAMASCUS HOME',
         kind: 'home',
-        cx: 43,
-        cz: 36,
+        cx: 44.5,
+        cz: 38.0,
         w: 9,
         d: 8,
         floorY: 0.16,
@@ -978,10 +982,10 @@ export class CityBuildingsSystem {
         subtitleAr: 'سوق الإمدادات ولوحة مهمات المدينة',
         signLatin: 'AL-ASSI TRADE & MISSIONS HALL',
         kind: 'market',
-        cx: -61,
-        cz: 2.5,
+        cx: -61.5,
+        cz: 1.5,
         w: 10,
-        d: 9,
+        d: 8.6,
         floorY: 0.2,
         facing: 'S',
         wallMat: materials.plasterOchre,
@@ -1024,9 +1028,9 @@ export class CityBuildingsSystem {
         subtitleAr: 'مذبح الترقية والدمج · بحراسة أومبرا الخالد',
         signLatin: 'SHADOW EVOLUTION HOUSE',
         kind: 'shadow_evolution',
-        cx: 12,
-        cz: 36,
-        w: 10,
+        cx: 11.5,
+        cz: 38.0,
+        w: 9,
         d: 9,
         floorY: 0.18,
         facing: 'N',
@@ -1072,11 +1076,11 @@ export class CityBuildingsSystem {
       // Exterior rooftop spire beacon so players spot the Evolution House nearby
       const roofCrystal = new THREE.Mesh(regGeo(new THREE.OctahedronGeometry(0.62, 0)), runePurpleMat);
       roofCrystal.position.set(0, fy + 5.25, 0);
-      extGroup.add(roofCrystal);
+      group.add(roofCrystal);
       const roofRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.95, 0.08, 8, 24)), runePurpleMat);
       roofRing.rotation.x = Math.PI / 2;
       roofRing.position.set(0, fy + 4.8, 0);
-      extGroup.add(roofRing);
+      group.add(roofRing);
 
       // Interior Obsidian Circle Floor Carpet + Side Crystal Pylons
       const circleRug = new THREE.Mesh(
@@ -1222,7 +1226,7 @@ export class CityBuildingsSystem {
       // Exterior rooftop Royal War Beacon
       const roofBeacon = new THREE.Mesh(regGeo(new THREE.OctahedronGeometry(0.55, 0)), cmdGoldGlow);
       roofBeacon.position.set(0, fy + 5.15, 0);
-      extGroup.add(roofBeacon);
+      group.add(roofBeacon);
 
       // Tactical War Floor Carpet
       addPart(interiorGroup, 4.8, 0.03, 5.2, 0, fy + 0.015, -0.2, rugMat, false, true);
@@ -1269,7 +1273,7 @@ export class CityBuildingsSystem {
         signLatin: 'CITY MANAGEMENT OFFICE',
         kind: 'city_management_office',
         cx: -16,
-        cz: 36,
+        cz: 37.5,
         w: 10,
         d: 9,
         floorY: 0.18,
@@ -1304,11 +1308,11 @@ export class CityBuildingsSystem {
       );
       roofDome.position.set(0, fy + 4.45, 0);
       roofDome.castShadow = true;
-      extGroup.add(roofDome);
+      group.add(roofDome);
 
       const roofSpire = new THREE.Mesh(regGeo(new THREE.OctahedronGeometry(0.36, 0)), materials.brass);
       roofSpire.position.set(0, fy + 5.75, 0);
-      extGroup.add(roofSpire);
+      group.add(roofSpire);
 
       // Interior civic carpet
       addPart(interiorGroup, 5.4, 0.03, 5.0, 0, fy + 0.016, -0.3, rugMat, false, true);
@@ -1456,32 +1460,12 @@ export class CityBuildingsSystem {
     npcPositions: THREE.Vector3[],
     shopStates?: Record<string, { isOpen: boolean; activeVisitorsCount: number }>,
     timeOfDay: TimeOfDay = 'noon',
+    cameraFrustum?: THREE.Frustum | null,
+    distScale = 1.0,
   ): boolean {
     this.elapsedAcc += delta;
-    if (this.evolutionAltarRing) {
-      this.evolutionAltarRing.rotation.z += delta * 1.4;
-      this.evolutionAltarRing.rotation.y += delta * 0.7;
-    }
-    if (this.commanderAltarRing) {
-      this.commanderAltarRing.rotation.z -= delta * 1.2;
-      this.commanderAltarRing.rotation.y += delta * 0.65;
-    }
-    if (this.shadowShopRing) {
-      this.shadowShopRing.rotation.z += delta * 1.6;
-      this.shadowShopRing.rotation.y -= delta * 0.85;
-    }
-    if (this.evolutionGuardianGroup) {
-      this.evolutionGuardianGroup.position.y = 0.18 + Math.sin(this.elapsedAcc * 1.9) * 0.04;
-    }
     if (this.evolutionGuardianFlashTimer > 0) {
       this.evolutionGuardianFlashTimer = Math.max(0, this.evolutionGuardianFlashTimer - delta);
-    }
-    if (this.evolutionGuardianBarrierMat) {
-      const pulse = 0.12 + 0.05 * Math.sin(this.elapsedAcc * 3.1);
-      this.evolutionGuardianBarrierMat.opacity = Math.min(
-        0.65,
-        pulse + this.evolutionGuardianFlashTimer * 0.72,
-      );
     }
 
     const todBoost =
@@ -1494,6 +1478,9 @@ export class CityBuildingsSystem {
       this.npcDoorAccum = 0;
     }
 
+    const maxExtDistSq = (155 * distScale) * (155 * distScale);
+    const maxIntDistSq = (34 * Math.max(0.75, distScale)) * (34 * Math.max(0.75, distScale));
+
     let anyOpenedNow = false;
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
@@ -1504,16 +1491,47 @@ export class CityBuildingsSystem {
       const bdx = playerPos.x - b.cx;
       const bdz = playerPos.z - b.cz;
       const distCenterSq = bdx * bdx + bdz * bdz;
-      const extVis = distCenterSq < 155 * 155;
+      const inDist = distCenterSq < maxExtDistSq;
+      const inFrustum =
+        !cameraFrustum || distCenterSq < 26 * 26 || cameraFrustum.intersectsSphere(b.boundingSphere);
+      const extVis = inDist && inFrustum;
       if (b.group.visible !== extVis) {
         b.group.visible = extVis;
       }
-      const intVis = extVis && distCenterSq < 34 * 34;
+      const intVis = extVis && distCenterSq < maxIntDistSq;
       if (b.interiorGroup.visible !== intVis) {
         b.interiorGroup.visible = intVis;
+        for (let li = 0; li < b.interiorLights.length; li++) {
+          b.interiorLights[li].visible = intVis;
+        }
       }
       if (!extVis) {
         continue;
+      }
+
+      if (intVis) {
+        if (b.kind === 'shadow_evolution') {
+          if (this.evolutionAltarRing) {
+            this.evolutionAltarRing.rotation.z += delta * 1.4;
+            this.evolutionAltarRing.rotation.y += delta * 0.7;
+          }
+          if (this.evolutionGuardianGroup) {
+            this.evolutionGuardianGroup.position.y = 0.18 + Math.sin(this.elapsedAcc * 1.9) * 0.04;
+          }
+          if (this.evolutionGuardianBarrierMat) {
+            const pulse = 0.12 + 0.05 * Math.sin(this.elapsedAcc * 3.1);
+            this.evolutionGuardianBarrierMat.opacity = Math.min(
+              0.65,
+              pulse + this.evolutionGuardianFlashTimer * 0.72,
+            );
+          }
+        } else if (b.kind === 'war_commander' && this.commanderAltarRing) {
+          this.commanderAltarRing.rotation.z -= delta * 1.2;
+          this.commanderAltarRing.rotation.y += delta * 0.65;
+        } else if (b.kind === 'hoodie' && this.shadowShopRing) {
+          this.shadowShopRing.rotation.z += delta * 1.6;
+          this.shadowShopRing.rotation.y -= delta * 0.85;
+        }
       }
 
       let isShopOpen = true;
@@ -1543,6 +1561,7 @@ export class CityBuildingsSystem {
         const targetLightIntensity = (isShopOpen ? 1.45 * todBoost : 0.16) * lightPowerScale;
         for (let li = 0; li < b.interiorLights.length; li++) {
           const l = b.interiorLights[li];
+          l.visible = true;
           if (Math.abs(l.intensity - targetLightIntensity) > 0.004) {
             l.intensity = THREE.MathUtils.damp(l.intensity, targetLightIntensity, 4.5, delta);
           }

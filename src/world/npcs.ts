@@ -1416,6 +1416,10 @@ export class NpcManager {
   private readonly avoidPool: AvoidCircle[] = [];
   private readonly dynamicAvoidScratch: AvoidCircle[] = [];
   private readonly dynamicAvoidWithPlayerScratch: AvoidCircle[] = [];
+  private avoidCacheTick = -1;
+  private avoidCacheIncludePlayer = false;
+  private avoidCacheResult: { withoutPlayer: AvoidCircle[]; withPlayer: AvoidCircle[] } | null = null;
+  private readonly _cullSphere = new THREE.Sphere(new THREE.Vector3(), 2.2);
   private readonly actorPositionsCache: THREE.Vector3[] = [];
   private readonly citizenPositionsCache = new Map<string, { x: number; z: number }>();
   private globalProximitySpeechCooldown = 0;
@@ -3095,7 +3099,17 @@ export class NpcManager {
     playerY: number,
     includePlayer: boolean,
     extraAvoidCircles: AvoidCircle[],
+    simTick = -1,
   ): { withoutPlayer: AvoidCircle[]; withPlayer: AvoidCircle[] } {
+    if (
+      simTick >= 0 &&
+      simTick === this.avoidCacheTick &&
+      this.avoidCacheIncludePlayer === includePlayer &&
+      this.avoidCacheResult
+    ) {
+      return this.avoidCacheResult;
+    }
+
     const base = this.dynamicAvoidScratch;
     base.length = 0;
     let pIdx = 0;
@@ -3135,7 +3149,13 @@ export class NpcManager {
     if (includePlayer) {
       withPlayer.push(this.allocAvoidCircle(pIdx++, '__player__', playerX, playerZ, playerY, 1.25));
     }
-    return { withoutPlayer: base, withPlayer };
+    const res = { withoutPlayer: base, withPlayer };
+    if (simTick >= 0) {
+      this.avoidCacheTick = simTick;
+      this.avoidCacheIncludePlayer = includePlayer;
+      this.avoidCacheResult = res;
+    }
+    return res;
   }
 
   private onMasterGateRepel: (() => void) | null = null;
@@ -3158,6 +3178,7 @@ export class NpcManager {
   ): void {
     const x = entity.position.x;
     const z = entity.position.z;
+    if (x <= 72.5 || z <= 29.6 || z >= 66.2) return;
     // Gate patrol zone right in front of (81.75, 33.5) and full compound [73.0..90.5, 32.2..66.0]
     const inGateApproach = Math.abs(x - 81.75) < 4.2 && z > 29.8 && z < 36.0;
     const insideCompound = x > 72.8 && x < 90.7 && z > 32.2 && z < 66.0;
@@ -3198,6 +3219,7 @@ export class NpcManager {
     physics: CollisionWorld,
     dt: number,
     repathInterval = 1.6,
+    maxExpansions = 2200,
   ): { x: number; z: number } {
     entity.navTimer -= dt;
     const gdx = goalX - entity.navGoalX;
@@ -3213,6 +3235,7 @@ export class NpcManager {
         goalX,
         goalZ,
         goalY,
+        maxExpansions,
       );
       entity.navIndex = 0;
       entity.navTimer = repathInterval;
@@ -3359,6 +3382,9 @@ export class NpcManager {
     onAttackPlayer: (rawDamage: number, reasonAr: string) => void,
     extraAvoidCircles: AvoidCircle[] = [],
     onShadowReady?: (enemy: EnemyActor) => void,
+    cameraFrustum?: THREE.Frustum | null,
+    distScale = 1.0,
+    simTick = -1,
   ): void {
     const dt = Math.min(delta, 0.05);
     this.enemyFrameTick = (this.enemyFrameTick + 1) & 1023;
@@ -3371,7 +3397,11 @@ export class NpcManager {
       playerPos.y,
       !playerInsideBuilding,
       extraAvoidCircles,
+      simTick,
     );
+    const maxEnemyVisSq = 120 * distScale * (120 * distScale);
+    const farEnemySq = 50 * distScale * (50 * distScale);
+    const midEnemySq = 25 * distScale * (25 * distScale);
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -3470,7 +3500,11 @@ export class NpcManager {
       const dxP = playerPos.x - e.position.x;
       const dzP = playerPos.z - e.position.z;
       const distSqPlayer = dxP * dxP + dzP * dzP;
-      const shouldShowRoot = distSqPlayer < 120 * 120;
+      let shouldShowRoot = distSqPlayer < maxEnemyVisSq;
+      if (shouldShowRoot && cameraFrustum && distSqPlayer > 16 * 16) {
+        this._cullSphere.center.set(e.position.x, e.position.y + 0.95, e.position.z);
+        shouldShowRoot = cameraFrustum.intersectsSphere(this._cullSphere);
+      }
       if (e.root.visible !== shouldShowRoot) {
         e.root.visible = shouldShowRoot;
       }
@@ -3485,13 +3519,13 @@ export class NpcManager {
       const hasKnock = Math.abs(e.knockVelX) > 0.01 || Math.abs(e.knockVelZ) > 0.01;
       let isFarPatrol = false;
       if (e.state === 'patrol' && !hasKnock) {
-        if (distSqPlayer > 55 * 55) {
+        if (distSqPlayer > farEnemySq || (!shouldShowRoot && distSqPlayer > 20 * 20)) {
           isFarPatrol = true;
           e.aiSkipAccum = (e.aiSkipAccum ?? 0) + dt;
-          if ((i + this.enemyFrameTick) % 6 !== 0) {
+          if ((i + this.enemyFrameTick) % 8 !== 0) {
             continue;
           }
-        } else if (distSqPlayer > 28 * 28) {
+        } else if (distSqPlayer > midEnemySq) {
           e.aiSkipAccum = (e.aiSkipAccum ?? 0) + dt;
           if ((i + this.enemyFrameTick) % 3 !== 0) {
             continue;
@@ -3499,7 +3533,7 @@ export class NpcManager {
         }
       }
       const distToPlayer = Math.sqrt(distSqPlayer);
-      const stepDt = Math.min(0.24, dt + (e.aiSkipAccum ?? 0));
+      const stepDt = Math.min(0.36, dt + (e.aiSkipAccum ?? 0));
       e.aiSkipAccum = 0;
       const distFromSpawn = Math.hypot(e.position.x - e.spawnPos.x, e.position.z - e.spawnPos.z);
       const heightDiff = Math.abs(playerPos.y - e.position.y);
@@ -3709,7 +3743,16 @@ export class NpcManager {
               e.navTimer = 0;
               e.stuckTimer = 0;
             } else {
-              const navPt = this.getSteeredNavPoint(e, target.x, target.y, null, physics, stepDt, 1.8);
+              const navPt = this.getSteeredNavPoint(
+                e,
+                target.x,
+                target.y,
+                null,
+                physics,
+                stepDt,
+                isFarPatrol ? 3.5 : 2.1,
+                isFarPatrol ? 850 : 1600,
+              );
               const res = this.stepBotMotion(
                 e,
                 navPt.x,
@@ -3772,27 +3815,29 @@ export class NpcManager {
         e.position.y = ground.height;
       }
 
-      if (moveSpeed > 0.15) {
-        e.walkPhase += stepDt * moveSpeed * 3.8;
-        const swing = Math.sin(e.walkPhase) * 0.55;
-        e.leftLeg.rotation.x = swing;
-        e.rightLeg.rotation.x = -swing;
-        if (e.state === 'patrol' || e.state === 'chase' || e.state === 'return') {
-          e.leftArm.rotation.x = -swing * 0.55;
-          e.rightArm.rotation.x = -0.35 + swing * 0.25;
+      if (shouldShowRoot && distSqPlayer < 48 * 48) {
+        if (moveSpeed > 0.15) {
+          e.walkPhase += stepDt * moveSpeed * 3.8;
+          const swing = Math.sin(e.walkPhase) * 0.55;
+          e.leftLeg.rotation.x = swing;
+          e.rightLeg.rotation.x = -swing;
+          if (e.state === 'patrol' || e.state === 'chase' || e.state === 'return') {
+            e.leftArm.rotation.x = -swing * 0.55;
+            e.rightArm.rotation.x = -0.35 + swing * 0.25;
+          }
+          e.bodyPivot.position.y = Math.abs(Math.cos(e.walkPhase)) * 0.04;
+        } else if (e.state !== 'windup' && e.state !== 'attack' && e.state !== 'guard') {
+          e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, 0, 10, stepDt);
+          e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, 0, 10, stepDt);
+          e.leftArm.rotation.x = THREE.MathUtils.damp(
+            e.leftArm.rotation.x,
+            Math.sin(elapsed * 2 + i) * 0.05,
+            8,
+            stepDt,
+          );
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.35, 8, stepDt);
+          e.bodyPivot.position.y = THREE.MathUtils.damp(e.bodyPivot.position.y, 0, 10, stepDt);
         }
-        e.bodyPivot.position.y = Math.abs(Math.cos(e.walkPhase)) * 0.04;
-      } else if (e.state !== 'windup' && e.state !== 'attack' && e.state !== 'guard') {
-        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, 0, 10, stepDt);
-        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, 0, 10, stepDt);
-        e.leftArm.rotation.x = THREE.MathUtils.damp(
-          e.leftArm.rotation.x,
-          Math.sin(elapsed * 2 + i) * 0.05,
-          8,
-          stepDt,
-        );
-        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.35, 8, stepDt);
-        e.bodyPivot.position.y = THREE.MathUtils.damp(e.bodyPivot.position.y, 0, 10, stepDt);
       }
 
       e.root.position.copy(e.position);
@@ -3806,6 +3851,9 @@ export class NpcManager {
     playerCtx: NpcPlayerContext,
     physics: CollisionWorld,
     extraAvoidCircles: AvoidCircle[] = [],
+    cameraFrustum?: THREE.Frustum | null,
+    distScale = 1.0,
+    simTick = -1,
   ): void {
     const dt = Math.min(delta, 0.05);
     this.npcFrameTick = (this.npcFrameTick + 1) & 1023;
@@ -3822,7 +3870,11 @@ export class NpcManager {
       playerPos.y,
       !playerCtx.insideBuildingId,
       extraAvoidCircles,
+      simTick,
     ).withPlayer;
+    const maxNpcVisSq = 110 * distScale * (110 * distScale);
+    const farNpcSq = 48 * distScale * (48 * distScale);
+    const midNpcSq = 24 * distScale * (24 * distScale);
 
     // 1. Pairwise NPC chat triggers (throttled ~3Hz, only near the player, height-checked & suppressed right beside player)
     this.chatScanAccum += dt;
@@ -3931,7 +3983,11 @@ export class NpcManager {
       const dxP = playerPos.x - a.position.x;
       const dzP = playerPos.z - a.position.z;
       const distSqPlayer = dxP * dxP + dzP * dzP;
-      const shouldShowRoot = distSqPlayer < 110 * 110;
+      let shouldShowRoot = distSqPlayer < maxNpcVisSq;
+      if (shouldShowRoot && cameraFrustum && distSqPlayer > 16 * 16) {
+        this._cullSphere.center.set(a.position.x, a.position.y + 0.95, a.position.z);
+        shouldShowRoot = cameraFrustum.intersectsSphere(this._cullSphere);
+      }
       if (a.root.visible !== shouldShowRoot) {
         a.root.visible = shouldShowRoot;
       }
@@ -3951,13 +4007,13 @@ export class NpcManager {
         a.speechTimer <= 0 &&
         (a.state === 'walk' || a.state === 'idle' || a.state === 'sit')
       ) {
-        if (distSqPlayer > 52 * 52) {
+        if (distSqPlayer > farNpcSq || (!shouldShowRoot && distSqPlayer > 20 * 20)) {
           isFarTier = true;
           a.aiSkipAccum = (a.aiSkipAccum ?? 0) + dt;
-          if ((i + this.npcFrameTick) % 6 !== 0) {
+          if ((i + this.npcFrameTick) % 8 !== 0) {
             continue;
           }
-        } else if (distSqPlayer > 24 * 24) {
+        } else if (distSqPlayer > midNpcSq) {
           a.aiSkipAccum = (a.aiSkipAccum ?? 0) + dt;
           if ((i + this.npcFrameTick) % 3 !== 0) {
             continue;
@@ -3965,17 +4021,22 @@ export class NpcManager {
         }
       }
       const distPlayer = Math.sqrt(distSqPlayer);
-      const stepDt = Math.min(0.24, dt + (a.aiSkipAccum ?? 0));
+      const stepDt = Math.min(0.36, dt + (a.aiSkipAccum ?? 0));
       a.aiSkipAccum = 0;
       const dyPlayer = Math.abs(playerPos.y - a.position.y);
       const playerOnSameFloor = dyPlayer < 2.2;
       const angleToPlayer = Math.atan2(dxP, dzP);
 
-      // Decay stumble tilt & apply knockback momentum
-      a.bumpTiltX = THREE.MathUtils.damp(a.bumpTiltX, 0, 9, dt);
-      a.bumpTiltZ = THREE.MathUtils.damp(a.bumpTiltZ, 0, 9, dt);
-      a.bodyPivot.rotation.x = THREE.MathUtils.damp(a.bodyPivot.rotation.x, a.bumpTiltX, 14, dt);
-      a.bodyPivot.rotation.z = THREE.MathUtils.damp(a.bodyPivot.rotation.z, a.bumpTiltZ, 14, dt);
+      // Decay stumble tilt & apply knockback momentum (skip damping for offscreen/far actors)
+      if (shouldShowRoot && distSqPlayer < 48 * 48) {
+        a.bumpTiltX = THREE.MathUtils.damp(a.bumpTiltX, 0, 9, dt);
+        a.bumpTiltZ = THREE.MathUtils.damp(a.bumpTiltZ, 0, 9, dt);
+        a.bodyPivot.rotation.x = THREE.MathUtils.damp(a.bodyPivot.rotation.x, a.bumpTiltX, 14, dt);
+        a.bodyPivot.rotation.z = THREE.MathUtils.damp(a.bodyPivot.rotation.z, a.bumpTiltZ, 14, dt);
+      } else {
+        a.bumpTiltX = 0;
+        a.bumpTiltZ = 0;
+      }
 
       if (!a.isShopkeeper && (Math.abs(a.knockVelX) > 0.01 || Math.abs(a.knockVelZ) > 0.01)) {
         const kx = a.position.x + a.knockVelX * dt;
@@ -4285,7 +4346,16 @@ export class NpcManager {
             let navX = steerX;
             let navZ = steerZ;
             if (!directShopStep) {
-              const navPt = this.getSteeredNavPoint(a, steerX, steerZ, null, physics, stepDt, 1.4);
+              const navPt = this.getSteeredNavPoint(
+                a,
+                steerX,
+                steerZ,
+                null,
+                physics,
+                stepDt,
+                isFarTier ? 3.2 : 1.8,
+                isFarTier ? 850 : 1800,
+              );
               navX = navPt.x;
               navZ = navPt.z;
             }
@@ -4302,7 +4372,9 @@ export class NpcManager {
               isFarTier,
             );
             moveSpeed = res.movedSpeed;
-            a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
+            if (shouldShowRoot && distSqPlayer < 48 * 48) {
+              a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
+            }
             if (a.stuckTimer > 2.4) {
               a.navTimer = 0;
               a.stuckTimer = 0;
@@ -4327,7 +4399,16 @@ export class NpcManager {
               a.stateTimer = 2.6 + Math.random() * 2.5;
             }
           } else {
-            const navPt = this.getSteeredNavPoint(a, target.x, target.z, null, physics, stepDt, 1.8);
+            const navPt = this.getSteeredNavPoint(
+              a,
+              target.x,
+              target.z,
+              null,
+              physics,
+              stepDt,
+              isFarTier ? 3.5 : 2.1,
+              isFarTier ? 850 : 1800,
+            );
             const res = this.stepBotMotion(
               a,
               navPt.x,
@@ -4341,7 +4422,9 @@ export class NpcManager {
               isFarTier,
             );
             moveSpeed = res.movedSpeed;
-            a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
+            if (shouldShowRoot && distSqPlayer < 48 * 48) {
+              a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
+            }
             if (a.stuckTimer > 2.6) {
               a.wpIndex = (a.wpIndex + 1) % a.waypoints.length;
               a.navTimer = 0;
@@ -4399,30 +4482,32 @@ export class NpcManager {
         a.position.y = ground.height;
       }
 
-      if (moveSpeed > 0.1) {
-        a.walkPhase += stepDt * moveSpeed * 4.2;
-        const swing = Math.sin(a.walkPhase) * 0.52;
-        a.leftLeg.rotation.x = swing;
-        a.rightLeg.rotation.x = -swing;
-        a.leftArm.rotation.x = -swing * 0.65;
-        if (a.greetWaveTimer > 0) {
-          a.rightArm.rotation.x = THREE.MathUtils.damp(
-            a.rightArm.rotation.x,
-            -1.2 + Math.sin(elapsed * 10 + i) * 0.22,
-            10,
-            stepDt,
-          );
-          a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0.28, 10, stepDt);
-        } else {
-          a.rightArm.rotation.x = swing * 0.65;
+      if (shouldShowRoot && distSqPlayer < 48 * 48) {
+        if (moveSpeed > 0.1) {
+          a.walkPhase += stepDt * moveSpeed * 4.2;
+          const swing = Math.sin(a.walkPhase) * 0.52;
+          a.leftLeg.rotation.x = swing;
+          a.rightLeg.rotation.x = -swing;
+          a.leftArm.rotation.x = -swing * 0.65;
+          if (a.greetWaveTimer > 0) {
+            a.rightArm.rotation.x = THREE.MathUtils.damp(
+              a.rightArm.rotation.x,
+              -1.2 + Math.sin(elapsed * 10 + i) * 0.22,
+              10,
+              stepDt,
+            );
+            a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0.28, 10, stepDt);
+          } else {
+            a.rightArm.rotation.x = swing * 0.65;
+          }
+          a.bodyPivot.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.035;
+        } else if (a.state === 'walk' || a.state === 'react') {
+          a.leftLeg.rotation.x = THREE.MathUtils.damp(a.leftLeg.rotation.x, 0, 10, stepDt);
+          a.rightLeg.rotation.x = THREE.MathUtils.damp(a.rightLeg.rotation.x, 0, 10, stepDt);
+          a.leftArm.rotation.x = THREE.MathUtils.damp(a.leftArm.rotation.x, 0, 10, stepDt);
+          a.rightArm.rotation.x = THREE.MathUtils.damp(a.rightArm.rotation.x, 0, 10, stepDt);
+          a.bodyPivot.position.y = THREE.MathUtils.damp(a.bodyPivot.position.y, 0, 10, stepDt);
         }
-        a.bodyPivot.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.035;
-      } else if (a.state === 'walk' || a.state === 'react') {
-        a.leftLeg.rotation.x = THREE.MathUtils.damp(a.leftLeg.rotation.x, 0, 10, stepDt);
-        a.rightLeg.rotation.x = THREE.MathUtils.damp(a.rightLeg.rotation.x, 0, 10, stepDt);
-        a.leftArm.rotation.x = THREE.MathUtils.damp(a.leftArm.rotation.x, 0, 10, stepDt);
-        a.rightArm.rotation.x = THREE.MathUtils.damp(a.rightArm.rotation.x, 0, 10, stepDt);
-        a.bodyPivot.position.y = THREE.MathUtils.damp(a.bodyPivot.position.y, 0, 10, stepDt);
       }
 
       a.root.position.copy(a.position);

@@ -10,13 +10,17 @@
     padding: 0;
     overflow: hidden;
     font-family: "Cairo", system-ui, -apple-system, sans-serif;
-    background-color: #0e0d0b;
-    color: #f5f0e8;
+    background-color: #050309;
+    color: #f4f1fb;
     touch-action: none;
   }
 
+  .font-title {
+    font-family: "Oxanium", "Cairo", system-ui, sans-serif;
+  }
+
   .font-display {
-    font-family: "Cairo", "Outfit", system-ui, sans-serif;
+    font-family: "Oxanium", "Cairo", system-ui, sans-serif;
   }
 
   .font-mono-tabular {
@@ -31,7 +35,7 @@ input[type="range"].raw-slider {
   appearance: none;
   height: 4px;
   border-radius: 2px;
-  background: rgba(245, 240, 232, 0.16);
+  background: rgba(168, 85, 247, 0.24);
   outline: none;
 }
 
@@ -41,18 +45,20 @@ input[type="range"].raw-slider::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #d4a359;
+  background: #a855f7;
   cursor: pointer;
-  border: 2px solid #141210;
+  border: 2px solid #090512;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.55);
 }
 
 input[type="range"].raw-slider::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #d4a359;
+  background: #a855f7;
   cursor: pointer;
-  border: 2px solid #141210;
+  border: 2px solid #090512;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.55);
 }
 
 @keyframes floatDamageUp {

@@ -399,6 +399,16 @@ const _ragnaPosTmp = new THREE.Vector3();
 const _tojiPosTmp = new THREE.Vector3();
 const _muzanPosTmp = new THREE.Vector3();
 const _kPlusPosTmp = new THREE.Vector3();
+const _camProjScreenMat = new THREE.Matrix4();
+const _camFrustum = new THREE.Frustum();
+const _camFwdTmp = new THREE.Vector3();
+const _tojiShadowsScratch: Array<{
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  isBasePost?: boolean;
+}> = [];
 const _astralBgColor = new THREE.Color(0x090414);
 const _ragnaBgColor = new THREE.Color(0x0b040a);
 const _muzanBgColor = new THREE.Color(0x090307);
@@ -583,9 +593,9 @@ export class RawCityEngine {
   private preBossModalTimer = 0;
 
   // Small non-blocking Training Ember Brazier inside the Upgrades & Shadows Courtyard
-  private readonly brazierPos = new THREE.Vector3(19.5, 0.1, 31.2);
+  private readonly brazierPos = new THREE.Vector3(19.8, 0.1, 32.5);
   private readonly brazierAvoidCircles: AvoidCircle[] = [
-    { id: '__brazier__', x: 19.5, z: 31.2, y: 0.1, radius: 1.25 },
+    { id: '__brazier__', x: 19.8, z: 32.5, y: 0.1, radius: 1.25 },
   ];
   private brazierGroup = new THREE.Group();
   private brazierGeos: THREE.BufferGeometry[] = [];
@@ -823,9 +833,12 @@ export class RawCityEngine {
   private shadowCadence = 1;
   private watcherFeedAccum = 0;
   private currentLightDistanceScale = 1.0;
+  private currentCullDistanceScale = 1.0;
   private cityCullTick = 0;
   private cityCullLastX = Infinity;
   private cityCullLastZ = Infinity;
+  private cityCullLastFwdX = 0;
+  private cityCullLastFwdZ = -1;
   private atmosDayNightAccum = 1.0;
   private surfaceTick = 0;
   private bossArenaSkipAccum = 0;
@@ -1992,6 +2005,7 @@ export class RawCityEngine {
     }
 
     this.currentLightDistanceScale = profile.lightDistanceScale;
+    this.currentCullDistanceScale = profile.cullDistanceScale;
     this.shadowCadence = this.isSoftwareGl ? 3 : profile.shadowCadence;
     if (!this.renderer.shadowMap.enabled || this.shadowCadence <= 1) {
       this.renderer.shadowMap.autoUpdate = true;
@@ -2001,6 +2015,7 @@ export class RawCityEngine {
     }
 
     this.atmosphere?.setShadowQuality(profile.shadowMapSize, this.isSoftwareGl);
+    this.atmosphere?.setShadowCoverage(profile.shadowCoverage);
     this.atmosphere?.setParticleScale(profile.particleScale);
     this.combatVfx?.setParticleScale(profile.particleScale);
     this.secondBossGate?.setDetailScale(profile.particleScale, Math.min(this.maxGpuAnisotropy, profile.anisoCap));
@@ -2098,13 +2113,21 @@ export class RawCityEngine {
   }
 
   public setMode(mode: 'menu' | 'playing' | 'paused' | 'intro'): void {
-    if (this.mode === 'intro' && mode !== 'intro') {
+    const prevMode = this.mode;
+    if (prevMode === 'intro' && mode !== 'intro') {
       this.cleanupIntroVisualState();
     }
     this.mode = mode;
     this.hasLastPointer = false;
     this.renderer.domElement.style.cursor = mode === 'playing' ? 'none' : '';
+    if (prevMode === 'menu' && mode !== 'menu') {
+      this.applyQualityAndSize();
+    }
     if (mode === 'menu') {
+      if (this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
       this.shadows.cancelFoundingSummonCinematic();
       this.audio.stopFoundingSummonAudio();
       this.audio.stopFoundingBattleMusic();
@@ -12195,31 +12218,43 @@ export class RawCityEngine {
         }
       }
 
+      this.camera.updateMatrixWorld();
+      _camProjScreenMat.multiplyMatrices(
+        this.camera.projectionMatrix,
+        this.camera.matrixWorldInverse,
+      );
+      _camFrustum.setFromProjectionMatrix(_camProjScreenMat);
+
       this.stepSimulation(delta, elapsed);
 
-      this.watcherFeedAccum += rawDelta;
-      const watcherInterval =
-        this.militaryMonitorCanvas !== null
-          ? 0.08
-          : this.activeTvCameraId !== 'watcher-auto'
-            ? 0.095
-            : this.perfController.getProfile().lowPowerLights
-              ? 0.24
-              : 0.16;
-      if (this.watcherFeedAccum >= watcherInterval) {
-        this.watcherFeedAccum = 0;
-        this.renderWatcherFeedFrame();
-        this.renderMilitaryMonitorFrame();
+      if (this.mode === 'playing' || this.mode === 'paused') {
+        this.watcherFeedAccum += rawDelta;
+        const watcherInterval =
+          this.militaryMonitorCanvas !== null
+            ? 0.08
+            : this.activeTvCameraId !== 'watcher-auto'
+              ? 0.095
+              : this.perfController.getProfile().lowPowerLights
+                ? 0.24
+                : 0.16;
+        if (this.watcherFeedAccum >= watcherInterval) {
+          this.watcherFeedAccum = 0;
+          this.renderWatcherFeedFrame();
+          this.renderMilitaryMonitorFrame();
+        }
       }
 
-      if (this.renderer.shadowMap.enabled && this.shadowCadence > 1) {
-        this.shadowFrameCounter = (this.shadowFrameCounter + 1) % this.shadowCadence;
+      const activeShadowCadence =
+        this.mode === 'menu' ? Math.max(this.shadowCadence, 4) : this.shadowCadence;
+      if (this.renderer.shadowMap.enabled && activeShadowCadence > 1) {
+        this.shadowFrameCounter = (this.shadowFrameCounter + 1) % activeShadowCadence;
         if (this.shadowFrameCounter === 0) {
           this.renderer.shadowMap.needsUpdate = true;
         }
       }
 
-      const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
+      const maxLights =
+        this.mode === 'menu' || this.perfController.getProfile().lowPowerLights ? 4 : 6;
       const inRawSurface =
         !this.inBossArena &&
         !this.inSecondBossWorld &&
@@ -12230,13 +12265,37 @@ export class RawCityEngine {
         !this.inKPlusGateArena &&
         !this.inCityConquest;
       if (inRawSurface) {
+        this.camera.updateMatrixWorld();
+        _camProjScreenMat.multiplyMatrices(
+          this.camera.projectionMatrix,
+          this.camera.matrixWorldInverse,
+        );
+        _camFrustum.setFromProjectionMatrix(_camProjScreenMat);
+        this.camera.getWorldDirection(_camFwdTmp);
         this.cityCullTick = (this.cityCullTick + 1) & 1023;
         const cdx = this.camera.position.x - this.cityCullLastX;
         const cdz = this.camera.position.z - this.cityCullLastZ;
-        if (cdx * cdx + cdz * cdz >= 2.25 || this.cityCullTick % 4 === 0) {
+        const fwdDot =
+          _camFwdTmp.x * this.cityCullLastFwdX + _camFwdTmp.z * this.cityCullLastFwdZ;
+        if (
+          cdx * cdx + cdz * cdz >= 1.5 ||
+          fwdDot < 0.996 ||
+          this.cityCullTick % 2 === 0
+        ) {
           this.cityCullLastX = this.camera.position.x;
           this.cityCullLastZ = this.camera.position.z;
-          this.city.updateCulling(this.camera.position.x, this.camera.position.z);
+          this.cityCullLastFwdX = _camFwdTmp.x;
+          this.cityCullLastFwdZ = _camFwdTmp.z;
+          const cullScale =
+            this.mode === 'menu'
+              ? Math.min(this.currentCullDistanceScale, 0.85)
+              : this.currentCullDistanceScale;
+          this.city.updateCulling(
+            this.camera.position.x,
+            this.camera.position.z,
+            _camFrustum,
+            cullScale,
+          );
         }
       }
       this.pointLightManager.applyBeforeRender(this.camera.position, maxLights, false, this.camera);
@@ -12325,6 +12384,8 @@ export class RawCityEngine {
         this.npcs.getActorPositions(),
         shopStates,
         derivedTod,
+        _camFrustum,
+        this.currentCullDistanceScale,
       );
       this.city.setSouqOpenVisual(
         Boolean(shopStates['shop-harir-bazaar']?.isOpen ?? true),
@@ -12411,14 +12472,13 @@ export class RawCityEngine {
     }
 
     if (this.mode === 'menu') {
-      this.menuOrbitAngle += delta * 0.065;
-      const r = 46;
+      this.menuOrbitAngle += delta * 0.042;
+      const r = 44;
       const cx = 14 + Math.cos(this.menuOrbitAngle) * r;
       const cz = 8 + Math.sin(this.menuOrbitAngle) * r;
-      this.camera.position.set(cx, 17 + Math.sin(elapsed * 0.25) * 2.5, cz);
-      this.camera.lookAt(8, 3.5, 4);
+      this.camera.position.set(cx, 18.5 + Math.sin(elapsed * 0.22) * 1.8, cz);
+      this.camera.lookAt(12, 4.0, 5);
       this.atmosphere.update(this.playerPos, elapsed);
-      this.combatVfx.updateAmbientDust(this.playerPos, elapsed, delta);
       this.character.updateAnimation(delta, 'idle', 0, 0, 0);
       return;
     }
@@ -13710,8 +13770,22 @@ export class RawCityEngine {
         _npcPlayerCtx.insideBuildingId = insideBldg ? insideBldg.id : null;
         _npcPlayerCtx.timeOfDay = this.rawCityLife.getDerivedTimeOfDay();
 
-        this.playerHouses.update(delta, this.playerPos);
-        this.npcs.update(delta, elapsed, _npcPlayerCtx, this.physics, this.brazierAvoidCircles);
+        this.playerHouses.update(
+          delta,
+          this.playerPos,
+          _camFrustum,
+          this.currentCullDistanceScale,
+        );
+        this.npcs.update(
+          delta,
+          elapsed,
+          _npcPlayerCtx,
+          this.physics,
+          this.brazierAvoidCircles,
+          _camFrustum,
+          this.currentCullDistanceScale,
+          this.surfaceTick,
+        );
         this.npcs.updateEnemies(
           delta,
           elapsed,
@@ -13730,6 +13804,9 @@ export class RawCityEngine {
               this.audio.playShadowRemnantAppear();
             }
           },
+          _camFrustum,
+          this.currentCullDistanceScale,
+          this.surfaceTick,
         );
 
         const prePushX = this.playerPos.x;
@@ -14085,18 +14162,24 @@ export class RawCityEngine {
     }
 
     if (this.tojiInvasion.isFightable()) {
-      const activeShadowsForToji = inSurfaceCity
-        ? this.shadows.getActiveShadowTargetPositions().map((st) => ({
+      _tojiShadowsScratch.length = 0;
+      if (inSurfaceCity) {
+        const activeList = this.shadows.getActiveShadowTargetPositions();
+        for (let i = 0; i < activeList.length; i++) {
+          const st = activeList[i];
+          _tojiShadowsScratch.push({
             id: st.id,
             x: st.pos.x,
             y: st.pos.y,
             z: st.pos.z,
             isBasePost: false,
-          }))
-        : [];
-      const postShadowsForToji = inSurfaceCity
-        ? this.militaryBase.getShadowPostTargetsForInvasion()
-        : [];
+          });
+        }
+        const postList = this.militaryBase.getShadowPostTargetsForInvasion();
+        for (let i = 0; i < postList.length; i++) {
+          _tojiShadowsScratch.push(postList[i]);
+        }
+      }
       const tojiLoopRes = this.tojiInvasion.update({
         dt: this.mode === 'playing' ? delta : 0,
         elapsed,
@@ -14106,7 +14189,7 @@ export class RawCityEngine {
         physics: this.physics,
         combatVfx: this.combatVfx,
         soldiers: inSurfaceCity ? this.militaryBase.getSoldierTargetsForInvasion() : [],
-        shadows: [...activeShadowsForToji, ...postShadowsForToji],
+        shadows: _tojiShadowsScratch,
         buildings: this.militaryBase.getBuildingStatusesForInvasion(),
         onDamagePlayer: (amount, knockPos) => {
           if (this.dodgeTimer > 0) return;

@@ -14,7 +14,12 @@ export interface BuiltCity {
   animated: AnimatedCityElement[];
   waterSpots: THREE.Vector3[];
   setSouqOpenVisual: (isOpen: boolean, timeOfDay: TimeOfDay) => void;
-  updateCulling: (camX: number, camZ: number) => void;
+  updateCulling: (
+    camX: number,
+    camZ: number,
+    cameraFrustum?: THREE.Frustum | null,
+    distScale?: number,
+  ) => void;
   dispose: () => void;
 }
 
@@ -218,29 +223,29 @@ export function buildSyrianCity(
   addPavedRoad(0, 21.5, 9.2, 13.0, 0.106, 'none');
   addPavedRoad(0, 51, 11.2, 36, 0.016, 'ew');
 
-  // Commercial Street — Widened Shops Boulevard (9.0m wide at z = 14, x = -84..-21 + plaza spur)
-  addPavedRoad(-52.5, 14, 63, 9.0, 0.018, 'ns');
-  addPavedRoad(-14.5, 14, 13, 8.2, 0.106, 'none');
+  // Commercial Street — Widened Shops Boulevard (10.0m wide at z = 14, x = -85..-18 + plaza spur)
+  addPavedRoad(-51.5, 14, 67, 10.0, 0.018, 'ns');
+  addPavedRoad(-14.5, 14, 13, 8.6, 0.106, 'none');
   // North-South Connector at West End of Commercial Street linking Bosses Blvd, West Gate & Commercial St
-  addPavedRoad(-52.5, -7, 6.2, 36, 0.016, 'ew');
+  addPavedRoad(-52.5, -7, 7.2, 36, 0.016, 'ew');
 
   // West Gate Cross Avenue (z = -10, x = -88..-21) & East Mosque Cross Avenue (z = -6, x = 21..53)
-  addPavedRoad(-54.5, -10, 67, 8.0, 0.016, 'ns');
-  addPavedRoad(37, -6, 32, 7.2, 0.016, 'ns');
+  addPavedRoad(-54.5, -10, 67, 8.2, 0.016, 'ns');
+  addPavedRoad(37, -6, 32, 7.6, 0.016, 'ns');
 
-  // Zone 2 — Upgrades & Shadows Zone Paved Avenue (widened at z = 26, x = 6..55 + East Gate spur x = 70..92)
-  addPavedRoad(13.5, 26, 15, 6.8, 0.106, 'none');
-  addPavedRoad(38, 26, 34, 7.2, 0.018, 'ns');
-  addPavedRoad(81, 26, 22, 7.4, 0.018, 'ns');
+  // Zone 2 — Upgrades & Shadows Zone Paved Avenue (widened at z = 26.8, x = 6..55 + East Gate spur x = 70..92 at z = 26)
+  addPavedRoad(13.5, 26.8, 15, 7.2, 0.106, 'none');
+  addPavedRoad(38, 26.8, 34, 7.4, 0.018, 'ns');
+  addPavedRoad(81, 26, 22, 7.6, 0.018, 'ns');
 
-  // Zone 4 — Widened North Bosses Boulevard (10.0m at z = -28, x = -64..55) & Arena Spurs (Ragna -28,-56, Sasuke 39.5,-65.5)
-  addPavedRoad(-4.5, -28, 119, 10.0, 0.018, 'ns');
+  // Zone 4 — Widened North Bosses Boulevard (10.6m at z = -28.5, x = -64..55) & Arena Spurs (Ragna -28,-56, Sasuke 38.5,-65.5)
+  addPavedRoad(-4.5, -28.5, 119, 10.6, 0.018, 'ns');
   addPavedRoad(-28, -42, 6.8, 24, 0.018, 'ew');
-  addPavedRoad(39.5, -43.5, 5.6, 27, 0.018, 'ew');
+  addPavedRoad(38.5, -43.5, 5.4, 27, 0.018, 'ew');
   addWalkableSlab(-6.8, -66.8, 6.2, 3.2, 0.04, materials.travertine);
 
-  // Old Damascus Southern Residential Collector Street (widened to 7.6m at z = 45.2, x = -74..48)
-  addPavedRoad(-13, 45.2, 122, 7.6, 0.016, 'ns');
+  // Old Damascus Southern Residential Collector Street (widened to 8.2m at z = 48.0, x = -74..48)
+  addPavedRoad(-13, 48.0, 122, 8.2, 0.016, 'ns');
 
   // Crisp Dashed Road Markings + Pedestrian Crosswalks (polygonOffset prevents any Z-fighting)
   const stripeMat = new THREE.MeshStandardMaterial({
@@ -266,7 +271,7 @@ export function buildSyrianCity(
   }
   for (let x = -56; x <= 50; x += 6.5) {
     if (Math.abs(x) < 4) continue;
-    stripePositions.push({ x, y: 0.024, z: -28, rotY: Math.PI / 2 });
+    stripePositions.push({ x, y: 0.024, z: -28.5, rotY: Math.PI / 2 });
   }
   for (let x = -80; x <= -24; x += 6.5) {
     stripePositions.push({ x, y: 0.024, z: 14, rotY: Math.PI / 2 });
@@ -275,21 +280,21 @@ export function buildSyrianCity(
     stripePositions.push({ x, y: 0.024, z: -10, rotY: Math.PI / 2 });
   }
   for (let x = 22; x <= 50; x += 6.5) {
-    stripePositions.push({ x, y: 0.024, z: 26, rotY: Math.PI / 2 });
+    stripePositions.push({ x, y: 0.024, z: 26.8, rotY: Math.PI / 2 });
   }
   for (let x = 74; x <= 88; x += 6.5) {
     stripePositions.push({ x, y: 0.024, z: 26, rotY: Math.PI / 2 });
   }
   for (let x = -66; x <= 44; x += 7.5) {
     if (Math.abs(x) < 5.5) continue;
-    stripePositions.push({ x, y: 0.024, z: 45.2, rotY: Math.PI / 2 });
+    stripePositions.push({ x, y: 0.024, z: 48.0, rotY: Math.PI / 2 });
   }
   // Pedestrian Crosswalks at major intersections
   for (const [cx, cz, horiz] of [
     [0, -16, true],
     [0, 35.5, true],
     [-22, 14, false],
-    [8, 26, false],
+    [8, 26.8, false],
   ] as Array<[number, number, boolean]>) {
     for (let k = -3; k <= 3; k += 1.5) {
       stripePositions.push({
@@ -803,12 +808,12 @@ export function buildSyrianCity(
   };
 
   const oldHouses: Array<[number, number, number, number, number, 'N' | 'S' | 'E' | 'W', number]> = [
-    [-17, 56.5, 12.5, 11, 2, 'N', 0],
-    [17, 56.5, 12.5, 11, 2, 'N', 1],
-    [-36.5, 56.5, 12.5, 11, 3, 'N', 2],
-    [36.5, 56.5, 12.5, 11, 2, 'N', 3],
-    [-56, 56.5, 12.5, 11, 2, 'N', 4],
-    [-75, 56.5, 12.5, 11, 2, 'E', 5],
+    [-17, 59.0, 12.5, 11, 2, 'N', 0],
+    [17, 59.0, 12.5, 11, 2, 'N', 1],
+    [-36.5, 59.0, 12.5, 11, 3, 'N', 2],
+    [36.5, 59.0, 12.5, 11, 2, 'N', 3],
+    [-56, 59.0, 12.5, 11, 2, 'N', 4],
+    [-75, 59.0, 12.5, 11, 2, 'E', 5],
   ];
 
   const colorfulUppers = [
@@ -844,20 +849,20 @@ export function buildSyrianCity(
   }
 
   // Traditional Qantara Flying Stone Arch spanning widened central South Spine
-  addBoxPart(root, 13.6, 1.7, 2.1, 0, 5.5, 56.5, materials.ablaq);
-  addBoxPart(root, 13.9, 0.34, 2.4, 0, 6.5, 56.5, materials.limestoneTrim);
-  addMatrix(lanternTransforms, 0, 4.65, 56.5, 0, 1);
+  addBoxPart(root, 13.6, 1.7, 2.1, 0, 5.5, 59.0, materials.ablaq);
+  addBoxPart(root, 13.9, 0.34, 2.4, 0, 6.5, 59.0, materials.limestoneTrim);
+  addMatrix(lanternTransforms, 0, 4.65, 59.0, 0, 1);
 
-  for (const lz of [51, 63]) {
+  for (const lz of [54, 65]) {
     addMatrix(streetLampTransforms, -7.2, 0, lz, 0, 1);
     addMatrix(streetLampTransforms, 7.2, 0, lz, Math.PI, 1);
   }
-  addMatrix(oliveTreeTransforms, -26.8, 0, 56.5, 0.4, 0.95);
-  addMatrix(oliveTreeTransforms, 26.8, 0, 56.5, 1.2, 1.0);
-  physics.addCenteredBox(-26.8, 1.4, 56.5, 1.0, 2.8, 1.0, 'solid', 'wood');
-  physics.addCenteredBox(26.8, 1.4, 56.5, 1.0, 2.8, 1.0, 'solid', 'wood');
-  addMatrix(flowerPotTransforms, -8.5, 0, 50, 0.2, 1.0);
-  addMatrix(flowerPotTransforms, 8.5, 0, 50, 1.1, 1.0);
+  addMatrix(oliveTreeTransforms, -26.8, 0, 59.0, 0.4, 0.95);
+  addMatrix(oliveTreeTransforms, 26.8, 0, 59.0, 1.2, 1.0);
+  physics.addCenteredBox(-26.8, 1.4, 59.0, 1.0, 2.8, 1.0, 'solid', 'wood');
+  physics.addCenteredBox(26.8, 1.4, 59.0, 1.0, 2.8, 1.0, 'solid', 'wood');
+  addMatrix(flowerPotTransforms, -8.5, 0, 53.0, 0.2, 1.0);
+  addMatrix(flowerPotTransforms, 8.5, 0, 53.0, 1.1, 1.0);
 
   // =========================================================================
   // 6. COVERED SOUQ AL-HARIR & KHAN AL-GOMROK (West: x = -76..-22, z = 2..26)
@@ -867,39 +872,39 @@ export function buildSyrianCity(
     root.add(souq);
 
     for (const sx of [-44.5, -35.0, -25.5]) {
-      addBoxPart(souq, 7.8, 5.4, 5.2, sx, 2.7, 4.9, materials.aleppoStone);
-      addBoxPart(souq, 7.8, 5.4, 5.2, sx, 2.7, 23.1, materials.plasterOchre);
-      physics.addCenteredBox(sx, 2.7, 4.9, 7.8, 5.4, 5.2, 'solid', 'stone');
-      physics.addCenteredBox(sx, 2.7, 23.1, 7.8, 5.4, 5.2, 'solid', 'stone');
+      addBoxPart(souq, 7.8, 5.4, 5.0, sx, 2.7, 4.2, materials.aleppoStone);
+      addBoxPart(souq, 7.8, 5.4, 5.0, sx, 2.7, 23.5, materials.plasterOchre);
+      physics.addCenteredBox(sx, 2.7, 4.2, 7.8, 5.4, 5.0, 'solid', 'stone');
+      physics.addCenteredBox(sx, 2.7, 23.5, 7.8, 5.4, 5.0, 'solid', 'stone');
 
-      addBoxPart(souq, 5.4, 2.6, 0.24, sx, 1.3, 7.6, materials.woodDark);
-      addBoxPart(souq, 5.4, 2.6, 0.24, sx, 1.3, 20.4, materials.woodDark);
+      addBoxPart(souq, 5.4, 2.6, 0.24, sx, 1.3, 6.8, materials.woodDark);
+      addBoxPart(souq, 5.4, 2.6, 0.24, sx, 1.3, 20.9, materials.woodDark);
 
       const awningMat = Math.abs(sx + 35) < 1 ? materials.fabricAwningTeal : materials.fabricAwningWarm;
       const awN = new THREE.Mesh(regGeo(new THREE.BoxGeometry(5.8, 0.08, 1.55)), awningMat);
-      awN.position.set(sx, 2.95, 8.3);
+      awN.position.set(sx, 2.95, 7.55);
       awN.rotation.x = 0.28;
       awN.castShadow = true;
       souq.add(awN);
 
       const awS = new THREE.Mesh(regGeo(new THREE.BoxGeometry(5.8, 0.08, 1.55)), awningMat);
-      awS.position.set(sx, 2.95, 19.7);
+      awS.position.set(sx, 2.95, 20.15);
       awS.rotation.x = -0.28;
       awS.castShadow = true;
       souq.add(awS);
 
-      addBoxPart(souq, 1.5, 0.72, 0.85, sx - 1.4, 0.36, 8.3, materials.woodDark);
-      addBoxPart(souq, 1.5, 0.72, 0.85, sx + 1.4, 0.36, 19.7, materials.woodDark);
-      physics.addCenteredBox(sx - 1.4, 0.38, 8.3, 1.6, 0.85, 0.95, 'solid', 'wood');
-      physics.addCenteredBox(sx + 1.4, 0.38, 19.7, 1.6, 0.85, 0.95, 'solid', 'wood');
+      addBoxPart(souq, 1.5, 0.72, 0.85, sx - 1.4, 0.36, 7.75, materials.woodDark);
+      addBoxPart(souq, 1.5, 0.72, 0.85, sx + 1.4, 0.36, 19.95, materials.woodDark);
+      physics.addCenteredBox(sx - 1.4, 0.38, 7.75, 1.6, 0.85, 0.95, 'solid', 'wood');
+      physics.addCenteredBox(sx + 1.4, 0.38, 19.95, 1.6, 0.85, 0.95, 'solid', 'wood');
 
       addMatrix(lanternTransforms, sx, 5.2, 14, 0, 1);
     }
 
     for (let rx = -47; rx <= -24; rx += 7.5) {
       const ribShape = new THREE.Shape();
-      ribShape.absarc(0, 0, 7.2, 0, Math.PI, false);
-      ribShape.absarc(0, 0, 6.3, Math.PI, 0, true);
+      ribShape.absarc(0, 0, 7.6, 0, Math.PI, false);
+      ribShape.absarc(0, 0, 6.7, Math.PI, 0, true);
       const ribGeo = regGeo(new THREE.ExtrudeGeometry(ribShape, { depth: 3.4, bevelEnabled: false }));
       ribGeo.rotateY(Math.PI / 2);
       const rib = new THREE.Mesh(ribGeo, materials.ablaq);
@@ -943,14 +948,15 @@ export function buildSyrianCity(
     }
 
     // Western Bazaar Entrance Pavilion at end of Commercial Street (x = -82.5, z = 14)
-    addBoxPart(souq, 1.8, 6.4, 2.0, -82.5, 3.2, 8.8, materials.ablaq);
-    addBoxPart(souq, 1.8, 6.4, 2.0, -82.5, 3.2, 19.2, materials.ablaq);
-    addBoxPart(souq, 2.0, 1.8, 12.6, -82.5, 6.4, 14, materials.plasterMutedBlue);
-    physics.addCenteredBox(-82.5, 3.2, 8.8, 1.9, 6.4, 2.1, 'solid', 'stone');
-    physics.addCenteredBox(-82.5, 3.2, 19.2, 1.9, 6.4, 2.1, 'solid', 'stone');
-    addMatrix(oliveTreeTransforms, -52, 0.02, 10.2, 0.5, 1.0);
-    addMatrix(flowerPotTransforms, -52, 0.02, 17.8, 0.2, 1.0);
-    physics.addCenteredBox(-52, 1.4, 10.2, 1.0, 2.8, 1.0, 'solid', 'wood');
+    addBoxPart(souq, 1.8, 6.4, 2.0, -82.5, 3.2, 8.2, materials.ablaq);
+    addBoxPart(souq, 1.8, 6.4, 2.0, -82.5, 3.2, 19.8, materials.ablaq);
+    addBoxPart(souq, 2.0, 1.8, 13.8, -82.5, 6.4, 14, materials.plasterMutedBlue);
+    physics.addCenteredBox(-82.5, 3.2, 8.2, 1.9, 6.4, 2.1, 'solid', 'stone');
+    physics.addCenteredBox(-82.5, 3.2, 19.8, 1.9, 6.4, 2.1, 'solid', 'stone');
+    // Moved olive tree & planter off Commercial St pavement onto plaza curb corners
+    addMatrix(oliveTreeTransforms, -48.5, 0.02, 20.2, 0.5, 1.0);
+    addMatrix(flowerPotTransforms, -48.5, 0.02, 7.6, 0.2, 1.0);
+    physics.addCenteredBox(-48.5, 1.4, 20.2, 1.0, 2.8, 1.0, 'solid', 'wood');
   }
 
   // =========================================================================
@@ -1002,14 +1008,14 @@ export function buildSyrianCity(
       leftRamp.position.set(-5.4, 0.62, 0);
       leftRamp.rotation.z = 0.21;
       leftRamp.receiveShadow = true;
-      leftRamp.castShadow = true;
+      leftRamp.castShadow = false;
       bGroup.add(leftRamp);
 
       const rightRamp = new THREE.Mesh(rampGeo, materials.travertine);
       rightRamp.position.set(5.4, 0.62, 0);
       rightRamp.rotation.z = -0.21;
       rightRamp.receiveShadow = true;
-      rightRamp.castShadow = true;
+      rightRamp.castShadow = false;
       bGroup.add(rightRamp);
 
       addBoxPart(bGroup, 1.8, 2.0, 7.8, -3.8, -0.2, 0, materials.ablaq);
@@ -1280,11 +1286,11 @@ export function buildSyrianCity(
     physics.addCenteredBox(cx, totalH * 0.5, cz, w, totalH, d, 'solid', 'stone');
   };
 
-  buildModernSyrianBuilding(-76.5, 2.5, 10, 8, 2, materials.plasterTerracotta, materials.accentCoral, 'مقهى الشام', 'AL-SHAM CAFE · COMMERCIAL ST', 'S');
-  buildModernSyrianBuilding(18, -17.5, 10, 8, 2, materials.plasterMutedBlue, materials.accentTurquoise, 'دار الفنون', 'DAMASCUS GALLERY', 'S');
-  buildModernSyrianBuilding(-23, -17.5, 12, 9, 3, materials.plasterWarm, materials.accentTurquoise, 'المركز الثقافي', 'SYRIAN CULTURAL CENTER', 'S');
-  buildModernSyrianBuilding(40, -16.5, 15, 9, 3, materials.aleppoStone, materials.plasterOlive, 'مكتبة حلب الحديثة', 'ALEPPO MODERN BOOKS', 'S');
-  buildModernSyrianBuilding(46.5, -43, 9, 14, 4, materials.plasterSage, materials.accentCoral, 'فندق الياسمين', 'YASMINE GRAND HOTEL', 'W');
+  buildModernSyrianBuilding(-77.5, 1.5, 10, 8, 2, materials.plasterTerracotta, materials.accentCoral, 'مقهى الشام', 'AL-SHAM CAFE · COMMERCIAL ST', 'S');
+  buildModernSyrianBuilding(20.5, -18.5, 10, 7.6, 2, materials.plasterMutedBlue, materials.accentTurquoise, 'دار الفنون', 'DAMASCUS GALLERY', 'S');
+  buildModernSyrianBuilding(-24, -18.5, 12, 8.0, 3, materials.plasterWarm, materials.accentTurquoise, 'المركز الثقافي', 'SYRIAN CULTURAL CENTER', 'S');
+  buildModernSyrianBuilding(40, -18.0, 15, 8.2, 3, materials.aleppoStone, materials.plasterOlive, 'مكتبة حلب الحديثة', 'ALEPPO MODERN BOOKS', 'S');
+  buildModernSyrianBuilding(47.0, -43.5, 8.0, 14, 4, materials.plasterSage, materials.accentCoral, 'فندق الياسمين', 'YASMINE GRAND HOTEL', 'W');
 
   // Al-Jalaa Square Modern Reflecting Pool (x = 25, z = -46)
   {
@@ -1318,21 +1324,21 @@ export function buildSyrianCity(
     for (let bz = -70; bz <= -20; bz += 16) {
       addMatrix(streetLampTransforms, -7.2, 0.02, bz, 0, 1);
       addMatrix(streetLampTransforms, 7.2, 0.02, bz, Math.PI, 1);
-      if (Math.abs((bz + 8) - (-28)) >= 6.8) {
+      if (Math.abs((bz + 8) - (-28.5)) >= 7.2) {
         addMatrix(bollardTransforms, -6.5, 0.02, bz + 8, 0, 1);
         addMatrix(bollardTransforms, 6.5, 0.02, bz + 8, 0, 1);
       }
     }
     for (const bx of [-34, -12, 11, 31, 49]) {
-      addMatrix(streetLampTransforms, bx, 0.02, -33.6, Math.PI / 2, 1);
-      addMatrix(streetLampTransforms, bx, 0.02, -22.4, -Math.PI / 2, 1);
+      addMatrix(streetLampTransforms, bx, 0.02, -34.2, Math.PI / 2, 1);
+      addMatrix(streetLampTransforms, bx, 0.02, -22.8, -Math.PI / 2, 1);
     }
-    for (const cx of [-76, -56.5]) {
-      addMatrix(streetLampTransforms, cx, 0.02, 8.8, 0, 1);
-      addMatrix(streetLampTransforms, cx, 0.02, 19.2, Math.PI, 1);
+    for (const cx of [-76, -57.5]) {
+      addMatrix(streetLampTransforms, cx, 0.02, 8.2, 0, 1);
+      addMatrix(streetLampTransforms, cx, 0.02, 19.8, Math.PI, 1);
     }
     for (let ux = 10; ux <= 50; ux += 14) {
-      addMatrix(streetLampTransforms, ux, 0.02, 22.0, 0, 1);
+      addMatrix(streetLampTransforms, ux, 0.02, 22.7, 0, 1);
     }
   }
 
@@ -1341,31 +1347,98 @@ export function buildSyrianCity(
   // =========================================================================
 
   // =========================================================================
-  // 11. INSTANCED PROPS (Trees, Flower Pots, Lamps, Benches, Lanterns, Bollards)
+  // 11. SPATIALLY CHUNKED INSTANCED PROPS (for crisp Frustum + Distance Culling)
   // =========================================================================
+  const cullableEntries: Array<{
+    obj: THREE.Object3D;
+    sphere: THREE.Sphere;
+    cx: number;
+    cz: number;
+    maxDist: number;
+  }> = [];
+
+  const registerCullableObject = (
+    obj: THREE.Object3D,
+    center: THREE.Vector3,
+    radius: number,
+    maxDist: number,
+  ) => {
+    cullableEntries.push({
+      obj,
+      sphere: new THREE.Sphere(center.clone(), radius),
+      cx: center.x,
+      cz: center.z,
+      maxDist,
+    });
+  };
+
+  const buildSpatialInstancedCells = (
+    transforms: THREE.Matrix4[],
+    cellSize: number,
+    maxDist: number,
+    builder: (cellTransforms: THREE.Matrix4[], cellIndices: number[]) => THREE.Object3D[],
+  ) => {
+    if (transforms.length === 0) return;
+    const buckets = new Map<string, { mats: THREE.Matrix4[]; idxs: number[] }>();
+    const pos = new THREE.Vector3();
+    for (let i = 0; i < transforms.length; i++) {
+      pos.setFromMatrixPosition(transforms[i]);
+      const gx = Math.floor(pos.x / cellSize);
+      const gz = Math.floor(pos.z / cellSize);
+      const key = `${gx}:${gz}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { mats: [], idxs: [] };
+        buckets.set(key, b);
+      }
+      b.mats.push(transforms[i]);
+      b.idxs.push(i);
+    }
+
+    buckets.forEach((b) => {
+      const meshes = builder(b.mats, b.idxs);
+      const min = new THREE.Vector3(Infinity, Infinity, Infinity);
+      const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+      for (let i = 0; i < b.mats.length; i++) {
+        pos.setFromMatrixPosition(b.mats[i]);
+        min.min(pos);
+        max.max(pos);
+      }
+      const center = new THREE.Vector3().addVectors(min, max).multiplyScalar(0.5);
+      center.y += 2.2;
+      const radius = Math.max(6, center.distanceTo(max) + 5.5);
+      for (let m = 0; m < meshes.length; m++) {
+        root.add(meshes[m]);
+        registerCullableObject(meshes[m], center, radius, maxDist);
+      }
+    });
+  };
+
   if (oliveTreeTransforms.length > 0) {
     const trunkGeo = regGeo(new THREE.CylinderGeometry(0.18, 0.3, 2.3, 8));
     trunkGeo.translate(0, 1.15, 0);
     const crownGeo = regGeo(new THREE.IcosahedronGeometry(1.65, 1));
     crownGeo.scale(1.16, 0.78, 1.12);
     crownGeo.translate(0, 3.0, 0);
-
-    const trunks = new THREE.InstancedMesh(trunkGeo, materials.bark, oliveTreeTransforms.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, materials.foliageOlive, oliveTreeTransforms.length);
-    trunks.castShadow = true;
-    crowns.castShadow = true;
-    crowns.receiveShadow = true;
-
     const tint = new THREE.Color();
-    oliveTreeTransforms.forEach((mat, i) => {
-      trunks.setMatrixAt(i, mat);
-      crowns.setMatrixAt(i, mat);
-      tint.setHSL(0.24 + ((i * 17) % 10) * 0.004, 0.26, 0.37 + ((i * 7) % 5) * 0.02);
-      crowns.setColorAt(i, tint);
+
+    buildSpatialInstancedCells(oliveTreeTransforms, 46, 138, (mats, idxs) => {
+      const trunks = new THREE.InstancedMesh(trunkGeo, materials.bark, mats.length);
+      const crowns = new THREE.InstancedMesh(crownGeo, materials.foliageOlive, mats.length);
+      trunks.castShadow = true;
+      crowns.castShadow = true;
+      crowns.receiveShadow = true;
+      for (let i = 0; i < mats.length; i++) {
+        trunks.setMatrixAt(i, mats[i]);
+        crowns.setMatrixAt(i, mats[i]);
+        const gi = idxs[i];
+        tint.setHSL(0.24 + ((gi * 17) % 10) * 0.004, 0.26, 0.37 + ((gi * 7) % 5) * 0.02);
+        crowns.setColorAt(i, tint);
+      }
+      trunks.computeBoundingSphere();
+      crowns.computeBoundingSphere();
+      return [trunks, crowns];
     });
-    trunks.computeBoundingSphere();
-    crowns.computeBoundingSphere();
-    root.add(trunks, crowns);
   }
 
   if (cypressTreeTransforms.length > 0) {
@@ -1374,19 +1447,20 @@ export function buildSyrianCity(
     const cCrownGeo = regGeo(new THREE.ConeGeometry(1.1, 6.8, 10));
     cCrownGeo.translate(0, 4.9, 0);
 
-    const cTrunks = new THREE.InstancedMesh(cTrunkGeo, materials.bark, cypressTreeTransforms.length);
-    const cCrowns = new THREE.InstancedMesh(cCrownGeo, materials.foliageCypress, cypressTreeTransforms.length);
-    cTrunks.castShadow = true;
-    cCrowns.castShadow = true;
-    cCrowns.receiveShadow = true;
-
-    cypressTreeTransforms.forEach((mat, i) => {
-      cTrunks.setMatrixAt(i, mat);
-      cCrowns.setMatrixAt(i, mat);
+    buildSpatialInstancedCells(cypressTreeTransforms, 46, 142, (mats) => {
+      const cTrunks = new THREE.InstancedMesh(cTrunkGeo, materials.bark, mats.length);
+      const cCrowns = new THREE.InstancedMesh(cCrownGeo, materials.foliageCypress, mats.length);
+      cTrunks.castShadow = true;
+      cCrowns.castShadow = true;
+      cCrowns.receiveShadow = true;
+      for (let i = 0; i < mats.length; i++) {
+        cTrunks.setMatrixAt(i, mats[i]);
+        cCrowns.setMatrixAt(i, mats[i]);
+      }
+      cTrunks.computeBoundingSphere();
+      cCrowns.computeBoundingSphere();
+      return [cTrunks, cCrowns];
     });
-    cTrunks.computeBoundingSphere();
-    cCrowns.computeBoundingSphere();
-    root.add(cTrunks, cCrowns);
   }
 
   if (flowerPotTransforms.length > 0) {
@@ -1394,24 +1468,26 @@ export function buildSyrianCity(
     potGeo.translate(0, 0.28, 0);
     const bushGeo = regGeo(new THREE.DodecahedronGeometry(0.44, 0));
     bushGeo.translate(0, 0.72, 0);
-
-    const pots = new THREE.InstancedMesh(potGeo, materials.plasterTerracotta, flowerPotTransforms.length);
-    const blooms = new THREE.InstancedMesh(bushGeo, materials.flowerPink, flowerPotTransforms.length);
-    pots.castShadow = true;
-    blooms.castShadow = true;
     const fTint = new THREE.Color();
     const pVec = new THREE.Vector3();
-    flowerPotTransforms.forEach((mat, i) => {
-      pots.setMatrixAt(i, mat);
-      blooms.setMatrixAt(i, mat);
-      fTint.setHex(i % 2 === 0 ? 0xe06884 : 0xebb446);
-      blooms.setColorAt(i, fTint);
-      pVec.setFromMatrixPosition(mat);
+    for (let i = 0; i < flowerPotTransforms.length; i++) {
+      pVec.setFromMatrixPosition(flowerPotTransforms[i]);
       physics.addCenteredBox(pVec.x, pVec.y + 0.5, pVec.z, 0.88, 1.0, 0.88, 'solid', 'stone');
+    }
+
+    buildSpatialInstancedCells(flowerPotTransforms, 42, 92, (mats, idxs) => {
+      const pots = new THREE.InstancedMesh(potGeo, materials.plasterTerracotta, mats.length);
+      const blooms = new THREE.InstancedMesh(bushGeo, materials.flowerPink, mats.length);
+      for (let i = 0; i < mats.length; i++) {
+        pots.setMatrixAt(i, mats[i]);
+        blooms.setMatrixAt(i, mats[i]);
+        fTint.setHex(idxs[i] % 2 === 0 ? 0xe06884 : 0xebb446);
+        blooms.setColorAt(i, fTint);
+      }
+      pots.computeBoundingSphere();
+      blooms.computeBoundingSphere();
+      return [pots, blooms];
     });
-    pots.computeBoundingSphere();
-    blooms.computeBoundingSphere();
-    root.add(pots, blooms);
   }
 
   if (streetLampTransforms.length > 0) {
@@ -1419,20 +1495,23 @@ export function buildSyrianCity(
     poleGeo.translate(0, 2.15, 0);
     const headGeo = regGeo(new THREE.CylinderGeometry(0.28, 0.18, 0.52, 6));
     headGeo.translate(0, 4.45, 0);
-
-    const poles = new THREE.InstancedMesh(poleGeo, materials.wroughtIron, streetLampTransforms.length);
-    const heads = new THREE.InstancedMesh(headGeo, materials.lanternGlow, streetLampTransforms.length);
-    poles.castShadow = true;
     const lVec = new THREE.Vector3();
-    streetLampTransforms.forEach((mat, i) => {
-      poles.setMatrixAt(i, mat);
-      heads.setMatrixAt(i, mat);
-      lVec.setFromMatrixPosition(mat);
+    for (let i = 0; i < streetLampTransforms.length; i++) {
+      lVec.setFromMatrixPosition(streetLampTransforms[i]);
       physics.addCenteredBox(lVec.x, lVec.y + 2.1, lVec.z, 0.42, 4.2, 0.42, 'solid', 'stone');
+    }
+
+    buildSpatialInstancedCells(streetLampTransforms, 46, 132, (mats) => {
+      const poles = new THREE.InstancedMesh(poleGeo, materials.wroughtIron, mats.length);
+      const heads = new THREE.InstancedMesh(headGeo, materials.lanternGlow, mats.length);
+      for (let i = 0; i < mats.length; i++) {
+        poles.setMatrixAt(i, mats[i]);
+        heads.setMatrixAt(i, mats[i]);
+      }
+      poles.computeBoundingSphere();
+      heads.computeBoundingSphere();
+      return [poles, heads];
     });
-    poles.computeBoundingSphere();
-    heads.computeBoundingSphere();
-    root.add(poles, heads);
   }
 
   if (benchTransforms.length > 0) {
@@ -1441,40 +1520,46 @@ export function buildSyrianCity(
     const legGeo = regGeo(new THREE.BoxGeometry(1.9, 0.46, 0.58));
     legGeo.translate(0, 0.23, 0);
 
-    const seats = new THREE.InstancedMesh(seatGeo, materials.woodDark, benchTransforms.length);
-    const legs = new THREE.InstancedMesh(legGeo, materials.wroughtIron, benchTransforms.length);
-    seats.castShadow = true;
-    seats.receiveShadow = true;
-    benchTransforms.forEach((mat, i) => {
-      seats.setMatrixAt(i, mat);
-      legs.setMatrixAt(i, mat);
+    buildSpatialInstancedCells(benchTransforms, 46, 98, (mats) => {
+      const seats = new THREE.InstancedMesh(seatGeo, materials.woodDark, mats.length);
+      const legs = new THREE.InstancedMesh(legGeo, materials.wroughtIron, mats.length);
+      seats.receiveShadow = true;
+      for (let i = 0; i < mats.length; i++) {
+        seats.setMatrixAt(i, mats[i]);
+        legs.setMatrixAt(i, mats[i]);
+      }
+      seats.computeBoundingSphere();
+      legs.computeBoundingSphere();
+      return [seats, legs];
     });
-    seats.computeBoundingSphere();
-    legs.computeBoundingSphere();
-    root.add(seats, legs);
   }
 
   if (lanternTransforms.length > 0) {
     const lGeo = regGeo(new THREE.OctahedronGeometry(0.32, 0));
-    const lanterns = new THREE.InstancedMesh(lGeo, materials.lanternGlow, lanternTransforms.length);
-    lanternTransforms.forEach((mat, i) => lanterns.setMatrixAt(i, mat));
-    lanterns.computeBoundingSphere();
-    root.add(lanterns);
+    buildSpatialInstancedCells(lanternTransforms, 46, 108, (mats) => {
+      const lanterns = new THREE.InstancedMesh(lGeo, materials.lanternGlow, mats.length);
+      for (let i = 0; i < mats.length; i++) lanterns.setMatrixAt(i, mats[i]);
+      lanterns.computeBoundingSphere();
+      return [lanterns];
+    });
   }
 
   if (bollardTransforms.length > 0) {
     const bGeo = regGeo(new THREE.CylinderGeometry(0.14, 0.18, 0.82, 8));
     bGeo.translate(0, 0.41, 0);
-    const bollards = new THREE.InstancedMesh(bGeo, materials.basaltDark, bollardTransforms.length);
-    bollards.castShadow = true;
     const bVec = new THREE.Vector3();
-    bollardTransforms.forEach((mat, i) => {
-      bollards.setMatrixAt(i, mat);
-      bVec.setFromMatrixPosition(mat);
+    for (let i = 0; i < bollardTransforms.length; i++) {
+      bVec.setFromMatrixPosition(bollardTransforms[i]);
       physics.addCenteredBox(bVec.x, bVec.y + 0.45, bVec.z, 0.4, 0.9, 0.4, 'solid', 'stone');
+    }
+    buildSpatialInstancedCells(bollardTransforms, 46, 92, (mats) => {
+      const bollards = new THREE.InstancedMesh(bGeo, materials.basaltDark, mats.length);
+      for (let i = 0; i < mats.length; i++) {
+        bollards.setMatrixAt(i, mats[i]);
+      }
+      bollards.computeBoundingSphere();
+      return [bollards];
     });
-    bollards.computeBoundingSphere();
-    root.add(bollards);
   }
 
   batchStaticGroupMeshes(root, {
@@ -1484,22 +1569,21 @@ export function buildSyrianCity(
     freezeMatrices: true,
   });
 
-  const cullableChunks: Array<{ mesh: THREE.Mesh; cx: number; cz: number; maxDistSq: number }> = [];
   const _chunkCenter = new THREE.Vector3();
   root.traverse((obj) => {
     if (obj.name !== 'StaticBatchedChunk') return;
     const mesh = obj as THREE.Mesh;
     const bs = mesh.geometry?.boundingSphere;
-    if (!bs || bs.radius >= 38) return;
+    if (!bs || bs.radius >= 85) return;
     _chunkCenter.copy(bs.center);
     mesh.updateMatrixWorld(true);
     _chunkCenter.applyMatrix4(mesh.matrixWorld);
-    const maxDist = 135 + bs.radius;
-    cullableChunks.push({
-      mesh,
+    cullableEntries.push({
+      obj: mesh,
+      sphere: new THREE.Sphere(_chunkCenter.clone(), bs.radius + 1.5),
       cx: _chunkCenter.x,
       cz: _chunkCenter.z,
-      maxDistSq: maxDist * maxDist,
+      maxDist: 135 + bs.radius,
     });
   });
 
@@ -1524,14 +1608,25 @@ export function buildSyrianCity(
         souqLights[i].intensity += (targetIntensity - souqLights[i].intensity) * 0.12;
       }
     },
-    updateCulling: (camX: number, camZ: number) => {
-      for (let i = 0; i < cullableChunks.length; i++) {
-        const c = cullableChunks[i];
+    updateCulling: (
+      camX: number,
+      camZ: number,
+      cameraFrustum?: THREE.Frustum | null,
+      distScale = 1.0,
+    ) => {
+      const clampedScale = Math.max(0.68, Math.min(1.08, distScale));
+      for (let i = 0; i < cullableEntries.length; i++) {
+        const c = cullableEntries[i];
         const dx = camX - c.cx;
         const dz = camZ - c.cz;
-        const vis = dx * dx + dz * dz <= c.maxDistSq;
-        if (c.mesh.visible !== vis) {
-          c.mesh.visible = vis;
+        const distSq = dx * dx + dz * dz;
+        const effDist = c.maxDist * clampedScale;
+        let vis = distSq <= effDist * effDist;
+        if (vis && cameraFrustum && distSq > (c.sphere.radius + 14) * (c.sphere.radius + 14)) {
+          vis = cameraFrustum.intersectsSphere(c.sphere);
+        }
+        if (c.obj.visible !== vis) {
+          c.obj.visible = vis;
         }
       }
     },

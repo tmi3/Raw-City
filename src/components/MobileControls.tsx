@@ -231,14 +231,14 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
           onPointerUp={handleJoyUp}
           onPointerCancel={handleJoyUp}
           onLostPointerCapture={handleJoyUp}
-          className="relative w-[84px] h-[84px] rounded-full bg-[#14110d]/60 border border-[#f5f0e8]/22 flex items-center justify-center touch-none"
+          className="relative w-[84px] h-[84px] rounded-full bg-[#090512]/70 border border-[#a855f7]/35 flex items-center justify-center touch-none"
         >
-          <div className="w-9 h-9 rounded-full border border-[#f5f0e8]/12" />
+          <div className="w-9 h-9 rounded-full border border-[#a855f7]/20" />
           <div
             style={{
               transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
             }}
-            className="absolute w-9 h-9 rounded-full bg-[#d4a359]/90 border border-[#f5f0e8]/65 shadow-md"
+            className="absolute w-9 h-9 rounded-full bg-[#8b5cf6]/90 border border-[#f4f1fb]/70 shadow-[0_0_12px_rgba(139,92,246,0.45)]"
           />
         </div>
       </div>
@@ -300,10 +300,10 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
             <button
               onClick={onOpenShadows}
               aria-label="الظلال"
-              className="w-10 h-10 rounded-full bg-[#15132e]/85 active:bg-[#231e4d] border border-[#8b5cf6]/55 text-[#e9d5ff] flex flex-col items-center justify-center shadow-md active:scale-95 transition-transform"
+              className="w-10 h-10 rounded-full bg-[#0e071c]/88 active:bg-[#1e103b] border border-[#8b5cf6]/60 text-[#ede9fe] flex flex-col items-center justify-center shadow-md active:scale-95 transition-transform"
             >
-              <Ghost className="w-3.5 h-3.5 text-[#a855f7]" />
-              <span className="text-[8px] font-bold leading-none mt-0.5">{hud.shadows.length}</span>
+              <Ghost className="w-3.5 h-3.5 text-[#c084fc]" />
+              <span className="text-[8px] font-bold leading-none mt-0.5">الظلال</span>
             </button>
 
             <button
@@ -391,8 +391,8 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
               aria-label="هجوم"
               className={`w-14 h-14 rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-95 transition-transform ${
                 hasSword
-                  ? 'bg-[#d4a359] border-[#f5f0e8]/60 text-[#14110d]'
-                  : 'bg-[#1a1612]/75 border-[#f5f0e8]/15 text-[#6e665b]'
+                  ? 'bg-gradient-to-br from-[#7c3aed] to-[#e11d48] border-[#f4f1fb]/70 text-white shadow-[0_0_18px_rgba(168,85,247,0.5)]'
+                  : 'bg-[#0d0816]/75 border-[#a855f7]/20 text-[#7c7099]'
               }`}
             >
               <Sword className="w-5 h-5" />

@@ -2746,7 +2746,7 @@ export default function App() {
   }, [activeWorldSession]);
 
   return (
-    <div dir="rtl" className="relative w-full h-full overflow-hidden bg-[#0e0d0b]">
+    <div dir="rtl" className="relative w-full h-full overflow-hidden bg-[#050309]">
       {/* Dedicated isolated WebGL canvas container */}
       <div ref={canvasMountRef} className="fixed inset-0 z-0" />
       <FpsCounter
@@ -2765,17 +2765,17 @@ export default function App() {
       )}
 
       {contextLost && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e0d0b]/95 p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050309]/95 p-6">
           <div className="max-w-md text-center flex flex-col gap-3">
-            <h2 className="font-display text-2xl font-bold text-[#f5f0e8]">
+            <h2 className="font-display text-2xl font-bold text-[#f4f1fb]">
               توقف عرض الرسوميات ثلاثية الأبعاد
             </h2>
-            <p className="text-sm text-[#b8ae9e]">
-              أوقف المتصفح سياق WebGL مؤقتاً. أعد تحميل الصفحة لاستعادة المدينة الخام.
+            <p className="text-sm text-[#c7bddb]">
+              أوقف المتصفح سياق WebGL مؤقتاً. أعد تحميل الصفحة لاستعادة RAW CITY.
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="self-center px-5 py-2.5 bg-[#d4a359] text-[#14110d] font-bold text-sm rounded-lg cursor-pointer"
+              className="self-center px-5 py-2.5 bg-gradient-to-r from-[#6d28d9] to-[#be123c] text-white font-bold text-sm rounded-lg cursor-pointer"
             >
               إعادة تحميل العالم
             </button>
@@ -2783,8 +2783,8 @@ export default function App() {
         </div>
       )}
 
-      {(screen === 'menu' || showSettings) && saveFeedback && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#171411]/95 border border-[#d4a359]/45 text-xs font-medium text-[#f5f0e8] shadow-xl pointer-events-none max-w-md text-center">
+      {showSettings && saveFeedback && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#0d0816]/95 border border-[#a855f7]/45 text-xs font-medium text-[#f4f1fb] shadow-xl pointer-events-none max-w-md text-center">
           {saveFeedback}
         </div>
       )}

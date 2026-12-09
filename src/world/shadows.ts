@@ -763,7 +763,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-bab-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-bab-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-bab-1'].maxHp,
-    buyPrice: 375,
+    buyPrice: 350,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-bab-1'].accentHex,
@@ -780,7 +780,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-hama-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-hama-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-hama-1'].maxHp,
-    buyPrice: 675,
+    buyPrice: 650,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-hama-1'].accentHex,
@@ -797,7 +797,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-modern-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-modern-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-modern-1'].maxHp,
-    buyPrice: 1125,
+    buyPrice: 1100,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-modern-1'].accentHex,
@@ -814,7 +814,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['enemy-citadel-1'].rankAr,
     attackPower: SHADOW_TEMPLATES['enemy-citadel-1'].attackPower,
     maxHp: SHADOW_TEMPLATES['enemy-citadel-1'].maxHp,
-    buyPrice: 1800,
+    buyPrice: 1750,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['enemy-citadel-1'].accentHex,
@@ -831,7 +831,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].maxHp,
-    buyPrice: 2700,
+    buyPrice: 2800,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[GIANT_SMALL_SOURCE_ID].accentHex,
@@ -848,7 +848,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].maxHp,
-    buyPrice: 5250,
+    buyPrice: 5400,
     isBossShadow: false,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[GIANT_MAIN_SOURCE_ID].accentHex,
@@ -865,7 +865,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].maxHp,
-    buyPrice: 18000,
+    buyPrice: 15000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID].accentHex,
@@ -882,7 +882,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['war-boss-destruction'].rankAr,
     attackPower: SHADOW_TEMPLATES['war-boss-destruction'].attackPower,
     maxHp: SHADOW_TEMPLATES['war-boss-destruction'].maxHp,
-    buyPrice: 27000,
+    buyPrice: 24000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['war-boss-destruction'].accentHex,
@@ -899,7 +899,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['war-boss-hunter'].rankAr,
     attackPower: SHADOW_TEMPLATES['war-boss-hunter'].attackPower,
     maxHp: SHADOW_TEMPLATES['war-boss-hunter'].maxHp,
-    buyPrice: 27000,
+    buyPrice: 24000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['war-boss-hunter'].accentHex,
@@ -916,7 +916,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES['war-boss-darkness'].rankAr,
     attackPower: SHADOW_TEMPLATES['war-boss-darkness'].attackPower,
     maxHp: SHADOW_TEMPLATES['war-boss-darkness'].maxHp,
-    buyPrice: 30000,
+    buyPrice: 28000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES['war-boss-darkness'].accentHex,
@@ -933,7 +933,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].maxHp,
-    buyPrice: 52500,
+    buyPrice: 55000,
     isBossShadow: true,
     uniqueOwned: false,
     accentHex: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].accentHex,
@@ -950,7 +950,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: 'الرتبة K · السيادة المطلقة',
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
     maxHp: 65000,
-    buyPrice: 127500,
+    buyPrice: 110000,
     isBossShadow: false,
     uniqueOwned: true,
     accentHex: 0x38bdf8,
@@ -970,7 +970,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     rankAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].attackPower,
     maxHp: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].maxHp,
-    buyPrice: 180000,
+    buyPrice: 165000,
     isBossShadow: true,
     uniqueOwned: true,
     accentHex: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].accentHex,
@@ -1009,10 +1009,10 @@ export function getShadowUpgradeCoinCost(
     return 12_000 * lvl;
   }
   if (shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
-    return 9_000 * lvl;
+    return 8_000 * lvl;
   }
   if (isWarBossShadowSource(shadow.sourceEnemyId)) {
-    return 2250 * lvl;
+    return 2_000 * lvl;
   }
   return 180 * lvl;
 }

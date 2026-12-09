@@ -117,8 +117,17 @@ export class PlayerHousesSystem {
   // Two selectable shadow gate guards
   private gateGuards: GateGuardRig[] = [];
   private guardShadows: [ShadowCompanion | null, ShadowCompanion | null] = [null, null];
+  private gateGuardDesiredVisible: [boolean, boolean] = [false, false];
 
   private elapsedAcc = 0;
+  private readonly mediumSphere = new THREE.Sphere(
+    new THREE.Vector3(MEDIUM_HOUSE_SPEC.center.x, 2.5, MEDIUM_HOUSE_SPEC.center.z),
+    10.5,
+  );
+  private readonly masterSphere = new THREE.Sphere(
+    new THREE.Vector3(81.75, 4.0, 49.5),
+    22.0,
+  );
 
   constructor(materials: MaterialLibrary, physics: CollisionWorld) {
     this.physics = physics;
@@ -239,9 +248,9 @@ export class PlayerHousesSystem {
     const doorW = 2.4;
     const doorH = 2.95;
 
-    const group = this.mediumGroup;
+    const group = new THREE.Group();
     group.position.set(cx, 0, cz);
-    const interior = this.mediumInteriorGroup;
+    this.root.add(group);
     this.mediumGroup = group;
     const interiorGroup = new THREE.Group();
     interiorGroup.userData.noStaticBatch = true;
@@ -401,8 +410,8 @@ export class PlayerHousesSystem {
   //    Villa: 2 Floors (x: 74.0..89.5, z: 47.5..65.5)
   // =========================================================================
   private buildMasterHouse(materials: MaterialLibrary): void {
-    const group = this.masterGroup;
-    const interior = this.masterInteriorGroup;
+    const group = new THREE.Group();
+    this.root.add(group);
     this.masterGroup = group;
     const interiorGroup = new THREE.Group();
     interiorGroup.userData.noStaticBatch = true;
@@ -505,7 +514,7 @@ export class PlayerHousesSystem {
     this.addPart(group, 5.2, 0.65, 0.45, 81.75, 4.05, 33.5, darkMarbleMat);
     const masterSignTex = this.createSignTexture(
       'قصر الماستر الملكي',
-      'MASTER ESTATE · 1,000,000 د.س',
+      `MASTER ESTATE · ${MASTER_HOUSE_SPEC.price.toLocaleString('en-US')} د.س`,
       '#1e1408',
       '#fbbf24',
     );
@@ -1266,14 +1275,22 @@ export class PlayerHousesSystem {
     }
   }
 
-  public update(delta: number, playerPos: THREE.Vector3): void {
+  public update(
+    delta: number,
+    playerPos: THREE.Vector3,
+    cameraFrustum?: THREE.Frustum | null,
+    distScale = 1.0,
+  ): void {
     this.elapsedAcc += delta;
 
-    // 1. Medium house distance culling + door open when owned & player close
+    // 1. Medium house frustum + distance culling + door open when owned & player close
     const medDx = playerPos.x - MEDIUM_HOUSE_SPEC.center.x;
     const medDz = playerPos.z - MEDIUM_HOUSE_SPEC.center.z;
     const distMedSq = medDx * medDx + medDz * medDz;
-    const medExtVis = distMedSq < 155 * 155;
+    const medMaxDistSq = (155 * distScale) * (155 * distScale);
+    const medInFrustum =
+      !cameraFrustum || distMedSq < 22 * 22 || cameraFrustum.intersectsSphere(this.mediumSphere);
+    const medExtVis = distMedSq < medMaxDistSq && medInFrustum;
     if (this.mediumGroup && this.mediumGroup.visible !== medExtVis) {
       this.mediumGroup.visible = medExtVis;
     }
@@ -1297,9 +1314,12 @@ export class PlayerHousesSystem {
       }
     }
 
-    // 2. Master house distance culling + outer double gate & villa door
+    // 2. Master house frustum + distance culling + outer double gate & villa door
     const distMasterSq = (playerPos.x - 81.75) ** 2 + (playerPos.z - 49.5) ** 2;
-    const mastExtVis = distMasterSq < 160 * 160;
+    const mastMaxDistSq = (160 * distScale) * (160 * distScale);
+    const mastInFrustum =
+      !cameraFrustum || distMasterSq < 32 * 32 || cameraFrustum.intersectsSphere(this.masterSphere);
+    const mastExtVis = distMasterSq < mastMaxDistSq && mastInFrustum;
     if (this.masterGroup && this.masterGroup.visible !== mastExtVis) {
       this.masterGroup.visible = mastExtVis;
     }
@@ -1441,7 +1461,7 @@ export class PlayerHousesSystem {
           id: 'master-house-locked-gate',
           kind: 'house_door_locked',
           houseId: 'master-house',
-          labelAr: 'قصر الماستر مقفل · السعر 1,000,000 د.س (اضغط F للشراء من المتجر)',
+          labelAr: `قصر الماستر مقفل · السعر ${MASTER_HOUSE_SPEC.price.toLocaleString('en-US')} د.س (اضغط F للشراء من المتجر)`,
           sublabelAr: MASTER_HOUSE_SPEC.nameAr,
         };
       }

@@ -24,16 +24,16 @@ export const MEDIUM_HOUSE_SPEC: HouseSpec = {
   nameAr: 'البيت المتوسط (دار الياسمين)',
   subtitleAr: 'منزل متوسط مصمم بذوق دمشقي دافئ مع غرفة جلوس ونوم وخزانة خاصة',
   badgeAr: 'متوسط · طابق واحد',
-  price: 750_000,
+  price: 220_000,
   floors: 1,
   districtAr: 'سوق الحرير وخان الجمرك',
-  center: { x: -40, z: 34 },
-  compoundBounds: { minX: -46, maxX: -34, minZ: 29, maxZ: 39 },
-  doorPos: { x: -40, y: 0.2, z: 29 },
-  outsideSpot: { x: -40, y: 0.12, z: 26.2 },
-  insideSpawn: { x: -40, y: 0.2, z: 33.4 },
-  mapX: -40,
-  mapZ: 34,
+  center: { x: -36, z: 36.2 },
+  compoundBounds: { minX: -42, maxX: -30, minZ: 31.2, maxZ: 41.2 },
+  doorPos: { x: -36, y: 0.2, z: 31.2 },
+  outsideSpot: { x: -36, y: 0.12, z: 28.6 },
+  insideSpawn: { x: -36, y: 0.2, z: 35.6 },
+  mapX: -36,
+  mapZ: 36.2,
   featuresAr: [
     'تصميم دمشقي متوسط مريح بواجهة حجرية ونوافذ مضاءة',
     'غرفة جلوس مزينة بسجاد دمشقي وديوان شرقي',
@@ -49,7 +49,7 @@ export const MASTER_HOUSE_SPEC: HouseSpec = {
   nameAr: 'بيت الماستر الملكي',
   subtitleAr: 'قصر من طابقين مع حديقة ومسبح وكاميرات المدينة في كل غرفة جلوس وبراد ذكي وحراسة ظلال',
   badgeAr: 'ماستر · طابقان + حديقة ومسبح',
-  price: 1_500_000,
+  price: 580_000,
   floors: 2,
   districtAr: 'ضفاف نهر حماة والنواعير',
   center: { x: 81.75, z: 49.5 },
@@ -79,13 +79,13 @@ export function getHouseSpec(id: HouseId): HouseSpec {
 export function getHouseInsideSpawn(homeId: ActiveHomeId): Vec3Tuple {
   if (homeId === 'master-house') return { ...MASTER_HOUSE_SPEC.insideSpawn };
   if (homeId === 'medium-house') return { ...MEDIUM_HOUSE_SPEC.insideSpawn };
-  return { x: 43, y: 0.16, z: 36.2 };
+  return { x: 44.5, y: 0.16, z: 38.2 };
 }
 
 export function getHouseOutsideSpot(homeId: ActiveHomeId): Vec3Tuple {
   if (homeId === 'master-house') return { ...MASTER_HOUSE_SPEC.outsideSpot };
   if (homeId === 'medium-house') return { ...MEDIUM_HOUSE_SPEC.outsideSpot };
-  return { x: 43, y: 0.12, z: 29.4 };
+  return { x: 44.5, y: 0.12, z: 31.4 };
 }
 
 export interface CityTvCameraSpec {

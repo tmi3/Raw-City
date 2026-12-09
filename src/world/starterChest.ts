@@ -234,7 +234,7 @@ export class StarterChestObject {
  */
 export class ArsenalChestObject {
   public readonly root = new THREE.Group();
-  public readonly position = new THREE.Vector3(20.0, 0.1, 38.0);
+  public readonly position = new THREE.Vector3(20.0, 0.1, 39.2);
   private readonly lidPivot = new THREE.Group();
   private readonly displaySword: THREE.Group;
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -340,7 +340,7 @@ export class ArsenalChestObject {
  */
 export class TrainingDummyObject {
   public readonly root = new THREE.Group();
-  public readonly position = new THREE.Vector3(20.0, 0.1, 35.0);
+  public readonly position = new THREE.Vector3(20.0, 0.1, 36.2);
   private readonly postPivot = new THREE.Group();
   private readonly torsoMaterial: THREE.MeshStandardMaterial;
   private readonly geometries: THREE.BufferGeometry[] = [];

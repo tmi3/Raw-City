@@ -310,6 +310,7 @@ export class AtmosphereSystem {
   private readonly bgColor = new THREE.Color(0xddc09a);
   private readonly _tmpNightCol = new THREE.Color();
   private readonly shadowDistance = 58;
+  private currentShadowCoverage = 58;
   private currentShadowSize: number;
 
   constructor(scene: THREE.Scene, isSoftwareGl: boolean) {
@@ -692,6 +693,18 @@ export class AtmosphereSystem {
       this.sunLight.shadow.map.dispose();
       this.sunLight.shadow.map = null;
     }
+    this.sunLight.shadow.needsUpdate = true;
+  }
+
+  public setShadowCoverage(distance: number): void {
+    const target = THREE.MathUtils.clamp(Math.round(distance), 28, 68);
+    if (Math.abs(this.currentShadowCoverage - target) < 0.5) return;
+    this.currentShadowCoverage = target;
+    this.sunLight.shadow.camera.left = -target;
+    this.sunLight.shadow.camera.right = target;
+    this.sunLight.shadow.camera.top = target;
+    this.sunLight.shadow.camera.bottom = -target;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
     this.sunLight.shadow.needsUpdate = true;
   }
 
