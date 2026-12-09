@@ -750,6 +750,7 @@ const SWORD_NEAR_LINES = [
 
 const _npcTmpVec = new THREE.Vector3();
 const _repulsionOut = { x: 0, z: 0, minClearance: 1 };
+const _steerOut = { yaw: 0, newBias: 1 as 1 | -1, repulsionX: 0, repulsionZ: 0, blockedAll: false };
 const STEER_OFFSETS_POS = [0, 0.28, -0.28, 0.58, -0.58, 0.92, -0.92, 1.32, -1.32, 1.78, -1.78, 2.35, -2.35, Math.PI];
 
 function wrapAngleDiff(target: number, current: number): number {
@@ -816,6 +817,8 @@ function steerAroundObstacles(
   let bestScore = Infinity;
   let foundClear = false;
   let nextBias: 1 | -1 = steerBias;
+  const maxCircleCheckDist = lookAhead + 2.5;
+  const maxCircleCheckDistSq = maxCircleCheckDist * maxCircleCheckDist;
 
   for (let i = 0; i < STEER_OFFSETS_POS.length; i++) {
     const rawOffset = STEER_OFFSETS_POS[i];
@@ -833,12 +836,14 @@ function steerAroundObstacles(
       const circle = avoidCircles[c];
       if (circle.id === selfId) continue;
       if (circle.y !== undefined && Math.abs(circle.y - y) > 1.55) continue;
+      const cdx = x - circle.x;
+      const cdz = z - circle.z;
+      const curDSq = cdx * cdx + cdz * cdz;
+      if (curDSq > maxCircleCheckDistSq && circle.radius < 2.0) continue;
 
       const dSq = segmentToPointDistSq(x, z, probeX, probeZ, circle.x, circle.z);
       const rSq = circle.radius * circle.radius;
       if (dSq < rSq) {
-        // Allow escaping if we are already overlapping the circle and moving away from its center
-        const curDSq = (x - circle.x) * (x - circle.x) + (z - circle.z) * (z - circle.z);
         const endDSq = (probeX - circle.x) * (probeX - circle.x) + (probeZ - circle.z) * (probeZ - circle.z);
         if (curDSq < rSq && endDSq > curDSq + 0.15) {
           dynPenalty += 0.4;
@@ -894,9 +899,10 @@ function steerAroundObstacles(
     if (circle.y !== undefined && Math.abs(circle.y - y) > 1.55) continue;
     const dx = x - circle.x;
     const dz = z - circle.z;
-    const d = Math.hypot(dx, dz);
     const softR = circle.radius * 0.92;
-    if (d < softR && d > 1e-4) {
+    const dSq = dx * dx + dz * dz;
+    if (dSq < softR * softR && dSq > 1e-8) {
+      const d = Math.sqrt(dSq);
       const s = (softR - d) / softR;
       repX += (dx / d) * s * 1.4;
       repZ += (dz / d) * s * 1.4;
@@ -912,28 +918,32 @@ function steerAroundObstacles(
     }
   }
 
-  return {
-    yaw: bestYaw,
-    newBias: nextBias,
-    repulsionX: repX,
-    repulsionZ: repZ,
-    blockedAll: !foundClear,
-  };
+  _steerOut.yaw = bestYaw;
+  _steerOut.newBias = nextBias;
+  _steerOut.repulsionX = repX;
+  _steerOut.repulsionZ = repZ;
+  _steerOut.blockedAll = !foundClear;
+  return _steerOut;
 }
 
 export class NpcManager {
   public readonly root = new THREE.Group();
   public readonly actors: NpcActor[] = [];
   public readonly enemies: EnemyActor[] = [];
+  private readonly actorById = new Map<string, NpcActor>();
   private readonly sharedGeos: THREE.BufferGeometry[] = [];
   private readonly sharedMats: THREE.Material[] = [];
   private readonly skinMatCache = new Map<number, THREE.MeshStandardMaterial>();
   private readonly irisMatCache = new Map<number, THREE.MeshStandardMaterial>();
+  private readonly avoidPool: AvoidCircle[] = [];
   private readonly dynamicAvoidScratch: AvoidCircle[] = [];
   private readonly dynamicAvoidWithPlayerScratch: AvoidCircle[] = [];
+  private readonly actorPositionsCache: THREE.Vector3[] = [];
+  private readonly citizenPositionsCache = new Map<string, { x: number; z: number }>();
   private globalProximitySpeechCooldown = 0;
   private npcFrameTick = 0;
   private enemyFrameTick = 0;
+  private chatScanAccum = 0;
   private spawnDynamicCitizen?: (opts: {
     id: string;
     nameAr: string;
@@ -1621,6 +1631,7 @@ export class NpcManager {
         isEmergency: false,
       };
       this.actors.push(actor);
+      this.actorById.set(actor.id, actor);
       return actor;
     };
 
@@ -1920,7 +1931,8 @@ export class NpcManager {
   }
 
   public getActorPositions(): THREE.Vector3[] {
-    const res: THREE.Vector3[] = [];
+    const res = this.actorPositionsCache;
+    res.length = 0;
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (a.state !== 'defeated' && !a.isShopkeeper && !a.hiddenIndoors) {
@@ -1931,11 +1943,18 @@ export class NpcManager {
   }
 
   public getCitizenPositionsMap(): Map<string, { x: number; z: number }> {
-    const map = new Map<string, { x: number; z: number }>();
+    const map = this.citizenPositionsCache;
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (!a.isShopkeeper) {
-        map.set(a.id, { x: a.position.x, z: a.position.z });
+        let entry = map.get(a.id);
+        if (!entry) {
+          entry = { x: a.position.x, z: a.position.z };
+          map.set(a.id, entry);
+        } else {
+          entry.x = a.position.x;
+          entry.z = a.position.z;
+        }
       }
     }
     return map;
@@ -1956,14 +1975,9 @@ export class NpcManager {
     directives: RawCityCitizenDirective[],
     physics: CollisionWorld,
   ): void {
-    const byId = new Map<string, NpcActor>();
-    for (let i = 0; i < this.actors.length; i++) {
-      byId.set(this.actors[i].id, this.actors[i]);
-    }
-
     for (let i = 0; i < directives.length; i++) {
       const d = directives[i];
-      let actor = byId.get(d.id);
+      let actor = this.actorById.get(d.id);
       if (!actor && this.spawnDynamicCitizen) {
         const spawnX = d.hiddenIndoors ? d.homeDoorX : d.targetX;
         const spawnZ = d.hiddenIndoors ? d.homeDoorZ : d.targetZ;
@@ -1997,7 +2011,7 @@ export class NpcManager {
           dialogueLines,
         });
         actor.state = 'walk';
-        byId.set(d.id, actor);
+        this.actorById.set(d.id, actor);
       }
       if (!actor || actor.isShopkeeper) continue;
 
@@ -2076,8 +2090,8 @@ export class NpcManager {
   }
 
   public triggerShopInteraction(ev: ShopInteractionEvent): void {
-    const buyer = this.actors.find((x) => x.id === ev.buyerCitizenId);
-    const keeper = this.actors.find((x) => x.id === ev.keeperNpcId);
+    const buyer = this.actorById.get(ev.buyerCitizenId);
+    const keeper = this.actorById.get(ev.keeperNpcId);
 
     if (keeper && !keeper.hiddenIndoors) {
       if (buyer) {
@@ -2138,7 +2152,7 @@ export class NpcManager {
   }
 
   public getDialogueForNpc(npcId: string): NpcDialogueData | null {
-    const a = this.actors.find((x) => x.id === npcId);
+    const a = this.actorById.get(npcId);
     if (!a) return null;
     a.speechTimer = Math.max(a.speechTimer, 2.5);
     a.browMood = 'friendly';
@@ -2158,7 +2172,7 @@ export class NpcManager {
   }
 
   public facePlayer(npcId: string, playerPos: THREE.Vector3): void {
-    const a = this.actors.find((x) => x.id === npcId);
+    const a = this.actorById.get(npcId);
     if (!a || a.state === 'defeated') return;
     a.yaw = Math.atan2(playerPos.x - a.position.x, playerPos.z - a.position.z);
     a.browMood = 'friendly';
@@ -2522,6 +2536,28 @@ export class NpcManager {
     return { hitApplied: true, finalDamage, blocked, dodged: false, defeatedNow: false };
   }
 
+  private allocAvoidCircle(
+    poolIdx: number,
+    id: string | undefined,
+    x: number,
+    z: number,
+    y: number | undefined,
+    radius: number,
+  ): AvoidCircle {
+    let c = this.avoidPool[poolIdx];
+    if (!c) {
+      c = { id, x, z, y, radius };
+      this.avoidPool[poolIdx] = c;
+    } else {
+      c.id = id;
+      c.x = x;
+      c.z = z;
+      c.y = y;
+      c.radius = radius;
+    }
+    return c;
+  }
+
   private populateAvoidCircles(
     playerX: number,
     playerZ: number,
@@ -2531,36 +2567,34 @@ export class NpcManager {
   ): { withoutPlayer: AvoidCircle[]; withPlayer: AvoidCircle[] } {
     const base = this.dynamicAvoidScratch;
     base.length = 0;
+    let pIdx = 0;
 
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (a.state === 'defeated' || a.hiddenIndoors) continue;
-      base.push({
-        id: a.id,
-        x: a.position.x,
-        z: a.position.z,
-        y: a.position.y,
-        radius: a.isShopkeeper ? 1.05 : 0.96,
-      });
+      base.push(
+        this.allocAvoidCircle(
+          pIdx++,
+          a.id,
+          a.position.x,
+          a.position.z,
+          a.position.y,
+          a.isShopkeeper ? 1.05 : 0.96,
+        ),
+      );
     }
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.state === 'defeated') continue;
-      base.push({
-        id: e.id,
-        x: e.position.x,
-        z: e.position.z,
-        y: e.position.y,
-        radius: 1.02,
-      });
+      base.push(this.allocAvoidCircle(pIdx++, e.id, e.position.x, e.position.z, e.position.y, 1.02));
     }
     for (let i = 0; i < extraAvoidCircles.length; i++) {
       base.push(extraAvoidCircles[i]);
     }
     // Keep NPCs & city enemies clear of Master House gate & compound grounds
-    base.push({ id: '__master_gate__', x: 81.75, z: 33.5, y: 0.12, radius: 4.4 });
-    base.push({ id: '__master_yard_n__', x: 81.75, z: 42.0, y: 0.12, radius: 9.8 });
-    base.push({ id: '__master_yard_s__', x: 81.75, z: 56.0, y: 0.12, radius: 11.2 });
+    base.push(this.allocAvoidCircle(pIdx++, '__master_gate__', 81.75, 33.5, 0.12, 4.4));
+    base.push(this.allocAvoidCircle(pIdx++, '__master_yard_n__', 81.75, 42.0, 0.12, 9.8));
+    base.push(this.allocAvoidCircle(pIdx++, '__master_yard_s__', 81.75, 56.0, 0.12, 11.2));
 
     const withPlayer = this.dynamicAvoidWithPlayerScratch;
     withPlayer.length = 0;
@@ -2568,13 +2602,7 @@ export class NpcManager {
       withPlayer.push(base[i]);
     }
     if (includePlayer) {
-      withPlayer.push({
-        id: '__player__',
-        x: playerX,
-        z: playerZ,
-        y: playerY,
-        radius: 1.25,
-      });
+      withPlayer.push(this.allocAvoidCircle(pIdx++, '__player__', playerX, playerZ, playerY, 1.25));
     }
     return { withoutPlayer: base, withPlayer };
   }
@@ -2635,14 +2663,18 @@ export class NpcManager {
     },
     goalX: number,
     goalZ: number,
-    goalY: number,
+    goalYHint: number | null,
     physics: CollisionWorld,
     dt: number,
     repathInterval = 1.6,
   ): { x: number; z: number } {
     entity.navTimer -= dt;
-    const goalMoved = Math.hypot(goalX - entity.navGoalX, goalZ - entity.navGoalZ) > 1.35;
+    const gdx = goalX - entity.navGoalX;
+    const gdz = goalZ - entity.navGoalZ;
+    const goalMoved = gdx * gdx + gdz * gdz > 1.35 * 1.35;
     if (entity.navTimer <= 0 || goalMoved || entity.navPath.length === 0) {
+      const goalY =
+        goalYHint !== null ? goalYHint : physics.getGroundAt(goalX, goalZ, entity.position.y + 4).height;
       entity.navPath = physics.findPath(
         entity.position.x,
         entity.position.z,
@@ -2660,9 +2692,10 @@ export class NpcManager {
     while (entity.navIndex < entity.navPath.length - 1) {
       const cur = entity.navPath[entity.navIndex];
       const next = entity.navPath[entity.navIndex + 1];
-      const distCur = Math.hypot(cur.x - entity.position.x, cur.z - entity.position.z);
+      const dcx = cur.x - entity.position.x;
+      const dcz = cur.z - entity.position.z;
       if (
-        distCur < 0.85 ||
+        dcx * dcx + dcz * dcz < 0.85 * 0.85 ||
         physics.isSegmentClear(entity.position.x, entity.position.z, next.x, next.z, entity.position.y, 0.66)
       ) {
         entity.navIndex++;
@@ -2693,33 +2726,13 @@ export class NpcManager {
     physics: CollisionWorld,
     avoidCircles: AvoidCircle[],
     clearRadius = 0.64,
+    lightweight = false,
   ): { movedSpeed: number; stuck: boolean } {
     if (speed <= 0.01) {
       return { movedSpeed: 0, stuck: false };
     }
 
     const desiredYaw = Math.atan2(targetX - bot.position.x, targetZ - bot.position.z);
-    const steer = steerAroundObstacles(
-      bot.id,
-      bot.position.x,
-      bot.position.z,
-      bot.position.y,
-      desiredYaw,
-      bot.yaw,
-      bot.steerBias,
-      speed,
-      physics,
-      avoidCircles,
-      clearRadius,
-    );
-    bot.steerBias = steer.newBias;
-
-    const blendX = Math.sin(steer.yaw) + steer.repulsionX * 0.68;
-    const blendZ = Math.cos(steer.yaw) + steer.repulsionZ * 0.68;
-    const blendedYaw =
-      Math.hypot(blendX, blendZ) > 0.08 ? Math.atan2(blendX, blendZ) : steer.yaw;
-
-    bot.yaw += wrapAngleDiff(blendedYaw, bot.yaw) * (1 - Math.exp(-turnRate * dt));
 
     const tryMove = (yaw: number): boolean => {
       const nextX = bot.position.x + Math.sin(yaw) * speed * dt;
@@ -2733,17 +2746,64 @@ export class NpcManager {
       return true;
     };
 
-    let moved = tryMove(bot.yaw);
-    if (!moved) {
-      moved = tryMove(steer.yaw);
+    let moved = false;
+    if (lightweight) {
+      // Distant tiered motion: try clean direct step first; run multi-ray avoidance only if blocked
+      bot.yaw += wrapAngleDiff(desiredYaw, bot.yaw) * (1 - Math.exp(-turnRate * dt));
+      moved = tryMove(desiredYaw);
+      if (moved) {
+        bot.yaw = bot.yaw + wrapAngleDiff(desiredYaw, bot.yaw) * 0.25;
+      } else {
+        const steer = steerAroundObstacles(
+          bot.id,
+          bot.position.x,
+          bot.position.z,
+          bot.position.y,
+          desiredYaw,
+          bot.yaw,
+          bot.steerBias,
+          speed,
+          physics,
+          avoidCircles,
+          clearRadius,
+        );
+        bot.steerBias = steer.newBias;
+        bot.yaw += wrapAngleDiff(steer.yaw, bot.yaw) * (1 - Math.exp(-turnRate * dt));
+        moved = tryMove(bot.yaw) || tryMove(steer.yaw);
+      }
+    } else {
+      const steer = steerAroundObstacles(
+        bot.id,
+        bot.position.x,
+        bot.position.z,
+        bot.position.y,
+        desiredYaw,
+        bot.yaw,
+        bot.steerBias,
+        speed,
+        physics,
+        avoidCircles,
+        clearRadius,
+      );
+      bot.steerBias = steer.newBias;
+
+      const blendX = Math.sin(steer.yaw) + steer.repulsionX * 0.68;
+      const blendZ = Math.cos(steer.yaw) + steer.repulsionZ * 0.68;
+      const blendedYaw =
+        Math.hypot(blendX, blendZ) > 0.08 ? Math.atan2(blendX, blendZ) : steer.yaw;
+
+      bot.yaw += wrapAngleDiff(blendedYaw, bot.yaw) * (1 - Math.exp(-turnRate * dt));
+
+      moved = tryMove(bot.yaw);
+      if (!moved) {
+        moved = tryMove(steer.yaw);
+      }
     }
 
-    const prog = Math.hypot(
-      bot.position.x - bot.lastProgressX,
-      bot.position.z - bot.lastProgressZ,
-    );
+    const px = bot.position.x - bot.lastProgressX;
+    const pz = bot.position.z - bot.lastProgressZ;
     let stuck = false;
-    if (prog > 0.25) {
+    if (px * px + pz * pz > 0.25 * 0.25) {
       bot.lastProgressX = bot.position.x;
       bot.lastProgressZ = bot.position.z;
       bot.stuckTimer = 0;
@@ -2874,19 +2934,27 @@ export class NpcManager {
       e.bumpTiltX = THREE.MathUtils.damp(e.bumpTiltX, 0, 10, dt);
       e.bumpTiltZ = THREE.MathUtils.damp(e.bumpTiltZ, 0, 10, dt);
 
-      const distToPlayer = Math.hypot(playerPos.x - e.position.x, playerPos.z - e.position.z);
-      if (
-        e.state === 'patrol' &&
-        distToPlayer > 40 &&
-        Math.abs(e.knockVelX) <= 0.01 &&
-        Math.abs(e.knockVelZ) <= 0.01
-      ) {
-        e.aiSkipAccum = (e.aiSkipAccum ?? 0) + dt;
-        if ((i + this.enemyFrameTick) % 3 !== 0) {
-          continue;
+      const dxP = playerPos.x - e.position.x;
+      const dzP = playerPos.z - e.position.z;
+      const distSqPlayer = dxP * dxP + dzP * dzP;
+      const hasKnock = Math.abs(e.knockVelX) > 0.01 || Math.abs(e.knockVelZ) > 0.01;
+      let isFarPatrol = false;
+      if (e.state === 'patrol' && !hasKnock) {
+        if (distSqPlayer > 55 * 55) {
+          isFarPatrol = true;
+          e.aiSkipAccum = (e.aiSkipAccum ?? 0) + dt;
+          if ((i + this.enemyFrameTick) % 6 !== 0) {
+            continue;
+          }
+        } else if (distSqPlayer > 28 * 28) {
+          e.aiSkipAccum = (e.aiSkipAccum ?? 0) + dt;
+          if ((i + this.enemyFrameTick) % 3 !== 0) {
+            continue;
+          }
         }
       }
-      const stepDt = Math.min(0.15, dt + (e.aiSkipAccum ?? 0));
+      const distToPlayer = Math.sqrt(distSqPlayer);
+      const stepDt = Math.min(0.24, dt + (e.aiSkipAccum ?? 0));
       e.aiSkipAccum = 0;
       const distFromSpawn = Math.hypot(e.position.x - e.spawnPos.x, e.position.z - e.spawnPos.z);
       const heightDiff = Math.abs(playerPos.y - e.position.y);
@@ -3096,8 +3164,7 @@ export class NpcManager {
               e.navTimer = 0;
               e.stuckTimer = 0;
             } else {
-              const goalY = physics.getGroundAt(target.x, target.y, e.position.y + 4).height;
-              const navPt = this.getSteeredNavPoint(e, target.x, target.y, goalY, physics, stepDt, 1.8);
+              const navPt = this.getSteeredNavPoint(e, target.x, target.y, null, physics, stepDt, 1.8);
               const res = this.stepBotMotion(
                 e,
                 navPt.x,
@@ -3108,6 +3175,7 @@ export class NpcManager {
                 physics,
                 avoidSets.withPlayer,
                 0.62,
+                isFarPatrol,
               );
               moveSpeed = res.movedSpeed;
               if (e.stuckTimer > 2.3) {
@@ -3152,10 +3220,12 @@ export class NpcManager {
         }
       }
 
-      this.enforceMasterCompoundStrangerExclusion(e, true);
-      physics.resolveHorizontal(e.position, 0.42, 1.75);
-      const ground = physics.getGroundAt(e.position.x, e.position.z, e.position.y);
-      e.position.y = ground.height;
+      if (moveSpeed > 0.01 || hasKnock) {
+        this.enforceMasterCompoundStrangerExclusion(e, true);
+        physics.resolveHorizontal(e.position, 0.42, 1.75);
+        const ground = physics.getGroundAt(e.position.x, e.position.z, e.position.y);
+        e.position.y = ground.height;
+      }
 
       if (moveSpeed > 0.15) {
         e.walkPhase += stepDt * moveSpeed * 3.8;
@@ -3209,23 +3279,33 @@ export class NpcManager {
       extraAvoidCircles,
     ).withPlayer;
 
-    // 1. Pairwise NPC chat triggers (only when near the player, height-checked & suppressed right beside player)
+    // 1. Pairwise NPC chat triggers (throttled ~3Hz, only near the player, height-checked & suppressed right beside player)
+    this.chatScanAccum += dt;
+    const runChatScan = this.chatScanAccum >= 0.35;
+    if (runChatScan) {
+      this.chatScanAccum = 0;
+    }
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (a.isShopkeeper || a.state === 'defeated' || a.hiddenIndoors || a.isEmergency) continue;
       if (a.chatCooldown > 0) a.chatCooldown = Math.max(0, a.chatCooldown - dt);
-      if ((a.state === 'walk' || a.state === 'idle') && a.chatCooldown <= 0) {
-        const dpA = Math.hypot(a.position.x - playerPos.x, a.position.z - playerPos.z);
-        if (dpA < 3.4 || dpA > 35) continue;
+      if (runChatScan && (a.state === 'walk' || a.state === 'idle') && a.chatCooldown <= 0) {
+        const adx = a.position.x - playerPos.x;
+        const adz = a.position.z - playerPos.z;
+        const dpASq = adx * adx + adz * adz;
+        if (dpASq < 3.4 * 3.4 || dpASq > 35 * 35) continue;
         for (let j = i + 1; j < this.actors.length; j++) {
           const b = this.actors[j];
           if (b.isShopkeeper || b.state === 'defeated' || b.hiddenIndoors || b.isEmergency) continue;
           if ((b.state !== 'walk' && b.state !== 'idle') || b.chatCooldown > 0) continue;
           if (Math.abs(a.position.y - b.position.y) >= 1.5) continue;
-          const dpB = Math.hypot(b.position.x - playerPos.x, b.position.z - playerPos.z);
-          if (dpB < 3.4) continue;
-          const dist = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
-          if (dist < 2.35 && dist > 0.75) {
+          const bdx = b.position.x - playerPos.x;
+          const bdz = b.position.z - playerPos.z;
+          if (bdx * bdx + bdz * bdz < 3.4 * 3.4) continue;
+          const dx = a.position.x - b.position.x;
+          const dz = a.position.z - b.position.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < 2.35 * 2.35 && dSq > 0.75 * 0.75) {
             const pair = MICRO_CHAT_PAIRS[Math.floor(Math.random() * MICRO_CHAT_PAIRS.length)];
             a.state = 'chat';
             b.state = 'chat';
@@ -3302,21 +3382,30 @@ export class NpcManager {
 
       const dxP = playerPos.x - a.position.x;
       const dzP = playerPos.z - a.position.z;
-      const distPlayer = Math.hypot(dxP, dzP);
+      const distSqPlayer = dxP * dxP + dzP * dzP;
+      const hasKnock = Math.abs(a.knockVelX) > 0.01 || Math.abs(a.knockVelZ) > 0.01;
+      let isFarTier = false;
       if (
         !a.isShopkeeper &&
-        distPlayer > 44 &&
-        (a.state === 'walk' || a.state === 'idle') &&
+        !hasKnock &&
         a.speechTimer <= 0 &&
-        Math.abs(a.knockVelX) <= 0.01 &&
-        Math.abs(a.knockVelZ) <= 0.01
+        (a.state === 'walk' || a.state === 'idle' || a.state === 'sit')
       ) {
-        a.aiSkipAccum = (a.aiSkipAccum ?? 0) + dt;
-        if ((i + this.npcFrameTick) % 3 !== 0) {
-          continue;
+        if (distSqPlayer > 52 * 52) {
+          isFarTier = true;
+          a.aiSkipAccum = (a.aiSkipAccum ?? 0) + dt;
+          if ((i + this.npcFrameTick) % 6 !== 0) {
+            continue;
+          }
+        } else if (distSqPlayer > 24 * 24) {
+          a.aiSkipAccum = (a.aiSkipAccum ?? 0) + dt;
+          if ((i + this.npcFrameTick) % 3 !== 0) {
+            continue;
+          }
         }
       }
-      const stepDt = Math.min(0.15, dt + (a.aiSkipAccum ?? 0));
+      const distPlayer = Math.sqrt(distSqPlayer);
+      const stepDt = Math.min(0.24, dt + (a.aiSkipAccum ?? 0));
       a.aiSkipAccum = 0;
       const dyPlayer = Math.abs(playerPos.y - a.position.y);
       const playerOnSameFloor = dyPlayer < 2.2;
@@ -3420,7 +3509,7 @@ export class NpcManager {
           targetHeadYaw = THREE.MathUtils.clamp(wrapAngleDiff(angleToPlayer, a.yaw), -0.72, 0.72);
           targetHeadPitch = THREE.MathUtils.clamp((a.position.y - playerPos.y) * 0.14, -0.22, 0.22);
         } else if (a.state === 'chat' && a.chatPartnerId) {
-          const partner = this.actors.find((x) => x.id === a.chatPartnerId);
+          const partner = this.actorById.get(a.chatPartnerId);
           if (partner) {
             const pYaw = Math.atan2(
               partner.position.x - a.position.x,
@@ -3508,7 +3597,7 @@ export class NpcManager {
       if (a.state === 'idle' || a.state === 'chat') {
         a.stateTimer -= stepDt;
         if (a.state === 'chat' && a.chatPartnerId) {
-          const partner = this.actors.find((x) => x.id === a.chatPartnerId);
+          const partner = this.actorById.get(a.chatPartnerId);
           if (partner && partner.state === 'chat' && partner.chatPartnerId === a.id) {
             const chatYaw = Math.atan2(
               partner.position.x - a.position.x,
@@ -3636,8 +3725,7 @@ export class NpcManager {
             let navX = steerX;
             let navZ = steerZ;
             if (!directShopStep) {
-              const targetY = physics.getGroundAt(steerX, steerZ, a.position.y + 4).height;
-              const navPt = this.getSteeredNavPoint(a, steerX, steerZ, targetY, physics, stepDt, 1.4);
+              const navPt = this.getSteeredNavPoint(a, steerX, steerZ, null, physics, stepDt, 1.4);
               navX = navPt.x;
               navZ = navPt.z;
             }
@@ -3651,6 +3739,7 @@ export class NpcManager {
               physics,
               avoidAll,
               directShopStep ? 0.42 : 0.64,
+              isFarTier,
             );
             moveSpeed = res.movedSpeed;
             a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
@@ -3678,8 +3767,7 @@ export class NpcManager {
               a.stateTimer = 2.6 + Math.random() * 2.5;
             }
           } else {
-            const targetY = physics.getGroundAt(target.x, target.z, a.position.y + 4).height;
-            const navPt = this.getSteeredNavPoint(a, target.x, target.z, targetY, physics, stepDt, 1.8);
+            const navPt = this.getSteeredNavPoint(a, target.x, target.z, null, physics, stepDt, 1.8);
             const res = this.stepBotMotion(
               a,
               navPt.x,
@@ -3690,6 +3778,7 @@ export class NpcManager {
               physics,
               avoidAll,
               0.64,
+              isFarTier,
             );
             moveSpeed = res.movedSpeed;
             a.rightArm.rotation.z = THREE.MathUtils.damp(a.rightArm.rotation.z, 0, 10, stepDt);
@@ -3702,16 +3791,18 @@ export class NpcManager {
         }
       }
 
-      // Soft separation between nearby civilian NPCs
-      if (distPlayer < 36) {
+      // Soft separation between nearby civilian NPCs (staggered every 2 frames with distSq early reject)
+      let sepMoved = false;
+      if (distPlayer < 32 && (i + this.npcFrameTick) % 2 === 0) {
         for (let j = i + 1; j < this.actors.length; j++) {
           const b = this.actors[j];
-          if (b.isShopkeeper || b.state === 'defeated') continue;
+          if (b.isShopkeeper || b.state === 'defeated' || b.hiddenIndoors) continue;
           if (Math.abs(a.position.y - b.position.y) >= 1.5) continue;
           const dx = a.position.x - b.position.x;
           const dz = a.position.z - b.position.z;
-          const d = Math.hypot(dx, dz);
-          if (d < 0.92 && d > 0.01) {
+          const dSq = dx * dx + dz * dz;
+          if (dSq < 0.92 * 0.92 && dSq > 0.0001) {
+            const d = Math.sqrt(dSq);
             const push = (0.92 - d) * 0.35;
             const ax = a.position.x + (dx / d) * push;
             const az = a.position.z + (dz / d) * push;
@@ -3722,6 +3813,7 @@ export class NpcManager {
             ) {
               a.position.x = ax;
               a.position.z = az;
+              sepMoved = true;
             }
             const bx = b.position.x - (dx / d) * push;
             const bz = b.position.z - (dz / d) * push;
@@ -3738,12 +3830,14 @@ export class NpcManager {
       }
 
       // Keep NPCs out of walls & Master House compound, and grounded cleanly
-      if (!a.isShopkeeper) {
-        this.enforceMasterCompoundStrangerExclusion(a, false);
+      if (moveSpeed > 0.01 || hasKnock || sepMoved || a.state === 'react') {
+        if (!a.isShopkeeper) {
+          this.enforceMasterCompoundStrangerExclusion(a, false);
+        }
+        physics.resolveHorizontal(a.position, 0.42, 1.72);
+        const ground = physics.getGroundAt(a.position.x, a.position.z, a.position.y);
+        a.position.y = ground.height;
       }
-      physics.resolveHorizontal(a.position, 0.42, 1.72);
-      const ground = physics.getGroundAt(a.position.x, a.position.z, a.position.y);
-      a.position.y = ground.height;
 
       if (moveSpeed > 0.1) {
         a.walkPhase += stepDt * moveSpeed * 4.2;

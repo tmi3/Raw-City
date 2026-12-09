@@ -11,7 +11,7 @@ interface AnimeComboOverlayProps {
 
 const SPEED_LINE_ANGLES = Array.from({ length: 24 }, (_, i) => i * 15 + 7);
 
-export const AnimeComboOverlay: React.FC<AnimeComboOverlayProps> = ({
+export const AnimeComboOverlay: React.FC<AnimeComboOverlayProps> = React.memo(({
   active,
   stage,
   strikeCount,
@@ -205,4 +205,4 @@ export const AnimeComboOverlay: React.FC<AnimeComboOverlayProps> = ({
       )}
     </div>
   );
-};
+});

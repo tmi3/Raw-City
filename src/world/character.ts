@@ -1148,6 +1148,7 @@ export class PlayerCharacter {
 
     this.guardianAuraLight = new THREE.PointLight(0x28dcff, 0.0, 5.5, 2.0);
     this.guardianAuraLight.position.set(0, 1.25, 0);
+    this.guardianAuraLight.userData.lightPriorityBoost = 50;
     this.visualRoot.add(this.guardianAuraLight);
 
     const hunterZip = new THREE.Mesh(

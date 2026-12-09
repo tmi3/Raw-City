@@ -393,6 +393,14 @@ export class KingdomWarSystem {
   private warResultBannerAr: string | null = null;
   private activeBannerAr: string | null = null;
   private spawnSequenceSeed = 1;
+  private readonly threatPosCache: Array<{ pos: THREE.Vector3; isBoss: boolean }> = [];
+  private readonly hostileTargetsCache: Array<{
+    kind: 'boss' | 'mob';
+    id: string;
+    pos: THREE.Vector3;
+    radius: number;
+  }> = [];
+  private readonly enemyProjCache: Array<{ index: number; pos: THREE.Vector3; vel: THREE.Vector3 }> = [];
 
   constructor() {
     this.shadowDiscGeo = new THREE.CircleGeometry(0.68, 12);
@@ -1725,14 +1733,15 @@ export class KingdomWarSystem {
   }
 
   public getThreatPositions(): Array<{ pos: THREE.Vector3; isBoss: boolean }> {
+    const out = this.threatPosCache;
+    out.length = 0;
     if (
       this.state.phase !== 'countdown' &&
       this.state.phase !== 'attack_active' &&
       this.state.phase !== 'occupied'
     ) {
-      return [];
+      return out;
     }
-    const out: Array<{ pos: THREE.Vector3; isBoss: boolean }> = [];
     if (this.enemyCommander && this.enemyCommander.alive) {
       out.push({ pos: this.enemyCommander.pos, isBoss: true });
     }
@@ -1751,10 +1760,11 @@ export class KingdomWarSystem {
     pos: THREE.Vector3;
     radius: number;
   }> {
+    const out = this.hostileTargetsCache;
+    out.length = 0;
     if (this.state.phase !== 'attack_active' && this.state.phase !== 'occupied') {
-      return [];
+      return out;
     }
-    const out: Array<{ kind: 'boss' | 'mob'; id: string; pos: THREE.Vector3; radius: number }> = [];
     if (this.enemyCommander && this.enemyCommander.alive) {
       out.push({
         kind: 'boss',
@@ -1830,7 +1840,8 @@ export class KingdomWarSystem {
   }
 
   public getActiveEnemyProjectiles(): Array<{ index: number; pos: THREE.Vector3; vel: THREE.Vector3 }> {
-    const out: Array<{ index: number; pos: THREE.Vector3; vel: THREE.Vector3 }> = [];
+    const out = this.enemyProjCache;
+    out.length = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
       if (p.active && p.fromEnemy) {

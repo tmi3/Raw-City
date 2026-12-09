@@ -132,6 +132,7 @@ export class CombatVfxSystem {
   private readonly materials: THREE.Material[] = [];
   private particleScale = 1.0;
   private ambientSkipTick = 0;
+  private hasActivePoolFx = false;
 
   constructor() {
     const sparkGeo = new THREE.OctahedronGeometry(0.048, 0);
@@ -450,6 +451,7 @@ export class CombatVfxSystem {
   }
 
   private allocArc(): SlashArcEffect {
+    this.hasActivePoolFx = true;
     for (let i = 0; i < this.arcs.length; i++) {
       if (this.arcs[i].life <= 0) return this.arcs[i];
     }
@@ -457,6 +459,7 @@ export class CombatVfxSystem {
   }
 
   private allocRing(): ImpactRingEffect {
+    this.hasActivePoolFx = true;
     for (let i = 0; i < this.rings.length; i++) {
       if (this.rings[i].life <= 0) return this.rings[i];
     }
@@ -464,6 +467,7 @@ export class CombatVfxSystem {
   }
 
   private allocLance(): EnergyLanceEffect {
+    this.hasActivePoolFx = true;
     for (let i = 0; i < this.lances.length; i++) {
       if (this.lances[i].life <= 0) return this.lances[i];
     }
@@ -960,6 +964,7 @@ export class CombatVfxSystem {
     kind: 'normal' | 'combo' | 'special',
     colorHex = 0xffcf70,
   ): void {
+    this.hasActivePoolFx = true;
     const baseCount = kind === 'special' ? 20 : kind === 'combo' ? 14 : 8;
     const count = Math.max(3, Math.round(baseCount * this.particleScale));
     let spawned = 0;
@@ -1211,6 +1216,7 @@ export class CombatVfxSystem {
   }
 
   public spawnGuardianThunderStrike(targetPos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
     // Spawn 3 jagged sky-to-target 3D lightning bolts
     for (let b = 0; b < Math.min(3, this.bolts.length); b++) {
       const bolt = this.bolts[b];
@@ -1517,6 +1523,7 @@ export class CombatVfxSystem {
   }
 
   public spawnDarknessEvadeSmoke(pos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
     let spawned = 0;
     for (let i = 0; i < this.dustPuffs.length && spawned < 6; i++) {
       const d = this.dustPuffs[i];
@@ -1539,6 +1546,7 @@ export class CombatVfxSystem {
   }
 
   public spawnTitanSteamBurst(pos: THREE.Vector3, radius = 2.0, colorHex = 0xf4ead8, count = 16): void {
+    this.hasActivePoolFx = true;
     let spawned = 0;
     for (let i = 0; i < this.sparks.length && spawned < count; i++) {
       const p = this.sparks[i];
@@ -1756,6 +1764,7 @@ export class CombatVfxSystem {
   }
 
   public spawnEnragedElectricSpark(pos: THREE.Vector3, radius = 2.8): void {
+    this.hasActivePoolFx = true;
     let spawned = 0;
     for (let i = 0; i < this.sparks.length && spawned < 3; i++) {
       const p = this.sparks[i];
@@ -2074,6 +2083,7 @@ export class CombatVfxSystem {
     isHeavy = false,
     colorHex = 0xe5d8c2,
   ): void {
+    this.hasActivePoolFx = true;
     const count = isHeavy ? 6 : 3;
     let spawned = 0;
     for (let i = 0; i < this.dustPuffs.length && spawned < count; i++) {
@@ -2108,6 +2118,7 @@ export class CombatVfxSystem {
     heavy = true,
     floorY = -40,
   ): void {
+    this.hasActivePoolFx = true;
     const chunkCount = Math.max(4, Math.round((heavy ? 16 : 9) * this.particleScale));
     let spawnedChunks = 0;
     const tangentX = -inwardDir.z;
@@ -2227,6 +2238,7 @@ export class CombatVfxSystem {
     radius = 1.9,
     heightScale = 1.0,
   ): void {
+    this.hasActivePoolFx = true;
     let spawned = 0;
     for (let i = 0; i < this.shadowTendrils.length && spawned < 10; i++) {
       const t = this.shadowTendrils[i];
@@ -2334,6 +2346,7 @@ export class CombatVfxSystem {
     radius = 2.2,
     heightScale = 1.15,
   ): void {
+    this.hasActivePoolFx = true;
     let spawned = 0;
     for (let i = 0; i < this.shadowTendrils.length && spawned < 12; i++) {
       const t = this.shadowTendrils[i];
@@ -2479,6 +2492,7 @@ export class CombatVfxSystem {
   }
 
   public spawnSprintAirStreak(pos: THREE.Vector3, yaw: number): void {
+    this.hasActivePoolFx = true;
     for (let i = 0; i < this.airStreaks.length; i++) {
       const s = this.airStreaks[i];
       if (s.active) continue;
@@ -2544,6 +2558,7 @@ export class CombatVfxSystem {
   }
 
   public spawnRescueFlightTrail(pos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
     let spawned = 0;
     for (let i = 0; i < this.sparks.length && spawned < 4; i++) {
       const p = this.sparks[i];
@@ -3107,6 +3122,9 @@ export class CombatVfxSystem {
   }
 
   public update(delta: number): void {
+    if (!this.hasActivePoolFx) return;
+    let anyRemaining = false;
+
     for (let i = 0; i < this.arcs.length; i++) {
       const a = this.arcs[i];
       if (a.life <= 0) continue;
@@ -3115,6 +3133,7 @@ export class CombatVfxSystem {
         a.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       const ratio = a.life / a.maxLife;
       a.mesh.rotation.y += a.spinSpeed * delta;
       a.mesh.scale.addScalar(a.expandSpeed * delta);
@@ -3129,6 +3148,7 @@ export class CombatVfxSystem {
         r.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       const ratio = r.life / r.maxLife;
       r.mesh.scale.addScalar(r.expandSpeed * delta);
       (r.mesh.material as THREE.MeshBasicMaterial).opacity = ratio * r.baseOpacity;
@@ -3142,6 +3162,7 @@ export class CombatVfxSystem {
         l.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       const ratio = l.life / l.maxLife;
       const mat = l.mesh.material as THREE.MeshBasicMaterial;
       mat.opacity = ratio * l.baseOpacity;
@@ -3160,6 +3181,7 @@ export class CombatVfxSystem {
         }
         continue;
       }
+      anyRemaining = true;
       const ratio = b.life / b.maxLife;
       // Subtle high-frequency flicker on lightning bolt opacity
       b.mat.opacity = ratio * (0.75 + Math.sin(b.life * 80) * 0.25);
@@ -3174,6 +3196,7 @@ export class CombatVfxSystem {
         p.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       p.vel.y -= 9.8 * delta;
       p.mesh.position.addScaledVector(p.vel, delta);
       const ratio = p.life / p.maxLife;
@@ -3190,6 +3213,7 @@ export class CombatVfxSystem {
         d.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       d.vel.multiplyScalar(Math.max(0, 1 - delta * 4.2));
       d.mesh.position.addScaledVector(d.vel, delta);
       const ratio = d.life / d.maxLife;
@@ -3207,6 +3231,7 @@ export class CombatVfxSystem {
         s.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       s.mesh.position.addScaledVector(s.vel, delta);
       const ratio = s.life / s.maxLife;
       (s.mesh.material as THREE.MeshBasicMaterial).opacity = ratio * s.baseOpacity;
@@ -3221,6 +3246,7 @@ export class CombatVfxSystem {
         c.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       c.vel.y -= 18.5 * delta;
       c.mesh.position.addScaledVector(c.vel, delta);
       if (c.mesh.position.y < c.floorY) {
@@ -3250,6 +3276,7 @@ export class CombatVfxSystem {
         t.mesh.visible = false;
         continue;
       }
+      anyRemaining = true;
       const p = 1 - t.life / t.maxLife;
       const surge = p < 0.28 ? p / 0.28 : 1 - (p - 0.28) / 0.72;
       const h = Math.max(0.08, t.targetHeight * surge);
@@ -3269,6 +3296,7 @@ export class CombatVfxSystem {
         d.rightSlice.visible = false;
         continue;
       }
+      anyRemaining = true;
       const p = 1 - d.life / d.maxLife;
       const ratio = d.life / d.maxLife;
       // Rapid initial spatial separation followed by smooth hover/fade
@@ -3288,6 +3316,8 @@ export class CombatVfxSystem {
       (d.leftSlice.material as THREE.MeshBasicMaterial).opacity = ratio * 0.72;
       (d.rightSlice.material as THREE.MeshBasicMaterial).opacity = ratio * 0.72;
     }
+
+    this.hasActivePoolFx = anyRemaining;
   }
 
   public dispose(): void {

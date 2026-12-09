@@ -1533,6 +1533,7 @@ export class ShadowSystem {
     this.summonStageLight = new THREE.PointLight(0x60a5fa, 0, 22, 1.4);
     this.summonStageLight.visible = false;
     this.summonStageLight.position.set(0, 2.2, 0);
+    this.summonStageLight.userData.lightPriorityBoost = 50;
     this.summonSealGroup.add(this.summonStageLight);
     this.root.add(this.summonSealGroup);
   }

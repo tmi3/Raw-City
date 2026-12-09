@@ -69,6 +69,7 @@ export interface BuiltMilitaryBase {
     gateOpenRatio: number,
     siloOpenRatios: readonly [number, number, number],
     openDrawerId?: string | null,
+    redrawScreens?: boolean,
   ) => void;
   dispose: () => void;
 }
@@ -1221,6 +1222,7 @@ export function buildMilitaryBaseCompound(
     gateOpenRatio,
     siloOpenRatios,
     openDrawerId,
+    redrawScreens = true,
   ) => {
     gateLeftDoor.position.z = 90.35 - gateOpenRatio * 3.1;
     gateRightDoor.position.z = 93.65 + gateOpenRatio * 3.1;
@@ -1312,10 +1314,12 @@ export function buildMilitaryBaseCompound(
       }
     }
 
-    screenRedrawAccum += delta;
-    if (screenRedrawAccum >= 0.24) {
-      screenRedrawAccum = 0;
-      drawCommandScreens(snapshot);
+    if (redrawScreens) {
+      screenRedrawAccum += delta;
+      if (screenRedrawAccum >= 0.24) {
+        screenRedrawAccum = 0;
+        drawCommandScreens(snapshot);
+      }
     }
   };
 

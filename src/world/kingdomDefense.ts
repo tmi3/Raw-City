@@ -18,6 +18,7 @@ import { KingdomWarSystem, WarSimulationCallbacks } from './kingdomWar';
 import { MaterialLibrary } from './materials';
 import { EnemyActor, NpcManager } from './npcs';
 import { CollisionWorld } from './physics';
+import { batchStaticGroupMeshes } from './staticBatcher';
 import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 
 export const KINGDOM_WALL_BOUNDS = {
@@ -510,6 +511,9 @@ export class KingdomDefenseSystem {
   private interceptedProjectiles = 0;
   private quietClearTimer = 0;
   private wasWarPaused = false;
+  private surveillanceScanAccum = 0.25;
+  private guardFrameTick = 0;
+  private readonly threatPointsBuf: Array<{ x: number; y: number; z: number; weight: number }> = [];
 
   // Kingdom Wall Tier Fortifications (shared wall tier system applied to RAW CITY)
   private wallTier: CityConquestWallTier = 'none';
@@ -700,6 +704,13 @@ export class KingdomDefenseSystem {
     this.buildAccessRamp(wallsGroup, -25, -12, maxZ - 3.4, 'x', 'min'); // South-West ramp
     this.buildAccessRamp(wallsGroup, 12, 25, minX + 3.4, 'z', 'max'); // West-South ramp
     this.buildAccessRamp(wallsGroup, -25, -12, maxX - 3.4, 'z', 'min'); // East-North ramp
+
+    batchStaticGroupMeshes(wallsGroup, {
+      cellSize: 56,
+      trackGeo: (g) => this.regGeo(g),
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
   }
 
   private buildWallSpan(
@@ -1246,12 +1257,16 @@ export class KingdomDefenseSystem {
     return { group: g, muzzleLocal };
   }
 
-  private coordToWallTopPos(side: WallSide, coord: number): THREE.Vector3 {
+  private setWallTopPos(side: WallSide, coord: number, out: THREE.Vector3): THREE.Vector3 {
     const { minX, maxX, minZ, maxZ } = KINGDOM_WALL_BOUNDS;
-    if (side === 'north') return new THREE.Vector3(coord, WALL_HEIGHT, minZ);
-    if (side === 'south') return new THREE.Vector3(coord, WALL_HEIGHT, maxZ);
-    if (side === 'west') return new THREE.Vector3(minX, WALL_HEIGHT, coord);
-    return new THREE.Vector3(maxX, WALL_HEIGHT, coord);
+    if (side === 'north') return out.set(coord, WALL_HEIGHT, minZ);
+    if (side === 'south') return out.set(coord, WALL_HEIGHT, maxZ);
+    if (side === 'west') return out.set(minX, WALL_HEIGHT, coord);
+    return out.set(maxX, WALL_HEIGHT, coord);
+  }
+
+  private coordToWallTopPos(side: WallSide, coord: number): THREE.Vector3 {
+    return this.setWallTopPos(side, coord, new THREE.Vector3());
   }
 
   private sideOutwardYaw(side: WallSide): number {
@@ -1518,19 +1533,24 @@ export class KingdomDefenseSystem {
     if (attackPaused) {
       if (!this.wasWarPaused) {
         this.setPaused(true);
+        this.surveillanceScanAccum = 0.25;
       }
       this.updateSurveillanceAndWatcher(dt, elapsed, ctx);
-      this.updateWallGuards(dt, elapsed, ctx);
+      this.updateWallGuards(dt, elapsed, ctx, []);
       return;
     }
 
     if (this.wasWarPaused) {
       this.setPaused(false);
+      this.surveillanceScanAccum = 0.25;
     }
 
     // 1. Periodic Frontier Vanguard Raids (disabled only during active full Kingdom War waves)
     const warPhase = ctx.war.getPhase();
-    const aliveRaiders = this.raiders.filter((r) => r.alive).length;
+    let aliveRaiders = 0;
+    for (let i = 0; i < this.raiders.length; i++) {
+      if (this.raiders[i].alive) aliveRaiders++;
+    }
     if (warPhase !== 'attack_active' && warPhase !== 'occupied') {
       if (aliveRaiders === 0) {
         this.frontierSpawnTimer -= dt;
@@ -1539,8 +1559,6 @@ export class KingdomDefenseSystem {
           this.frontierSpawnTimer = 34;
         }
       }
-    } else if (aliveRaiders > 0) {
-      // Keep updating already spawned raiders smoothly until cleared
     }
 
     // Regenerate active wall shield smoothly outside peak siege
@@ -1551,11 +1569,12 @@ export class KingdomDefenseSystem {
       );
     }
 
+    const warTargets = ctx.war.getActiveHostileTargets();
     this.updateFrontierRaiders(dt, elapsed, ctx);
     this.updateFrontierProjectiles(dt, ctx.combatVfx);
     this.updateSurveillanceAndWatcher(dt, elapsed, ctx);
-    this.updateWallGuards(dt, elapsed, ctx);
-    this.updateTowerTurrets(dt, elapsed, ctx);
+    this.updateWallGuards(dt, elapsed, ctx, warTargets);
+    this.updateTowerTurrets(dt, elapsed, ctx, warTargets);
     this.updateGuardProjectiles(dt, ctx);
     this.updateBeamEffects(dt);
 
@@ -1688,116 +1707,122 @@ export class KingdomDefenseSystem {
     elapsed: number,
     ctx: KingdomDefenseUpdateContext,
   ): void {
-    const attackPaused = ctx.war.isAttackPaused();
-    const warThreats = attackPaused ? [] : ctx.war.getThreatPositions();
-    // Gather distant/active hostile positions ONLY (never friendly NPCs, guards, shadows, or player)
-    const threatPoints: Array<{ x: number; y: number; z: number; weight: number }> = [];
+    this.surveillanceScanAccum += dt;
+    if (this.surveillanceScanAccum >= 0.2) {
+      const scanDt = this.surveillanceScanAccum;
+      this.surveillanceScanAccum = 0;
 
-    if (!attackPaused) {
-      for (const r of this.raiders) {
-        if (!r.alive) continue;
-        threatPoints.push({ x: r.pos.x, y: r.pos.y + 1.2, z: r.pos.z, weight: 1 });
-      }
+      const attackPaused = ctx.war.isAttackPaused();
+      const warThreats = attackPaused ? [] : ctx.war.getThreatPositions();
+      const threatPoints = this.threatPointsBuf;
+      threatPoints.length = 0;
+      let hasWarBoss = false;
 
-      for (const wt of warThreats) {
-        threatPoints.push({ x: wt.pos.x, y: wt.pos.y + 1.4, z: wt.pos.z, weight: wt.isBoss ? 3 : 1 });
-      }
+      if (!attackPaused) {
+        for (const r of this.raiders) {
+          if (!r.alive) continue;
+          threatPoints.push({ x: r.pos.x, y: r.pos.y + 1.2, z: r.pos.z, weight: 1 });
+        }
 
-      // Check hostile city enemy bots if straying outside walls or fighting near gates
-      for (const e of ctx.npcs.enemies) {
-        if (e.state === 'defeated') continue;
-        const outsideInnerCore =
-          e.position.x < -76 || e.position.x > 80 || e.position.z < -68 || e.position.z > 58;
-        if (outsideInnerCore) {
-          threatPoints.push({ x: e.position.x, y: e.position.y + 1.2, z: e.position.z, weight: 1 });
+        for (const wt of warThreats) {
+          if (wt.isBoss) hasWarBoss = true;
+          threatPoints.push({ x: wt.pos.x, y: wt.pos.y + 1.4, z: wt.pos.z, weight: wt.isBoss ? 3 : 1 });
+        }
+
+        // Check hostile city enemy bots if straying outside walls or fighting near gates
+        for (const e of ctx.npcs.enemies) {
+          if (e.state === 'defeated') continue;
+          const outsideInnerCore =
+            e.position.x < -76 || e.position.x > 80 || e.position.z < -68 || e.position.z > 58;
+          if (outsideInnerCore) {
+            threatPoints.push({ x: e.position.x, y: e.position.y + 1.2, z: e.position.z, weight: 1 });
+          }
         }
       }
-    }
 
-    if (threatPoints.length > 0) {
-      this.quietClearTimer = 0;
+      if (threatPoints.length > 0) {
+        this.quietClearTimer = 0;
 
-      // Compute weighted centroid + closest distance to walls
-      let sumX = 0;
-      let sumZ = 0;
-      let totalW = 0;
-      let closestWallDist = 9999;
+        let sumX = 0;
+        let sumZ = 0;
+        let totalW = 0;
+        let closestWallDist = 9999;
 
-      for (const tp of threatPoints) {
-        sumX += tp.x * tp.weight;
-        sumZ += tp.z * tp.weight;
-        totalW += tp.weight;
-        const wallDist = this.distanceToWallPerimeter(tp.x, tp.z);
-        if (wallDist < closestWallDist) closestWallDist = wallDist;
-      }
+        for (let i = 0; i < threatPoints.length; i++) {
+          const tp = threatPoints[i];
+          sumX += tp.x * tp.weight;
+          sumZ += tp.z * tp.weight;
+          totalW += tp.weight;
+          const wallDist = this.distanceToWallPerimeter(tp.x, tp.z);
+          if (wallDist < closestWallDist) closestWallDist = wallDist;
+        }
 
-      const cx = sumX / Math.max(1, totalW);
-      const cz = sumZ / Math.max(1, totalW);
-      const dir = classifyDirection(cx, cz);
-      const count = threatPoints.length;
+        const cx = sumX / Math.max(1, totalW);
+        const cz = sumZ / Math.max(1, totalW);
+        const dir = classifyDirection(cx, cz);
+        const count = threatPoints.length;
 
-      let level: ThreatLevel = 'low';
-      let levelAr = 'منخفض';
-      if (warThreats.some((w) => w.isBoss) || count >= 30 || closestWallDist <= 10) {
-        level = 'critical';
-        levelAr = 'حرج — اقتحام وشيك';
-      } else if (count >= 14 || closestWallDist <= 22) {
-        level = 'high';
-        levelAr = 'مرتفع';
-      } else if (count >= 6 || closestWallDist <= 38) {
-        level = 'medium';
-        levelAr = 'متوسط';
-      }
+        let level: ThreatLevel = 'low';
+        let levelAr = 'منخفض';
+        if (hasWarBoss || count >= 30 || closestWallDist <= 10) {
+          level = 'critical';
+          levelAr = 'حرج — اقتحام وشيك';
+        } else if (count >= 14 || closestWallDist <= 22) {
+          level = 'high';
+          levelAr = 'مرتفع';
+        } else if (count >= 6 || closestWallDist <= 38) {
+          level = 'medium';
+          levelAr = 'متوسط';
+        }
 
-      this.activeThreat = true;
-      this.activeThreatDirection = dir;
-      this.activeThreatDirectionAr = DIR_LABELS_AR[dir];
-      this.activeThreatLevel = level;
-      this.activeThreatLevelAr = levelAr;
-      this.activeThreatCount = count;
-      this.activeThreatClosestM = Math.max(1, Math.round(closestWallDist));
-      this.activeThreatTargetPos.set(cx, 1.5, cz);
+        this.activeThreat = true;
+        this.activeThreatDirection = dir;
+        this.activeThreatDirectionAr = DIR_LABELS_AR[dir];
+        this.activeThreatLevel = level;
+        this.activeThreatLevelAr = levelAr;
+        this.activeThreatCount = count;
+        this.activeThreatClosestM = Math.max(1, Math.round(closestWallDist));
+        this.activeThreatTargetPos.set(cx, 1.5, cz);
 
-      const closestSide = this.directionToSide(dir);
-      this.activeThreatLocationAr = `${SIDE_LABELS_AR[closestSide]} · على بُعد ${this.activeThreatClosestM}م`;
-      this.activeThreatMovementAr =
-        ctx.war.getPhase() === 'countdown'
-          ? 'قوات العدو تحتشد خارج السور وتستعد للزحف نحو البوابات'
-          : `تشكيل معادٍ يتقدم نحو ${SIDE_LABELS_AR[closestSide]}`;
+        const closestSide = this.directionToSide(dir);
+        this.activeThreatLocationAr = `${SIDE_LABELS_AR[closestSide]} · على بُعد ${this.activeThreatClosestM}م`;
+        this.activeThreatMovementAr =
+          ctx.war.getPhase() === 'countdown'
+            ? 'قوات العدو تحتشد خارج السور وتستعد للزحف نحو البوابات'
+            : `تشكيل معادٍ يتقدم نحو ${SIDE_LABELS_AR[closestSide]}`;
 
-      // Update Smart Surveillance threat metadata WITHOUT auto-opening the modal
-      // (opens ONLY when the player manually clicks the surveillance button or presses N)
-      const sig = `${dir}-${count > 20 ? 'war' : 'raider'}-${this.frontierCycleIdx}`;
-      if (sig !== this.lastThreatSignature) {
-        this.lastThreatSignature = sig;
-        this.alertId += 1;
-        ctx.onThreatDetected?.(this.buildAlertSnapshot());
-      }
-    } else if (attackPaused) {
-      this.quietClearTimer = 0;
-      this.lastThreatSignature = '';
-      this.activeThreat = false;
-      this.activeThreatDirection = 'north';
-      this.activeThreatDirectionAr = 'الهجوم متوقف مؤقتاً';
-      this.activeThreatLevel = 'none';
-      this.activeThreatLevelAr = 'آمن — متوقف';
-      this.activeThreatCount = 0;
-      this.activeThreatClosestM = 0;
-      this.activeThreatLocationAr = 'تم إيقاف هجوم المملكة مؤقتاً بأمر القائد';
-      this.activeThreatMovementAr = 'جميع الوحوش والزعماء مخفيون ومحفوظون بالكامل';
-    } else {
-      this.quietClearTimer += dt;
-      if (this.quietClearTimer > 2.2) {
+        const sig = `${dir}-${count > 20 ? 'war' : 'raider'}-${this.frontierCycleIdx}`;
+        if (sig !== this.lastThreatSignature) {
+          this.lastThreatSignature = sig;
+          this.alertId += 1;
+          ctx.onThreatDetected?.(this.buildAlertSnapshot());
+        }
+      } else if (attackPaused) {
+        this.quietClearTimer = 0;
         this.lastThreatSignature = '';
         this.activeThreat = false;
         this.activeThreatDirection = 'north';
-        this.activeThreatDirectionAr = 'المحيط آمن';
+        this.activeThreatDirectionAr = 'الهجوم متوقف مؤقتاً';
         this.activeThreatLevel = 'none';
-        this.activeThreatLevelAr = 'آمن';
+        this.activeThreatLevelAr = 'آمن — متوقف';
         this.activeThreatCount = 0;
         this.activeThreatClosestM = 0;
-        this.activeThreatLocationAr = 'جميع الأسوار والبوابات مؤمّنة بالكامل';
-        this.activeThreatMovementAr = 'ظل المراقبة يمسح محيط المملكة على ارتفاع شاهق';
+        this.activeThreatLocationAr = 'تم إيقاف هجوم المملكة مؤقتاً بأمر القائد';
+        this.activeThreatMovementAr = 'جميع الوحوش والزعماء مخفيون ومحفوظون بالكامل';
+      } else {
+        this.quietClearTimer += scanDt;
+        if (this.quietClearTimer > 2.2) {
+          this.lastThreatSignature = '';
+          this.activeThreat = false;
+          this.activeThreatDirection = 'north';
+          this.activeThreatDirectionAr = 'المحيط آمن';
+          this.activeThreatLevel = 'none';
+          this.activeThreatLevelAr = 'آمن';
+          this.activeThreatCount = 0;
+          this.activeThreatClosestM = 0;
+          this.activeThreatLocationAr = 'جميع الأسوار والبوابات مؤمّنة بالكامل';
+          this.activeThreatMovementAr = 'ظل المراقبة يمسح محيط المملكة على ارتفاع شاهق';
+        }
       }
     }
 
@@ -1807,28 +1832,33 @@ export class KingdomDefenseSystem {
     let lookX: number;
     let lookZ: number;
 
-    const inspectSide = this.focusMode !== 'auto' ? this.focusMode : threatPoints.length > 0 ? this.directionToSide(this.activeThreatDirection) : null;
+    const inspectSide =
+      this.focusMode !== 'auto'
+        ? this.focusMode
+        : this.activeThreat
+          ? this.directionToSide(this.activeThreatDirection)
+          : null;
 
     if (inspectSide === 'north') {
       desiredWatcherX = Math.sin(elapsed * 0.45) * 14;
       desiredWatcherZ = KINGDOM_WALL_BOUNDS.minZ + 12;
-      lookX = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : 0;
-      lookZ = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : KINGDOM_WALL_BOUNDS.minZ - 26;
+      lookX = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : 0;
+      lookZ = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : KINGDOM_WALL_BOUNDS.minZ - 26;
     } else if (inspectSide === 'south') {
       desiredWatcherX = Math.sin(elapsed * 0.45) * 14;
       desiredWatcherZ = KINGDOM_WALL_BOUNDS.maxZ - 12;
-      lookX = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : 0;
-      lookZ = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : KINGDOM_WALL_BOUNDS.maxZ + 26;
+      lookX = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : 0;
+      lookZ = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : KINGDOM_WALL_BOUNDS.maxZ + 26;
     } else if (inspectSide === 'east') {
       desiredWatcherX = KINGDOM_WALL_BOUNDS.maxX - 12;
       desiredWatcherZ = 25 + Math.sin(elapsed * 0.45) * 12;
-      lookX = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : KINGDOM_WALL_BOUNDS.maxX + 26;
-      lookZ = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : 25;
+      lookX = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : KINGDOM_WALL_BOUNDS.maxX + 26;
+      lookZ = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : 25;
     } else if (inspectSide === 'west') {
       desiredWatcherX = KINGDOM_WALL_BOUNDS.minX + 12;
       desiredWatcherZ = -10 + Math.sin(elapsed * 0.45) * 12;
-      lookX = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : KINGDOM_WALL_BOUNDS.minX - 26;
-      lookZ = threatPoints.length > 0 && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : -10;
+      lookX = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.x : KINGDOM_WALL_BOUNDS.minX - 26;
+      lookZ = this.activeThreat && this.focusMode === 'auto' ? this.activeThreatTargetPos.z : -10;
     } else {
       // Calm panoramic orbit above the four kingdom walls
       this.watcherOrbitAngle += dt * 0.22;
@@ -1877,13 +1907,17 @@ export class KingdomDefenseSystem {
     dt: number,
     elapsed: number,
     ctx: KingdomDefenseUpdateContext,
+    warTargets: ReturnType<KingdomWarSystem['getActiveHostileTargets']>,
   ): void {
+    this.guardFrameTick = (this.guardFrameTick + 1) & 1023;
     const attackPaused = ctx.war.isAttackPaused();
-    const warTargets = attackPaused ? [] : ctx.war.getActiveHostileTargets();
+    const hasFrontierProj = this.frontierProjectiles.some((p) => p.active);
     const warProjectiles = attackPaused ? [] : ctx.war.getActiveEnemyProjectiles();
+    const scanEnemyTargets = !attackPaused && (this.raiders.length > 0 || warTargets.length > 0 || (this.guardFrameTick & 3) === 0);
     let engagedCount = 0;
 
-    for (const g of this.guards) {
+    for (let gi = 0; gi < this.guards.length; gi++) {
+      const g = this.guards[gi];
       if (g.respawnTimer > 0) {
         if (!attackPaused) {
           g.respawnTimer = Math.max(0, g.respawnTimer - dt);
@@ -1903,20 +1937,22 @@ export class KingdomDefenseSystem {
       }
 
       // A. Priority 1: Mid-Air Projectile Interception (both Frontier & War projectiles)
-      if (!attackPaused && g.interceptCooldown <= 0) {
+      if (!attackPaused && g.interceptCooldown <= 0 && (hasFrontierProj || warProjectiles.length > 0)) {
         let intercepted = false;
-        for (const fp of this.frontierProjectiles) {
-          if (!fp.active) continue;
-          const d = g.pos.distanceTo(fp.pos);
-          if (d <= g.spec.interceptRange) {
-            fp.active = false;
-            fp.mesh.visible = false;
-            this.triggerInterceptVfx(g, fp.pos, ctx);
-            intercepted = true;
-            break;
+        if (hasFrontierProj) {
+          for (const fp of this.frontierProjectiles) {
+            if (!fp.active) continue;
+            const d = g.pos.distanceTo(fp.pos);
+            if (d <= g.spec.interceptRange) {
+              fp.active = false;
+              fp.mesh.visible = false;
+              this.triggerInterceptVfx(g, fp.pos, ctx);
+              intercepted = true;
+              break;
+            }
           }
         }
-        if (!intercepted) {
+        if (!intercepted && warProjectiles.length > 0) {
           for (const wp of warProjectiles) {
             const d = g.pos.distanceTo(wp.pos);
             if (d <= g.spec.interceptRange) {
@@ -1965,14 +2001,16 @@ export class KingdomDefenseSystem {
         }
 
         // Also assist against aggressive city enemy bots near the wall/courtyard
-        for (const e of ctx.npcs.enemies) {
-          if (e.state === 'defeated') continue;
-          const d = Math.hypot(e.position.x - g.pos.x, e.position.z - g.pos.z);
-          if (d <= effectiveRange * 0.72 && d < bestScore) {
-            bestScore = d;
-            bestTargetKind = 'city-enemy';
-            bestTargetId = e.id;
-            bestTargetPos = e.position;
+        if (scanEnemyTargets) {
+          for (const e of ctx.npcs.enemies) {
+            if (e.state === 'defeated') continue;
+            const d = Math.hypot(e.position.x - g.pos.x, e.position.z - g.pos.z);
+            if (d <= effectiveRange * 0.72 && d < bestScore) {
+              bestScore = d;
+              bestTargetKind = 'city-enemy';
+              bestTargetId = e.id;
+              bestTargetPos = e.position;
+            }
           }
         }
       }
@@ -1981,7 +2019,6 @@ export class KingdomDefenseSystem {
       let moveSpeed = 0;
       if (bestTargetPos) {
         engagedCount += 1;
-        // Slide along wall patrol segment toward the enemy's projection on this wall for clear line of fire
         const enemyAlong =
           g.spec.side === 'north' || g.spec.side === 'south' ? bestTargetPos.x : bestTargetPos.z;
         const clampedGoal = THREE.MathUtils.clamp(enemyAlong, g.spec.patrolMin, g.spec.patrolMax);
@@ -1990,20 +2027,17 @@ export class KingdomDefenseSystem {
           moveSpeed = g.spec.rank === 'SS' ? 4.4 : 3.6;
           g.patrolCoord += Math.sign(deltaAlong) * Math.min(Math.abs(deltaAlong), moveSpeed * dt);
         }
-        g.pos.copy(this.coordToWallTopPos(g.spec.side, g.patrolCoord));
+        this.setWallTopPos(g.spec.side, g.patrolCoord, g.pos);
 
-        // Face enemy target smoothly
         const aimYaw = Math.atan2(bestTargetPos.x - g.pos.x, bestTargetPos.z - g.pos.z);
         g.yaw = this.dampYaw(g.yaw, aimYaw, 10, dt);
 
-        // Fire ranged attack
         if (g.attackCooldown <= 0 && bestTargetKind) {
           g.attackCooldown = g.spec.cooldown * this.guardCooldownScale;
           g.shootAnimTimer = 0.28;
           this.fireGuardWeapon(g, bestTargetKind, bestTargetId, bestTargetPos, ctx);
         }
       } else {
-        // Patrol cleanly back and forth along assigned wall sector
         moveSpeed = g.spec.rank === 'SS' ? 2.6 : 2.1;
         g.patrolCoord += g.patrolDir * moveSpeed * dt;
         if (g.patrolCoord >= g.spec.patrolMax) {
@@ -2013,7 +2047,7 @@ export class KingdomDefenseSystem {
           g.patrolCoord = g.spec.patrolMin;
           g.patrolDir = 1;
         }
-        g.pos.copy(this.coordToWallTopPos(g.spec.side, g.patrolCoord));
+        this.setWallTopPos(g.spec.side, g.patrolCoord, g.pos);
         const patrolYaw = this.sideOutwardYaw(g.spec.side);
         g.yaw = this.dampYaw(g.yaw, patrolYaw, 5, dt);
       }
@@ -2501,11 +2535,13 @@ export class KingdomDefenseSystem {
       if (tp.isCorner || tier !== 'stone') {
         const crystalMesh = new THREE.Mesh(trackG(new THREE.OctahedronGeometry(tp.isCorner ? 0.85 : 0.65, 0)), accentMat);
         crystalMesh.position.set(tp.x, tp.y + 0.85, tp.z);
+        crystalMesh.userData.noStaticBatch = true;
         this.wallUpgradeGroup.add(crystalMesh);
 
         const ringMesh = new THREE.Mesh(trackG(new THREE.TorusGeometry(tp.isCorner ? 1.35 : 1.0, 0.12, 8, 20)), accentMat);
         ringMesh.position.set(tp.x, tp.y + 0.85, tp.z);
         ringMesh.rotation.x = Math.PI / 2;
+        ringMesh.userData.noStaticBatch = true;
         this.wallUpgradeGroup.add(ringMesh);
 
         this.towerTurrets.push({
@@ -2517,9 +2553,21 @@ export class KingdomDefenseSystem {
         });
       }
     }
+
+    batchStaticGroupMeshes(this.wallUpgradeGroup, {
+      cellSize: 56,
+      trackGeo: trackG,
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
   }
 
-  private updateTowerTurrets(dt: number, elapsed: number, ctx: KingdomDefenseUpdateContext): void {
+  private updateTowerTurrets(
+    dt: number,
+    elapsed: number,
+    ctx: KingdomDefenseUpdateContext,
+    warTargets: ReturnType<KingdomWarSystem['getActiveHostileTargets']>,
+  ): void {
     if (this.towerTurrets.length === 0) return;
     const spec = WALL_TIER_SPECS[this.wallTier];
     const turretColor = spec.accentColorHex;
@@ -2549,7 +2597,6 @@ export class KingdomDefenseSystem {
             : 110) * 1,
     );
 
-    const warTargets = ctx.war.getActiveHostileTargets();
     for (let i = 0; i < this.towerTurrets.length; i++) {
       const t = this.towerTurrets[i];
       t.crystalMesh.rotation.y = elapsed * 2.1 + i;

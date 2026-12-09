@@ -17,6 +17,7 @@ import {
 import { MASTER_HOUSE_SPEC, MEDIUM_HOUSE_SPEC } from './houses';
 import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
+import { batchStaticGroupMeshes } from './staticBatcher';
 
 interface GateGuardRig {
   root: THREE.Group;
@@ -111,6 +112,12 @@ export class PlayerHousesSystem {
     this.physics = physics;
     this.buildMediumHouse(materials);
     this.buildMasterHouse(materials);
+    batchStaticGroupMeshes(this.root, {
+      cellSize: 48,
+      trackGeo: (g) => this.regGeo(g),
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
     this.syncOwnershipColliders();
   }
 
@@ -272,6 +279,7 @@ export class PlayerHousesSystem {
 
     // Animated Front Door
     const doorPivot = new THREE.Group();
+    doorPivot.userData.noStaticBatch = true;
     doorPivot.position.set(doorW * 0.5 - 0.1, fy, -d * 0.5 + wallT * 0.5);
     group.add(doorPivot);
     this.addPart(doorPivot, doorW - 0.2, doorH - 0.12, 0.1, -(doorW * 0.5 - 0.1), (doorH - 0.12) * 0.5, 0, materials.woodDark);
@@ -288,6 +296,7 @@ export class PlayerHousesSystem {
       }),
     );
     const lockVeil = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(doorW, doorH)), lockVeilMat);
+    lockVeil.userData.noStaticBatch = true;
     lockVeil.position.set(0, fy + doorH * 0.5, -d * 0.5 - 0.06);
     group.add(lockVeil);
     this.mediumLockVeil = lockVeil;
@@ -302,6 +311,7 @@ export class PlayerHousesSystem {
       }),
     );
     const lockBadge = new THREE.Mesh(this.regGeo(new THREE.OctahedronGeometry(0.24, 0)), lockBadgeMat);
+    lockBadge.userData.noStaticBatch = true;
     lockBadge.position.set(0, fy + 1.55, -d * 0.5 - 0.22);
     group.add(lockBadge);
     this.mediumLockBadge = lockBadge;
@@ -457,6 +467,7 @@ export class PlayerHousesSystem {
 
     // Double Wrought-Iron & Gold Gate Leaves
     const gLeft = new THREE.Group();
+    gLeft.userData.noStaticBatch = true;
     gLeft.position.set(79.85, 0, 33.5);
     group.add(gLeft);
     this.addPart(gLeft, 1.88, 2.7, 0.14, 0.94, 1.35, 0, materials.wroughtIron);
@@ -464,6 +475,7 @@ export class PlayerHousesSystem {
     this.masterGateLeftPivot = gLeft;
 
     const gRight = new THREE.Group();
+    gRight.userData.noStaticBatch = true;
     gRight.position.set(83.65, 0, 33.5);
     group.add(gRight);
     this.addPart(gRight, 1.88, 2.7, 0.14, -0.94, 1.35, 0, materials.wroughtIron);
@@ -475,6 +487,7 @@ export class PlayerHousesSystem {
       new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, side: THREE.DoubleSide }),
     );
     const lockVeil = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(3.8, 3.3)), lockVeilMat);
+    lockVeil.userData.noStaticBatch = true;
     lockVeil.position.set(81.75, 1.65, 33.3);
     group.add(lockVeil);
     this.masterLockVeil = lockVeil;
@@ -483,6 +496,7 @@ export class PlayerHousesSystem {
       new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0, side: THREE.DoubleSide }),
     );
     const barrierMesh = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(3.8, 3.4)), barrierMat);
+    barrierMesh.userData.noStaticBatch = true;
     barrierMesh.position.set(81.75, 1.7, 33.32);
     group.add(barrierMesh);
     this.masterGateBarrierMat = barrierMat;
@@ -511,6 +525,7 @@ export class PlayerHousesSystem {
       this.regGeo(new THREE.PlaneGeometry(4.4, 8.0, 6, 8)),
       materials.water,
     );
+    poolWater.userData.noStaticBatch = true;
     poolWater.rotation.x = -Math.PI * 0.5;
     poolWater.position.set(77.2, 0.145, 40.8);
     poolWater.receiveShadow = true;
@@ -662,6 +677,7 @@ export class PlayerHousesSystem {
 
     // Animated Villa Glass-Wood Front Door
     const villaDoorPivot = new THREE.Group();
+    villaDoorPivot.userData.noStaticBatch = true;
     villaDoorPivot.position.set(vCx + vDoorW * 0.5 - 0.1, f1Y, vzMin + wt * 0.5);
     group.add(villaDoorPivot);
     this.addPart(villaDoorPivot, vDoorW - 0.18, 3.0, 0.12, -(vDoorW * 0.5 - 0.1), 1.5, 0, materials.woodDark);
@@ -749,6 +765,7 @@ export class PlayerHousesSystem {
       this.physics.addCenteredBox(77.6, baseY + 0.3, 48.35, 3.25, 0.6, 0.65, 'solid', 'wood');
       this.addPart(group, 2.85, 1.65, 0.1, 77.6, baseY + 1.85, 48.08, darkMarbleMat);
       const screen = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(2.65, 1.48)), tvScreenMat);
+      screen.userData.noStaticBatch = true;
       screen.position.set(77.6, baseY + 1.85, 48.14);
       group.add(screen);
     };
@@ -821,6 +838,7 @@ export class PlayerHousesSystem {
 
     // Double Glass-Window Fridge Doors (Hinged at top/bottom corners facing West -X)
     const fDoorLeft = new THREE.Group();
+    fDoorLeft.userData.noStaticBatch = true;
     fDoorLeft.position.set(-fW * 0.5, 0, -fD * 0.5 + 0.05);
     fridgeGroup.add(fDoorLeft);
     this.addPart(fDoorLeft, 0.06, fH - 0.2, fD * 0.46, 0, fH * 0.5, fD * 0.23, fridgeGlassMat, false, false);
@@ -829,6 +847,7 @@ export class PlayerHousesSystem {
     this.fridgeLeftDoorPivot = fDoorLeft;
 
     const fDoorRight = new THREE.Group();
+    fDoorRight.userData.noStaticBatch = true;
     fDoorRight.position.set(-fW * 0.5, 0, fD * 0.5 - 0.05);
     fridgeGroup.add(fDoorRight);
     this.addPart(fDoorRight, 0.06, fH - 0.2, fD * 0.46, 0, fH * 0.5, -fD * 0.23, fridgeGlassMat, false, false);
@@ -845,6 +864,7 @@ export class PlayerHousesSystem {
       builder: (g: THREE.Group) => void,
     ) => {
       const g = new THREE.Group();
+      g.userData.noStaticBatch = true;
       g.position.set(xOff, yOff, zOff);
       builder(g);
       g.visible = false;
@@ -916,6 +936,7 @@ export class PlayerHousesSystem {
       [1, 84.7, 32.1],
     ] as const) {
       const gRoot = new THREE.Group();
+      gRoot.userData.noStaticBatch = true;
       gRoot.position.set(gx, 0, gz);
       gRoot.rotation.y = Math.PI; // Face North toward street
       this.root.add(gRoot);
@@ -1254,31 +1275,36 @@ export class PlayerHousesSystem {
       this.masterGateBarrierMat.opacity = (this.masterGateBarrierFlash / 0.75) * 0.52;
     }
 
-    for (let i = 0; i < this.gateGuards.length; i++) {
-      const g = this.gateGuards[i];
-      if (!g.root.visible) continue;
-      const hover = Math.sin(this.elapsedAcc * 2.4 + i * 1.4) * 0.05;
-      g.body.position.y = hover;
-      g.auraRing.rotation.z += delta * 1.1 * (i === 0 ? 1 : -1);
-      if (g.swingTimer > 0) {
-        g.swingTimer = Math.max(0, g.swingTimer - delta);
-        const t = 1 - g.swingTimer / 0.45;
-        g.rightArm.rotation.x = -Math.sin(t * Math.PI) * 1.45;
-        g.leftArm.rotation.x = -Math.sin(t * Math.PI) * 0.7;
-      } else {
-        g.rightArm.rotation.x = THREE.MathUtils.damp(g.rightArm.rotation.x, -0.22 + hover * 0.6, 8, delta);
-        g.leftArm.rotation.x = THREE.MathUtils.damp(g.leftArm.rotation.x, 0.1 + hover * 0.4, 8, delta);
+    const distMasterSq = (playerPos.x - 81.75) ** 2 + (playerPos.z - 49.5) ** 2;
+    if (distMasterSq < 68 * 68) {
+      for (let i = 0; i < this.gateGuards.length; i++) {
+        const g = this.gateGuards[i];
+        if (!g.root.visible) continue;
+        const hover = Math.sin(this.elapsedAcc * 2.4 + i * 1.4) * 0.05;
+        g.body.position.y = hover;
+        g.auraRing.rotation.z += delta * 1.1 * (i === 0 ? 1 : -1);
+        if (g.swingTimer > 0) {
+          g.swingTimer = Math.max(0, g.swingTimer - delta);
+          const t = 1 - g.swingTimer / 0.45;
+          g.rightArm.rotation.x = -Math.sin(t * Math.PI) * 1.45;
+          g.leftArm.rotation.x = -Math.sin(t * Math.PI) * 0.7;
+        } else {
+          g.rightArm.rotation.x = THREE.MathUtils.damp(g.rightArm.rotation.x, -0.22 + hover * 0.6, 8, delta);
+          g.leftArm.rotation.x = THREE.MathUtils.damp(g.leftArm.rotation.x, 0.1 + hover * 0.4, 8, delta);
+        }
       }
     }
 
-    // 5. Swimming pool gentle water shimmer + Smart TV screens animated canvas
-    if (this.masterPoolWaterMesh) {
-      this.masterPoolWaterMesh.position.y = 0.145 + Math.sin(this.elapsedAcc * 2.2) * 0.012;
-    }
-    this.tvAnimAccum += delta;
-    if (this.tvAnimAccum >= 0.14) {
-      this.tvAnimAccum = 0;
-      this.paintAnimatedTvCanvas(this.elapsedAcc);
+    // 5. Swimming pool gentle water shimmer + Smart TV screens animated canvas (only near Master Estate)
+    if (distMasterSq < 52 * 52) {
+      if (this.masterPoolWaterMesh) {
+        this.masterPoolWaterMesh.position.y = 0.145 + Math.sin(this.elapsedAcc * 2.2) * 0.012;
+      }
+      this.tvAnimAccum += delta;
+      if (this.tvAnimAccum >= 0.14) {
+        this.tvAnimAccum = 0;
+        this.paintAnimatedTvCanvas(this.elapsedAcc);
+      }
     }
   }
 

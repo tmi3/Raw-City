@@ -13,6 +13,7 @@ import {
 } from './items';
 import { MaterialLibrary } from './materials';
 import { CollisionWorld } from './physics';
+import { batchStaticGroupMeshes } from './staticBatcher';
 import { createSignTexture } from './textures';
 
 export type EnterableBuildingKind =
@@ -170,6 +171,9 @@ export class CityBuildingsSystem {
   private commanderAltarRing: THREE.Mesh | null = null;
   private shadowShopRing: THREE.Mesh | null = null;
   private elapsedAcc = 0;
+  private npcDoorAccum = 0;
+  private readonly npcNearDoorCache = new Map<string, boolean>();
+  private readonly winOpenCache = new Map<string, boolean>();
   private lowPowerLights = false;
   private readonly openStatusTex: THREE.CanvasTexture;
   private readonly closedStatusTex: THREE.CanvasTexture;
@@ -513,12 +517,14 @@ export class CityBuildingsSystem {
           regGeo(new THREE.PlaneGeometry(2.25, 0.64)),
           statusSignMat,
         );
+        statusPlaque.userData.noStaticBatch = true;
         statusPlaque.position.set(0, floorY + doorH + 0.46, localD * 0.5 + 0.34);
         group.add(statusPlaque);
       }
 
       // 6. Hinged animated door (pivots outward/inward smoothly on approach)
       const doorPivot = new THREE.Group();
+      doorPivot.userData.noStaticBatch = true;
       doorPivot.position.set(-doorW * 0.5, floorY, localD * 0.5 - wallT * 0.45);
       group.add(doorPivot);
       const doorLeaf = addPart(
@@ -722,6 +728,7 @@ export class CityBuildingsSystem {
       shOrb.position.set(9.7, fy + 1.38, -1.7);
       group.add(shOrb);
       const shRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.56, 0.045, 8, 22)), shadowPurpleMat);
+      shRing.userData.noStaticBatch = true;
       shRing.rotation.x = Math.PI * 0.42;
       shRing.position.set(9.7, fy + 1.36, -1.7);
       group.add(shRing);
@@ -1092,6 +1099,7 @@ export class CityBuildingsSystem {
       altarCore.position.set(0, fy + 1.52, 0.35);
       group.add(altarCore);
       const altarRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.74, 0.055, 10, 28)), runePurpleMat);
+      altarRing.userData.noStaticBatch = true;
       altarRing.rotation.x = Math.PI * 0.42;
       altarRing.position.set(0, fy + 1.5, 0.35);
       group.add(altarRing);
@@ -1103,6 +1111,7 @@ export class CityBuildingsSystem {
 
       // Towering (~2.45m) Invincible Shadow Guardian standing behind altar at local (0, fy, -2.45)
       const guardian = new THREE.Group();
+      guardian.userData.noStaticBatch = true;
       guardian.position.set(0, fy, -2.45);
       group.add(guardian);
       this.evolutionGuardianGroup = guardian;
@@ -1228,6 +1237,7 @@ export class CityBuildingsSystem {
       holoOrb.position.set(0, fy + 1.48, -0.5);
       group.add(holoOrb);
       const cmdRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.86, 0.055, 10, 28)), cmdGoldGlow);
+      cmdRing.userData.noStaticBatch = true;
       cmdRing.rotation.x = Math.PI * 0.44;
       cmdRing.position.set(0, fy + 1.46, -0.5);
       group.add(cmdRing);
@@ -1330,6 +1340,13 @@ export class CityBuildingsSystem {
       physics.addCenteredBox(deskW.x, deskW.y, deskW.z, 2.95, 1.25, 1.5, 'solid', 'wood');
       building.officePos = localToWorld(0, fy, -0.65);
     }
+
+    batchStaticGroupMeshes(this.root, {
+      cellSize: 40,
+      trackGeo: regGeo,
+      disableSmallShadows: true,
+      freezeMatrices: true,
+    });
   }
 
   public getEvolutionGuardianTarget(): {
@@ -1451,6 +1468,12 @@ export class CityBuildingsSystem {
       timeOfDay === 'dusk' ? 1.48 : timeOfDay === 'golden' ? 1.24 : timeOfDay === 'dawn' ? 1.08 : 0.82;
     const lightPowerScale = this.lowPowerLights ? 0.65 : 1.0;
 
+    this.npcDoorAccum += delta;
+    const scanNpcs = this.npcDoorAccum >= 0.14;
+    if (scanNpcs) {
+      this.npcDoorAccum = 0;
+    }
+
     let anyOpenedNow = false;
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
@@ -1483,22 +1506,18 @@ export class CityBuildingsSystem {
 
       const targetLightIntensity = (isShopOpen ? 1.45 * todBoost : 0.16) * lightPowerScale;
       for (let li = 0; li < b.interiorLights.length; li++) {
-        b.interiorLights[li].intensity = THREE.MathUtils.damp(
-          b.interiorLights[li].intensity,
-          targetLightIntensity,
-          4.5,
-          delta,
-        );
+        const l = b.interiorLights[li];
+        if (Math.abs(l.intensity - targetLightIntensity) > 0.004) {
+          l.intensity = THREE.MathUtils.damp(l.intensity, targetLightIntensity, 4.5, delta);
+        }
       }
 
       const targetLampEmissive = isShopOpen ? 1.15 * todBoost : 0.12;
       for (let mi = 0; mi < b.lampShadeMats.length; mi++) {
-        b.lampShadeMats[mi].emissiveIntensity = THREE.MathUtils.damp(
-          b.lampShadeMats[mi].emissiveIntensity,
-          targetLampEmissive,
-          4.5,
-          delta,
-        );
+        const lm = b.lampShadeMats[mi];
+        if (Math.abs(lm.emissiveIntensity - targetLampEmissive) > 0.004) {
+          lm.emissiveIntensity = THREE.MathUtils.damp(lm.emissiveIntensity, targetLampEmissive, 4.5, delta);
+        }
       }
 
       const targetWinEmissive = isShopOpen
@@ -1506,33 +1525,57 @@ export class CityBuildingsSystem {
           ? 0.86
           : 0.36
         : 0.03;
+      const winHex = isShopOpen ? 0xffb85c : 0x1e293b;
+      const winColorChanged = this.winOpenCache.get(b.id) !== isShopOpen;
+      if (winColorChanged) {
+        this.winOpenCache.set(b.id, isShopOpen);
+      }
       for (let wi = 0; wi < b.windowMats.length; wi++) {
         const wm = b.windowMats[wi];
-        wm.emissive.setHex(isShopOpen ? 0xffb85c : 0x1e293b);
-        wm.emissiveIntensity = THREE.MathUtils.damp(wm.emissiveIntensity, targetWinEmissive, 4.5, delta);
+        if (winColorChanged) {
+          wm.emissive.setHex(winHex);
+        }
+        if (Math.abs(wm.emissiveIntensity - targetWinEmissive) > 0.004) {
+          wm.emissiveIntensity = THREE.MathUtils.damp(wm.emissiveIntensity, targetWinEmissive, 4.5, delta);
+        }
       }
 
-      const dPlayer = Math.hypot(playerPos.x - b.doorPos.x, playerPos.z - b.doorPos.z);
-      let shouldOpen = b.doorLatchedOpen || dPlayer < 3.6;
+      const dpx = playerPos.x - b.doorPos.x;
+      const dpz = playerPos.z - b.doorPos.z;
+      let shouldOpen = b.doorLatchedOpen || dpx * dpx + dpz * dpz < 3.6 * 3.6;
 
       if (!shouldOpen) {
-        for (let j = 0; j < npcPositions.length; j++) {
-          const np = npcPositions[j];
-          if (Math.hypot(np.x - b.doorPos.x, np.z - b.doorPos.z) < 3.35) {
-            shouldOpen = true;
-            break;
+        if (scanNpcs) {
+          let npcNear = false;
+          for (let j = 0; j < npcPositions.length; j++) {
+            const np = npcPositions[j];
+            const ndx = np.x - b.doorPos.x;
+            const ndz = np.z - b.doorPos.z;
+            if (ndx * ndx + ndz * ndz < 3.35 * 3.35) {
+              npcNear = true;
+              break;
+            }
           }
+          this.npcNearDoorCache.set(b.id, npcNear);
+          shouldOpen = npcNear;
+        } else {
+          shouldOpen = this.npcNearDoorCache.get(b.id) ?? false;
         }
       }
 
       const prev = b.doorOpenProgress;
       const target = shouldOpen ? 1 : 0;
-      b.doorOpenProgress = THREE.MathUtils.damp(b.doorOpenProgress, target, 8, delta);
-      if (prev < 0.25 && b.doorOpenProgress >= 0.25) {
-        anyOpenedNow = true;
+      if (Math.abs(prev - target) > 0.001) {
+        b.doorOpenProgress = THREE.MathUtils.damp(prev, target, 8, delta);
+        if (Math.abs(b.doorOpenProgress - target) <= 0.001) {
+          b.doorOpenProgress = target;
+        }
+        if (prev < 0.25 && b.doorOpenProgress >= 0.25) {
+          anyOpenedNow = true;
+        }
+        // Swing inward cleanly (-95 deg) so it never blocks outside approach
+        b.doorPivot.rotation.y = -b.doorOpenProgress * (Math.PI * 0.54);
       }
-      // Swing inward cleanly (-95 deg) so it never blocks outside approach
-      b.doorPivot.rotation.y = -b.doorOpenProgress * (Math.PI * 0.54);
     }
     return anyOpenedNow;
   }

@@ -3,14 +3,25 @@ import { ColliderBox, RampSurface, SurfaceMaterial } from '../types/game';
 
 const CELL_SIZE = 16;
 
-function cellKey(cx: number, cz: number): string {
-  return `${cx},${cz}`;
+function cellKey(cx: number, cz: number): number {
+  return (cx + 32768) * 65536 + (cz + 32768);
 }
+
+const NAV_DIRS: ReadonlyArray<readonly [number, number, number]> = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, 1.4142135],
+  [1, -1, 1.4142135],
+  [-1, 1, 1.4142135],
+  [-1, -1, 1.4142135],
+];
 
 type StampedColliderBox = ColliderBox & { _qs?: number };
 
 export class CollisionWorld {
-  private grid = new Map<string, StampedColliderBox[]>();
+  private grid = new Map<number, StampedColliderBox[]>();
   private allBoxes: StampedColliderBox[] = [];
   private ramps: RampSurface[] = [];
   private playBounds = { minX: -124, maxX: 128, minZ: -124, maxZ: 288 };
@@ -368,6 +379,14 @@ export class CollisionWorld {
     height = 1.72,
     stepHeight = 0.45,
   ): boolean {
+    if (
+      x2 < this.playBounds.minX + clearRadius ||
+      x2 > this.playBounds.maxX - clearRadius ||
+      z2 < this.playBounds.minZ + clearRadius ||
+      z2 > this.playBounds.maxZ - clearRadius
+    ) {
+      return false;
+    }
     const dx = x2 - x1;
     const dz = z2 - z1;
     const dist = Math.hypot(dx, dz);
@@ -375,7 +394,7 @@ export class CollisionWorld {
       return !this.isPointBlocked(x2, z2, startY, clearRadius, height, stepHeight);
     }
 
-    const steps = Math.max(2, Math.ceil(dist / 0.45));
+    const steps = Math.max(2, Math.ceil(dist / 0.55));
     let curY = startY;
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
@@ -465,6 +484,9 @@ export class CollisionWorld {
   private navVisited: number[] = [];
   private navHeapIdx = new Int32Array(0);
   private navHeapF = new Float32Array(0);
+  private readonly navTraceX: number[] = [];
+  private readonly navTraceZ: number[] = [];
+  private readonly navTraceY: number[] = [];
 
   public buildNavGrid(extraAvoidCircles: Array<{ x: number; z: number; radius: number }> = []): void {
     const width = 88 - this.navMinX;
@@ -658,17 +680,6 @@ export class CollisionWorld {
     let foundCell = -1;
     let expansions = 0;
 
-    const dirs = [
-      [1, 0, 1],
-      [-1, 0, 1],
-      [0, 1, 1],
-      [0, -1, 1],
-      [1, 1, 1.4142135],
-      [1, -1, 1.4142135],
-      [-1, 1, 1.4142135],
-      [-1, -1, 1.4142135],
-    ];
-
     while (heapSize > 0 && expansions < maxExpansions) {
       const cur = popHeap();
       if (this.navState[cur] === 2) continue;
@@ -692,9 +703,10 @@ export class CollisionWorld {
       }
 
       for (let d = 0; d < 8; d++) {
-        const dx = dirs[d][0];
-        const dz = dirs[d][1];
-        const cost = dirs[d][2];
+        const dir = NAV_DIRS[d];
+        const dx = dir[0];
+        const dz = dir[1];
+        const cost = dir[2];
         const nx = cx + dx;
         const nz = cz + dz;
         if (nx < 0 || nx >= cols || nz < 0 || nz >= rows) continue;
@@ -730,16 +742,19 @@ export class CollisionWorld {
     }
 
     const endCell = foundCell !== -1 ? foundCell : bestFallbackCell;
-    const rawReversed: Array<{ x: number; z: number; y: number }> = [];
+    const rawX = this.navTraceX;
+    const rawZ = this.navTraceZ;
+    const rawY = this.navTraceY;
+    rawX.length = 0;
+    rawZ.length = 0;
+    rawY.length = 0;
     let trace = endCell;
     while (trace !== -1 && trace !== startCell) {
       const gx = trace % cols;
       const gz = Math.floor(trace / cols);
-      rawReversed.push({
-        x: this.navMinX + (gx + 0.5) * this.navCellSize,
-        z: this.navMinZ + (gz + 0.5) * this.navCellSize,
-        y: this.navHeight[trace],
-      });
+      rawX.push(this.navMinX + (gx + 0.5) * this.navCellSize);
+      rawZ.push(this.navMinZ + (gz + 0.5) * this.navCellSize);
+      rawY.push(this.navHeight[trace]);
       trace = this.navParent[trace];
     }
 
@@ -748,17 +763,22 @@ export class CollisionWorld {
       this.navState[visited[i]] = 0;
     }
 
-    if (rawReversed.length === 0) {
+    if (rawX.length === 0) {
       return [{ x: goalX, z: goalZ }];
     }
 
-    rawReversed.reverse();
+    rawX.reverse();
+    rawZ.reverse();
+    rawY.reverse();
     if (
       foundCell === goalCell &&
       !this.isPointBlocked(goalX, goalZ, goalY, 0.58) &&
       !this.isRiverWater(goalX, goalZ, goalY)
     ) {
-      rawReversed[rawReversed.length - 1] = { x: goalX, z: goalZ, y: goalY };
+      const last = rawX.length - 1;
+      rawX[last] = goalX;
+      rawZ[last] = goalZ;
+      rawY[last] = goalY;
     }
 
     // String-pulling path smoothing with generous clearance radius
@@ -767,22 +787,24 @@ export class CollisionWorld {
     let anchorZ = startZ;
     let anchorY = startY;
     let i = 0;
-    while (i < rawReversed.length) {
+    const len = rawX.length;
+    while (i < len) {
       let furthest = i;
-      for (let j = rawReversed.length - 1; j > i; j--) {
+      for (let j = len - 1; j > i; j--) {
         if (
-          Math.abs(rawReversed[j].y - anchorY) < 0.7 &&
-          this.isSegmentClear(anchorX, anchorZ, rawReversed[j].x, rawReversed[j].z, anchorY, 0.66)
+          Math.abs(rawY[j] - anchorY) < 0.7 &&
+          this.isSegmentClear(anchorX, anchorZ, rawX[j], rawZ[j], anchorY, 0.66)
         ) {
           furthest = j;
           break;
         }
       }
-      const chosen = rawReversed[furthest];
-      smoothed.push({ x: chosen.x, z: chosen.z });
-      anchorX = chosen.x;
-      anchorZ = chosen.z;
-      anchorY = chosen.y;
+      const cx = rawX[furthest];
+      const cz = rawZ[furthest];
+      smoothed.push({ x: cx, z: cz });
+      anchorX = cx;
+      anchorZ = cz;
+      anchorY = rawY[furthest];
       i = furthest + 1;
     }
 

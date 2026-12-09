@@ -2563,6 +2563,68 @@ export default function App() {
     engineRef.current?.setOpenMilitaryArmoryDrawer(drawerId);
   }, []);
 
+  const handleOpenOwnerAdmin = useCallback(() => {
+    setShowOwnerAdmin(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenTvFromSofa = useCallback(() => {
+    engineRef.current?.setTvCameraChannel('master-gate');
+    setShowTvModal(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleStandUpFromSofa = useCallback(() => {
+    engineRef.current?.standUpFromSofa();
+  }, []);
+
+  const handleOpenMilitaryBase = useCallback((tab: MilitaryBaseModalTab = 'command') => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowCityManagement(false);
+    setShowSoldierControl(false);
+    engineRef.current?.setCityManagementDashboardOpen(false);
+    setMilitaryBaseInitialTab(tab);
+    setShowMilitaryBase(true);
+    engineRef.current?.setMilitaryBaseDashboardOpen(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenSoldierControl = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowCityManagement(false);
+    setShowMilitaryBase(false);
+    engineRef.current?.setCityManagementDashboardOpen(false);
+    engineRef.current?.setMilitaryBaseDashboardOpen(false);
+    setShowSoldierControl(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  useEffect(() => {
+    engineRef.current?.setCityConquestPanelOpen(
+      showCityConquestCommand || showCityConquestEconomy,
+    );
+  }, [showCityConquestCommand, showCityConquestEconomy]);
+
+  useEffect(() => {
+    engineRef.current?.setCityMapOpen(showMap);
+  }, [showMap]);
+
+  useEffect(() => {
+    engineRef.current?.setSoldierControlOpen(showSoldierControl);
+  }, [showSoldierControl]);
+
+  useEffect(() => {
+    engineRef.current?.setCityManagementDashboardOpen(showCityManagement);
+  }, [showCityManagement]);
+
+  useEffect(() => {
+    engineRef.current?.setMilitaryBaseDashboardOpen(showMilitaryBase);
+  }, [showMilitaryBase]);
+
   const worldModeLabel = useMemo(() => {
     if (activeWorldSession.kind === 'private_map') {
       return `خريطة خاصة · ${activeWorldSession.entry.preview.ownerName} (${activeWorldSession.entry.preview.publishedVersion})`;
@@ -2778,14 +2840,7 @@ export default function App() {
                 ? handleOpenDeveloperStudioPaused
                 : undefined
             }
-            onOpenOwnerAdmin={
-              isVerifiedOwner
-                ? () => {
-                    setShowOwnerAdmin(true);
-                    engineRef.current?.setMode('paused');
-                  }
-                : undefined
-            }
+            onOpenOwnerAdmin={isVerifiedOwner ? handleOpenOwnerAdmin : undefined}
             onResume={handleResume}
             onPause={handlePause}
             onOpenMap={handleOpenMap}
@@ -2804,41 +2859,14 @@ export default function App() {
             onManualSave={handleManualSave}
             onReturnToMenu={handleReturnToMenu}
             onOpenSurveillance={handleOpenSurveillance}
-            onOpenTvFromSofa={() => {
-              engineRef.current?.setTvCameraChannel('master-gate');
-              setShowTvModal(true);
-              engineRef.current?.setMode('paused');
-            }}
-            onStandUpFromSofa={() => {
-              engineRef.current?.standUpFromSofa();
-            }}
+            onOpenTvFromSofa={handleOpenTvFromSofa}
+            onStandUpFromSofa={handleStandUpFromSofa}
             onEnterCityConquest={handleEnterCityConquest}
             onExitCityConquest={handleExitCityConquest}
             onOpenCityConquestCommand={handleOpenCityConquestCommand}
             onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
-            onOpenMilitaryBase={(tab = 'command') => {
-              setShowMap(false);
-              setShowInventory(false);
-              setShowShadows(false);
-              setShowCityManagement(false);
-              setShowSoldierControl(false);
-              engineRef.current?.setCityManagementDashboardOpen(false);
-              setMilitaryBaseInitialTab(tab);
-              setShowMilitaryBase(true);
-              engineRef.current?.setMilitaryBaseDashboardOpen(true);
-              engineRef.current?.setMode('paused');
-            }}
-            onOpenSoldierControl={() => {
-              setShowMap(false);
-              setShowInventory(false);
-              setShowShadows(false);
-              setShowCityManagement(false);
-              setShowMilitaryBase(false);
-              engineRef.current?.setCityManagementDashboardOpen(false);
-              engineRef.current?.setMilitaryBaseDashboardOpen(false);
-              setShowSoldierControl(true);
-              engineRef.current?.setMode('paused');
-            }}
+            onOpenMilitaryBase={handleOpenMilitaryBase}
+            onOpenSoldierControl={handleOpenSoldierControl}
           />
 
           {!isPaused &&

@@ -3,6 +3,7 @@ import {
   ActivePromptInfo,
   MilitaryBaseHudSnapshot,
   MilitaryBaseSaveState,
+  MilitaryBuildingHealthState,
   MilitaryBuildingId,
   MilitaryBuildingMaterialId,
   MilitaryDefenseSystemId,
@@ -168,6 +169,20 @@ export class MilitaryBaseSystem {
   private openDrawerId: string | null = 'drawer-weapons';
   private lastImpactFlashAtMs = 0;
   private externalEvacuatedCount = 0;
+  private buildingsVersion = 1;
+  private lastVisualBuildingsVersion = 0;
+  private cachedHudFacilities: MilitaryBaseHudSnapshot['facilities'] | null = null;
+  private cachedHudSoldiers: MilitaryBaseHudSnapshot['soldiers'] | null = null;
+  private cachedHudShadowAssignments: MilitaryBaseHudSnapshot['shadowAssignments'] | null = null;
+  private cachedHudBuildings: MilitaryBaseHudSnapshot['buildings'] | null = null;
+  private cachedHudTargets: MilitaryBaseHudSnapshot['targets'] | null = null;
+  private cachedHudThreats: MilitaryBaseHudSnapshot['incomingThreats'] | null = null;
+  private cachedHudMissionResults: MilitaryBaseHudSnapshot['missionResults'] | null = null;
+  private cachedHudLogs: MilitaryBaseHudSnapshot['logs'] | null = null;
+  private cachedHudDepot: MilitaryBaseHudSnapshot['depot'] | null = null;
+  private cachedHudHoldings: MilitaryBaseHudSnapshot['playerHoldings'] | null = null;
+  private cachedHudArmoryOrder: MilitaryBaseHudSnapshot['armoryOrder'] | null = null;
+  private cachedHudDetailsBuildingsVer = 0;
 
   private readonly soldierBodyGeo = new THREE.BoxGeometry(0.46, 0.72, 0.28);
   private readonly soldierHeadGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
@@ -273,6 +288,7 @@ export class MilitaryBaseSystem {
       this.state.militarySfxMuted,
     );
     this.rebuildSoldierRigs();
+    this.buildingsVersion += 1;
     this.hudDirty = true;
   }
 
@@ -1974,6 +1990,7 @@ export class MilitaryBaseSystem {
     b.hp = b.maxHp;
     b.collapsed = false;
     b.lastHitAtMs = 0;
+    this.buildingsVersion += 1;
     this.state.totalSpentCoins += quote.coins;
     this.state.totalMaintenancePaid += quote.coins;
     this.callbacks.onTerminalBeepSfx();
@@ -2045,6 +2062,7 @@ export class MilitaryBaseSystem {
     b.level = quote.nextLevel;
     b.maxHp = quote.maxHpAfter;
     b.hp = Math.min(b.maxHp, b.hp + gainedHp + Math.round(b.maxHp * 0.25));
+    this.buildingsVersion += 1;
     this.state.totalSpentCoins += quote.coins;
     this.callbacks.onTerminalBeepSfx();
     this.callbacks.onRecordEconomyExpense?.(
@@ -2129,6 +2147,7 @@ export class MilitaryBaseSystem {
         ? `💥 انهار ${b.nameAr} تحت القصف! افتح BUILD & REPAIR لإعادة بنائه!`
         : `⚠️ تضرر ${b.nameAr} (-${finalDmg} HP).`,
     );
+    this.buildingsVersion += 1;
     this.hudDirty = true;
     this.callbacks.onStateDirty(true);
   }
@@ -2514,6 +2533,7 @@ export class MilitaryBaseSystem {
     hostileTargets: MilitaryHostileTarget[],
     inRawCity: boolean,
     playerRotY = 0,
+    monitorOrCommandOpen = false,
   ): void {
     const dt = Math.min(0.1, Math.max(0, delta));
     const nowMs = Date.now();
@@ -2844,7 +2864,7 @@ export class MilitaryBaseSystem {
         targetZ += Math.sin(rig.patrolPhase) * 2.4;
       }
 
-      if (inRawCity) {
+      if (inRawCity && this.root.visible) {
         const dx = targetX - rig.root.position.x;
         const dz = targetZ - rig.root.position.z;
         const distMove = Math.hypot(dx, dz);
@@ -2983,12 +3003,14 @@ export class MilitaryBaseSystem {
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - r) * 0.78;
     }
 
-    // 10. Update 3D Compound Dynamic Visuals (runs in RAW CITY & whenever CITY CONQUEST damage or monitor is visible)
-    const hasConquestDamage = this.state.buildings.some(
-      (b) => b.zone === 'city_conquest' && (b.collapsed || b.hp < b.maxHp),
-    );
-    if (inRawCity || hasConquestDamage || this.root.visible) {
-      const snap = this.getHudSnapshot(playerPos);
+    // 10. Update 3D Compound Dynamic Visuals only when compound is visible or command screens are active
+    if (this.root.visible || monitorOrCommandOpen) {
+      const distCmd = Math.hypot(
+        playerPos.x - MILITARY_COMMAND_ROOM_POS.x,
+        playerPos.z - MILITARY_COMMAND_ROOM_POS.z,
+      );
+      const shouldRedrawScreens = monitorOrCommandOpen || (this.root.visible && distCmd <= 28);
+      const snap = this.buildVisualSnapshotRef(playerPos);
       const siloRatios: [number, number, number] = [
         Math.min(1, this.siloTimers[0] > 0.3 ? 1 : this.siloTimers[0] / 0.3),
         Math.min(1, this.siloTimers[1] > 0.3 ? 1 : this.siloTimers[1] / 0.3),
@@ -3001,7 +3023,11 @@ export class MilitaryBaseSystem {
         this.gateOpenRatio,
         siloRatios,
         this.openDrawerId,
+        shouldRedrawScreens,
       );
+      this.lastVisualBuildingsVersion = this.buildingsVersion;
+    } else if (this.lastVisualBuildingsVersion !== this.buildingsVersion) {
+      this.lastVisualBuildingsVersion = this.buildingsVersion;
     }
   }
 
@@ -3151,7 +3177,85 @@ export class MilitaryBaseSystem {
     }
   }
 
-  public getHudSnapshot(playerPos: THREE.Vector3): MilitaryBaseHudSnapshot {
+  public getBuildingsRef(): readonly MilitaryBuildingHealthState[] {
+    return this.state.buildings;
+  }
+
+  public getBuildingsVersion(): number {
+    return this.buildingsVersion;
+  }
+
+  public hasActiveCompanions(): boolean {
+    for (let i = 0; i < this.state.soldiers.length; i++) {
+      const s = this.state.soldiers[i];
+      if (s.alive && !s.activeMission && s.accompanyingPlayer && isSoldierEligibleForCompanion(s)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private buildVisualSnapshotRef(playerPos: THREE.Vector3): MilitaryBaseHudSnapshot {
+    return {
+      insideBase: this.isPointInsideBase(playerPos.x, playerPos.z),
+      insideCommandRoom: this.isPointInsideCommandRoom(playerPos.x, playerPos.z),
+      baseLevel: this.state.baseLevel,
+      gateLocked: this.state.gateLocked,
+      autoDefenseEnabled: this.state.autoDefenseEnabled,
+      autoInterceptMissiles: false,
+      trainingDrillLevel: this.state.trainingDrillLevel,
+      alarmActive: this.state.alarmActive,
+      alarmReasonAr: this.state.alarmReasonAr,
+      evacuationActive: this.state.evacuationActive,
+      evacuatedCitizensCount: Math.max(this.externalEvacuatedCount, this.state.evacuatedCitizensCount),
+      fictionalInjuredCitizens: this.state.fictionalInjuredCitizens,
+      activeMissilesInFlight: 0,
+      lastImpactFlashAtMs: this.lastImpactFlashAtMs,
+      aliveSoldiersCount: 0,
+      totalSoldiersCount: this.state.soldiers.length,
+      deployedSoldiersCount: 0,
+      accompaniedSoldiersCount: 0,
+      eligibleCompanionSoldiersCount: 0,
+      companionOrder: this.state.companionOrder ?? 'escort',
+      defendAnchor: this.state.defendAnchor ?? null,
+      assignedShadowsCount: this.state.shadowAssignments.length,
+      totalForcePower: 0,
+      militaryBudgetCoins: this.state.militaryBudgetCoins,
+      totalSpentCoins: this.state.totalSpentCoins,
+      totalSalariesPaid: this.state.totalSalariesPaid,
+      totalMaintenancePaid: this.state.totalMaintenancePaid,
+      totalPurchasesCount: this.state.totalPurchasesCount,
+      totalMissilesFired: this.state.totalMissilesFired,
+      totalEnemiesNeutralized: this.state.totalEnemiesNeutralized,
+      totalSoldiersLost: this.state.totalSoldiersLost,
+      totalGearLostValue: this.state.totalGearLostValue,
+      militarySfxVolume: this.state.militarySfxVolume,
+      militarySfxMuted: this.state.militarySfxMuted,
+      cyclePayrollCost: 0,
+      depot: this.state.depot,
+      playerHoldings: this.state.playerHoldings,
+      armoryOrder: this.state.armoryOrder,
+      buildingMaterials: this.state.buildingMaterials,
+      consumption: this.state.consumption,
+      facilities: this.state.facilities,
+      soldiers: this.state.soldiers,
+      shadowAssignments: this.state.shadowAssignments,
+      buildings: this.state.buildings,
+      targets: this.state.targets,
+      incomingThreats: this.state.incomingThreats,
+      missionResults: this.state.missionResults,
+      selectedTargetId: this.state.selectedTargetId,
+      selectedCityZoneId: this.state.selectedCityZoneId,
+      selectedMissileId: this.state.selectedMissileId,
+      manualStrikeTarget: this.state.manualStrikeTarget,
+      logs: this.state.logs,
+    };
+  }
+
+  public getHudSnapshot(
+    playerPos: THREE.Vector3,
+    includeDetails = false,
+  ): MilitaryBaseHudSnapshot {
     const aliveSoldiers = this.getAliveSoldiers();
     const deployedSoldiers = aliveSoldiers.filter((s) => Boolean(s.activeMission));
     const accompaniedSoldiers = aliveSoldiers.filter(
@@ -3160,6 +3264,44 @@ export class MilitaryBaseSystem {
     const eligibleCompanionSoldiers = aliveSoldiers.filter((s) =>
       isSoldierEligibleForCompanion(s),
     );
+    const rebuildDetails = includeDetails || !this.cachedHudSoldiers;
+    if (rebuildDetails) {
+      this.cachedHudDepot = {
+        weapons: { ...this.state.depot.weapons },
+        gear: { ...this.state.depot.gear },
+        missiles: { ...this.state.depot.missiles },
+        defenses: { ...this.state.depot.defenses },
+      };
+      this.cachedHudHoldings = {
+        weapons: { ...this.state.playerHoldings.weapons },
+        gear: { ...this.state.playerHoldings.gear },
+        missiles: { ...this.state.playerHoldings.missiles },
+        defenses: { ...this.state.playerHoldings.defenses },
+      };
+      this.cachedHudArmoryOrder = {
+        weaponsOrder: [...this.state.armoryOrder.weaponsOrder],
+        gearOrder: [...this.state.armoryOrder.gearOrder],
+        missilesOrder: [...this.state.armoryOrder.missilesOrder],
+        defensesOrder: [...this.state.armoryOrder.defensesOrder],
+        pinnedDrawerId: this.state.armoryOrder.pinnedDrawerId,
+      };
+      this.cachedHudFacilities = this.state.facilities.map((f) => ({ ...f }));
+      this.cachedHudSoldiers = this.state.soldiers.map((s) => ({ ...s }));
+      this.cachedHudShadowAssignments = this.state.shadowAssignments.map((sa) => ({ ...sa }));
+      this.cachedHudTargets = this.state.targets.map((t) => ({ ...t }));
+      this.cachedHudThreats = this.state.incomingThreats.map((th) => ({ ...th }));
+      this.cachedHudMissionResults = [...this.state.missionResults].reverse();
+      this.cachedHudLogs = [...this.state.logs].reverse();
+    }
+    if (
+      includeDetails ||
+      !this.cachedHudBuildings ||
+      this.cachedHudDetailsBuildingsVer !== this.buildingsVersion
+    ) {
+      this.cachedHudDetailsBuildingsVer = this.buildingsVersion;
+      this.cachedHudBuildings = this.state.buildings.map((b) => ({ ...b }));
+    }
+
     return {
       insideBase: this.isPointInsideBase(playerPos.x, playerPos.z),
       insideCommandRoom: this.isPointInsideCommandRoom(playerPos.x, playerPos.z),
@@ -3196,39 +3338,23 @@ export class MilitaryBaseSystem {
       militarySfxVolume: this.state.militarySfxVolume,
       militarySfxMuted: this.state.militarySfxMuted,
       cyclePayrollCost: this.computeCyclePayrollCost(),
-      depot: {
-        weapons: { ...this.state.depot.weapons },
-        gear: { ...this.state.depot.gear },
-        missiles: { ...this.state.depot.missiles },
-        defenses: { ...this.state.depot.defenses },
-      },
-      playerHoldings: {
-        weapons: { ...this.state.playerHoldings.weapons },
-        gear: { ...this.state.playerHoldings.gear },
-        missiles: { ...this.state.playerHoldings.missiles },
-        defenses: { ...this.state.playerHoldings.defenses },
-      },
-      armoryOrder: {
-        weaponsOrder: [...this.state.armoryOrder.weaponsOrder],
-        gearOrder: [...this.state.armoryOrder.gearOrder],
-        missilesOrder: [...this.state.armoryOrder.missilesOrder],
-        defensesOrder: [...this.state.armoryOrder.defensesOrder],
-        pinnedDrawerId: this.state.armoryOrder.pinnedDrawerId,
-      },
+      depot: this.cachedHudDepot!,
+      playerHoldings: this.cachedHudHoldings!,
+      armoryOrder: this.cachedHudArmoryOrder!,
       buildingMaterials: { ...this.state.buildingMaterials },
       consumption: { ...this.state.consumption },
-      facilities: this.state.facilities.map((f) => ({ ...f })),
-      soldiers: this.state.soldiers.map((s) => ({ ...s })),
-      shadowAssignments: this.state.shadowAssignments.map((sa) => ({ ...sa })),
-      buildings: this.state.buildings.map((b) => ({ ...b })),
-      targets: this.state.targets.map((t) => ({ ...t })),
-      incomingThreats: this.state.incomingThreats.map((th) => ({ ...th })),
-      missionResults: [...this.state.missionResults].reverse(),
+      facilities: this.cachedHudFacilities!,
+      soldiers: this.cachedHudSoldiers!,
+      shadowAssignments: this.cachedHudShadowAssignments!,
+      buildings: this.cachedHudBuildings!,
+      targets: this.cachedHudTargets!,
+      incomingThreats: this.cachedHudThreats!,
+      missionResults: this.cachedHudMissionResults!,
       selectedTargetId: this.state.selectedTargetId,
       selectedCityZoneId: this.state.selectedCityZoneId,
       selectedMissileId: this.state.selectedMissileId,
       manualStrikeTarget: { ...this.state.manualStrikeTarget },
-      logs: [...this.state.logs].reverse(),
+      logs: this.cachedHudLogs!,
     };
   }
 

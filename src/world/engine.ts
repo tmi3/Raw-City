@@ -185,6 +185,7 @@ import {
 import { createMaterialLibrary, MaterialLibrary } from './materials';
 import { AvoidCircle, EnemyActor, NpcManager, NpcPlayerContext } from './npcs';
 import { CollisionWorld } from './physics';
+import { SmartPointLightManager } from './pointLightManager';
 import {
   RAGNA_ARENA_BOUNDS,
   RAGNA_ARENA_CENTER,
@@ -520,8 +521,19 @@ export class RawCityEngine {
   private readonly rawCityLife = new RawCityLifeSystem();
   private cityManagementDashboardOpen = false;
   private militaryBaseDashboardOpen = false;
+  private cityConquestPanelOpen = false;
+  private cityMapOpen = false;
+  private soldierControlOpen = false;
   private rawCityDashboardHudAccum = 0;
   private rawCityLastEmergencyState = false;
+  private pendingRawCityDirectiveSync = false;
+  private lastZoneVisKey = '';
+  private zoneVisCheckAccum = 0;
+  private lastZoneCheckX = 0;
+  private lastZoneCheckZ = 0;
+  private lastSyncedBuildingsVer = -1;
+  private lastInsideBldg: ReturnType<CityBuildingsSystem['getInsideBuilding']> = null;
+  private pointLightManager!: SmartPointLightManager;
   private devCoinsClaimed = false;
   private voidSwordShopNotified = false;
   private voidSwordBannerTimer = 0;
@@ -588,6 +600,7 @@ export class RawCityEngine {
   private sprintStreakTimer = 0;
   private isGrounded = true;
   private currentSurface: SurfaceMaterial = 'stone';
+  private lastGroundHeight = 0.12;
   private movementState: MovementState = 'idle';
   private stamina = 1.0;
 
@@ -785,6 +798,16 @@ export class RawCityEngine {
   private cachedDiscoveredIds: string[] = [];
   private hudMissionsDirty = true;
   private cachedCompletedMissionIds: string[] = [];
+  private cachedEquippedHud: EquippedGear = {
+    hoodieId: null,
+    shirtId: null,
+    pantsId: null,
+    shoesId: null,
+    swordId: null,
+    crownId: null,
+  };
+  private cachedOwnedHousesHud: HouseId[] = [];
+  private cachedGateGuardIdsHud: [string | null, string | null] = [null, null];
   private currentFps = 60;
   private appliedPixelRatio = 1;
   private appliedCssW = 0;
@@ -1730,6 +1753,8 @@ export class RawCityEngine {
       },
       onGateSpawned: (_difficulty, titleAr, locationNameAr) => {
         this.audio.playWarHorn();
+        this.syncZoneVisibility(true);
+        this.pointLightManager?.refreshRegistry();
         this.callbacks.onToast(
           `ظهرت ${titleAr} في ${locationNameAr}! اقترب للدخول (تبقى مفتوحة 5 دقائق).`,
         );
@@ -1739,6 +1764,7 @@ export class RawCityEngine {
         if (this.inRandomGateWorld) {
           this.exitRandomGateWorld(false, 'expired');
         } else {
+          this.syncZoneVisibility(true);
           this.callbacks.onToast(
             `أُغلقت بوابة الصدع (${difficulty}) في ${locationNameAr} وانتهى الوقت.`,
           );
@@ -1808,7 +1834,9 @@ export class RawCityEngine {
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
-    this.syncZoneVisibility();
+    this.pointLightManager = new SmartPointLightManager(this.scene);
+    this.pointLightManager.refreshRegistry();
+    this.syncZoneVisibility(true);
 
     this.bindEvents();
     this.startLoop();
@@ -1838,7 +1866,7 @@ export class RawCityEngine {
     this.brazierGroup.add(embers);
   }
 
-  private syncZoneVisibility(): void {
+  private syncZoneVisibility(force = false): void {
     const onSurface =
       !this.inBossArena &&
       !this.inSecondBossWorld &&
@@ -1847,6 +1875,26 @@ export class RawCityEngine {
       !this.inRagnaArena &&
       !this.inMuzanTunnel &&
       !this.inKPlusGateArena;
+    const ccDetailVisible = !onSurface
+      ? false
+      : this.inCityConquest ||
+        this.camera.position.z >= 46 ||
+        this.playerPos.z >= 46 ||
+        Math.hypot(this.camera.position.x, this.camera.position.z - 196) <= 156;
+    const mbVisible =
+      onSurface &&
+      (this.militaryBase.isPointInsideBase(this.playerPos.x, this.playerPos.z) ||
+        Math.min(
+          Math.hypot(this.playerPos.x - 42, this.playerPos.z - 93),
+          Math.hypot(this.camera.position.x - 42, this.camera.position.z - 93),
+        ) <= 84);
+    const hasRandomGate = this.randomGates?.isGateActive?.() ?? false;
+    const visKey = `${onSurface ? 1 : 0}|${this.inCityConquest ? 1 : 0}|${ccDetailVisible ? 1 : 0}|${mbVisible ? 1 : 0}|${this.inBossArena ? 1 : 0}|${this.inSecondBossWorld ? 1 : 0}|${this.darknessKing?.status ?? ''}|${this.inRandomGateWorld ? 1 : 0}|${hasRandomGate ? 1 : 0}|${this.inAstralDimension ? 1 : 0}|${this.inRagnaArena ? 1 : 0}|${this.inMuzanTunnel ? 1 : 0}|${this.inKPlusGateArena ? 1 : 0}`;
+    if (!force && visKey === this.lastZoneVisKey) {
+      return;
+    }
+    this.lastZoneVisKey = visKey;
+
     if (this.city?.root) this.city.root.visible = onSurface;
     if (this.buildings?.root) this.buildings.root.visible = onSurface;
     if (this.playerHouses?.root) this.playerHouses.root.visible = onSurface;
@@ -1882,9 +1930,9 @@ export class RawCityEngine {
     this.muzanTunnelArena?.setZoneVisibility(this.inMuzanTunnel, onSurface);
     this.muzanGuard?.setVisible(this.inMuzanTunnel);
     this.kPlusGateArena?.setZoneVisibility(this.inKPlusGateArena);
-    this.randomGates?.setZoneVisibility(onSurface, this.inRandomGateWorld);
-    this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface);
-    if (this.militaryBase?.root) this.militaryBase.root.visible = onSurface;
+    this.randomGates?.setZoneVisibility(onSurface && !this.inCityConquest, this.inRandomGateWorld);
+    this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface, ccDetailVisible);
+    if (this.militaryBase?.root) this.militaryBase.root.visible = mbVisible;
     if (this.militaryBase?.companionRoot) this.militaryBase.companionRoot.visible = true;
     if (this.tojiInvasion?.root) this.tojiInvasion.root.visible = onSurface && !this.inCityConquest;
   }
@@ -2650,7 +2698,9 @@ export class RawCityEngine {
       }),
       this.physics,
     );
-    this.syncZoneVisibility();
+    this.lastSyncedBuildingsVer = -1;
+    this.syncZoneVisibility(true);
+    this.pointLightManager?.refreshRegistry();
     this.syncDerivedAchievements();
     this.currentBossRunIsFirstClear = false;
     this.varkonShadowRemnantSpawnedForRun = false;
@@ -5746,13 +5796,35 @@ export class RawCityEngine {
   }
 
   public setCityManagementDashboardOpen(open: boolean): void {
+    const changed = this.cityManagementDashboardOpen !== open;
     this.cityManagementDashboardOpen = open;
     this.rawCityDashboardHudAccum = 0;
+    if (open && changed) this.emitHud();
   }
 
   public setMilitaryBaseDashboardOpen(open: boolean): void {
+    const changed = this.militaryBaseDashboardOpen !== open;
     this.militaryBaseDashboardOpen = open;
     this.rawCityDashboardHudAccum = 0;
+    if (open && changed) this.emitHud();
+  }
+
+  public setCityConquestPanelOpen(open: boolean): void {
+    const changed = this.cityConquestPanelOpen !== open;
+    this.cityConquestPanelOpen = open;
+    if (open && changed) this.emitHud();
+  }
+
+  public setCityMapOpen(open: boolean): void {
+    const changed = this.cityMapOpen !== open;
+    this.cityMapOpen = open;
+    if (open && changed) this.emitHud();
+  }
+
+  public setSoldierControlOpen(open: boolean): void {
+    const changed = this.soldierControlOpen !== open;
+    this.soldierControlOpen = open;
+    if (open && changed) this.emitHud();
   }
 
   private collectMilitaryHostiles(): MilitaryHostileTarget[] {
@@ -6362,9 +6434,9 @@ export class RawCityEngine {
       if (res.cost > 0 && !this.hasInfiniteCoins()) {
         this.coins = Math.max(0, this.coins - res.cost);
       }
-      this.cityConquest.syncDestructionVisuals(
-        this.militaryBase.getHudSnapshot(this.playerPos).buildings,
-      );
+      const bVer = this.militaryBase.getBuildingsVersion();
+      this.lastSyncedBuildingsVer = bVer;
+      this.cityConquest.syncDestructionVisuals(this.militaryBase.getBuildingsRef());
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
     } else {
@@ -6705,19 +6777,40 @@ export class RawCityEngine {
       }
     }
 
+    const onRawCitySurface =
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inAstralDimension &&
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
+      !this.inRandomGateWorld &&
+      !this.inCityConquest;
+    const skipDirectives = !onRawCitySurface;
+    if (skipDirectives) {
+      this.pendingRawCityDirectiveSync = true;
+    }
+
     const directives = this.rawCityLife.update(delta, Date.now(), {
       isEmergency: emergency.isEmergency,
       emergencyReasonAr: emergency.reasonAr,
       paused: false,
-      citizenPositions: this.npcs.getCitizenPositionsMap(),
+      citizenPositions: onRawCitySurface ? this.npcs.getCitizenPositionsMap() : undefined,
+      skipDirectives,
     });
-    this.npcs.syncPopulationDirectives(directives, this.physics);
-    const shopEvents = this.rawCityLife.consumeShopInteractions();
-    for (let i = 0; i < shopEvents.length; i++) {
-      this.npcs.triggerShopInteraction(shopEvents[i]);
+    if (directives.length > 0 || (onRawCitySurface && this.pendingRawCityDirectiveSync)) {
+      this.pendingRawCityDirectiveSync = false;
+      if (directives.length > 0) {
+        this.npcs.syncPopulationDirectives(directives, this.physics);
+      }
     }
-    const citySnap = this.rawCityLife.getHudSnapshot();
-    this.militaryBase.setExternalEvacuatedCount(citySnap.fleeingOrShelteredCount);
+    const shopEvents = this.rawCityLife.consumeShopInteractions();
+    if (onRawCitySurface && shopEvents.length > 0) {
+      for (let i = 0; i < shopEvents.length; i++) {
+        this.npcs.triggerShopInteraction(shopEvents[i]);
+      }
+    }
+    this.militaryBase.setExternalEvacuatedCount(this.rawCityLife.getFleeingOrShelteredCount());
   }
 
   public extractNearestShadow(): boolean {
@@ -11932,6 +12025,9 @@ export class RawCityEngine {
         }
       }
 
+      const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
+      this.pointLightManager.applyBeforeRender(this.camera.position, maxLights);
+
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -11983,7 +12079,7 @@ export class RawCityEngine {
 
     if (onRawCitySurface && this.mode !== 'paused') {
       for (let i = 0; i < this.city.animated.length; i++) {
-        this.city.animated[i].update(elapsed, delta);
+        this.city.animated[i].update(elapsed, delta, this.playerPos.x, this.playerPos.z);
       }
     }
     const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
@@ -12127,11 +12223,15 @@ export class RawCityEngine {
               !this.inKPlusGateArena &&
               !this.inRandomGateWorld &&
               !this.inCityConquest,
+            this.playerRotY,
+            true,
           );
           this.cityConquest.update(delta, elapsed, this.cityConquestCallbacks);
-          this.cityConquest.syncDestructionVisuals(
-            this.militaryBase.getHudSnapshot(this.playerPos).buildings,
-          );
+          const bVer = this.militaryBase.getBuildingsVersion();
+          if (bVer !== this.lastSyncedBuildingsVer) {
+            this.lastSyncedBuildingsVer = bVer;
+            this.cityConquest.syncDestructionVisuals(this.militaryBase.getBuildingsRef());
+          }
         }
         this.rawCityDashboardHudAccum += delta;
         if (
@@ -12837,6 +12937,7 @@ export class RawCityEngine {
 
       const ground = this.physics.getGroundAt(this.playerPos.x, this.playerPos.z, this.playerPos.y);
       this.currentSurface = ground.surface;
+      this.lastGroundHeight = ground.height;
 
       if (this.playerPos.y <= ground.height) {
         if (!this.isGrounded && this.playerVel.y < -3.0) {
@@ -12960,7 +13061,7 @@ export class RawCityEngine {
       ? this.rescuePhase === 'healing'
         ? this.playerPos.y
         : this.playerPos.y - 2.0
-      : this.physics.getGroundAt(this.playerPos.x, this.playerPos.z, this.playerPos.y).height;
+      : this.lastGroundHeight;
 
     const animRes = this.character.updateAnimation(
       delta,
@@ -13350,6 +13451,7 @@ export class RawCityEngine {
           this.currentLightDistanceScale,
         );
         insideBldg = this.buildings.getInsideBuilding(this.playerPos);
+        this.lastInsideBldg = insideBldg;
         _npcPlayerCtx.pos.copy(this.playerPos);
         _npcPlayerCtx.vel.copy(this.playerVel);
         _npcPlayerCtx.speed = horizSpeed;
@@ -13381,6 +13483,8 @@ export class RawCityEngine {
           },
         );
 
+        const prePushX = this.playerPos.x;
+        const prePushZ = this.playerPos.z;
         this.npcs.resolvePlayerTouchCollisions(
           this.playerPos,
           this.playerVel,
@@ -13498,11 +13602,14 @@ export class RawCityEngine {
           this.astralLastSavedHp = Math.round(this.astralTitan.hp);
           this.callbacks.onProgressChanged(false);
         }
+        if (this.playerPos.x !== prePushX || this.playerPos.z !== prePushZ) {
+          this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+        }
       } else {
         insideBldg = null;
+        this.lastInsideBldg = null;
       }
 
-      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.character.root.position.copy(this.playerPos);
 
       const nowInCc = this.cityConquest.isPointInsideCity(this.playerPos);
@@ -13575,17 +13682,20 @@ export class RawCityEngine {
       this.war.step(delta, this.getWarCallbacks());
     }
 
-    this.randomGates.setZoneVisibility(
-      !this.inBossArena &&
-        !this.inSecondBossWorld &&
-        !this.inAstralDimension &&
-        !this.inRagnaArena &&
-        !this.inMuzanTunnel &&
-        !this.inKPlusGateArena &&
-        !this.inRandomGateWorld &&
-        !this.inCityConquest,
-      this.inRandomGateWorld,
-    );
+    this.zoneVisCheckAccum += delta;
+    if (
+      onSurface &&
+      (this.zoneVisCheckAccum >= 0.16 ||
+        (this.playerPos.x - this.lastZoneCheckX) * (this.playerPos.x - this.lastZoneCheckX) +
+          (this.playerPos.z - this.lastZoneCheckZ) * (this.playerPos.z - this.lastZoneCheckZ) >=
+          25)
+    ) {
+      this.zoneVisCheckAccum = 0;
+      this.lastZoneCheckX = this.playerPos.x;
+      this.lastZoneCheckZ = this.playerPos.z;
+      this.syncZoneVisibility();
+    }
+
     if (this.mode === 'playing') {
       if (!this.inCityConquest) {
         this.randomGates.step(delta, Date.now(), this.getRandomGateCallbacks());
@@ -13648,14 +13758,19 @@ export class RawCityEngine {
       !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest;
+    const monitorOrCommandOpen =
+      this.militaryBaseDashboardOpen ||
+      (this.militaryMonitorCanvas !== null && this.militaryMonitorCanvas.isConnected);
+    const needsMilitaryHostiles = inSurfaceCity || this.militaryBase.hasActiveCompanions();
     this.militaryBase.update(
       delta,
       elapsed,
       this.playerPos,
       this.shadows.getOwnedShadows(),
-      this.collectMilitaryHostiles(),
+      needsMilitaryHostiles ? this.collectMilitaryHostiles() : [],
       inSurfaceCity,
       this.playerRotY,
+      monitorOrCommandOpen,
     );
 
     if (
@@ -13766,9 +13881,11 @@ export class RawCityEngine {
       }
     }
 
-    this.cityConquest.syncDestructionVisuals(
-      this.militaryBase.getHudSnapshot(this.playerPos).buildings,
-    );
+    const bVer = this.militaryBase.getBuildingsVersion();
+    if (bVer !== this.lastSyncedBuildingsVer) {
+      this.lastSyncedBuildingsVer = bVer;
+      this.cityConquest.syncDestructionVisuals(this.militaryBase.getBuildingsRef());
+    }
     if (this.militaryBase.consumeHudDirty()) {
       this.emitHud();
     }
@@ -14642,11 +14759,14 @@ export class RawCityEngine {
     }
 
     this.hudTimer += delta;
-    const hudInterval =
+    const isCinematics =
       this.rescuePhase !== 'idle' ||
       this.shadows.isFoundingExtractionActive() ||
-      this.astralTitan.isPortalTransitionActive()
-        ? 0.032
+      this.astralTitan.isPortalTransitionActive();
+    const hudInterval = isCinematics
+      ? 0.032
+      : this.perfController.getProfile().lowPowerLights
+        ? 0.135
         : 0.1;
     if (this.hudTimer >= hudInterval) {
       this.hudTimer = 0;
@@ -14737,7 +14857,7 @@ export class RawCityEngine {
     const headingDeg = Math.round(THREE.MathUtils.radToDeg(headingRad));
     const equippedSword = this.getEquippedSword();
     const activeAbility: SwordAbilitySpec | null = equippedSword?.specialAbility ?? null;
-    const insideBuilding = inAnyArena ? null : this.buildings.getInsideBuilding(this.playerPos);
+    const insideBuilding = inAnyArena ? null : this.lastInsideBldg;
     const activePrompt = this.getActivePrompt();
 
     const w = this.container.clientWidth || window.innerWidth;
@@ -15253,6 +15373,38 @@ export class RawCityEngine {
       this.cachedCompletedMissionIds = Array.from(this.completedMissionIds);
       this.hudMissionsDirty = false;
     }
+    if (
+      this.cachedEquippedHud.hoodieId !== this.equipped.hoodieId ||
+      this.cachedEquippedHud.shirtId !== this.equipped.shirtId ||
+      this.cachedEquippedHud.pantsId !== this.equipped.pantsId ||
+      this.cachedEquippedHud.shoesId !== this.equipped.shoesId ||
+      this.cachedEquippedHud.swordId !== this.equipped.swordId ||
+      this.cachedEquippedHud.crownId !== this.equipped.crownId
+    ) {
+      this.cachedEquippedHud = { ...this.equipped };
+    }
+    if (
+      this.cachedOwnedHousesHud.length !== this.ownedHouses.size ||
+      this.cachedOwnedHousesHud.some((h) => !this.ownedHouses.has(h))
+    ) {
+      this.cachedOwnedHousesHud = Array.from(this.ownedHouses);
+    }
+    if (
+      this.cachedGateGuardIdsHud[0] !== this.masterGateGuardShadowIds[0] ||
+      this.cachedGateGuardIdsHud[1] !== this.masterGateGuardShadowIds[1]
+    ) {
+      this.cachedGateGuardIdsHud = [
+        this.masterGateGuardShadowIds[0],
+        this.masterGateGuardShadowIds[1],
+      ];
+    }
+
+    const includeRawCityDetails =
+      this.cityManagementDashboardOpen || this.militaryBaseDashboardOpen;
+    const includeMilitaryDetails =
+      this.militaryBaseDashboardOpen || this.soldierControlOpen;
+    const includeCityConquestDetails =
+      this.cityConquestPanelOpen || this.cityMapOpen;
 
     this.callbacks.onHudUpdate({
       districtName: district.arabicName,
@@ -15319,7 +15471,7 @@ export class RawCityEngine {
       speechBubbles,
       npcHealthBars,
       inventory: this.cachedInventoryHud,
-      equipped: { ...this.equipped },
+      equipped: this.cachedEquippedHud,
       isAttacking: this.character.getIsAttacking(),
       isDodging: this.character.getIsDodging(),
       comboStep: this.character.getComboStep(),
@@ -15367,6 +15519,7 @@ export class RawCityEngine {
       cityConquest: this.cityConquest.getHudSnapshot(
         this.playerPos,
         this.shadows.getOwnedShadows(),
+        includeCityConquestDetails,
       ),
       randomGate: inAnyArena
         ? null
@@ -15381,14 +15534,14 @@ export class RawCityEngine {
       infiniteCoins: this.hasInfiniteCoins(),
       isOwnerAccount: this.isOwnerAccount,
       ownerGodMode: this.isOwnerAccount && this.ownerGodMode,
-      ownedHouses: Array.from(this.ownedHouses),
+      ownedHouses: this.cachedOwnedHousesHud,
       activeHomeId: this.activeHomeId,
-      masterGateGuardShadowIds: [...this.masterGateGuardShadowIds],
+      masterGateGuardShadowIds: this.cachedGateGuardIdsHud,
       isSitting: this.isSittingOnSofa,
       sittingFloor: this.sittingFloor,
       activeTvCameraId: this.activeTvCameraId,
-      rawCityLife: this.rawCityLife.getHudSnapshot(),
-      militaryBase: this.militaryBase.getHudSnapshot(this.playerPos),
+      rawCityLife: this.rawCityLife.getHudSnapshot(includeRawCityDetails),
+      militaryBase: this.militaryBase.getHudSnapshot(this.playerPos, includeMilitaryDetails),
       tojiInvasion: this.tojiInvasion.getHudSnapshot(this.playerPos, this.camera, w, h),
     });
   }
@@ -15434,6 +15587,10 @@ export class RawCityEngine {
     const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
     const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
     try {
+      this.cityConquest?.setZoneVisibility(this.inCityConquest, true, true);
+      if (this.militaryBase?.root) this.militaryBase.root.visible = true;
+      const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
+      this.pointLightManager.applyBeforeRender(this.watcherCamera.position, maxLights, true);
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = false;
       this.renderer.setScissorTest(true);
@@ -15452,6 +15609,7 @@ export class RawCityEngine {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, fullW, fullH);
       this.defense.setWatcherVisible(true);
+      this.syncZoneVisibility(true);
     }
   }
 
@@ -15496,6 +15654,10 @@ export class RawCityEngine {
     const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
     const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
     try {
+      this.cityConquest?.setZoneVisibility(this.inCityConquest, true, true);
+      if (this.militaryBase?.root) this.militaryBase.root.visible = true;
+      const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
+      this.pointLightManager.applyBeforeRender(this.militaryMonitorCamera.position, maxLights, true);
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = false;
       this.renderer.setScissorTest(true);
@@ -15530,6 +15692,7 @@ export class RawCityEngine {
       this.renderer.shadowMap.needsUpdate = prevShadowNeeds;
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, fullW, fullH);
+      this.syncZoneVisibility(true);
     }
   }
 

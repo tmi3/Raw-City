@@ -6,7 +6,7 @@ import { batchStaticGroupMeshes } from './staticBatcher';
 import { createSignTexture } from './textures';
 
 export interface AnimatedCityElement {
-  update: (elapsed: number, delta: number) => void;
+  update: (elapsed: number, delta: number, playerX?: number, playerZ?: number) => void;
 }
 
 export interface BuiltCity {
@@ -370,7 +370,11 @@ export function buildSyrianCity(
     fGroup.add(jetMesh);
 
     animated.push({
-      update: (elapsed) => {
+      update: (elapsed, _delta, playerX, playerZ) => {
+        if (playerX !== undefined && playerZ !== undefined) {
+          const dz = playerZ - 8;
+          if (playerX * playerX + dz * dz > 75 * 75) return;
+        }
         jetMesh.scale.y = 0.88 + Math.sin(elapsed * 5.2) * 0.14;
         jetMesh.rotation.y = elapsed * 0.8;
       },
@@ -1080,7 +1084,12 @@ export function buildSyrianCity(
       wheelPivot.userData.noStaticBatch = true;
 
       animated.push({
-        update: (_elapsed, delta) => {
+        update: (_elapsed, delta, playerX, playerZ) => {
+          if (playerX !== undefined && playerZ !== undefined) {
+            const dx = playerX - nx;
+            const dz = playerZ - nz;
+            if (dx * dx + dz * dz > 90 * 90) return;
+          }
           wheelPivot.rotation.z += speed * delta;
         },
       });

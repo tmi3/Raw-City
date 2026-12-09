@@ -221,6 +221,7 @@ export class CityConquestBuilder {
   private palaceGlowMatPre!: THREE.MeshStandardMaterial;
   private palaceGlowMatConquered!: THREE.MeshStandardMaterial;
   private throneAuraMat!: THREE.MeshStandardMaterial;
+  private goldTrimMat!: THREE.MeshStandardMaterial;
 
   constructor(private readonly sharedMats: MaterialLibrary, physics: CollisionWorld) {
     this.root.name = 'CityConquestWorld';
@@ -368,6 +369,9 @@ export class CityConquestBuilder {
         roughness: 0.3,
       }),
     );
+    this.goldTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.78, roughness: 0.25 }),
+    );
   }
 
   private buildConnectingHighway(physics: CollisionWorld): void {
@@ -380,9 +384,7 @@ export class CityConquestBuilder {
     const runnerMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x7c1d24, roughness: 0.86 }),
     );
-    const goldMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.78, roughness: 0.25 }),
-    );
+    const goldMat = this.goldTrimMat;
 
     // Wide cobbled shoulder bed from RAW CITY South Gate (z=69) to CITY CONQUEST Main Gate (z=124)
     const shoulder = new THREE.Mesh(
@@ -511,9 +513,7 @@ export class CityConquestBuilder {
     const carpetRoadMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x7c1d24, roughness: 0.86 }),
     );
-    const goldMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.75, roughness: 0.28 }),
-    );
+    const goldMat = this.goldTrimMat;
 
     const ground = new THREE.Mesh(
       this.trackGeo(new THREE.PlaneGeometry(CITY_CONQUEST_HALF * 2.15, CITY_CONQUEST_HALF * 2.15)),
@@ -570,9 +570,7 @@ export class CityConquestBuilder {
     const trimMat = this.sharedMats.limestoneTrim;
     const woodMat = this.sharedMats.woodDark;
     const ironMat = this.sharedMats.wroughtIron;
-    const goldMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.78, roughness: 0.25 }),
-    );
+    const goldMat = this.goldTrimMat;
     const roofMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 }),
     );
@@ -639,16 +637,13 @@ export class CityConquestBuilder {
       this.addBox(wx, 9.5, 10, 4.5, 0.45, 14.6, goldMat);
     }
 
-    // Battlement crenelations & arrow-slit ribs along front, rear, and side walls
+    // Battlement crenelations & arrow-slit ribs along front, rear, and side walls (InstancedMesh)
     const merlonGeo = this.trackGeo(new THREE.BoxGeometry(1.5, 0.9, 0.58));
+    const merlonTransforms: Array<{ x: number; y: number; z: number; rotY: number }> = [];
     for (let mx = -68; mx <= 68; mx += 4.5) {
       if (Math.abs(mx) < 13) continue;
-      for (const [mz, rot] of [[73.7, 0], [-73.7, 0]] as const) {
-        const merlon = new THREE.Mesh(merlonGeo, trimMat);
-        merlon.position.set(mx, wallH + 0.55, mz);
-        merlon.rotation.y = rot;
-        this.root.add(merlon);
-      }
+      merlonTransforms.push({ x: mx, y: wallH + 0.55, z: 73.7, rotY: 0 });
+      merlonTransforms.push({ x: mx, y: wallH + 0.55, z: -73.7, rotY: 0 });
       if (Math.abs(mx) % 9 < 4.5) {
         this.addBox(mx, 4.2, 74.05, 0.36, 2.4, 0.25, ironMat);
       }
@@ -656,11 +651,24 @@ export class CityConquestBuilder {
     for (let mz = -66; mz <= 66; mz += 4.8) {
       if (Math.abs(mz - 10) < 7) continue;
       for (const wx of [-75.7, 75.7]) {
-        const merlon = new THREE.Mesh(merlonGeo, trimMat);
-        merlon.position.set(wx, wallH + 0.55, mz);
-        merlon.rotation.y = Math.PI / 2;
-        this.root.add(merlon);
+        merlonTransforms.push({ x: wx, y: wallH + 0.55, z: mz, rotY: Math.PI / 2 });
       }
+    }
+    if (merlonTransforms.length > 0) {
+      const merlonInst = new THREE.InstancedMesh(merlonGeo, trimMat, merlonTransforms.length);
+      merlonInst.receiveShadow = true;
+      const mDummy = new THREE.Object3D();
+      for (let i = 0; i < merlonTransforms.length; i++) {
+        const mt = merlonTransforms[i];
+        mDummy.position.set(mt.x, mt.y, mt.z);
+        mDummy.rotation.set(0, mt.rotY, 0);
+        mDummy.scale.set(1, 1, 1);
+        mDummy.updateMatrix();
+        merlonInst.setMatrixAt(i, mDummy.matrix);
+      }
+      merlonInst.instanceMatrix.needsUpdate = true;
+      merlonInst.computeBoundingSphere();
+      this.root.add(merlonInst);
     }
 
     // 4 Corner Watchtowers + 2 Main Gate Bastions + 4 Mid-Wall Towers (flat open top decks for guards!)
@@ -748,9 +756,7 @@ export class CityConquestBuilder {
     const marbleMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xf4ede1, roughness: 0.48, metalness: 0.06 }),
     );
-    const goldMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.8, roughness: 0.25 }),
-    );
+    const goldMat = this.goldTrimMat;
     const waterMat = this.sharedMats.water;
 
     // Grand Octagonal Plaza Dais
@@ -867,9 +873,7 @@ export class CityConquestBuilder {
     const darkMarbleMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x3f362c, roughness: 0.55, metalness: 0.14 }),
     );
-    const goldMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.82, roughness: 0.24 }),
-    );
+    const goldMat = this.goldTrimMat;
     const carpetMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x881337, roughness: 0.85 }),
     );
@@ -1333,9 +1337,7 @@ export class CityConquestBuilder {
   }
 
   private buildInstancedProps(): void {
-    const goldMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.72, roughness: 0.3 }),
-    );
+    const goldMat = this.goldTrimMat;
     const lampGlowMat = this.sharedMats.lanternGlow;
 
     // Avenue Royal Lamp Posts via InstancedMesh
@@ -2002,8 +2004,8 @@ export class CityConquestBuilder {
     }
   }
 
-  public setZoneVisibility(_inCityConquest: boolean, onSurface: boolean): void {
-    this.root.visible = onSurface;
+  public setZoneVisibility(_inCityConquest: boolean, onSurface: boolean, detailVisible = true): void {
+    this.root.visible = _inCityConquest || (onSurface && detailVisible);
     this.connectingRoadGroup.visible = onSurface;
     this.surfacePortalGroup.visible = false;
   }

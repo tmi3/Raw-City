@@ -56,6 +56,7 @@ export interface RawCitySimulationContext {
   emergencyReasonAr: string | null;
   paused: boolean;
   citizenPositions?: ReadonlyMap<string, { x: number; z: number }>;
+  skipDirectives?: boolean;
 }
 
 const NEW_RESIDENT_MALE_NAMES = [
@@ -129,6 +130,23 @@ export class RawCityLifeSystem {
   private liveSalesSinceCycle = 0;
   private seqCounter = 0;
   private hudDirty = true;
+  private offSurfaceScheduleAccum = 0;
+  private surfaceScheduleAccum = 0;
+  private metricsDirty = true;
+  private cachedOccupiedHousesCount = 0;
+  private cachedActiveFamiliesCount = 0;
+  private readonly houseById = new Map<string, RawCityHouseState>();
+  private readonly familyById = new Map<string, RawCityLifeSaveState['families'][number]>();
+  private readonly shopById = new Map<string, RawCityLifeSaveState['shops'][number]>();
+  private readonly shopScheduleScratch = new Map<string, { isOpen: boolean; demandWeight: number; targetVisitorsCap: number }>();
+  private readonly visitorsByShopScratch = new Map<string, number>();
+  private readonly openShopsScratch: Array<RawCityLifeSaveState['shops'][number]> = [];
+  private readonly shopVisualStatesCache: Record<string, { isOpen: boolean; activeVisitorsCount: number }> = {};
+  private cachedHudHouses: RawCityLifeHudSnapshot['houses'] | null = null;
+  private cachedHudFamilies: RawCityLifeHudSnapshot['families'] | null = null;
+  private cachedHudCitizens: RawCityLifeHudSnapshot['citizens'] | null = null;
+  private cachedHudShops: RawCityLifeHudSnapshot['shops'] | null = null;
+  private cachedHudLedger: RawCityLifeHudSnapshot['ledger'] | null = null;
 
   // Automatic real-time Day/Night cycle (immutable by player):
   // - Daytime (06:00 -> 20:00 = 14 game hours): 15 real minutes (900 seconds)
@@ -143,7 +161,26 @@ export class RawCityLifeSystem {
       ? normalizeRawCityLifeState(initial)
       : createDefaultRawCityLifeState();
     this.seqCounter = this.state.ledgerSeq || 1;
+    this.rebuildEntityIndices();
     this.recomputeAggregateMetrics();
+  }
+
+  private rebuildEntityIndices(): void {
+    this.houseById.clear();
+    for (let i = 0; i < this.state.houses.length; i++) {
+      const h = this.state.houses[i];
+      this.houseById.set(h.id, h);
+    }
+    this.familyById.clear();
+    for (let i = 0; i < this.state.families.length; i++) {
+      const f = this.state.families[i];
+      this.familyById.set(f.id, f);
+    }
+    this.shopById.clear();
+    for (let i = 0; i < this.state.shops.length; i++) {
+      const s = this.state.shops[i];
+      this.shopById.set(s.id, s);
+    }
   }
 
   public loadState(raw?: Partial<RawCityLifeSaveState> | null): void {
@@ -157,6 +194,13 @@ export class RawCityLifeSystem {
     this.liveSalesSinceCycle = 0;
     this.fleeStartTimer.clear();
     this.recoveryDelay.clear();
+    this.cachedHudHouses = null;
+    this.cachedHudFamilies = null;
+    this.cachedHudCitizens = null;
+    this.cachedHudShops = null;
+    this.cachedHudLedger = null;
+    this.rebuildEntityIndices();
+    this.metricsDirty = true;
     this.recomputeAggregateMetrics();
     this.hudDirty = true;
   }
@@ -213,12 +257,17 @@ export class RawCityLifeSystem {
   }
 
   public getShopVisualStates(): Record<string, { isOpen: boolean; activeVisitorsCount: number }> {
-    const out: Record<string, { isOpen: boolean; activeVisitorsCount: number }> = {};
-    for (const s of this.state.shops) {
-      out[s.id] = {
-        isOpen: Boolean(s.isOpen ?? true),
-        activeVisitorsCount: s.activeVisitorsCount ?? 0,
-      };
+    const out = this.shopVisualStatesCache;
+    for (let i = 0; i < this.state.shops.length; i++) {
+      const s = this.state.shops[i];
+      let entry = out[s.id];
+      if (!entry) {
+        entry = { isOpen: Boolean(s.isOpen ?? true), activeVisitorsCount: s.activeVisitorsCount ?? 0 };
+        out[s.id] = entry;
+      } else {
+        entry.isOpen = Boolean(s.isOpen ?? true);
+        entry.activeVisitorsCount = s.activeVisitorsCount ?? 0;
+      }
     }
     return out;
   }
@@ -345,8 +394,9 @@ export class RawCityLifeSystem {
 
     const nextIdx = this.state.extraBuiltHouses + 1;
     const spec = makeExtraHouseSpec(nextIdx);
-    if (!this.state.houses.some((h) => h.id === spec.id)) {
+    if (!this.houseById.has(spec.id)) {
       this.state.houses.push(spec);
+      this.houseById.set(spec.id, spec);
     }
     this.state.extraBuiltHouses = this.state.houses.filter((h) => h.builtByPlayer).length;
     this.state.totalExpenses += cost;
@@ -358,6 +408,7 @@ export class RawCityLifeSystem {
       'تطوير الأحياء السكنية',
       nowMs,
     );
+    this.metricsDirty = true;
     this.recomputeAggregateMetrics();
     this.hudDirty = true;
     return { ok: true, cost, houseNameAr: spec.nameAr };
@@ -408,31 +459,58 @@ export class RawCityLifeSystem {
         this.scheduleRollAccumSec = 0;
       }
 
-      this.stepCitizensScheduleAndTargets(clampedDelta, shouldRollSchedule, ctx.citizenPositions, nowMs);
+      if (ctx.skipDirectives) {
+        this.offSurfaceScheduleAccum += clampedDelta;
+        this.surfaceScheduleAccum = 0;
+        if (this.offSurfaceScheduleAccum >= 0.5 || shouldRollSchedule || prevEmergency !== this.emergency) {
+          const stepDt = this.offSurfaceScheduleAccum;
+          this.offSurfaceScheduleAccum = 0;
+          this.stepCitizensScheduleAndTargets(stepDt, shouldRollSchedule, ctx.citizenPositions, nowMs);
+        }
+      } else {
+        this.surfaceScheduleAccum += clampedDelta + this.offSurfaceScheduleAccum;
+        const wasOffSurface = this.offSurfaceScheduleAccum > 0;
+        this.offSurfaceScheduleAccum = 0;
+        if (
+          this.surfaceScheduleAccum >= 0.2 ||
+          shouldRollSchedule ||
+          prevEmergency !== this.emergency ||
+          this.state.dailyPhase !== prevPhase ||
+          wasOffSurface
+        ) {
+          const stepDt = this.surfaceScheduleAccum;
+          this.surfaceScheduleAccum = 0;
+          this.stepCitizensScheduleAndTargets(stepDt, shouldRollSchedule, ctx.citizenPositions, nowMs);
+        }
+      }
 
       // Economic cycles run continuously (pause shop profits/wages growth only slightly slowed in emergencies)
       this.wageAccumSec += clampedDelta;
       if (this.wageAccumSec >= 14) {
         this.wageAccumSec -= 14;
         this.runWageCycle(nowMs);
+        this.metricsDirty = true;
       }
 
       this.shopAccumSec += clampedDelta;
       if (this.shopAccumSec >= 11) {
         this.shopAccumSec -= 11;
         this.runShoppingAndShopProfitCycle(nowMs);
+        this.metricsDirty = true;
       }
 
       this.taxAccumSec += clampedDelta;
       if (this.taxAccumSec >= 24) {
         this.taxAccumSec -= 24;
         this.runTaxCollectionCycle(nowMs);
+        this.metricsDirty = true;
       }
 
       this.serviceAccumSec += clampedDelta;
       if (this.serviceAccumSec >= 19) {
         this.serviceAccumSec -= 19;
         this.runResourceAndServiceCycle(nowMs);
+        this.metricsDirty = true;
       }
 
       if (nowMs >= this.state.nextGrowthCheckAtMs) {
@@ -442,17 +520,30 @@ export class RawCityLifeSystem {
         }
       }
 
-      this.recomputeAggregateMetrics();
+      if (this.metricsDirty) {
+        this.recomputeAggregateMetrics();
+      }
     } else {
       this.emergency = ctx.isEmergency;
       this.emergencyReasonAr = ctx.isEmergency ? ctx.emergencyReasonAr : null;
     }
 
-    return this.buildDirectives();
+    return ctx.skipDirectives ? [] : this.buildDirectives();
   }
 
-  public getHudSnapshot(): RawCityLifeHudSnapshot {
-    this.recomputeAggregateMetrics();
+  public getFleeingOrShelteredCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.state.citizens.length; i++) {
+      const s = this.state.citizens[i].status;
+      if (s === 'fleeing' || s === 'sheltered') count++;
+    }
+    return count;
+  }
+
+  public getHudSnapshot(includeDetails = false): RawCityLifeHudSnapshot {
+    if (this.metricsDirty || includeDetails) {
+      this.recomputeAggregateMetrics();
+    }
     let adultsCount = 0;
     let childrenCount = 0;
     let workingCount = 0;
@@ -461,7 +552,8 @@ export class RawCityLifeSystem {
     let sleepingCount = 0;
     let fleeingOrShelteredCount = 0;
 
-    for (const c of this.state.citizens) {
+    for (let i = 0; i < this.state.citizens.length; i++) {
+      const c = this.state.citizens[i];
       if (c.isChild) childrenCount++;
       else adultsCount++;
       if (c.status === 'working' || c.status === 'commuting') workingCount++;
@@ -471,7 +563,7 @@ export class RawCityLifeSystem {
       else if (c.status === 'fleeing' || c.status === 'sheltered') fleeingOrShelteredCount++;
     }
 
-    const occupiedHouses = this.state.houses.filter((h) => h.occupied).length;
+    const occupiedHouses = this.cachedOccupiedHousesCount;
     const totalHouses = this.state.houses.length;
 
     return {
@@ -485,7 +577,7 @@ export class RawCityLifeSystem {
       populationCount: this.state.citizens.length,
       adultsCount,
       childrenCount,
-      familiesCount: this.state.families.filter((f) => f.memberIds.length > 0).length,
+      familiesCount: this.cachedActiveFamiliesCount,
       workingCount,
       shoppingCount,
       playingCount,
@@ -516,18 +608,28 @@ export class RawCityLifeSystem {
       lastCycleIncome: Math.round(this.state.lastCycleIncome),
       nextBuildHouseCost: this.getNextBuildHouseCost(),
       canBuildExtraHouse: this.canBuildExtraHouse(),
-      houses: this.state.houses.map((h) => ({ ...h, residentIds: [...h.residentIds] })),
-      families: this.state.families
-        .filter((f) => f.memberIds.length > 0)
-        .map((f) => ({
-          ...f,
-          headIds: [...f.headIds],
-          memberIds: [...f.memberIds],
-          childIds: [...f.childIds],
-        })),
-      citizens: this.state.citizens.map((c) => ({ ...c, appearance: { ...c.appearance } })),
-      shops: this.state.shops.map((s) => ({ ...s })),
-      ledger: this.state.ledger.slice(0, 60),
+      houses: includeDetails || !this.cachedHudHouses
+        ? (this.cachedHudHouses = this.state.houses.map((h) => ({ ...h, residentIds: [...h.residentIds] })))
+        : this.cachedHudHouses,
+      families: includeDetails || !this.cachedHudFamilies
+        ? (this.cachedHudFamilies = this.state.families
+            .filter((f) => f.memberIds.length > 0)
+            .map((f) => ({
+              ...f,
+              headIds: [...f.headIds],
+              memberIds: [...f.memberIds],
+              childIds: [...f.childIds],
+            })))
+        : this.cachedHudFamilies,
+      citizens: includeDetails || !this.cachedHudCitizens
+        ? (this.cachedHudCitizens = this.state.citizens.map((c) => ({ ...c, appearance: { ...c.appearance } })))
+        : this.cachedHudCitizens,
+      shops: includeDetails || !this.cachedHudShops
+        ? (this.cachedHudShops = this.state.shops.map((s) => ({ ...s })))
+        : this.cachedHudShops,
+      ledger: includeDetails || !this.cachedHudLedger
+        ? (this.cachedHudLedger = this.state.ledger.slice(0, 60))
+        : this.cachedHudLedger,
     };
   }
 
@@ -537,14 +639,16 @@ export class RawCityLifeSystem {
     citizenPositions?: ReadonlyMap<string, { x: number; z: number }>,
     nowMs = Date.now(),
   ): void {
-    const houseById = new Map<string, RawCityHouseState>(this.state.houses.map((h) => [h.id, h]));
+    const houseById = this.houseById;
     const hour = this.state.cityClockHour;
     const isNightSleepTime = hour >= 20.0 || hour < 6.0;
     const isEveningReturnHome = hour >= 19.35 && hour < 20.0;
 
     // Update each shop's live Open/Closed status & reset activeVisitorsCount before counting
-    const shopScheduleMap = new Map<string, { isOpen: boolean; demandWeight: number; targetVisitorsCap: number }>();
-    for (const s of this.state.shops) {
+    const shopScheduleMap = this.shopScheduleScratch;
+    shopScheduleMap.clear();
+    for (let i = 0; i < this.state.shops.length; i++) {
+      const s = this.state.shops[i];
       const sched = getShopScheduleAndTraffic(s.id, hour, this.emergency);
       if (Boolean(s.isOpen) !== sched.isOpen) {
         s.isOpen = sched.isOpen;
@@ -555,7 +659,8 @@ export class RawCityLifeSystem {
     }
 
     // Count existing visitors inside/heading to each shop
-    const visitorsByShop = new Map<string, number>();
+    const visitorsByShop = this.visitorsByShopScratch;
+    visitorsByShop.clear();
     for (const trip of this.shopTrips.values()) {
       if (trip.stage !== 'exiting') {
         visitorsByShop.set(trip.shopId, (visitorsByShop.get(trip.shopId) ?? 0) + 1);
@@ -672,7 +777,7 @@ export class RawCityLifeSystem {
       // 4. Advance active customer shop visit (to_door -> browsing -> at_counter -> exiting)
       const activeTrip = this.shopTrips.get(c.id);
       if (activeTrip) {
-        const shop = this.state.shops.find((s) => s.id === activeTrip.shopId);
+        const shop = this.shopById.get(activeTrip.shopId);
         const routing = RAW_CITY_SHOP_ROUTING[activeTrip.shopId];
         const sched = shopScheduleMap.get(activeTrip.shopId);
 
@@ -760,13 +865,21 @@ export class RawCityLifeSystem {
         const seed = (idx * 7 + Math.floor(hour * 2.5) + this.state.cityDay * 3) % 10;
         const work = RAW_CITY_WORKPLACES[c.profession];
 
-        // Pick an open shop weighted by time-of-day demand & visitor cap
-        const openShops = this.state.shops.filter((s) => {
+        // Pick an open shop weighted by time-of-day demand & visitor cap (zero array allocation)
+        const openShops = this.openShopsScratch;
+        openShops.length = 0;
+        let totalWeight = 0;
+        for (let sIdx = 0; sIdx < this.state.shops.length; sIdx++) {
+          const s = this.state.shops[sIdx];
           const sched = shopScheduleMap.get(s.id);
-          if (!sched || !sched.isOpen) return false;
+          if (!sched || !sched.isOpen) continue;
           const curCount = visitorsByShop.get(s.id) ?? 0;
-          return curCount < sched.targetVisitorsCap + 1;
-        });
+          if (curCount < sched.targetVisitorsCap + 1) {
+            openShops.push(s);
+            const roomFactor = curCount < sched.targetVisitorsCap ? 1.5 : 0.45;
+            totalWeight += Math.max(0.1, sched.demandWeight * roomFactor);
+          }
+        }
 
         const totalActiveShoppers = this.shopTrips.size;
         const maxConcurrentShoppers = hour >= 12 && hour < 19.6 ? 6 : 4;
@@ -777,21 +890,16 @@ export class RawCityLifeSystem {
           ((hour >= 11.5 && hour < 19.6 && seed <= 3) || (hour >= 6.4 && hour < 11.5 && seed <= 2));
 
         if (wantsToShop) {
-          let totalWeight = 0;
-          const weights = openShops.map((s) => {
+          let pickVal = (((idx * 13 + Math.floor(hour * 10) + this.seqCounter) % 100) / 100) * totalWeight;
+          let chosenShop = openShops[0];
+          for (let sIdx = 0; sIdx < openShops.length; sIdx++) {
+            const s = openShops[sIdx];
             const sched = shopScheduleMap.get(s.id)!;
             const cur = visitorsByShop.get(s.id) ?? 0;
             const roomFactor = cur < sched.targetVisitorsCap ? 1.5 : 0.45;
-            const w = Math.max(0.1, sched.demandWeight * roomFactor);
-            totalWeight += w;
-            return w;
-          });
-          let pickVal = ((idx * 13 + Math.floor(hour * 10) + this.seqCounter) % 100) / 100 * totalWeight;
-          let chosenShop = openShops[0];
-          for (let sIdx = 0; sIdx < openShops.length; sIdx++) {
-            pickVal -= weights[sIdx];
+            pickVal -= Math.max(0.1, sched.demandWeight * roomFactor);
             if (pickVal <= 0) {
-              chosenShop = openShops[sIdx];
+              chosenShop = s;
               break;
             }
           }
@@ -895,6 +1003,7 @@ export class RawCityLifeSystem {
     if (this.pendingShopInteractions.length > 16) {
       this.pendingShopInteractions.shift();
     }
+    this.metricsDirty = true;
     this.hudDirty = true;
   }
 
@@ -1173,6 +1282,8 @@ export class RawCityLifeSystem {
             vacantHouse.districtAr,
             nowMs,
           );
+          this.rebuildEntityIndices();
+          this.metricsDirty = true;
           this.recomputeAggregateMetrics();
           this.hudDirty = true;
           return;
@@ -1268,35 +1379,49 @@ export class RawCityLifeSystem {
   }
 
   private recomputeAggregateMetrics(): void {
-    const houseMap = new Map<string, RawCityHouseState>();
-    for (const h of this.state.houses) {
+    this.metricsDirty = false;
+    this.rebuildEntityIndices();
+    for (let i = 0; i < this.state.houses.length; i++) {
+      const h = this.state.houses[i];
       h.residentIds = [];
       h.familyId = null;
       h.occupied = false;
-      houseMap.set(h.id, h);
     }
 
-    const famMap = new Map(this.state.families.map((f) => [f.id, f]));
-    for (const f of famMap.values()) {
+    for (let i = 0; i < this.state.families.length; i++) {
+      const f = this.state.families[i];
       f.memberIds = [];
       f.childIds = [];
     }
 
     let totalCitizenWallet = 0;
-    for (const c of this.state.citizens) {
+    for (let i = 0; i < this.state.citizens.length; i++) {
+      const c = this.state.citizens[i];
       totalCitizenWallet += Math.max(0, c.walletCoins);
-      const h = houseMap.get(c.houseId);
+      const h = this.houseById.get(c.houseId);
       if (h) {
         h.residentIds.push(c.id);
         h.occupied = true;
         if (!h.familyId) h.familyId = c.familyId;
       }
-      const fam = famMap.get(c.familyId);
+      const fam = this.familyById.get(c.familyId);
       if (fam) {
         fam.memberIds.push(c.id);
         if (c.isChild) fam.childIds.push(c.id);
       }
     }
+
+    let occupiedCount = 0;
+    for (let i = 0; i < this.state.houses.length; i++) {
+      if (this.state.houses[i].occupied) occupiedCount++;
+    }
+    this.cachedOccupiedHousesCount = occupiedCount;
+
+    let activeFams = 0;
+    for (let i = 0; i < this.state.families.length; i++) {
+      if (this.state.families[i].memberIds.length > 0) activeFams++;
+    }
+    this.cachedActiveFamiliesCount = activeFams;
 
     this.state.citizensTotalMoneyCollected = Math.round(totalCitizenWallet);
     this.state.totalCityIncome = Math.round(
@@ -1306,9 +1431,11 @@ export class RawCityLifeSystem {
         this.state.totalResourceIncome,
     );
     this.state.netProfit = Math.round(this.state.totalCityIncome - this.state.totalExpenses);
-    this.state.commercialResources = Math.round(
-      this.state.shops.reduce((sum, s) => sum + s.resourceUnits, 0),
-    );
+    let totalRes = 0;
+    for (let i = 0; i < this.state.shops.length; i++) {
+      totalRes += this.state.shops[i].resourceUnits;
+    }
+    this.state.commercialResources = Math.round(totalRes);
     const popBase = Math.max(1, this.state.baselinePopulation);
     this.state.populationGrowthPct = Number(
       (((this.state.citizens.length - popBase) / popBase) * 100).toFixed(1),
@@ -1320,7 +1447,7 @@ export class RawCityLifeSystem {
   }
 
   private buildDirectives(): RawCityCitizenDirective[] {
-    const houseById = new Map<string, RawCityHouseState>(this.state.houses.map((h) => [h.id, h]));
+    const houseById = this.houseById;
     return this.state.citizens.map((c) => {
       const home = houseById.get(c.houseId) ?? this.state.houses[0];
       const hiddenIndoors = c.status === 'sleeping' || c.status === 'sheltered';

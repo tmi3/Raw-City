@@ -90,6 +90,12 @@ export class CityConquestSystem {
   private bombardmentEmergencyUntilMs = 0;
   private cachedOutsideHudKey = '';
   private cachedOutsideHudSnapshot: CityConquestHudSnapshot | null = null;
+  private cachedDetailStateKey = '';
+  private cachedPurchasedBuildings: CityConquestPurchasedBuilding[] = [];
+  private cachedShadowAssignments: CityConquestHudSnapshot['shadowAssignments'] = [];
+  private cachedOwnedWallTiers: CityConquestWallTier[] = [];
+  private cachedArmyUnits: CityConquestHudSnapshot['armyUnits'] = [];
+  private cachedArmyUnitsAtMs = 0;
 
   private editorState: InternalEditorState = {
     active: false,
@@ -139,13 +145,18 @@ export class CityConquestSystem {
     return this.builder.getPurchasedBuildingRoots();
   }
 
-  public setZoneVisibility(inCityConquest: boolean, onSurface: boolean): void {
+  public setZoneVisibility(
+    inCityConquest: boolean,
+    onSurface: boolean,
+    detailVisible = true,
+  ): void {
     this.inCity = inCityConquest;
     if (!inCityConquest && this.editorState.active) {
       this.cancelCityEditor();
     }
-    this.root.visible = onSurface;
-    this.builder.setZoneVisibility(inCityConquest, onSurface);
+    this.root.visible = onSurface || inCityConquest;
+    this.actors.root.visible = inCityConquest || (onSurface && detailVisible);
+    this.builder.setZoneVisibility(inCityConquest, onSurface, detailVisible);
   }
 
   public getEntrySpawn(): THREE.Vector3 {
@@ -292,7 +303,7 @@ export class CityConquestSystem {
   }
 
   public update(delta: number, elapsed: number, cb: CityConquestSystemCallbacks): void {
-    const nearCityGate = this.inCity || (this.root.visible && cb.playerPos.z > 32);
+    const nearCityGate = this.inCity || (this.builder.root.visible && cb.playerPos.z > 42);
     if (nearCityGate) {
       this.builder.updateVisuals(elapsed);
     }
@@ -326,7 +337,7 @@ export class CityConquestSystem {
 
     const bombardmentActive = Date.now() < this.bombardmentEmergencyUntilMs;
     if (!this.inCity && !bombardmentActive) {
-      if (nearCityGate) {
+      if (nearCityGate && this.actors.root.visible) {
         this.actors.stepGarrisonIdle(elapsed);
       }
       return;
@@ -1106,33 +1117,37 @@ export class CityConquestSystem {
   public getHudSnapshot(
     playerPos: THREE.Vector3,
     ownedShadows: ShadowCompanion[],
+    includeDetails = false,
   ): CityConquestHudSnapshot {
-    if (!this.inCity) {
+    if (!this.inCity && !includeDetails) {
       const outsideKey = `${this.state.conquered ? 1 : 0}|${this.state.palaceLevel}|${this.state.wallTier}|${Math.round(this.state.treasuryGold)}|${Math.round(this.state.wood)}|${Math.round(this.state.stone)}|${this.state.citizenPopulation}|${Math.round(this.actors.king.hp)}|${this.state.purchasedBuildings.length}|${this.state.shadowAssignments.length}`;
       if (this.cachedOutsideHudSnapshot && this.cachedOutsideHudKey === outsideKey) {
         return this.cachedOutsideHudSnapshot;
       }
       this.cachedOutsideHudKey = outsideKey;
-    } else {
+    } else if (this.inCity) {
       this.cachedOutsideHudSnapshot = null;
     }
 
     const eco = this.getEconomyBreakdown();
     const localPlayer = this.inCity ? worldToLocalCc(playerPos.x, playerPos.z) : { x: 0, z: 60 };
+    const collectMarkers = includeDetails || this.inCity;
 
-    const markers: CityConquestMapMarker[] = [
-      {
-        id: 'player',
-        labelAr: 'أنت (الملك)',
-        kind: 'player',
-        roleOrRank: 'PLAYER',
-        station: 'follow_player',
-        x: localPlayer.x,
-        z: localPlayer.z,
-      },
-    ];
+    const markers: CityConquestMapMarker[] = collectMarkers
+      ? [
+          {
+            id: 'player',
+            labelAr: 'أنت (الملك)',
+            kind: 'player',
+            roleOrRank: 'PLAYER',
+            station: 'follow_player',
+            x: localPlayer.x,
+            z: localPlayer.z,
+          },
+        ]
+      : [];
 
-    if (!this.actors.king.defeated) {
+    if (collectMarkers && !this.actors.king.defeated) {
       const lk = worldToLocalCc(this.actors.king.position.x, this.actors.king.position.z);
       markers.push({
         id: 'cc-king',
@@ -1157,7 +1172,7 @@ export class CityConquestSystem {
       if (s.rank === 'SSS') sssCount++;
       else if (s.rank === 'SS') ssCount++;
       else sCount++;
-      if (this.inCity) {
+      if (collectMarkers && this.inCity) {
         const ls = worldToLocalCc(s.position.x, s.position.z);
         markers.push({
           id: s.state.id,
@@ -1176,7 +1191,7 @@ export class CityConquestSystem {
     let bossShadowsCount = 0;
     for (const sh of this.actors.stationedShadows) {
       if (sh.shadow.isBossShadow) bossShadowsCount++;
-      if (this.inCity) {
+      if (collectMarkers && this.inCity) {
         const lsh = worldToLocalCc(sh.position.x, sh.position.z);
         markers.push({
           id: sh.shadow.id,
@@ -1202,6 +1217,22 @@ export class CityConquestSystem {
       : undefined;
 
     const wallSpec = WALL_TIER_SPECS[this.state.wallTier] ?? WALL_TIER_SPECS.none;
+
+    const detailStateKey = `${this.state.purchasedBuildings.length}|${this.state.shadowAssignments.length}|${this.state.ownedWallTiers.length}|${this.state.wallTier}|${this.state.conquered ? 1 : 0}`;
+    if (includeDetails || detailStateKey !== this.cachedDetailStateKey) {
+      this.cachedDetailStateKey = detailStateKey;
+      this.cachedPurchasedBuildings = this.state.purchasedBuildings.map((b) => ({ ...b }));
+      this.cachedShadowAssignments = this.state.shadowAssignments.map((sa) => ({ ...sa }));
+      this.cachedOwnedWallTiers = [...this.state.ownedWallTiers];
+    }
+
+    const nowMs = Date.now();
+    if (this.inCity && (includeDetails || nowMs - this.cachedArmyUnitsAtMs >= 350)) {
+      this.cachedArmyUnitsAtMs = nowMs;
+      this.cachedArmyUnits = this.actors.soldiers.map((s) => ({ ...s.state }));
+    } else if (!this.inCity && !includeDetails && this.cachedArmyUnits.length > 0) {
+      this.cachedArmyUnits = [];
+    }
 
     const snapshot: CityConquestHudSnapshot = {
       inCityConquest: this.inCity,
@@ -1233,10 +1264,10 @@ export class CityConquestSystem {
       maxPopulation: this.getMaxPopulation(),
       citizenDeaths: this.state.citizenDeaths,
       wallTier: this.state.wallTier,
-      ownedWallTiers: [...this.state.ownedWallTiers],
+      ownedWallTiers: this.cachedOwnedWallTiers,
       wallDefenseRating: wallSpec.defenseRating,
       wallDurability: wallSpec.durability,
-      purchasedBuildings: this.state.purchasedBuildings.map((b) => ({ ...b })),
+      purchasedBuildings: this.cachedPurchasedBuildings,
       cityEditorUnlocked: this.state.cityEditorUnlocked,
       editor: {
         active: this.editorState.active,
@@ -1257,12 +1288,12 @@ export class CityConquestSystem {
       customTarget: this.state.customTarget,
       assignedShadowsCount: this.state.shadowAssignments.length,
       bossShadowsAssignedCount: bossShadowsCount,
-      armyUnits: this.inCity ? this.actors.soldiers.map((s) => ({ ...s.state })) : [],
-      shadowAssignments: this.state.shadowAssignments.map((sa) => ({ ...sa })),
+      armyUnits: this.inCity || includeDetails ? this.cachedArmyUnits : [],
+      shadowAssignments: this.cachedShadowAssignments,
       mapMarkers: markers,
       currentRoomAr: this.getCurrentRoomNameAr(playerPos),
     };
-    if (!this.inCity) {
+    if (!this.inCity && !includeDetails) {
       this.cachedOutsideHudSnapshot = snapshot;
     }
     return snapshot;

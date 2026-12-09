@@ -7,7 +7,7 @@ interface ShadowExtractionOverlayProps {
 
 const SPEED_LINE_ANGLES = Array.from({ length: 28 }, (_, i) => i * (360 / 28) + 4);
 
-export const ShadowExtractionOverlay: React.FC<ShadowExtractionOverlayProps> = ({
+export const ShadowExtractionOverlay: React.FC<ShadowExtractionOverlayProps> = React.memo(({
   extraction,
 }) => {
   if (!extraction || !extraction.active) return null;
@@ -471,4 +471,4 @@ export const ShadowExtractionOverlay: React.FC<ShadowExtractionOverlayProps> = (
       )}
     </div>
   );
-};
+});
