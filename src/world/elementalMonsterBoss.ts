@@ -11,7 +11,7 @@ import {
   ElementalMonsterRig,
 } from './elementalMonsterModel';
 
-export const ELEMENTAL_ARENA_CENTER = { x: -16.5, y: 0, z: -68.5 } as const;
+export const ELEMENTAL_ARENA_CENTER = { x: -15, y: 0, z: -65.5 } as const;
 export const ELEMENTAL_ARENA_RADIUS = 8.0;
 export const ELEMENTAL_ARENA_FLOOR_Y = 0.06;
 export const ELEMENTAL_BOSS_MAX_HP = 200_000;

@@ -4538,7 +4538,7 @@ export class ShadowSystem {
     const poolOpacity = 0.62;
     const poolMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      map: this.shadowPoolTex ?? undefined,
+      ...(this.shadowPoolTex ? { map: this.shadowPoolTex } : {}),
       transparent: true,
       opacity: poolOpacity,
       depthWrite: false,
@@ -4555,7 +4555,7 @@ export class ShadowSystem {
     const wispOpacity = 0.24;
     const wispMat = new THREE.MeshBasicMaterial({
       color: 0x0d0a18,
-      map: this.shadowWispTex ?? undefined,
+      ...(this.shadowWispTex ? { map: this.shadowWispTex } : {}),
       transparent: true,
       opacity: wispOpacity,
       side: THREE.DoubleSide,

@@ -45,7 +45,7 @@ export const GateGuardModal: React.FC<GateGuardModalProps> = ({
     <div
       dir="rtl"
       data-testid="gate-guard-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-[#06040c]/88 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-[#06040c]/92"
     >
       <div className="w-full max-w-3xl max-h-[90vh] rounded-2xl bg-[#100b1d] border-2 border-[#a855f7]/45 shadow-[0_24px_70px_rgba(126,34,206,0.3)] overflow-hidden flex flex-col">
         {/* Header */}

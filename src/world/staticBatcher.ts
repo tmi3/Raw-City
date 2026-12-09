@@ -12,6 +12,8 @@ export interface StaticBatchOptions {
   disableSmallShadows?: boolean;
   /** Set matrixAutoUpdate = false on remaining static objects and merged chunks. */
   freezeMatrices?: boolean;
+  /** Dispose unreferenced source BufferGeometries after merging (default true). */
+  disposeSourceGeos?: boolean;
 }
 
 interface BatchCandidate {
@@ -40,12 +42,16 @@ export function batchStaticGroupMeshes(
   const skipCheck = options.skipCheck;
   const disableSmallShadows = options.disableSmallShadows ?? true;
   const freezeMatrices = options.freezeMatrices ?? true;
+  const disposeSourceGeos = options.disposeSourceGeos ?? true;
+  const sourceGeosToCheck = disposeSourceGeos ? new Set<THREE.BufferGeometry>() : null;
+  const disposeSourceGeos = options.disposeSourceGeos ?? true;
 
   root.updateMatrixWorld(true);
   _invRoot.copy(root.matrixWorld).invert();
 
   const buckets = new Map<string, BatchCandidate[]>();
   const skippedSubtrees = new Set<THREE.Object3D>();
+  const removedMeshes: THREE.Mesh[] = [];
   let originalMeshes = 0;
 
   const isSkipped = (obj: THREE.Object3D): boolean => {
@@ -169,7 +175,9 @@ export function batchStaticGroupMeshes(
     }
 
     for (let i = 0; i < candidates.length; i++) {
-      candidates[i].mesh.parent?.remove(candidates[i].mesh);
+      const cm = candidates[i].mesh;
+      cm.parent?.remove(cm);
+      removedMeshes.push(cm);
     }
 
     const mergedMesh = new THREE.Mesh(merged, first.material);
@@ -184,6 +192,23 @@ export function batchStaticGroupMeshes(
     mergedMeshes++;
   }
 
+  if (disposeSourceGeos && removedMeshes.length > 0) {
+    const keptGeos = new Set<THREE.BufferGeometry>();
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh.geometry) {
+        keptGeos.add(mesh.geometry);
+      }
+    });
+    for (let i = 0; i < removedMeshes.length; i++) {
+      const g = removedMeshes[i].geometry;
+      if (g && !keptGeos.has(g)) {
+        keptGeos.add(g);
+        g.dispose();
+      }
+    }
+  }
+
   if (freezeMatrices) {
     root.traverse((obj) => {
       if (obj === root) return;
@@ -191,6 +216,19 @@ export function batchStaticGroupMeshes(
       obj.matrixAutoUpdate = false;
       obj.updateMatrix();
     });
+  }
+
+  if (sourceGeosToCheck && sourceGeosToCheck.size > 0) {
+    const keptGeos = new Set<THREE.BufferGeometry>();
+    root.traverse((obj) => {
+      const g = (obj as THREE.Mesh).geometry;
+      if (g) keptGeos.add(g);
+    });
+    for (const geo of sourceGeosToCheck) {
+      if (!keptGeos.has(geo)) {
+        geo.dispose();
+      }
+    }
   }
 
   return { originalMeshes, mergedMeshes };

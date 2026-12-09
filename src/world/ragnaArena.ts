@@ -3,9 +3,9 @@ import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
 // Clear open Bosses Zone esplanade in North RAW CITY — zero guards, direct paved access
-export const RAGNA_ENTRANCE_POS = new THREE.Vector3(-24, 0, -56);
-export const RAGNA_SURFACE_RETURN_POS = new THREE.Vector3(-18.5, 0.12, -56);
-export const RAGNA_BEACON_WORLD = new THREE.Vector3(-24, 18, -56);
+export const RAGNA_ENTRANCE_POS = new THREE.Vector3(-28, 0, -56);
+export const RAGNA_SURFACE_RETURN_POS = new THREE.Vector3(-21.5, 0.12, -56);
+export const RAGNA_BEACON_WORLD = new THREE.Vector3(-28, 18, -56);
 
 // Dedicated Underground Secret Corridor + 3D Combat Cavern (y = -248)
 export const RAGNA_ARENA_CENTER = new THREE.Vector3(0, -248, -980);

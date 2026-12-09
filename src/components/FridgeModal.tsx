@@ -65,7 +65,7 @@ export const FridgeModal: React.FC<FridgeModalProps> = ({
     <div
       dir="rtl"
       data-testid="fridge-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-[#05080f]/88 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-[#05080f]/92"
     >
       <div className="w-full max-w-3xl max-h-[90vh] rounded-2xl bg-gradient-to-b from-[#0f1d2e] via-[#0b1624] to-[#08101b] border-2 border-[#38bdf8]/45 shadow-[0_24px_70px_rgba(14,165,233,0.22)] overflow-hidden flex flex-col">
         {/* Smart Fridge Top Header */}

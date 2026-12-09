@@ -823,6 +823,17 @@ export class RawCityEngine {
   private shadowCadence = 1;
   private watcherFeedAccum = 0;
   private currentLightDistanceScale = 1.0;
+  private cityCullTick = 0;
+  private cityCullLastX = Infinity;
+  private cityCullLastZ = Infinity;
+  private atmosDayNightAccum = 1.0;
+  private surfaceTick = 0;
+  private bossArenaSkipAccum = 0;
+  private secondGateSkipAccum = 0;
+  private sasukeSkipAccum = 0;
+  private elemSkipAccum = 0;
+  private portalArenasSkipAccum = 0;
+  private astralSkipAccum = 0;
 
   constructor(
     container: HTMLElement,
@@ -12209,7 +12220,26 @@ export class RawCityEngine {
       }
 
       const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
-      this.pointLightManager.applyBeforeRender(this.camera.position, maxLights);
+      const inRawSurface =
+        !this.inBossArena &&
+        !this.inSecondBossWorld &&
+        !this.inRandomGateWorld &&
+        !this.inAstralDimension &&
+        !this.inRagnaArena &&
+        !this.inMuzanTunnel &&
+        !this.inKPlusGateArena &&
+        !this.inCityConquest;
+      if (inRawSurface) {
+        this.cityCullTick = (this.cityCullTick + 1) & 1023;
+        const cdx = this.camera.position.x - this.cityCullLastX;
+        const cdz = this.camera.position.z - this.cityCullLastZ;
+        if (cdx * cdx + cdz * cdz >= 2.25 || this.cityCullTick % 4 === 0) {
+          this.cityCullLastX = this.camera.position.x;
+          this.cityCullLastZ = this.camera.position.z;
+          this.city.updateCulling(this.camera.position.x, this.camera.position.z);
+        }
+      }
+      this.pointLightManager.applyBeforeRender(this.camera.position, maxLights, false, this.camera);
 
       this.renderer.render(this.scene, this.camera);
 
@@ -12267,15 +12297,21 @@ export class RawCityEngine {
     }
     const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
     if (onSurface && this.mode !== 'intro') {
-      this.atmosphere.applyContinuousDayNight(
-        this.rawCityLife.getClockHour(),
-        this.scene,
-        this.renderer,
-        this.materials,
-        this.settings.shadowsEnabled,
-        this.isSoftwareGl,
-        elapsed,
-      );
+      this.atmosDayNightAccum += delta;
+      if (this.atmosDayNightAccum >= 0.12) {
+        this.atmosDayNightAccum = 0;
+        this.atmosphere.applyContinuousDayNight(
+          this.rawCityLife.getClockHour(),
+          this.scene,
+          this.renderer,
+          this.materials,
+          this.settings.shadowsEnabled,
+          this.isSoftwareGl,
+          elapsed,
+        );
+      }
+    } else {
+      this.atmosDayNightAccum = 1.0;
     }
     if (onRawCitySurface && this.mode === 'playing') {
       this.starterChest.update(delta, elapsed);
@@ -13628,21 +13664,41 @@ export class RawCityEngine {
       this.character.root.position.copy(this.playerPos);
     } else {
       if (!this.inCityConquest) {
-        this.bossArena.update(
-          delta,
-          elapsed,
-          false,
-          false,
-          this.playerPos,
-          this.currentLightDistanceScale,
-        );
-        this.secondBossGate.update(
-          delta,
-          elapsed,
-          false,
-          this.playerPos,
-          this.currentLightDistanceScale,
-        );
+        this.surfaceTick = (this.surfaceTick + 1) & 1023;
+        const towerDistSq =
+          (this.playerPos.x - TOWER_CENTER_POS.x) * (this.playerPos.x - TOWER_CENTER_POS.x) +
+          (this.playerPos.z - TOWER_CENTER_POS.z) * (this.playerPos.z - TOWER_CENTER_POS.z);
+        if (towerDistSq <= 75 * 75 || this.surfaceTick % 4 === 0) {
+          const bDt = Math.min(0.24, delta + this.bossArenaSkipAccum);
+          this.bossArenaSkipAccum = 0;
+          this.bossArena.update(
+            bDt,
+            elapsed,
+            false,
+            false,
+            this.playerPos,
+            this.currentLightDistanceScale,
+          );
+        } else {
+          this.bossArenaSkipAccum += delta;
+        }
+
+        const sgDistSq =
+          (this.playerPos.x - SECOND_GATE_POS.x) * (this.playerPos.x - SECOND_GATE_POS.x) +
+          (this.playerPos.z - SECOND_GATE_POS.z) * (this.playerPos.z - SECOND_GATE_POS.z);
+        if (sgDistSq <= 75 * 75 || (this.surfaceTick + 1) % 4 === 0) {
+          const sgDt = Math.min(0.24, delta + this.secondGateSkipAccum);
+          this.secondGateSkipAccum = 0;
+          this.secondBossGate.update(
+            sgDt,
+            elapsed,
+            false,
+            this.playerPos,
+            this.currentLightDistanceScale,
+          );
+        } else {
+          this.secondGateSkipAccum += delta;
+        }
         insideBldg = this.buildings.getInsideBuilding(this.playerPos);
         this.lastInsideBldg = insideBldg;
         _npcPlayerCtx.pos.copy(this.playerPos);
@@ -13695,13 +13751,25 @@ export class RawCityEngine {
         );
         const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
         const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
-        this.sasukeBoss.update(
-          delta,
-          this.playerPos,
-          this.mode === 'playing' && this.hp > 0,
-          firstShadowPos,
-          this.sasukeCallbacks,
-        );
+        const sasukeDistSq =
+          (this.playerPos.x - SASUKE_ARENA_CENTER.x) * (this.playerPos.x - SASUKE_ARENA_CENTER.x) +
+          (this.playerPos.z - SASUKE_ARENA_CENTER.z) * (this.playerPos.z - SASUKE_ARENA_CENTER.z);
+        const sasukeIdleFar =
+          sasukeDistSq > 68 * 68 &&
+          (this.sasukeBoss.getStatus() === 'dormant' || this.sasukeBoss.getStatus() === 'defeated');
+        if (!sasukeIdleFar || (this.surfaceTick + 2) % 4 === 0) {
+          const sDt = Math.min(0.24, delta + this.sasukeSkipAccum);
+          this.sasukeSkipAccum = 0;
+          this.sasukeBoss.update(
+            sDt,
+            this.playerPos,
+            this.mode === 'playing' && this.hp > 0,
+            firstShadowPos,
+            this.sasukeCallbacks,
+          );
+        } else {
+          this.sasukeSkipAccum += delta;
+        }
         if (!skipPlayerPush && this.sasukeBoss.isAlive()) {
           const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
           const dxS = this.playerPos.x - sPos.x;
@@ -13714,13 +13782,26 @@ export class RawCityEngine {
             this.playerPos.z += (dzS / distS) * overlap;
           }
         }
-        this.elementalBoss.update(
-          delta,
-          this.playerPos,
-          this.mode === 'playing' && this.hp > 0,
-          firstShadowPos,
-          this.elementalCallbacks,
-        );
+        const elemPosTmp = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+        const elemDistSq =
+          (this.playerPos.x - elemPosTmp.x) * (this.playerPos.x - elemPosTmp.x) +
+          (this.playerPos.z - elemPosTmp.z) * (this.playerPos.z - elemPosTmp.z);
+        const elemIdleFar =
+          elemDistSq > 68 * 68 &&
+          (this.elementalBoss.getStatus() === 'dormant' || this.elementalBoss.getStatus() === 'defeated');
+        if (!elemIdleFar || (this.surfaceTick + 3) % 4 === 0) {
+          const eDt = Math.min(0.24, delta + this.elemSkipAccum);
+          this.elemSkipAccum = 0;
+          this.elementalBoss.update(
+            eDt,
+            this.playerPos,
+            this.mode === 'playing' && this.hp > 0,
+            firstShadowPos,
+            this.elementalCallbacks,
+          );
+        } else {
+          this.elemSkipAccum += delta;
+        }
         if (!skipPlayerPush && this.elementalBoss.isAlive()) {
           const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
           const dxE = this.playerPos.x - ePos.x;
@@ -13733,9 +13814,26 @@ export class RawCityEngine {
             this.playerPos.z += (dzE / distE) * overlap;
           }
         }
-        this.astralPortalArena.update(delta, false);
-        this.ragnaArena.update(delta, false);
-        this.muzanTunnelArena.update(delta, false);
+        const ragnaDistSq =
+          (this.playerPos.x - RAGNA_ENTRANCE_POS.x) * (this.playerPos.x - RAGNA_ENTRANCE_POS.x) +
+          (this.playerPos.z - RAGNA_ENTRANCE_POS.z) * (this.playerPos.z - RAGNA_ENTRANCE_POS.z);
+        const muzanDistSq =
+          (this.playerPos.x - MUZAN_TUNNEL_ENTRANCE_POS.x) * (this.playerPos.x - MUZAN_TUNNEL_ENTRANCE_POS.x) +
+          (this.playerPos.z - MUZAN_TUNNEL_ENTRANCE_POS.z) * (this.playerPos.z - MUZAN_TUNNEL_ENTRANCE_POS.z);
+        const astralDistSq =
+          (this.playerPos.x - ASTRAL_CITY_CENTER.x) * (this.playerPos.x - ASTRAL_CITY_CENTER.x) +
+          (this.playerPos.z - ASTRAL_CITY_CENTER.z) * (this.playerPos.z - ASTRAL_CITY_CENTER.z);
+        const anyPortalNear =
+          ragnaDistSq <= 55 * 55 || muzanDistSq <= 55 * 55 || astralDistSq <= 68 * 68;
+        if (anyPortalNear || this.surfaceTick % 4 === 0) {
+          const pDt = Math.min(0.24, delta + this.portalArenasSkipAccum);
+          this.portalArenasSkipAccum = 0;
+          this.astralPortalArena.update(pDt, false);
+          this.ragnaArena.update(pDt, false);
+          this.muzanTunnelArena.update(pDt, false);
+        } else {
+          this.portalArenasSkipAccum += delta;
+        }
         if (
           this.mode === 'playing' &&
           !bossGateCineActive &&
@@ -13752,31 +13850,41 @@ export class RawCityEngine {
             return;
           }
         }
-        this.astralTitan.update(
-          delta,
-          this.playerPos,
-          this.mode === 'playing' && this.hp > 0 && !rescueActive,
-          firstShadowPos,
-          false,
-          {
-            onDamagePlayer: (amount, knockDir, knockForce, labelAr) => {
-              if (this.dodgeTimer > 0) return;
-              this.playerVel.x += knockDir.x * knockForce;
-              this.playerVel.z += knockDir.z * knockForce;
-              this.applyPlayerDamage(amount, labelAr);
+        const astralIdleFar =
+          astralDistSq > 72 * 72 &&
+          !this.astralTitan.isPortalTransitionActive() &&
+          (this.astralTitan.status === 'dormant' || this.astralTitan.status === 'defeated');
+        if (!astralIdleFar || (this.surfaceTick + 2) % 4 === 0) {
+          const aDt = Math.min(0.24, delta + this.astralSkipAccum);
+          this.astralSkipAccum = 0;
+          this.astralTitan.update(
+            aDt,
+            this.playerPos,
+            this.mode === 'playing' && this.hp > 0 && !rescueActive,
+            firstShadowPos,
+            false,
+            {
+              onDamagePlayer: (amount, knockDir, knockForce, labelAr) => {
+                if (this.dodgeTimer > 0) return;
+                this.playerVel.x += knockDir.x * knockForce;
+                this.playerVel.z += knockDir.z * knockForce;
+                this.applyPlayerDamage(amount, labelAr);
+              },
+              onScreenShake: (intensity) => {
+                this.cameraShake = Math.max(this.cameraShake, intensity * 0.42);
+              },
+              onPortalPullComplete: () => {
+                this.enterAstralDimension();
+              },
+              onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
+              onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
+              onBossSlamSfx: () => this.audio.playBossSlam(),
+              onBossBurstSfx: () => this.audio.playBossParry(),
             },
-            onScreenShake: (intensity) => {
-              this.cameraShake = Math.max(this.cameraShake, intensity * 0.42);
-            },
-            onPortalPullComplete: () => {
-              this.enterAstralDimension();
-            },
-            onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-            onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
-            onBossSlamSfx: () => this.audio.playBossSlam(),
-            onBossBurstSfx: () => this.audio.playBossParry(),
-          },
-        );
+          );
+        } else {
+          this.astralSkipAccum += delta;
+        }
         if (!skipPlayerPush && this.astralTitan.isFightable(false)) {
           const dxA = this.playerPos.x - this.astralTitan.position.x;
           const dzA = this.playerPos.z - this.astralTitan.position.z;
@@ -14945,9 +15053,9 @@ export class RawCityEngine {
       const waterProx = THREE.MathUtils.clamp(1 - nearestWaterDist / 38, 0, 1);
       const inSouq =
         this.playerPos.x >= -82 &&
-        this.playerPos.x <= -22 &&
-        this.playerPos.z >= 6 &&
-        this.playerPos.z <= 22;
+        this.playerPos.x <= -21 &&
+        this.playerPos.z >= 5 &&
+        this.playerPos.z <= 23;
       this.audio.updateAmbience(delta, waterProx, !inSouq);
     }
 
@@ -15783,7 +15891,7 @@ export class RawCityEngine {
       this.cityConquest?.setZoneVisibility(this.inCityConquest, true, true);
       if (this.militaryBase?.root) this.militaryBase.root.visible = true;
       const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
-      this.pointLightManager.applyBeforeRender(this.watcherCamera.position, maxLights, true);
+      this.pointLightManager.applyBeforeRender(this.watcherCamera.position, maxLights, true, this.watcherCamera);
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = false;
       this.renderer.setScissorTest(true);
@@ -15850,7 +15958,7 @@ export class RawCityEngine {
       this.cityConquest?.setZoneVisibility(this.inCityConquest, true, true);
       if (this.militaryBase?.root) this.militaryBase.root.visible = true;
       const maxLights = this.perfController.getProfile().lowPowerLights ? 4 : 6;
-      this.pointLightManager.applyBeforeRender(this.militaryMonitorCamera.position, maxLights, true);
+      this.pointLightManager.applyBeforeRender(this.militaryMonitorCamera.position, maxLights, true, this.militaryMonitorCamera);
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = false;
       this.renderer.setScissorTest(true);

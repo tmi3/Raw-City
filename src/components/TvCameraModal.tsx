@@ -40,7 +40,7 @@ export const TvCameraModal: React.FC<TvCameraModalProps> = ({
     <div
       dir="rtl"
       data-testid="tv-camera-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-5 bg-[#04060c]/88 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-5 bg-[#04060c]/92"
     >
       <div className="w-full max-w-5xl max-h-[94vh] rounded-2xl bg-[#0b0e18] border-2 border-[#38bdf8]/45 shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
         {/* TV Top Bezel */}

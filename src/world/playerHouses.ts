@@ -47,13 +47,25 @@ export class PlayerHousesSystem {
 
   private ownedHouses = new Set<HouseId>();
 
-  // Medium house animated lock / door
+  private mediumGroup: THREE.Group | null = null;
+  private mediumInteriorGroup: THREE.Group | null = null;
+  private masterGroup: THREE.Group | null = null;
+  private masterInteriorGroup: THREE.Group | null = null;
+
   private mediumDoorPivot: THREE.Group | null = null;
   private mediumDoorOpen = 0;
   private mediumLockVeil: THREE.Mesh | null = null;
   private mediumLockBadge: THREE.Mesh | null = null;
-  private mediumBedPos = new THREE.Vector3(-44.0, 0.2, 37.2);
-  private mediumStoragePos = new THREE.Vector3(-37.8, 0.2, 37.5);
+  private mediumBedPos = new THREE.Vector3(
+    MEDIUM_HOUSE_SPEC.center.x - 3.0,
+    0.2,
+    MEDIUM_HOUSE_SPEC.center.z + 2.2,
+  );
+  private mediumStoragePos = new THREE.Vector3(
+    MEDIUM_HOUSE_SPEC.center.x + 3.2,
+    0.2,
+    MEDIUM_HOUSE_SPEC.center.z + 2.5,
+  );
   private mediumDoorPos = new THREE.Vector3(
     MEDIUM_HOUSE_SPEC.doorPos.x,
     MEDIUM_HOUSE_SPEC.doorPos.y,
@@ -112,12 +124,40 @@ export class PlayerHousesSystem {
     this.physics = physics;
     this.buildMediumHouse(materials);
     this.buildMasterHouse(materials);
-    batchStaticGroupMeshes(this.root, {
-      cellSize: 48,
-      trackGeo: (g) => this.regGeo(g),
-      disableSmallShadows: true,
-      freezeMatrices: true,
-    });
+    if (this.mediumGroup) {
+      batchStaticGroupMeshes(this.mediumGroup, {
+        cellSize: 48,
+        skipCheck: (obj) => obj === this.mediumInteriorGroup,
+        trackGeo: (g) => this.regGeo(g),
+        disableSmallShadows: true,
+        freezeMatrices: true,
+      });
+    }
+    if (this.mediumInteriorGroup) {
+      batchStaticGroupMeshes(this.mediumInteriorGroup, {
+        cellSize: 48,
+        trackGeo: (g) => this.regGeo(g),
+        disableSmallShadows: true,
+        freezeMatrices: true,
+      });
+    }
+    if (this.masterGroup) {
+      batchStaticGroupMeshes(this.masterGroup, {
+        cellSize: 48,
+        skipCheck: (obj) => obj === this.masterInteriorGroup,
+        trackGeo: (g) => this.regGeo(g),
+        disableSmallShadows: true,
+        freezeMatrices: true,
+      });
+    }
+    if (this.masterInteriorGroup) {
+      batchStaticGroupMeshes(this.masterInteriorGroup, {
+        cellSize: 48,
+        trackGeo: (g) => this.regGeo(g),
+        disableSmallShadows: true,
+        freezeMatrices: true,
+      });
+    }
     this.syncOwnershipColliders();
   }
 
@@ -199,9 +239,14 @@ export class PlayerHousesSystem {
     const doorW = 2.4;
     const doorH = 2.95;
 
-    const group = new THREE.Group();
+    const group = this.mediumGroup;
     group.position.set(cx, 0, cz);
-    this.root.add(group);
+    const interior = this.mediumInteriorGroup;
+    this.mediumGroup = group;
+    const interiorGroup = new THREE.Group();
+    interiorGroup.userData.noStaticBatch = true;
+    group.add(interiorGroup);
+    this.mediumInteriorGroup = interiorGroup;
 
     const interiorWallMat = this.regMat(
       new THREE.MeshStandardMaterial({ color: 0xf4ede0, roughness: 0.88 }),
@@ -317,35 +362,35 @@ export class PlayerHousesSystem {
     this.mediumLockBadge = lockBadge;
 
     // Interior furnishings: central rug, chandelier, living corner, bedroom corner, wardrobe
-    this.addPart(group, 4.4, 0.03, 4.2, 0, fy + 0.015, 0.2, rugMat, false, true);
+    this.addPart(interiorGroup, 4.4, 0.03, 4.2, 0, fy + 0.015, 0.2, rugMat, false, true);
     const stem = new THREE.Mesh(this.regGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 8)), materials.brass);
     stem.position.set(0, fy + wallH - 0.28, 0);
-    group.add(stem);
+    interiorGroup.add(stem);
     const shade = new THREE.Mesh(this.regGeo(new THREE.CylinderGeometry(0.32, 0.46, 0.28, 8)), lampGlowMat);
     shade.position.set(0, fy + wallH - 0.6, 0);
-    group.add(shade);
+    interiorGroup.add(shade);
 
     // Living Sofa (West)
-    this.addPart(group, 1.15, 0.48, 3.0, -4.4, fy + 0.24, -0.4, sofaFabricMat);
-    this.addPart(group, 0.26, 0.78, 3.0, -4.85, fy + 0.54, -0.4, sofaFabricMat);
+    this.addPart(interiorGroup, 1.15, 0.48, 3.0, -4.4, fy + 0.24, -0.4, sofaFabricMat);
+    this.addPart(interiorGroup, 0.26, 0.78, 3.0, -4.85, fy + 0.54, -0.4, sofaFabricMat);
     this.physics.addCenteredBox(cx - 4.4, fy + 0.45, cz - 0.4, 1.2, 0.9, 3.0, 'solid', 'wood');
     // Coffee Table
-    this.addPart(group, 1.1, 0.46, 1.5, -2.5, fy + 0.23, -0.4, materials.woodDark);
+    this.addPart(interiorGroup, 1.1, 0.46, 1.5, -2.5, fy + 0.23, -0.4, materials.woodDark);
     this.physics.addCenteredBox(cx - 2.5, fy + 0.25, cz - 0.4, 1.15, 0.52, 1.55, 'solid', 'wood');
 
     // Bedroom Bed (Back-West)
-    this.addPart(group, 2.1, 0.48, 2.5, -3.5, fy + 0.24, 2.9, materials.woodDark);
-    this.addPart(group, 1.9, 0.22, 2.25, -3.5, fy + 0.56, 2.9, bedBlanketMat);
-    this.addPart(group, 1.6, 0.16, 0.48, -3.5, fy + 0.72, 3.78, interiorWallMat);
+    this.addPart(interiorGroup, 2.1, 0.48, 2.5, -3.5, fy + 0.24, 2.9, materials.woodDark);
+    this.addPart(interiorGroup, 1.9, 0.22, 2.25, -3.5, fy + 0.56, 2.9, bedBlanketMat);
+    this.addPart(interiorGroup, 1.6, 0.16, 0.48, -3.5, fy + 0.72, 3.78, interiorWallMat);
     this.physics.addCenteredBox(cx - 3.5, fy + 0.42, cz + 2.9, 2.15, 0.85, 2.55, 'solid', 'wood');
 
     // Wardrobe Chest (Back-East)
-    this.addPart(group, 1.8, 1.45, 0.9, 3.5, fy + 0.72, 3.4, materials.woodDark);
-    this.addPart(group, 1.85, 0.12, 0.94, 3.5, fy + 1.45, 3.4, materials.brass);
+    this.addPart(interiorGroup, 1.8, 1.45, 0.9, 3.5, fy + 0.72, 3.4, materials.woodDark);
+    this.addPart(interiorGroup, 1.85, 0.12, 0.94, 3.5, fy + 1.45, 3.4, materials.brass);
     this.physics.addCenteredBox(cx + 3.5, fy + 0.75, cz + 3.4, 1.85, 1.5, 0.95, 'solid', 'wood');
 
     // Side Dining Table (East)
-    this.addPart(group, 1.4, 0.78, 1.4, 3.8, fy + 0.39, -0.6, materials.woodDark);
+    this.addPart(interiorGroup, 1.4, 0.78, 1.4, 3.8, fy + 0.39, -0.6, materials.woodDark);
     this.physics.addCenteredBox(cx + 3.8, fy + 0.4, cz - 0.6, 1.45, 0.85, 1.45, 'solid', 'wood');
   }
 
@@ -356,8 +401,13 @@ export class PlayerHousesSystem {
   //    Villa: 2 Floors (x: 74.0..89.5, z: 47.5..65.5)
   // =========================================================================
   private buildMasterHouse(materials: MaterialLibrary): void {
-    const group = new THREE.Group();
-    this.root.add(group);
+    const group = this.masterGroup;
+    const interior = this.masterInteriorGroup;
+    this.masterGroup = group;
+    const interiorGroup = new THREE.Group();
+    interiorGroup.userData.noStaticBatch = true;
+    group.add(interiorGroup);
+    this.masterInteriorGroup = interiorGroup;
 
     const wallCreamMat = this.regMat(
       new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.62 }),
@@ -692,7 +742,7 @@ export class PlayerHousesSystem {
       const t = (s + 0.5) / stepCount;
       const stepY = THREE.MathUtils.lerp(f1Y, f2Y, t);
       const stepZ = THREE.MathUtils.lerp(56.2, 64.4, t);
-      this.addPart(group, 3.6, 0.26, 0.62, 86.9, stepY - 0.1, stepZ, whiteMarbleMat);
+      this.addPart(interiorGroup, 3.6, 0.26, 0.62, 86.9, stepY - 0.1, stepZ, whiteMarbleMat);
     }
     this.physics.addRamp({
       minX: 85.0,
@@ -705,13 +755,13 @@ export class PlayerHousesSystem {
       surface: 'stone',
     });
     // Staircase inner wall/railing barrier (solid up to Floor 2 railing height)
-    this.addPart(group, 0.16, 0.95, 8.4, 84.9, f2Y + 0.475, 60.2, materials.modernGlass, false, false);
-    this.addPart(group, 0.18, 0.1, 8.4, 84.9, f2Y + 0.96, 60.2, goldTrimMat);
+    this.addPart(interiorGroup, 0.16, 0.95, 8.4, 84.9, f2Y + 0.475, 60.2, materials.modernGlass, false, false);
+    this.addPart(interiorGroup, 0.18, 0.1, 8.4, 84.9, f2Y + 0.96, 60.2, goldTrimMat);
     this.physics.addCenteredBox(84.9, f2Y + 0.5, 60.2, 0.2, 1.0, 8.4, 'solid', 'stone');
 
     // Interior Bedroom Partition Wall on both floors (x: 74.2..82.0 at z = 56.4, leaving doorway open x: 79.4..82.0)
     for (const baseY of [f1Y, f2Y]) {
-      this.addPart(group, 4.9, floorH - 0.05, 0.24, 76.7, baseY + floorH * 0.5, 56.4, interiorPlasterMat);
+      this.addPart(interiorGroup, 4.9, floorH - 0.05, 0.24, 76.7, baseY + floorH * 0.5, 56.4, interiorPlasterMat);
       this.physics.addCenteredBox(76.7, baseY + floorH * 0.5, 56.4, 4.9, floorH, 0.26, 'solid', 'stone');
     }
 
@@ -740,56 +790,56 @@ export class PlayerHousesSystem {
 
     const buildLivingRoomSet = (baseY: number, sofaMat: THREE.Material) => {
       // Plush Area Rug
-      this.addPart(group, 4.8, 0.03, 4.8, 77.6, baseY + 0.015, 51.4, rugGoldMat, false, true);
+      this.addPart(interiorGroup, 4.8, 0.03, 4.8, 77.6, baseY + 0.015, 51.4, rugGoldMat, false, true);
       // Warm Chandelier
       const stem = new THREE.Mesh(this.regGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 8)), goldTrimMat);
       stem.position.set(77.6, baseY + floorH - 0.28, 51.4);
-      group.add(stem);
+      interiorGroup.add(stem);
       const shade = new THREE.Mesh(this.regGeo(new THREE.CylinderGeometry(0.45, 0.62, 0.3, 12)), chandelierGlowMat);
       shade.position.set(77.6, baseY + floorH - 0.62, 51.4);
-      group.add(shade);
+      interiorGroup.add(shade);
 
       // Luxury Sofa facing North toward the TV
-      this.addPart(group, 3.6, 0.45, 1.15, 77.6, baseY + 0.225, 53.6, sofaMat);
-      this.addPart(group, 3.6, 0.55, 0.28, 77.6, baseY + 0.68, 54.05, sofaMat);
-      this.addPart(group, 0.28, 0.58, 1.15, 75.94, baseY + 0.42, 53.6, sofaMat);
-      this.addPart(group, 0.28, 0.58, 1.15, 79.26, baseY + 0.42, 53.6, sofaMat);
+      this.addPart(interiorGroup, 3.6, 0.45, 1.15, 77.6, baseY + 0.225, 53.6, sofaMat);
+      this.addPart(interiorGroup, 3.6, 0.55, 0.28, 77.6, baseY + 0.68, 54.05, sofaMat);
+      this.addPart(interiorGroup, 0.28, 0.58, 1.15, 75.94, baseY + 0.42, 53.6, sofaMat);
+      this.addPart(interiorGroup, 0.28, 0.58, 1.15, 79.26, baseY + 0.42, 53.6, sofaMat);
       this.physics.addCenteredBox(77.6, baseY + 0.45, 53.6, 3.6, 0.9, 1.2, 'solid', 'wood');
 
       // Glass-Topped Coffee Table
-      this.addPart(group, 1.8, 0.42, 1.0, 77.6, baseY + 0.21, 51.4, darkMarbleMat);
+      this.addPart(interiorGroup, 1.8, 0.42, 1.0, 77.6, baseY + 0.21, 51.4, darkMarbleMat);
       this.physics.addCenteredBox(77.6, baseY + 0.22, 51.4, 1.85, 0.48, 1.05, 'solid', 'wood');
 
       // Wall-Mounted 65" Smart TV + Media Console at z = 48.2 (North Living Room Wall)
-      this.addPart(group, 3.2, 0.52, 0.6, 77.6, baseY + 0.26, 48.35, darkMarbleMat);
+      this.addPart(interiorGroup, 3.2, 0.52, 0.6, 77.6, baseY + 0.26, 48.35, darkMarbleMat);
       this.physics.addCenteredBox(77.6, baseY + 0.3, 48.35, 3.25, 0.6, 0.65, 'solid', 'wood');
-      this.addPart(group, 2.85, 1.65, 0.1, 77.6, baseY + 1.85, 48.08, darkMarbleMat);
+      this.addPart(interiorGroup, 2.85, 1.65, 0.1, 77.6, baseY + 1.85, 48.08, darkMarbleMat);
       const screen = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(2.65, 1.48)), tvScreenMat);
       screen.userData.noStaticBatch = true;
       screen.position.set(77.6, baseY + 1.85, 48.14);
-      group.add(screen);
+      interiorGroup.add(screen);
     };
 
     const buildBedroomSet = (baseY: number) => {
       // Royal King Bed (West Bedroom, z: 58..64.5)
-      this.addPart(group, 2.6, 0.48, 2.9, 77.5, baseY + 0.24, 62.3, materials.woodDark);
-      this.addPart(group, 2.4, 0.24, 2.6, 77.5, baseY + 0.58, 62.3, royalBedMat);
-      this.addPart(group, 2.1, 0.18, 0.55, 77.5, baseY + 0.76, 63.35, whiteMarbleMat);
-      this.addPart(group, 2.6, 1.25, 0.16, 77.5, baseY + 0.85, 63.85, goldTrimMat);
+      this.addPart(interiorGroup, 2.6, 0.48, 2.9, 77.5, baseY + 0.24, 62.3, materials.woodDark);
+      this.addPart(interiorGroup, 2.4, 0.24, 2.6, 77.5, baseY + 0.58, 62.3, royalBedMat);
+      this.addPart(interiorGroup, 2.1, 0.18, 0.55, 77.5, baseY + 0.76, 63.35, whiteMarbleMat);
+      this.addPart(interiorGroup, 2.6, 1.25, 0.16, 77.5, baseY + 0.85, 63.85, goldTrimMat);
       this.physics.addCenteredBox(77.5, baseY + 0.45, 62.3, 2.65, 0.9, 2.95, 'solid', 'wood');
 
       // Wardrobe Closet
-      this.addPart(group, 1.9, 2.1, 0.95, 80.7, baseY + 1.05, 63.8, materials.woodDark);
-      this.addPart(group, 1.94, 0.12, 0.98, 80.7, baseY + 2.12, 63.8, goldTrimMat);
+      this.addPart(interiorGroup, 1.9, 2.1, 0.95, 80.7, baseY + 1.05, 63.8, materials.woodDark);
+      this.addPart(interiorGroup, 1.94, 0.12, 0.98, 80.7, baseY + 2.12, 63.8, goldTrimMat);
       this.physics.addCenteredBox(80.7, baseY + 1.05, 63.8, 1.95, 2.15, 1.0, 'solid', 'wood');
 
       // Bedroom Chandelier
       const stem = new THREE.Mesh(this.regGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 8)), goldTrimMat);
       stem.position.set(78.2, baseY + floorH - 0.28, 60.5);
-      group.add(stem);
+      interiorGroup.add(stem);
       const shade = new THREE.Mesh(this.regGeo(new THREE.CylinderGeometry(0.4, 0.55, 0.28, 12)), chandelierGlowMat);
       shade.position.set(78.2, baseY + floorH - 0.6, 60.5);
-      group.add(shade);
+      interiorGroup.add(shade);
     };
 
     // Floor 1 Living Room + Floor 1 Bedroom
@@ -805,12 +855,12 @@ export class PlayerHousesSystem {
     //    (East Ground Floor: x: 83.2..89.0, z: 48.0..55.2)
     // -----------------------------------------------------------------------
     // Marble Kitchen Counters & Cooking Range
-    this.addPart(group, 3.6, 0.92, 0.95, 86.2, f1Y + 0.46, 48.4, whiteMarbleMat);
-    this.addPart(group, 3.65, 0.08, 1.0, 86.2, f1Y + 0.94, 48.4, darkMarbleMat);
+    this.addPart(interiorGroup, 3.6, 0.92, 0.95, 86.2, f1Y + 0.46, 48.4, whiteMarbleMat);
+    this.addPart(interiorGroup, 3.65, 0.08, 1.0, 86.2, f1Y + 0.94, 48.4, darkMarbleMat);
     this.physics.addCenteredBox(86.2, f1Y + 0.48, 48.4, 3.65, 0.98, 1.0, 'solid', 'stone');
     // Kitchen Island
-    this.addPart(group, 1.15, 0.9, 2.6, 84.8, f1Y + 0.45, 52.8, whiteMarbleMat);
-    this.addPart(group, 1.25, 0.08, 2.7, 84.8, f1Y + 0.92, 52.8, darkMarbleMat);
+    this.addPart(interiorGroup, 1.15, 0.9, 2.6, 84.8, f1Y + 0.45, 52.8, whiteMarbleMat);
+    this.addPart(interiorGroup, 1.25, 0.08, 2.7, 84.8, f1Y + 0.92, 52.8, darkMarbleMat);
     this.physics.addCenteredBox(84.8, f1Y + 0.48, 52.8, 1.25, 0.98, 2.7, 'solid', 'stone');
 
     // LARGE REALISTIC DOUBLE-DOOR GLASS SMART FRIDGE at (88.35, f1Y, 50.6) facing West (-X)
@@ -821,7 +871,7 @@ export class PlayerHousesSystem {
     const fD = 1.65; // width along Z
     const fridgeGroup = new THREE.Group();
     fridgeGroup.position.set(fx, f1Y, fz);
-    group.add(fridgeGroup);
+    interiorGroup.add(fridgeGroup);
 
     // Back & Side Stainless Housing + Top & Bottom + Glowing Cold Interior Backplate
     this.addPart(fridgeGroup, 0.1, fH, fD, fW * 0.5 - 0.05, fH * 0.5, 0, stainlessMat);
@@ -1145,7 +1195,8 @@ export class PlayerHousesSystem {
       const rig = this.gateGuards[i];
       const sh = this.guardShadows[i];
       // Guards stand visibly outside the Master House gate once owned OR if explicitly assigned
-      rig.root.visible = hasMaster || Boolean(sh);
+      this.gateGuardDesiredVisible[i] = hasMaster || Boolean(sh);
+      rig.root.visible = this.gateGuardDesiredVisible[i];
       const accentHex = sh?.accentHex ?? (i === 0 ? 0xa855f7 : 0x38bdf8);
       rig.accentMat.color.setHex(accentHex);
       rig.accentMat.emissive.setHex(accentHex);
@@ -1218,56 +1269,85 @@ export class PlayerHousesSystem {
   public update(delta: number, playerPos: THREE.Vector3): void {
     this.elapsedAcc += delta;
 
-    // 1. Medium house door open when owned & player close
-    const medOwned = this.ownedHouses.has('medium-house');
-    const medNear =
-      medOwned && Math.hypot(playerPos.x - this.mediumDoorPos.x, playerPos.z - this.mediumDoorPos.z) < 3.8;
-    this.mediumDoorOpen = THREE.MathUtils.damp(this.mediumDoorOpen, medNear ? 1 : 0, 8, delta);
-    if (this.mediumDoorPivot) {
-      this.mediumDoorPivot.rotation.y = this.mediumDoorOpen * (Math.PI * 0.54);
+    // 1. Medium house distance culling + door open when owned & player close
+    const medDx = playerPos.x - MEDIUM_HOUSE_SPEC.center.x;
+    const medDz = playerPos.z - MEDIUM_HOUSE_SPEC.center.z;
+    const distMedSq = medDx * medDx + medDz * medDz;
+    const medExtVis = distMedSq < 155 * 155;
+    if (this.mediumGroup && this.mediumGroup.visible !== medExtVis) {
+      this.mediumGroup.visible = medExtVis;
     }
-    if (this.mediumLockBadge && this.mediumLockBadge.visible) {
-      this.mediumLockBadge.rotation.y += delta * 1.6;
-      this.mediumLockBadge.position.y = 1.75 + Math.sin(this.elapsedAcc * 3.0) * 0.08;
+    if (this.mediumInteriorGroup) {
+      const medIntVis = medExtVis && distMedSq < 34 * 34;
+      if (this.mediumInteriorGroup.visible !== medIntVis) {
+        this.mediumInteriorGroup.visible = medIntVis;
+      }
+    }
+    if (medExtVis && distMedSq < 45 * 45) {
+      const medOwned = this.ownedHouses.has('medium-house');
+      const medNear =
+        medOwned && Math.hypot(playerPos.x - this.mediumDoorPos.x, playerPos.z - this.mediumDoorPos.z) < 3.8;
+      this.mediumDoorOpen = THREE.MathUtils.damp(this.mediumDoorOpen, medNear ? 1 : 0, 8, delta);
+      if (this.mediumDoorPivot) {
+        this.mediumDoorPivot.rotation.y = this.mediumDoorOpen * (Math.PI * 0.54);
+      }
+      if (this.mediumLockBadge && this.mediumLockBadge.visible) {
+        this.mediumLockBadge.rotation.y += delta * 1.6;
+        this.mediumLockBadge.position.y = 1.75 + Math.sin(this.elapsedAcc * 3.0) * 0.08;
+      }
     }
 
-    // 2. Master house outer double gate & villa door (ONLY open for player when owned!)
+    // 2. Master house distance culling + outer double gate & villa door
+    const distMasterSq = (playerPos.x - 81.75) ** 2 + (playerPos.z - 49.5) ** 2;
+    const mastExtVis = distMasterSq < 160 * 160;
+    if (this.masterGroup && this.masterGroup.visible !== mastExtVis) {
+      this.masterGroup.visible = mastExtVis;
+    }
+    if (this.masterInteriorGroup) {
+      const mastIntVis = mastExtVis && distMasterSq < 38 * 38;
+      if (this.masterInteriorGroup.visible !== mastIntVis) {
+        this.masterInteriorGroup.visible = mastIntVis;
+      }
+    }
+
     const mastOwned = this.ownedHouses.has('master-house');
-    const gateNear =
-      mastOwned && Math.hypot(playerPos.x - this.masterGatePos.x, playerPos.z - this.masterGatePos.z) < 4.5;
-    this.masterGateOpen = THREE.MathUtils.damp(this.masterGateOpen, gateNear ? 1 : 0, 7, delta);
-    if (this.masterGateLeftPivot) {
-      this.masterGateLeftPivot.rotation.y = -this.masterGateOpen * (Math.PI * 0.52);
-    }
-    if (this.masterGateRightPivot) {
-      this.masterGateRightPivot.rotation.y = this.masterGateOpen * (Math.PI * 0.52);
+    if (mastExtVis && distMasterSq < 48 * 48) {
+      const gateNear =
+        mastOwned && Math.hypot(playerPos.x - this.masterGatePos.x, playerPos.z - this.masterGatePos.z) < 4.5;
+      this.masterGateOpen = THREE.MathUtils.damp(this.masterGateOpen, gateNear ? 1 : 0, 7, delta);
+      if (this.masterGateLeftPivot) {
+        this.masterGateLeftPivot.rotation.y = -this.masterGateOpen * (Math.PI * 0.52);
+      }
+      if (this.masterGateRightPivot) {
+        this.masterGateRightPivot.rotation.y = this.masterGateOpen * (Math.PI * 0.52);
+      }
+
+      const villaNear =
+        mastOwned && Math.hypot(playerPos.x - this.masterVillaDoorPos.x, playerPos.z - this.masterVillaDoorPos.z) < 4.0;
+      this.masterVillaDoorOpen = THREE.MathUtils.damp(this.masterVillaDoorOpen, villaNear ? 1 : 0, 8, delta);
+      if (this.masterVillaDoorPivot) {
+        this.masterVillaDoorPivot.rotation.y = this.masterVillaDoorOpen * (Math.PI * 0.52);
+      }
+
+      // 3. Refrigerator double doors swing open when player approaches kitchen fridge or eats
+      if (this.fridgeForcedOpenTimer > 0) {
+        this.fridgeForcedOpenTimer = Math.max(0, this.fridgeForcedOpenTimer - delta);
+      }
+      const fridgeNear =
+        mastOwned &&
+        playerPos.y < 2.2 &&
+        Math.hypot(playerPos.x - this.masterFridgePos.x, playerPos.z - this.masterFridgePos.z) < 2.6;
+      this.fridgeDoorOpenTarget = fridgeNear || this.fridgeForcedOpenTimer > 0 ? 1 : 0;
+      this.fridgeDoorOpen = THREE.MathUtils.damp(this.fridgeDoorOpen, this.fridgeDoorOpenTarget, 8, delta);
+      if (this.fridgeLeftDoorPivot) {
+        this.fridgeLeftDoorPivot.rotation.y = -this.fridgeDoorOpen * (Math.PI * 0.58);
+      }
+      if (this.fridgeRightDoorPivot) {
+        this.fridgeRightDoorPivot.rotation.y = this.fridgeDoorOpen * (Math.PI * 0.58);
+      }
     }
 
-    const villaNear =
-      mastOwned && Math.hypot(playerPos.x - this.masterVillaDoorPos.x, playerPos.z - this.masterVillaDoorPos.z) < 4.0;
-    this.masterVillaDoorOpen = THREE.MathUtils.damp(this.masterVillaDoorOpen, villaNear ? 1 : 0, 8, delta);
-    if (this.masterVillaDoorPivot) {
-      this.masterVillaDoorPivot.rotation.y = this.masterVillaDoorOpen * (Math.PI * 0.52);
-    }
-
-    // 3. Refrigerator double doors swing open when player approaches kitchen fridge or eats
-    if (this.fridgeForcedOpenTimer > 0) {
-      this.fridgeForcedOpenTimer = Math.max(0, this.fridgeForcedOpenTimer - delta);
-    }
-    const fridgeNear =
-      mastOwned &&
-      playerPos.y < 2.2 &&
-      Math.hypot(playerPos.x - this.masterFridgePos.x, playerPos.z - this.masterFridgePos.z) < 2.6;
-    this.fridgeDoorOpenTarget = fridgeNear || this.fridgeForcedOpenTimer > 0 ? 1 : 0;
-    this.fridgeDoorOpen = THREE.MathUtils.damp(this.fridgeDoorOpen, this.fridgeDoorOpenTarget, 8, delta);
-    if (this.fridgeLeftDoorPivot) {
-      this.fridgeLeftDoorPivot.rotation.y = -this.fridgeDoorOpen * (Math.PI * 0.58);
-    }
-    if (this.fridgeRightDoorPivot) {
-      this.fridgeRightDoorPivot.rotation.y = this.fridgeDoorOpen * (Math.PI * 0.58);
-    }
-
-    // 4. Gate Barrier flash & 2 Shadow Guards animations
+    // 4. Gate Barrier flash & 2 Shadow Guards animations + distance culling
     if (this.masterGateBarrierFlash > 0) {
       this.masterGateBarrierFlash = Math.max(0, this.masterGateBarrierFlash - delta);
     }
@@ -1275,28 +1355,30 @@ export class PlayerHousesSystem {
       this.masterGateBarrierMat.opacity = (this.masterGateBarrierFlash / 0.75) * 0.52;
     }
 
-    const distMasterSq = (playerPos.x - 81.75) ** 2 + (playerPos.z - 49.5) ** 2;
-    if (distMasterSq < 68 * 68) {
-      for (let i = 0; i < this.gateGuards.length; i++) {
-        const g = this.gateGuards[i];
-        if (!g.root.visible) continue;
-        const hover = Math.sin(this.elapsedAcc * 2.4 + i * 1.4) * 0.05;
-        g.body.position.y = hover;
-        g.auraRing.rotation.z += delta * 1.1 * (i === 0 ? 1 : -1);
-        if (g.swingTimer > 0) {
-          g.swingTimer = Math.max(0, g.swingTimer - delta);
-          const t = 1 - g.swingTimer / 0.45;
-          g.rightArm.rotation.x = -Math.sin(t * Math.PI) * 1.45;
-          g.leftArm.rotation.x = -Math.sin(t * Math.PI) * 0.7;
-        } else {
-          g.rightArm.rotation.x = THREE.MathUtils.damp(g.rightArm.rotation.x, -0.22 + hover * 0.6, 8, delta);
-          g.leftArm.rotation.x = THREE.MathUtils.damp(g.leftArm.rotation.x, 0.1 + hover * 0.4, 8, delta);
-        }
+    const guardsInRange = distMasterSq < 135 * 135;
+    for (let i = 0; i < this.gateGuards.length; i++) {
+      const g = this.gateGuards[i];
+      const shouldShow = (mastOwned || Boolean(this.guardShadows[i])) && guardsInRange;
+      if (g.root.visible !== shouldShow) {
+        g.root.visible = shouldShow;
+      }
+      if (!shouldShow || distMasterSq >= 68 * 68) continue;
+      const hover = Math.sin(this.elapsedAcc * 2.4 + i * 1.4) * 0.05;
+      g.body.position.y = hover;
+      g.auraRing.rotation.z += delta * 1.1 * (i === 0 ? 1 : -1);
+      if (g.swingTimer > 0) {
+        g.swingTimer = Math.max(0, g.swingTimer - delta);
+        const t = 1 - g.swingTimer / 0.45;
+        g.rightArm.rotation.x = -Math.sin(t * Math.PI) * 1.45;
+        g.leftArm.rotation.x = -Math.sin(t * Math.PI) * 0.7;
+      } else {
+        g.rightArm.rotation.x = THREE.MathUtils.damp(g.rightArm.rotation.x, -0.22 + hover * 0.6, 8, delta);
+        g.leftArm.rotation.x = THREE.MathUtils.damp(g.leftArm.rotation.x, 0.1 + hover * 0.4, 8, delta);
       }
     }
 
     // 5. Swimming pool gentle water shimmer + Smart TV screens animated canvas (only near Master Estate)
-    if (distMasterSq < 52 * 52) {
+    if (distMasterSq < 46 * 46) {
       if (this.masterPoolWaterMesh) {
         this.masterPoolWaterMesh.position.y = 0.145 + Math.sin(this.elapsedAcc * 2.2) * 0.012;
       }

@@ -8,6 +8,8 @@ interface ManagedPointLightEntry {
 }
 
 const _lightWorldPos = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _lightSphere = new THREE.Sphere(undefined, 8);
 
 function isAncestorsVisible(obj: THREE.Object3D): boolean {
   let curr: THREE.Object3D | null = obj.parent;
@@ -22,16 +24,21 @@ function isAncestorsVisible(obj: THREE.Object3D): boolean {
  * Smart PointLight proximity & budget manager:
  * Keeps all glowing emissive materials untouched while capping the number
  * of simultaneously active Three.js PointLights to the closest/highest-priority
- * lights around the camera or player, eliminating unnecessary shader light loops.
+ * lights inside the camera frustum around the camera or player, eliminating
+ * unnecessary shader light loops.
  */
 export class SmartPointLightManager {
   private readonly scene: THREE.Scene;
   private readonly entries: ManagedPointLightEntry[] = [];
   private readonly seenLights = new Set<THREE.PointLight>();
   private readonly activeList: ManagedPointLightEntry[] = [];
+  private readonly frustum = new THREE.Frustum();
+  private readonly projScreenMatrix = new THREE.Matrix4();
   private lastFocusX = Infinity;
   private lastFocusY = Infinity;
   private lastFocusZ = Infinity;
+  private lastDirX = 0;
+  private lastDirZ = 0;
   private lastMaxActive = -1;
   private lastSortAtMs = 0;
 
@@ -60,6 +67,7 @@ export class SmartPointLightManager {
     focusPos: THREE.Vector3,
     maxActiveLights: number,
     forceRecompute = false,
+    camera?: THREE.Camera,
   ): void {
     if (this.entries.length === 0) {
       this.refreshRegistry();
@@ -71,22 +79,26 @@ export class SmartPointLightManager {
       (focusPos.y - this.lastFocusY) * (focusPos.y - this.lastFocusY) +
       (focusPos.z - this.lastFocusZ) * (focusPos.z - this.lastFocusZ);
 
+    let turnedEnough = false;
+    if (camera) {
+      camera.getWorldDirection(_camDir);
+      const dot = _camDir.x * this.lastDirX + _camDir.z * this.lastDirZ;
+      if (dot < 0.94) turnedEnough = true;
+    }
+
     const needsResort =
       forceRecompute ||
       maxActiveLights !== this.lastMaxActive ||
       movedDistSq >= 1.44 ||
-      nowMs - this.lastSortAtMs >= 110;
+      turnedEnough ||
+      nowMs - this.lastSortAtMs >= 140;
 
     if (!needsResort) {
-      // Fast deterministic enforcement in case per-frame zone animations toggled light.visible
-      for (let i = 0; i < this.entries.length; i++) {
-        const pl = this.entries[i].light;
-        pl.visible = false;
-      }
       for (let i = 0; i < this.activeList.length; i++) {
         const entry = this.activeList[i];
-        if (entry.light.intensity > 0.01 && isAncestorsVisible(entry.light)) {
-          entry.light.visible = true;
+        const nextVis = entry.light.intensity > 0.01 && isAncestorsVisible(entry.light);
+        if (entry.light.visible !== nextVis) {
+          entry.light.visible = nextVis;
         }
       }
       return;
@@ -95,6 +107,13 @@ export class SmartPointLightManager {
     this.lastFocusX = focusPos.x;
     this.lastFocusY = focusPos.y;
     this.lastFocusZ = focusPos.z;
+    if (camera) {
+      this.lastDirX = _camDir.x;
+      this.lastDirZ = _camDir.z;
+      camera.updateMatrixWorld();
+      this.projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.frustum.setFromProjectionMatrix(this.projScreenMatrix);
+    }
     this.lastMaxActive = maxActiveLights;
     this.lastSortAtMs = nowMs;
 
@@ -104,7 +123,7 @@ export class SmartPointLightManager {
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
       const pl = entry.light;
-      pl.visible = false;
+      if (pl.visible) pl.visible = false;
 
       if (pl.intensity <= 0.01 || !isAncestorsVisible(pl)) {
         continue;
@@ -122,8 +141,17 @@ export class SmartPointLightManager {
         continue;
       }
 
+      let frustumPenalty = 0;
+      if (camera && distSq > 64) {
+        _lightSphere.center.copy(_lightWorldPos);
+        _lightSphere.radius = Math.max(6, (pl.distance > 0 ? pl.distance : 22) * 0.55);
+        if (!this.frustum.intersectsSphere(_lightSphere)) {
+          frustumPenalty = 950;
+        }
+      }
+
       // Lower score = higher priority
-      entry.lastScore = distSq - entry.priorityBoost * 2500;
+      entry.lastScore = distSq + frustumPenalty - entry.priorityBoost * 2500;
       this.activeList.push(entry);
     }
 

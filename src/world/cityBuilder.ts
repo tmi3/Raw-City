@@ -14,6 +14,7 @@ export interface BuiltCity {
   animated: AnimatedCityElement[];
   waterSpots: THREE.Vector3[];
   setSouqOpenVisual: (isOpen: boolean, timeOfDay: TimeOfDay) => void;
+  updateCulling: (camX: number, camZ: number) => void;
   dispose: () => void;
 }
 
@@ -182,10 +183,10 @@ export function buildSyrianCity(
 
   // Sahat Al-Yasmin Central Plaza (x: -21..21, z: -7..35)
   addWalkableSlab(0, 14, 42, 42, 0.1, materials.travertine);
-  // Al-Jalaa Modern Square Plaza (x: 12..38, z: -59..-33)
-  addWalkableSlab(25, -46, 26, 26, 0.14, materials.travertine);
-  // Upgrades & Shadows Zone Courtyard Apron (x: 7..33, z: 26..40)
-  addWalkableSlab(20, 33, 26, 14, 0.08, materials.travertine);
+  // Al-Jalaa Modern Square Plaza (x: 14..36, z: -57..-35)
+  addWalkableSlab(25, -46, 22, 22, 0.14, materials.travertine);
+  // Upgrades & Shadows Zone Courtyard Apron (x: 6..34, z: 26..42)
+  addWalkableSlab(20, 34, 28, 16, 0.08, materials.travertine);
   // Hama River Stone Promenades (West x=51..56, East x=68..73)
   addWalkableSlab(53.5, -5, 5, 142, 0.14, materials.travertine);
   addWalkableSlab(70.5, -5, 5, 142, 0.14, materials.travertine);
@@ -211,35 +212,35 @@ export function buildSyrianCity(
     }
   };
 
-  // Main Central North-South Asphalt Spine (North Gate -78 -> Bab Al-Salam -> Old Damascus -> South Gate +69)
-  addPavedRoad(0, -44, 9.6, 68, 0.016, 'ew');
+  // Main Central North-South Asphalt Spine (widened to 11.2m outside Bab Al-Salam piers)
+  addPavedRoad(0, -44, 11.2, 68, 0.016, 'ew');
   addPavedRoad(0, -2.5, 9.2, 9.0, 0.106, 'none');
   addPavedRoad(0, 21.5, 9.2, 13.0, 0.106, 'none');
-  addPavedRoad(0, 51, 9.6, 36, 0.016, 'ew');
+  addPavedRoad(0, 51, 11.2, 36, 0.016, 'ew');
 
-  // Commercial Street — Unified Shops Boulevard (Zone 1: z = 14, x = -84..-21 + plaza spur)
-  addPavedRoad(-52.5, 14, 63, 7.6, 0.018, 'ns');
-  addPavedRoad(-14.5, 14, 13, 7.2, 0.106, 'none');
-  // North-South Connector at West End of Commercial Street linking Second Boss Gate & West Gate
-  addPavedRoad(-54, -4, 6.8, 30, 0.016, 'ew');
+  // Commercial Street — Widened Shops Boulevard (9.0m wide at z = 14, x = -84..-21 + plaza spur)
+  addPavedRoad(-52.5, 14, 63, 9.0, 0.018, 'ns');
+  addPavedRoad(-14.5, 14, 13, 8.2, 0.106, 'none');
+  // North-South Connector at West End of Commercial Street linking Bosses Blvd, West Gate & Commercial St
+  addPavedRoad(-52.5, -7, 6.2, 36, 0.016, 'ew');
 
   // West Gate Cross Avenue (z = -10, x = -88..-21) & East Mosque Cross Avenue (z = -6, x = 21..53)
-  addPavedRoad(-54.5, -10, 67, 7.4, 0.016, 'ns');
-  addPavedRoad(37, -6, 32, 6.8, 0.016, 'ns');
+  addPavedRoad(-54.5, -10, 67, 8.0, 0.016, 'ns');
+  addPavedRoad(37, -6, 32, 7.2, 0.016, 'ns');
 
-  // Zone 2 — Upgrades & Shadows Zone Paved Avenue (z = 25, x = 6..55 + East Gate spur x = 70..92)
-  addPavedRoad(13.5, 25, 15, 5.6, 0.106, 'none');
-  addPavedRoad(38, 25, 34, 5.8, 0.018, 'ns');
-  addPavedRoad(81, 25, 22, 6.8, 0.018, 'ns');
+  // Zone 2 — Upgrades & Shadows Zone Paved Avenue (widened at z = 26, x = 6..55 + East Gate spur x = 70..92)
+  addPavedRoad(13.5, 26, 15, 6.8, 0.106, 'none');
+  addPavedRoad(38, 26, 34, 7.2, 0.018, 'ns');
+  addPavedRoad(81, 26, 22, 7.4, 0.018, 'ns');
 
-  // Zone 4 — North Bosses Boulevard (z = -28, x = -64..55) & Arena Spurs (Ragna -24,-56, Sasuke 41,-64, Elemental -16.5,-68.5)
-  addPavedRoad(-4.5, -28, 119, 8.2, 0.018, 'ns');
-  addPavedRoad(-24, -42, 6.4, 24, 0.018, 'ew');
-  addPavedRoad(41, -43, 6.4, 28, 0.018, 'ew');
+  // Zone 4 — Widened North Bosses Boulevard (10.0m at z = -28, x = -64..55) & Arena Spurs (Ragna -28,-56, Sasuke 39.5,-65.5)
+  addPavedRoad(-4.5, -28, 119, 10.0, 0.018, 'ns');
+  addPavedRoad(-28, -42, 6.8, 24, 0.018, 'ew');
+  addPavedRoad(39.5, -43.5, 5.6, 27, 0.018, 'ew');
   addWalkableSlab(-6.8, -66.8, 6.2, 3.2, 0.04, materials.travertine);
 
-  // Old Damascus Southern Residential Collector Street (z = 42.0, x = -72..48)
-  addPavedRoad(-12, 42.0, 120, 5.0, 0.016, 'ns');
+  // Old Damascus Southern Residential Collector Street (widened to 7.6m at z = 45.2, x = -74..48)
+  addPavedRoad(-13, 45.2, 122, 7.6, 0.016, 'ns');
 
   // Crisp Dashed Road Markings + Pedestrian Crosswalks (polygonOffset prevents any Z-fighting)
   const stripeMat = new THREE.MeshStandardMaterial({
@@ -274,21 +275,21 @@ export function buildSyrianCity(
     stripePositions.push({ x, y: 0.024, z: -10, rotY: Math.PI / 2 });
   }
   for (let x = 22; x <= 50; x += 6.5) {
-    stripePositions.push({ x, y: 0.024, z: 25, rotY: Math.PI / 2 });
+    stripePositions.push({ x, y: 0.024, z: 26, rotY: Math.PI / 2 });
   }
   for (let x = 74; x <= 88; x += 6.5) {
-    stripePositions.push({ x, y: 0.024, z: 25, rotY: Math.PI / 2 });
+    stripePositions.push({ x, y: 0.024, z: 26, rotY: Math.PI / 2 });
   }
   for (let x = -66; x <= 44; x += 7.5) {
-    if (Math.abs(x) < 5) continue;
-    stripePositions.push({ x, y: 0.024, z: 42.0, rotY: Math.PI / 2 });
+    if (Math.abs(x) < 5.5) continue;
+    stripePositions.push({ x, y: 0.024, z: 45.2, rotY: Math.PI / 2 });
   }
   // Pedestrian Crosswalks at major intersections
   for (const [cx, cz, horiz] of [
     [0, -16, true],
     [0, 35.5, true],
     [-22, 14, false],
-    [8, 25, false],
+    [8, 26, false],
   ] as Array<[number, number, boolean]>) {
     for (let k = -3; k <= 3; k += 1.5) {
       stripePositions.push({
@@ -462,10 +463,10 @@ export function buildSyrianCity(
       physics.addCenteredBox(wpR.x, 2.6, wpR.z, 0.85, 5.2, 0.85, 'solid', 'stone');
     };
 
-    buildDistrictGantry(-22, 14, Math.PI / 2, 9.2, 'منطقة المحلات · الشارع التجاري', 'COMMERCIAL SHOPS STREET', '#3d1f0d', '#fde68a');
-    buildDistrictGantry(8.5, 25, Math.PI / 2, 7.6, 'منطقة التطويرات والظلال', 'UPGRADES & SHADOWS ZONE', '#241340', '#d8b4fe');
-    buildDistrictGantry(0, -21, 0, 11.4, 'منطقة الزعماء وساحات التحدي', 'BOSSES & ARENAS ZONE', '#3b0d14', '#fecaca');
-    buildDistrictGantry(0, 75, 0, 11.4, 'الطريق الملكي · المنطقة العسكرية', 'SOUTH TO MILITARY ZONE', '#0f172a', '#7dd3fc');
+    buildDistrictGantry(-22, 14, Math.PI / 2, 10.2, 'منطقة المحلات · الشارع التجاري', 'COMMERCIAL SHOPS STREET', '#3d1f0d', '#fde68a');
+    buildDistrictGantry(8.5, 26, Math.PI / 2, 8.2, 'منطقة التطويرات والظلال', 'UPGRADES & SHADOWS ZONE', '#241340', '#d8b4fe');
+    buildDistrictGantry(0, -21, 0, 12.6, 'منطقة الزعماء وساحات التحدي', 'BOSSES & ARENAS ZONE', '#3b0d14', '#fecaca');
+    buildDistrictGantry(0, 75, 0, 12.6, 'الطريق الملكي · المنطقة العسكرية', 'SOUTH TO MILITARY ZONE', '#0f172a', '#7dd3fc');
   }
 
   // =========================================================================
@@ -498,7 +499,7 @@ export function buildSyrianCity(
     });
     extraMaterialsToDispose.push(obsidianStoneMat, sanctuaryGlowMat, gateGoldEmissiveMat);
 
-    // Wide unobstructed central roadway: x in [-4.65, +4.65]; side pedestrian arches: x in [±6.8, ±10.8]
+    // Wide unobstructed central roadway: x in [-5.3, +5.3]; side pedestrian arches: x in [±7.4, ±11.4]
     const buildInnerPier = (px: number) => {
       addBoxPart(gate, 2.1, 11.4, 4.4, px, 5.7, 0, obsidianStoneMat);
       addBoxPart(gate, 2.34, 0.55, 4.65, px, 11.4, 0, materials.brass);
@@ -508,10 +509,10 @@ export function buildSyrianCity(
       addBoxPart(gate, 0.14, 9.2, 0.16, px, 5.6, -2.25, gateGoldEmissiveMat);
       physics.addCenteredBox(px, 5.7, -10, 2.15, 11.4, 4.4, 'solid', 'stone');
     };
-    buildInnerPier(-5.75);
-    buildInnerPier(5.75);
+    buildInnerPier(-6.35);
+    buildInnerPier(6.35);
 
-    // Twin Colossal Outer Fortress Towers (x = ±13.2, z = -10, height ~23m — visible across districts)
+    // Twin Colossal Outer Fortress Towers (x = ±13.8, z = -10, height ~23m — visible across districts)
     const buildMonumentTower = (tx: number) => {
       // Lower massive plinth & main basalt shaft
       addBoxPart(gate, 4.8, 1.5, 6.4, tx, 0.75, 0, materials.basaltDark);
@@ -547,16 +548,16 @@ export function buildSyrianCity(
 
       physics.addCenteredBox(tx, 7.5, -10, 4.6, 15.0, 6.1, 'solid', 'stone');
     };
-    buildMonumentTower(-13.2);
-    buildMonumentTower(13.2);
+    buildMonumentTower(-13.8);
+    buildMonumentTower(13.8);
 
     // Grand Central Arch & Side Arches (bridge deck spans y = 8.9..11.4, leaving road clear)
-    addBoxPart(gate, 31.2, 2.4, 5.8, 0, 10.15, 0, obsidianStoneMat);
-    addBoxPart(gate, 31.6, 0.42, 6.1, 0, 8.95, 0, materials.brass);
+    addBoxPart(gate, 32.4, 2.4, 5.8, 0, 10.15, 0, obsidianStoneMat);
+    addBoxPart(gate, 32.8, 0.42, 6.1, 0, 8.95, 0, materials.brass);
 
     const centralArchShape = new THREE.Shape();
-    centralArchShape.absarc(0, 0, 4.75, 0, Math.PI, false);
-    centralArchShape.absarc(0, 0, 3.85, Math.PI, 0, true);
+    centralArchShape.absarc(0, 0, 5.3, 0, Math.PI, false);
+    centralArchShape.absarc(0, 0, 4.4, Math.PI, 0, true);
     const centralArchGeo = regGeo(
       new THREE.ExtrudeGeometry(centralArchShape, { depth: 4.8, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08 }),
     );
@@ -572,7 +573,7 @@ export function buildSyrianCity(
       new THREE.ExtrudeGeometry(sideArchShape, { depth: 4.4, bevelEnabled: false }),
     );
     sideArchGeo.translate(0, 5.8, -2.2);
-    for (const sx of [-8.9, 8.9]) {
+    for (const sx of [-9.5, 9.5]) {
       const sArch = new THREE.Mesh(sideArchGeo, materials.limestoneTrim);
       sArch.position.x = sx;
       sArch.castShadow = true;
@@ -802,12 +803,12 @@ export function buildSyrianCity(
   };
 
   const oldHouses: Array<[number, number, number, number, number, 'N' | 'S' | 'E' | 'W', number]> = [
-    [-16, 51, 13, 11, 2, 'N', 0],
-    [16, 51, 13, 11, 2, 'N', 1],
-    [-35, 51, 13, 11, 3, 'N', 2],
-    [35, 51, 13, 11, 2, 'N', 3],
-    [-54, 51, 13, 11, 2, 'N', 4],
-    [-72, 51, 13, 11, 2, 'E', 5],
+    [-17, 56.5, 12.5, 11, 2, 'N', 0],
+    [17, 56.5, 12.5, 11, 2, 'N', 1],
+    [-36.5, 56.5, 12.5, 11, 3, 'N', 2],
+    [36.5, 56.5, 12.5, 11, 2, 'N', 3],
+    [-56, 56.5, 12.5, 11, 2, 'N', 4],
+    [-75, 56.5, 12.5, 11, 2, 'E', 5],
   ];
 
   const colorfulUppers = [
@@ -842,67 +843,67 @@ export function buildSyrianCity(
     );
   }
 
-  // Traditional Qantara Flying Stone Arch spanning central South alley
-  addBoxPart(root, 12.2, 1.7, 2.1, 0, 5.5, 51, materials.ablaq);
-  addBoxPart(root, 12.5, 0.34, 2.4, 0, 6.5, 51, materials.limestoneTrim);
-  addMatrix(lanternTransforms, 0, 4.65, 51, 0, 1);
+  // Traditional Qantara Flying Stone Arch spanning widened central South Spine
+  addBoxPart(root, 13.6, 1.7, 2.1, 0, 5.5, 56.5, materials.ablaq);
+  addBoxPart(root, 13.9, 0.34, 2.4, 0, 6.5, 56.5, materials.limestoneTrim);
+  addMatrix(lanternTransforms, 0, 4.65, 56.5, 0, 1);
 
-  for (const lz of [47, 59]) {
+  for (const lz of [51, 63]) {
     addMatrix(streetLampTransforms, -7.2, 0, lz, 0, 1);
     addMatrix(streetLampTransforms, 7.2, 0, lz, Math.PI, 1);
   }
-  addMatrix(oliveTreeTransforms, -25.5, 0, 52, 0.4, 0.95);
-  addMatrix(oliveTreeTransforms, 25.5, 0, 52, 1.2, 1.0);
-  physics.addCenteredBox(-25.5, 1.4, 52, 1.0, 2.8, 1.0, 'solid', 'wood');
-  physics.addCenteredBox(25.5, 1.4, 52, 1.0, 2.8, 1.0, 'solid', 'wood');
-  addMatrix(flowerPotTransforms, -8.5, 0, 45, 0.2, 1.0);
-  addMatrix(flowerPotTransforms, 8.5, 0, 45, 1.1, 1.0);
+  addMatrix(oliveTreeTransforms, -26.8, 0, 56.5, 0.4, 0.95);
+  addMatrix(oliveTreeTransforms, 26.8, 0, 56.5, 1.2, 1.0);
+  physics.addCenteredBox(-26.8, 1.4, 56.5, 1.0, 2.8, 1.0, 'solid', 'wood');
+  physics.addCenteredBox(26.8, 1.4, 56.5, 1.0, 2.8, 1.0, 'solid', 'wood');
+  addMatrix(flowerPotTransforms, -8.5, 0, 50, 0.2, 1.0);
+  addMatrix(flowerPotTransforms, 8.5, 0, 50, 1.1, 1.0);
 
   // =========================================================================
-  // 6. COVERED SOUQ AL-HARIR & KHAN AL-GOMROK (West: x = -76..-24, z = 2..26)
+  // 6. COVERED SOUQ AL-HARIR & KHAN AL-GOMROK (West: x = -76..-22, z = 2..26)
   // =========================================================================
   {
     const souq = new THREE.Group();
     root.add(souq);
 
-    for (let sx = -48; sx <= -28; sx += 10) {
-      addBoxPart(souq, 8.8, 5.4, 5.8, sx, 2.7, 6.2, materials.aleppoStone);
-      addBoxPart(souq, 8.8, 5.4, 5.8, sx, 2.7, 21.8, materials.plasterOchre);
-      physics.addCenteredBox(sx, 2.7, 6.2, 8.8, 5.4, 5.8, 'solid', 'stone');
-      physics.addCenteredBox(sx, 2.7, 21.8, 8.8, 5.4, 5.8, 'solid', 'stone');
+    for (const sx of [-44.5, -35.0, -25.5]) {
+      addBoxPart(souq, 7.8, 5.4, 5.2, sx, 2.7, 4.9, materials.aleppoStone);
+      addBoxPart(souq, 7.8, 5.4, 5.2, sx, 2.7, 23.1, materials.plasterOchre);
+      physics.addCenteredBox(sx, 2.7, 4.9, 7.8, 5.4, 5.2, 'solid', 'stone');
+      physics.addCenteredBox(sx, 2.7, 23.1, 7.8, 5.4, 5.2, 'solid', 'stone');
 
-      addBoxPart(souq, 5.6, 2.6, 0.24, sx, 1.3, 9.2, materials.woodDark);
-      addBoxPart(souq, 5.6, 2.6, 0.24, sx, 1.3, 18.8, materials.woodDark);
+      addBoxPart(souq, 5.4, 2.6, 0.24, sx, 1.3, 7.6, materials.woodDark);
+      addBoxPart(souq, 5.4, 2.6, 0.24, sx, 1.3, 20.4, materials.woodDark);
 
-      const awningMat = Math.abs(sx) === 38 ? materials.fabricAwningTeal : materials.fabricAwningWarm;
-      const awN = new THREE.Mesh(regGeo(new THREE.BoxGeometry(6.0, 0.08, 1.65)), awningMat);
-      awN.position.set(sx, 2.95, 9.9);
+      const awningMat = Math.abs(sx + 35) < 1 ? materials.fabricAwningTeal : materials.fabricAwningWarm;
+      const awN = new THREE.Mesh(regGeo(new THREE.BoxGeometry(5.8, 0.08, 1.55)), awningMat);
+      awN.position.set(sx, 2.95, 8.3);
       awN.rotation.x = 0.28;
       awN.castShadow = true;
       souq.add(awN);
 
-      const awS = new THREE.Mesh(regGeo(new THREE.BoxGeometry(6.0, 0.08, 1.65)), awningMat);
-      awS.position.set(sx, 2.95, 18.1);
+      const awS = new THREE.Mesh(regGeo(new THREE.BoxGeometry(5.8, 0.08, 1.55)), awningMat);
+      awS.position.set(sx, 2.95, 19.7);
       awS.rotation.x = -0.28;
       awS.castShadow = true;
       souq.add(awS);
 
-      addBoxPart(souq, 1.5, 0.72, 0.85, sx - 1.4, 0.36, 9.8, materials.woodDark);
-      addBoxPart(souq, 1.5, 0.72, 0.85, sx + 1.4, 0.36, 18.2, materials.woodDark);
-      physics.addCenteredBox(sx - 1.4, 0.38, 9.8, 1.6, 0.85, 0.95, 'solid', 'wood');
-      physics.addCenteredBox(sx + 1.4, 0.38, 18.2, 1.6, 0.85, 0.95, 'solid', 'wood');
+      addBoxPart(souq, 1.5, 0.72, 0.85, sx - 1.4, 0.36, 8.3, materials.woodDark);
+      addBoxPart(souq, 1.5, 0.72, 0.85, sx + 1.4, 0.36, 19.7, materials.woodDark);
+      physics.addCenteredBox(sx - 1.4, 0.38, 8.3, 1.6, 0.85, 0.95, 'solid', 'wood');
+      physics.addCenteredBox(sx + 1.4, 0.38, 19.7, 1.6, 0.85, 0.95, 'solid', 'wood');
 
-      addMatrix(lanternTransforms, sx, 4.9, 14, 0, 1);
+      addMatrix(lanternTransforms, sx, 5.2, 14, 0, 1);
     }
 
-    for (let rx = -50; rx <= -26; rx += 6) {
+    for (let rx = -47; rx <= -24; rx += 7.5) {
       const ribShape = new THREE.Shape();
-      ribShape.absarc(0, 0, 5.6, 0, Math.PI, false);
-      ribShape.absarc(0, 0, 4.7, Math.PI, 0, true);
+      ribShape.absarc(0, 0, 7.2, 0, Math.PI, false);
+      ribShape.absarc(0, 0, 6.3, Math.PI, 0, true);
       const ribGeo = regGeo(new THREE.ExtrudeGeometry(ribShape, { depth: 3.4, bevelEnabled: false }));
       ribGeo.rotateY(Math.PI / 2);
       const rib = new THREE.Mesh(ribGeo, materials.ablaq);
-      rib.position.set(rx - 1.7, 4.8, 14);
+      rib.position.set(rx - 1.7, 4.9, 14);
       rib.castShadow = true;
       rib.receiveShadow = true;
       souq.add(rib);
@@ -1279,11 +1280,11 @@ export function buildSyrianCity(
     physics.addCenteredBox(cx, totalH * 0.5, cz, w, totalH, d, 'solid', 'stone');
   };
 
-  buildModernSyrianBuilding(-75, 4, 10, 8, 2, materials.plasterTerracotta, materials.accentCoral, 'مقهى الشام', 'AL-SHAM CAFE · COMMERCIAL ST', 'S');
-  buildModernSyrianBuilding(18, -19, 10, 8, 2, materials.plasterMutedBlue, materials.accentTurquoise, 'دار الفنون', 'DAMASCUS GALLERY', 'S');
-  buildModernSyrianBuilding(-22, -19, 12, 10, 3, materials.plasterWarm, materials.accentTurquoise, 'المركز الثقافي', 'SYRIAN CULTURAL CENTER', 'S');
-  buildModernSyrianBuilding(42, -16, 16, 10, 3, materials.aleppoStone, materials.plasterOlive, 'مكتبة حلب الحديثة', 'ALEPPO MODERN BOOKS', 'S');
-  buildModernSyrianBuilding(46, -42, 9, 16, 4, materials.plasterSage, materials.accentCoral, 'فندق الياسمين', 'YASMINE GRAND HOTEL', 'W');
+  buildModernSyrianBuilding(-76.5, 2.5, 10, 8, 2, materials.plasterTerracotta, materials.accentCoral, 'مقهى الشام', 'AL-SHAM CAFE · COMMERCIAL ST', 'S');
+  buildModernSyrianBuilding(18, -17.5, 10, 8, 2, materials.plasterMutedBlue, materials.accentTurquoise, 'دار الفنون', 'DAMASCUS GALLERY', 'S');
+  buildModernSyrianBuilding(-23, -17.5, 12, 9, 3, materials.plasterWarm, materials.accentTurquoise, 'المركز الثقافي', 'SYRIAN CULTURAL CENTER', 'S');
+  buildModernSyrianBuilding(40, -16.5, 15, 9, 3, materials.aleppoStone, materials.plasterOlive, 'مكتبة حلب الحديثة', 'ALEPPO MODERN BOOKS', 'S');
+  buildModernSyrianBuilding(46.5, -43, 9, 14, 4, materials.plasterSage, materials.accentCoral, 'فندق الياسمين', 'YASMINE GRAND HOTEL', 'W');
 
   // Al-Jalaa Square Modern Reflecting Pool (x = 25, z = -46)
   {
@@ -1317,21 +1318,21 @@ export function buildSyrianCity(
     for (let bz = -70; bz <= -20; bz += 16) {
       addMatrix(streetLampTransforms, -7.2, 0.02, bz, 0, 1);
       addMatrix(streetLampTransforms, 7.2, 0.02, bz, Math.PI, 1);
-      if (Math.abs((bz + 8) - (-28)) >= 6.5) {
-        addMatrix(bollardTransforms, -6.2, 0.02, bz + 8, 0, 1);
-        addMatrix(bollardTransforms, 6.2, 0.02, bz + 8, 0, 1);
+      if (Math.abs((bz + 8) - (-28)) >= 6.8) {
+        addMatrix(bollardTransforms, -6.5, 0.02, bz + 8, 0, 1);
+        addMatrix(bollardTransforms, 6.5, 0.02, bz + 8, 0, 1);
       }
     }
     for (const bx of [-34, -12, 11, 31, 49]) {
-      addMatrix(streetLampTransforms, bx, 0.02, -33.2, Math.PI / 2, 1);
-      addMatrix(streetLampTransforms, bx, 0.02, -22.8, -Math.PI / 2, 1);
+      addMatrix(streetLampTransforms, bx, 0.02, -33.6, Math.PI / 2, 1);
+      addMatrix(streetLampTransforms, bx, 0.02, -22.4, -Math.PI / 2, 1);
     }
     for (const cx of [-76, -56.5]) {
-      addMatrix(streetLampTransforms, cx, 0.02, 9.2, 0, 1);
-      addMatrix(streetLampTransforms, cx, 0.02, 18.8, Math.PI, 1);
+      addMatrix(streetLampTransforms, cx, 0.02, 8.8, 0, 1);
+      addMatrix(streetLampTransforms, cx, 0.02, 19.2, Math.PI, 1);
     }
     for (let ux = 10; ux <= 50; ux += 14) {
-      addMatrix(streetLampTransforms, ux, 0.02, 21.4, 0, 1);
+      addMatrix(streetLampTransforms, ux, 0.02, 22.0, 0, 1);
     }
   }
 
@@ -1483,6 +1484,25 @@ export function buildSyrianCity(
     freezeMatrices: true,
   });
 
+  const cullableChunks: Array<{ mesh: THREE.Mesh; cx: number; cz: number; maxDistSq: number }> = [];
+  const _chunkCenter = new THREE.Vector3();
+  root.traverse((obj) => {
+    if (obj.name !== 'StaticBatchedChunk') return;
+    const mesh = obj as THREE.Mesh;
+    const bs = mesh.geometry?.boundingSphere;
+    if (!bs || bs.radius >= 38) return;
+    _chunkCenter.copy(bs.center);
+    mesh.updateMatrixWorld(true);
+    _chunkCenter.applyMatrix4(mesh.matrixWorld);
+    const maxDist = 135 + bs.radius;
+    cullableChunks.push({
+      mesh,
+      cx: _chunkCenter.x,
+      cz: _chunkCenter.z,
+      maxDistSq: maxDist * maxDist,
+    });
+  });
+
   return {
     root,
     animated,
@@ -1502,6 +1522,17 @@ export function buildSyrianCity(
       const targetIntensity = isOpen ? 1.35 * todBoost : 0.16;
       for (let i = 0; i < souqLights.length; i++) {
         souqLights[i].intensity += (targetIntensity - souqLights[i].intensity) * 0.12;
+      }
+    },
+    updateCulling: (camX: number, camZ: number) => {
+      for (let i = 0; i < cullableChunks.length; i++) {
+        const c = cullableChunks[i];
+        const dx = camX - c.cx;
+        const dz = camZ - c.cz;
+        const vis = dx * dx + dz * dz <= c.maxDistSq;
+        if (c.mesh.visible !== vis) {
+          c.mesh.visible = vis;
+        }
       }
     },
     dispose: () => {

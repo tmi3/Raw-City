@@ -3,9 +3,9 @@ import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
 // Surface entrance in North Bosses Zone (completely clear plot between Founding Tower & Ragna)
-export const MUZAN_TUNNEL_ENTRANCE_POS = new THREE.Vector3(-13.5, 0, -42.5);
-export const MUZAN_TUNNEL_SURFACE_RETURN = new THREE.Vector3(-13.5, 0.12, -35.2);
-export const MUZAN_TUNNEL_BEACON_WORLD = new THREE.Vector3(-13.5, 17.5, -42.5);
+export const MUZAN_TUNNEL_ENTRANCE_POS = new THREE.Vector3(-15, 0, -40.5);
+export const MUZAN_TUNNEL_SURFACE_RETURN = new THREE.Vector3(-15, 0.12, -33.2);
+export const MUZAN_TUNNEL_BEACON_WORLD = new THREE.Vector3(-15, 17.5, -40.5);
 
 // Secret Underground Tunnel beneath RAW CITY (y = -304, completely isolated from all arenas)
 export const MUZAN_TUNNEL_FLOOR_Y = -304;

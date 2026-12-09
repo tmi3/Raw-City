@@ -148,7 +148,7 @@ export const IntroCinematicOverlay: React.FC<IntroCinematicOverlayProps> = ({
             transform: `translateY(${(1 - titleAlpha) * 16}px) scale(${0.95 + titleAlpha * 0.05})`,
           }}
         >
-          <div className="px-6 sm:px-12 py-6 sm:py-8 bg-[#05060b]/82 border-y border-[#d4a359]/55 backdrop-blur-sm flex flex-col items-center text-center gap-3 max-w-3xl w-full sm:w-auto">
+          <div className="px-6 sm:px-12 py-6 sm:py-8 bg-[#05060b]/90 border-y border-[#d4a359]/55 flex flex-col items-center text-center gap-3 max-w-3xl w-full sm:w-auto">
             <h1
               dir="ltr"
               className="font-display text-2xl sm:text-5xl md:text-6xl font-black tracking-[0.06em] text-[#f5f0e8] uppercase text-balance leading-tight"
@@ -174,7 +174,7 @@ export const IntroCinematicOverlay: React.FC<IntroCinematicOverlayProps> = ({
       {snapshot.subtitleAr && subAlpha > 0.01 && (
         <div className="fixed bottom-14 sm:bottom-18 inset-x-0 z-35 px-4 flex justify-center pointer-events-none">
           <div
-            className="max-w-3xl w-full sm:w-auto px-6 sm:px-10 py-3 sm:py-3.5 bg-[#05060b]/82 border-y border-[#d4a359]/45 backdrop-blur-sm text-center"
+            className="max-w-3xl w-full sm:w-auto px-6 sm:px-10 py-3 sm:py-3.5 bg-[#05060b]/90 border-y border-[#d4a359]/45 text-center"
             style={{
               opacity: subAlpha,
               transform: `translate3d(0, ${snapshot.subtitleOffsetPx}px, 0) scale(${0.98 + subAlpha * 0.02})`,

@@ -27,13 +27,13 @@ export const MEDIUM_HOUSE_SPEC: HouseSpec = {
   price: 750_000,
   floors: 1,
   districtAr: 'سوق الحرير وخان الجمرك',
-  center: { x: -41, z: 35 },
-  compoundBounds: { minX: -47, maxX: -35, minZ: 30, maxZ: 40 },
-  doorPos: { x: -41, y: 0.2, z: 30 },
-  outsideSpot: { x: -41, y: 0.12, z: 27.4 },
-  insideSpawn: { x: -41, y: 0.2, z: 34.4 },
-  mapX: -41,
-  mapZ: 35,
+  center: { x: -40, z: 34 },
+  compoundBounds: { minX: -46, maxX: -34, minZ: 29, maxZ: 39 },
+  doorPos: { x: -40, y: 0.2, z: 29 },
+  outsideSpot: { x: -40, y: 0.12, z: 26.2 },
+  insideSpawn: { x: -40, y: 0.2, z: 33.4 },
+  mapX: -40,
+  mapZ: 34,
   featuresAr: [
     'تصميم دمشقي متوسط مريح بواجهة حجرية ونوافذ مضاءة',
     'غرفة جلوس مزينة بسجاد دمشقي وديوان شرقي',
@@ -79,13 +79,13 @@ export function getHouseSpec(id: HouseId): HouseSpec {
 export function getHouseInsideSpawn(homeId: ActiveHomeId): Vec3Tuple {
   if (homeId === 'master-house') return { ...MASTER_HOUSE_SPEC.insideSpawn };
   if (homeId === 'medium-house') return { ...MEDIUM_HOUSE_SPEC.insideSpawn };
-  return { x: 39, y: 0.16, z: 33.2 };
+  return { x: 43, y: 0.16, z: 36.2 };
 }
 
 export function getHouseOutsideSpot(homeId: ActiveHomeId): Vec3Tuple {
   if (homeId === 'master-house') return { ...MASTER_HOUSE_SPEC.outsideSpot };
   if (homeId === 'medium-house') return { ...MEDIUM_HOUSE_SPEC.outsideSpot };
-  return { x: 39, y: 0.12, z: 26.8 };
+  return { x: 43, y: 0.12, z: 29.4 };
 }
 
 export interface CityTvCameraSpec {

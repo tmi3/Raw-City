@@ -1446,9 +1446,16 @@ export class RawCityLifeSystem {
     );
   }
 
+  private readonly directivePool: RawCityCitizenDirective[] = [];
+
   private buildDirectives(): RawCityCitizenDirective[] {
     const houseById = this.houseById;
-    return this.state.citizens.map((c) => {
+    const citizens = this.state.citizens;
+    const pool = this.directivePool;
+    pool.length = citizens.length;
+
+    for (let i = 0; i < citizens.length; i++) {
+      const c = citizens[i];
       const home = houseById.get(c.houseId) ?? this.state.houses[0];
       const hiddenIndoors = c.status === 'sleeping' || c.status === 'sheltered';
       const speed =
@@ -1484,31 +1491,59 @@ export class RawCityLifeSystem {
           ? routing.doorInside
           : null;
 
-      return {
-        id: c.id,
-        nameAr: c.nameAr,
-        roleAr: c.roleAr,
-        districtAr: c.districtAr,
-        familyId: c.familyId,
-        houseId: c.houseId,
-        houseNameAr: home.nameAr,
-        isChild: c.isChild,
-        status: c.status,
-        hiddenIndoors,
-        isEmergency: this.emergency,
-        homeDoorX: home.doorX,
-        homeDoorZ: home.doorZ,
-        targetX: c.targetX,
-        targetZ: c.targetZ,
-        speed,
-        appearance: { ...c.appearance },
-        ambientLineAr,
-        shopVisitStage: trip?.stage ?? null,
-        doorPassX: passPt ? passPt.x : null,
-        doorPassZ: passPt ? passPt.z : null,
-        facingYawHint: trip?.stage === 'at_counter' && routing ? routing.counterYaw : null,
-      };
-    });
+      let d = pool[i];
+      if (!d) {
+        d = {
+          id: c.id,
+          nameAr: c.nameAr,
+          roleAr: c.roleAr,
+          districtAr: c.districtAr,
+          familyId: c.familyId,
+          houseId: c.houseId,
+          houseNameAr: home.nameAr,
+          isChild: c.isChild,
+          status: c.status,
+          hiddenIndoors,
+          isEmergency: this.emergency,
+          homeDoorX: home.doorX,
+          homeDoorZ: home.doorZ,
+          targetX: c.targetX,
+          targetZ: c.targetZ,
+          speed,
+          appearance: { ...c.appearance },
+          ambientLineAr,
+          shopVisitStage: trip?.stage ?? null,
+          doorPassX: passPt ? passPt.x : null,
+          doorPassZ: passPt ? passPt.z : null,
+          facingYawHint: trip?.stage === 'at_counter' && routing ? routing.counterYaw : null,
+        };
+        pool[i] = d;
+      } else {
+        d.id = c.id;
+        d.nameAr = c.nameAr;
+        d.roleAr = c.roleAr;
+        d.districtAr = c.districtAr;
+        d.familyId = c.familyId;
+        d.houseId = c.houseId;
+        d.houseNameAr = home.nameAr;
+        d.isChild = c.isChild;
+        d.status = c.status;
+        d.hiddenIndoors = hiddenIndoors;
+        d.isEmergency = this.emergency;
+        d.homeDoorX = home.doorX;
+        d.homeDoorZ = home.doorZ;
+        d.targetX = c.targetX;
+        d.targetZ = c.targetZ;
+        d.speed = speed;
+        d.appearance = c.appearance;
+        d.ambientLineAr = ambientLineAr;
+        d.shopVisitStage = trip?.stage ?? null;
+        d.doorPassX = passPt ? passPt.x : null;
+        d.doorPassZ = passPt ? passPt.z : null;
+        d.facingYawHint = trip?.stage === 'at_counter' && routing ? routing.counterYaw : null;
+      }
+    }
+    return pool;
   }
 
   private advanceRealTimeClock(deltaSec: number): void {

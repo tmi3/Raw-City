@@ -9,7 +9,7 @@ import {
 import { CollisionWorld } from './physics';
 import { createSasukeRig, createSharinganTexture, SasukeRig } from './sasukeModel';
 
-export const SASUKE_ARENA_CENTER = { x: 41, y: 0, z: -64 } as const;
+export const SASUKE_ARENA_CENTER = { x: 39.5, y: 0, z: -65.5 } as const;
 export const SASUKE_ARENA_RADIUS = 8.8;
 export const SASUKE_ARENA_FLOOR_Y = 0.06;
 export const SASUKE_BOSS_MAX_HP = 100000;

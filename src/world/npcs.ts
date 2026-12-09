@@ -145,6 +145,8 @@ export interface NpcActor {
   doorPassX?: number | null;
   doorPassZ?: number | null;
   facingYawHint?: number | null;
+  detailNodes: THREE.Object3D[];
+  detailVisible: boolean;
 }
 
 export interface EnemyActor {
@@ -208,6 +210,8 @@ export interface EnemyActor {
   speechTimer: number;
   armorMat: THREE.MeshStandardMaterial;
   aiSkipAccum?: number;
+  detailNodes: THREE.Object3D[];
+  detailVisible: boolean;
 }
 
 interface CivilianPreset {
@@ -628,8 +632,8 @@ const ENEMY_PRESETS: EnemyPreset[] = [
     rewardCoins: 45,
     speed: 3.65,
     patrolPoints: [
-      { x: -33, z: -25 },
-      { x: -33, z: -48 },
+      { x: -32, z: -26 },
+      { x: -32, z: -43 },
     ],
   },
   {
@@ -1406,6 +1410,9 @@ export class NpcManager {
   private readonly sharedMats: THREE.Material[] = [];
   private readonly skinMatCache = new Map<number, THREE.MeshStandardMaterial>();
   private readonly irisMatCache = new Map<number, THREE.MeshStandardMaterial>();
+  private readonly outerCoatMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly pantsMatCache = new Map<number, THREE.MeshStandardMaterial>();
+  private readonly headwearMatCache = new Map<string, THREE.MeshStandardMaterial>();
   private readonly avoidPool: AvoidCircle[] = [];
   private readonly dynamicAvoidScratch: AvoidCircle[] = [];
   private readonly dynamicAvoidWithPlayerScratch: AvoidCircle[] = [];
@@ -1633,6 +1640,8 @@ export class NpcManager {
         0.55,
       ),
     );
+    const buckleGeo = this.regGeo(new THREE.BoxGeometry(0.038, 0.032, 0.018));
+    const pinGeo = this.regGeo(new THREE.SphereGeometry(0.009, 8, 6));
 
     const scleraMat = this.regMat(
       new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.18, metalness: 0.02 }),
@@ -1706,6 +1715,60 @@ export class NpcManager {
       return m;
     };
 
+    const getOuterCoatMat = (usesBrocadeVest: boolean, hex: number) => {
+      const key = `${usesBrocadeVest ? 1 : 0}|${hex}`;
+      let m = this.outerCoatMatCache.get(key);
+      if (!m) {
+        m = this.regMat(
+          new THREE.MeshStandardMaterial({
+            color: hex,
+            map: usesBrocadeVest ? textures.clothBrocadeVestColor : textures.clothTailoredColor,
+            bumpMap: textures.fabricWeaveBump,
+            bumpScale: 0.009,
+            roughness: 0.74,
+          }),
+        );
+        this.outerCoatMatCache.set(key, m);
+      }
+      return m;
+    };
+
+    const getPantsMat = (hex: number) => {
+      let m = this.pantsMatCache.get(hex);
+      if (!m) {
+        m = this.regMat(
+          new THREE.MeshStandardMaterial({
+            color: hex,
+            map: textures.denimTrouserColor,
+            bumpMap: textures.fabricWeaveBump,
+            bumpScale: 0.007,
+            roughness: 0.82,
+          }),
+        );
+        this.pantsMatCache.set(hex, m);
+      }
+      return m;
+    };
+
+    const getHeadwearMat = (headwear: NpcAppearance['headwear'], hex: number) => {
+      const isKeffiyeh = headwear === 'keffiyeh';
+      const key = `${isKeffiyeh ? 1 : 0}|${hex}`;
+      let m = this.headwearMatCache.get(key);
+      if (!m) {
+        m = this.regMat(
+          new THREE.MeshStandardMaterial({
+            color: hex,
+            ...(isKeffiyeh ? { map: textures.keffiyehCheckColor } : {}),
+            bumpMap: textures.fabricWeaveBump,
+            bumpScale: 0.006,
+            roughness: 0.78,
+          }),
+        );
+        this.headwearMatCache.set(key, m);
+      }
+      return m;
+    };
+
     const buildRealisticFace = (
       headGroup: THREE.Group,
       skinMat: THREE.MeshStandardMaterial,
@@ -1718,7 +1781,9 @@ export class NpcManager {
       leftUpperLid: THREE.Mesh;
       rightUpperLid: THREE.Mesh;
       mouthGroup: THREE.Group;
+      detailNodes: THREE.Object3D[];
     } => {
+      const detailNodes: THREE.Object3D[] = [];
       const cranium = new THREE.Mesh(craniumGeo, skinMat);
       cranium.position.set(0, 0.115, 0);
       headGroup.add(cranium);
@@ -1733,6 +1798,7 @@ export class NpcManager {
         ear.position.set(sx * 0.09, 0.106, -0.004);
         ear.rotation.y = sx * 0.22;
         headGroup.add(ear);
+        detailNodes.push(ear);
       }
 
       const noseBridge = new THREE.Mesh(noseBridgeGeo, skinMat);
@@ -1745,6 +1811,7 @@ export class NpcManager {
       const nostrilR = new THREE.Mesh(nostrilGeo, skinMat);
       nostrilR.position.set(-0.01, 0.089, 0.097);
       headGroup.add(noseBridge, noseTip, nostrilL, nostrilR);
+      detailNodes.push(noseBridge, noseTip, nostrilL, nostrilR);
 
       const mouthGroup = new THREE.Group();
       mouthGroup.position.set(0, 0.063, 0.09);
@@ -1755,6 +1822,7 @@ export class NpcManager {
       lipLower.position.set(0, -0.005, -0.001);
       mouthGroup.add(lipUpper, lipLower);
       headGroup.add(mouthGroup);
+      detailNodes.push(mouthGroup);
 
       let leftUpperLid!: THREE.Mesh;
       let rightUpperLid!: THREE.Mesh;
@@ -1765,6 +1833,7 @@ export class NpcManager {
         eyeGroup.position.set(sx * 0.032, 0.122, 0.085);
         eyeGroup.rotation.y = sx * 0.17;
         headGroup.add(eyeGroup);
+        detailNodes.push(eyeGroup);
 
         const sclera = new THREE.Mesh(eyeballGeo, scleraMat);
         sclera.scale.set(1.08, 0.88, 0.84);
@@ -1801,6 +1870,7 @@ export class NpcManager {
       rightBrow.position.set(-0.033, 0.141, 0.094);
       rightBrow.rotation.set(0.06, -0.16, -0.04);
       headGroup.add(leftBrow, rightBrow);
+      detailNodes.push(leftBrow, rightBrow);
 
       if (hasBeard) {
         const beard = new THREE.Mesh(beardGeo, browHairMat);
@@ -1809,9 +1879,10 @@ export class NpcManager {
         const mustache = new THREE.Mesh(mustacheGeo, browHairMat);
         mustache.position.set(0, 0.076, 0.092);
         headGroup.add(beard, mustache);
+        detailNodes.push(beard, mustache);
       }
 
-      return { leftBrow, rightBrow, leftUpperLid, rightUpperLid, mouthGroup };
+      return { leftBrow, rightBrow, leftUpperLid, rightUpperLid, mouthGroup, detailNodes };
     };
 
     const spawnActor = (opts: {
@@ -1853,36 +1924,13 @@ export class NpcManager {
           roughness: 0.78,
         }),
       );
+      const detailNodes: THREE.Object3D[] = [];
       const outerCoatHex = usesBrocadeVest
         ? (opts.appearance.shirtHex > 0x999999 ? 0x3b2d26 : 0x5c3e32)
         : (opts.appearance.shirtHex > 0x666666 ? 0x222833 : 0x3b3834);
-      const outerCoatMat = this.regMat(
-        new THREE.MeshStandardMaterial({
-          color: outerCoatHex,
-          map: usesBrocadeVest ? textures.clothBrocadeVestColor : textures.clothTailoredColor,
-          bumpMap: textures.fabricWeaveBump,
-          bumpScale: 0.009,
-          roughness: 0.74,
-        }),
-      );
-      const pantsMat = this.regMat(
-        new THREE.MeshStandardMaterial({
-          color: opts.appearance.pantsHex,
-          map: textures.denimTrouserColor,
-          bumpMap: textures.fabricWeaveBump,
-          bumpScale: 0.007,
-          roughness: 0.82,
-        }),
-      );
-      const headwearMat = this.regMat(
-        new THREE.MeshStandardMaterial({
-          color: opts.appearance.headwearHex,
-          map: opts.appearance.headwear === 'keffiyeh' ? textures.keffiyehCheckColor : undefined,
-          bumpMap: textures.fabricWeaveBump,
-          bumpScale: 0.006,
-          roughness: 0.78,
-        }),
-      );
+      const outerCoatMat = getOuterCoatMat(usesBrocadeVest, outerCoatHex);
+      const pantsMat = getPantsMat(opts.appearance.pantsHex);
+      const headwearMat = getHeadwearMat(opts.appearance.headwear, opts.appearance.headwearHex);
 
       const useSneakerStyle =
         !opts.isShopkeeper &&
@@ -1904,6 +1952,7 @@ export class NpcManager {
         const shoeSole = new THREE.Mesh(shoeSoleGeo, actorSoleMat);
         shoeSole.position.set(0, -0.768, 0.044);
         leg.add(thigh, calf, shoeUpper, shoeToe, shoeSole);
+        detailNodes.push(shoeToe, shoeSole);
         return leg;
       };
 
@@ -1924,6 +1973,7 @@ export class NpcManager {
         const btn = new THREE.Mesh(buttonGeo, buttonMat);
         btn.position.set(0, by, 0.13);
         bodyPivot.add(btn);
+        detailNodes.push(btn);
       }
 
       // Tailored outer vest / blazer shell + lapels
@@ -1941,13 +1991,11 @@ export class NpcManager {
 
       const belt = new THREE.Mesh(beltGeo, beltMat);
       belt.position.set(0, 0.805, 0);
-      const buckle = new THREE.Mesh(
-        this.regGeo(new THREE.BoxGeometry(0.038, 0.032, 0.018)),
-        buckleMat,
-      );
+      const buckle = new THREE.Mesh(buckleGeo, buckleMat);
       buckle.position.set(0, 0.805, 0.114);
 
       bodyPivot.add(leftLeg, rightLeg, torso, collar, placket, outerCoat, lapelL, lapelR, belt, buckle);
+      detailNodes.push(collar, placket, lapelL, lapelR, buckle);
 
       if (opts.isShopkeeper) {
         const apron = new THREE.Mesh(apronGeo, headwearMat);
@@ -1975,6 +2023,7 @@ export class NpcManager {
         thumb.position.set(-xSign * 0.008, -0.484, 0.034);
         thumb.rotation.x = -0.42;
         arm.add(sCap, uArm, fArm, cuff, wrist, palm, fingers, thumb);
+        detailNodes.push(cuff, wrist, palm, fingers, thumb);
         return arm;
       };
 
@@ -1987,13 +2036,21 @@ export class NpcManager {
       const head = new THREE.Group();
       head.position.set(0, 1.385, 0.005);
 
-      const { leftBrow, rightBrow, leftUpperLid, rightUpperLid, mouthGroup } = buildRealisticFace(
+      const {
+        leftBrow,
+        rightBrow,
+        leftUpperLid,
+        rightUpperLid,
+        mouthGroup,
+        detailNodes: faceDetails,
+      } = buildRealisticFace(
         head,
         skinMat,
         opts.appearance.irisHex ?? 0x382618,
         Boolean(opts.appearance.hasBeard) && !opts.appearance.isChild,
         opts.appearance.headwear === 'hair' ? headwearMat : browHairMat,
       );
+      detailNodes.push(...faceDetails);
 
       if (opts.appearance.headwear === 'keffiyeh') {
         const scarf = new THREE.Mesh(keffiyehCrownGeo, headwearMat);
@@ -2010,9 +2067,10 @@ export class NpcManager {
         const hijab = new THREE.Mesh(hijabDrapeGeo, headwearMat);
         hijab.position.set(0, 0.122, -0.014);
         hijab.rotation.x = -0.09;
-        const pin = new THREE.Mesh(this.regGeo(new THREE.SphereGeometry(0.009, 8, 6)), buckleMat);
+        const pin = new THREE.Mesh(pinGeo, buckleMat);
         pin.position.set(0.048, 0.04, 0.088);
         head.add(underBand, hijab, pin);
+        detailNodes.push(pin);
       } else if (opts.appearance.headwear === 'cap') {
         const capDome = new THREE.Mesh(capDomeGeo, headwearMat);
         capDome.position.set(0, 0.128, -0.004);
@@ -2100,6 +2158,8 @@ export class NpcManager {
         isChild: Boolean(opts.appearance.isChild),
         hiddenIndoors: false,
         isEmergency: false,
+        detailNodes,
+        detailVisible: true,
       };
       this.actors.push(actor);
       this.actorById.set(actor.id, actor);
@@ -2222,19 +2282,12 @@ export class NpcManager {
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
 
+      const detailNodes: THREE.Object3D[] = [];
       const skinMat = getSkinMat(0xba8b69);
       const armorMat = this.regMat(
         new THREE.MeshStandardMaterial({ color: ep.armorHex, roughness: 0.62, metalness: 0.24 }),
       );
-      const pantsMat = this.regMat(
-        new THREE.MeshStandardMaterial({
-          color: ep.pantsHex,
-          map: textures.denimTrouserColor,
-          bumpMap: textures.fabricWeaveBump,
-          bumpScale: 0.008,
-          roughness: 0.84,
-        }),
-      );
+      const pantsMat = getPantsMat(ep.pantsHex);
 
       const buildEnemyLeg = (xSign: -1 | 1) => {
         const leg = new THREE.Group();
@@ -2247,6 +2300,7 @@ export class NpcManager {
         const bootSole = new THREE.Mesh(shoeSoleGeo, darkSoleMat);
         bootSole.position.set(0, -0.768, 0.044);
         leg.add(thigh, calf, bootUpper, bootSole);
+        detailNodes.push(bootSole);
         return leg;
       };
 
@@ -2277,6 +2331,7 @@ export class NpcManager {
         fingers.position.set(-xSign * 0.004, -0.512, 0.004);
         fingers.rotation.z = xSign * 0.14;
         arm.add(pauldron, uArm, fArm, wrist, palm, fingers);
+        detailNodes.push(wrist, palm, fingers);
         return arm;
       };
 
@@ -2307,7 +2362,9 @@ export class NpcManager {
         rightBrow,
         leftUpperLid: enemyLeftLid,
         rightUpperLid: enemyRightLid,
+        detailNodes: enemyFaceDetails,
       } = buildRealisticFace(head, skinMat, 0x3b2214, true, browHairMat);
+      detailNodes.push(...enemyFaceDetails);
       // Fierce warrior brow default
       leftBrow.rotation.z = -0.18;
       rightBrow.rotation.z = 0.18;
@@ -2324,6 +2381,7 @@ export class NpcManager {
       const crest = new THREE.Mesh(crestGeo, crimsonAccentMat);
       crest.position.set(0, 0.248, -0.018);
       head.add(helm, nasal, cheekL, cheekR, crest);
+      detailNodes.push(nasal, cheekL, cheekR);
 
       bodyPivot.add(leftLeg, rightLeg, torso, belt, leftArm, rightArm, neck, head);
 
@@ -2387,6 +2445,8 @@ export class NpcManager {
         speechText: null,
         speechTimer: 0,
         armorMat,
+        detailNodes,
+        detailVisible: true,
       });
     }
   }
@@ -3375,7 +3435,9 @@ export class NpcManager {
           e.bodyPivot.position.y = 0;
           e.bodyPivot.rotation.set(0, 0, 0);
           e.root.position.copy(e.position);
-          e.root.visible = true;
+          const dxResp = playerPos.x - e.position.x;
+          const dzResp = playerPos.z - e.position.z;
+          e.root.visible = dxResp * dxResp + dzResp * dzResp < 120 * 120;
           e.knockVelX = 0;
           e.knockVelZ = 0;
           e.bumpTiltX = 0;
@@ -3408,6 +3470,18 @@ export class NpcManager {
       const dxP = playerPos.x - e.position.x;
       const dzP = playerPos.z - e.position.z;
       const distSqPlayer = dxP * dxP + dzP * dzP;
+      const shouldShowRoot = distSqPlayer < 120 * 120;
+      if (e.root.visible !== shouldShowRoot) {
+        e.root.visible = shouldShowRoot;
+      }
+      const shouldShowDetail = shouldShowRoot && distSqPlayer < 22 * 22;
+      if (e.detailVisible !== shouldShowDetail) {
+        e.detailVisible = shouldShowDetail;
+        for (let k = 0; k < e.detailNodes.length; k++) {
+          e.detailNodes[k].visible = shouldShowDetail;
+        }
+      }
+
       const hasKnock = Math.abs(e.knockVelX) > 0.01 || Math.abs(e.knockVelZ) > 0.01;
       let isFarPatrol = false;
       if (e.state === 'patrol' && !hasKnock) {
@@ -3834,7 +3908,10 @@ export class NpcManager {
           a.stuckTimer = 0;
           a.lastProgressX = a.position.x;
           a.lastProgressZ = a.position.z;
-          a.root.visible = !a.hiddenIndoors;
+          a.root.position.copy(a.position);
+          const dxResp = playerPos.x - a.position.x;
+          const dzResp = playerPos.z - a.position.z;
+          a.root.visible = !a.hiddenIndoors && dxResp * dxResp + dzResp * dzResp < 110 * 110;
           a.bodyPivot.position.y = 0;
           a.bodyPivot.position.z = 0;
           a.knockVelX = 0;
@@ -3854,6 +3931,18 @@ export class NpcManager {
       const dxP = playerPos.x - a.position.x;
       const dzP = playerPos.z - a.position.z;
       const distSqPlayer = dxP * dxP + dzP * dzP;
+      const shouldShowRoot = distSqPlayer < 110 * 110;
+      if (a.root.visible !== shouldShowRoot) {
+        a.root.visible = shouldShowRoot;
+      }
+      const shouldShowDetail = shouldShowRoot && distSqPlayer < 22 * 22;
+      if (a.detailVisible !== shouldShowDetail) {
+        a.detailVisible = shouldShowDetail;
+        for (let k = 0; k < a.detailNodes.length; k++) {
+          a.detailNodes[k].visible = shouldShowDetail;
+        }
+      }
+
       const hasKnock = Math.abs(a.knockVelX) > 0.01 || Math.abs(a.knockVelZ) > 0.01;
       let isFarTier = false;
       if (
@@ -4344,5 +4433,12 @@ export class NpcManager {
   public dispose(): void {
     this.sharedGeos.forEach((g) => g.dispose());
     this.sharedMats.forEach((m) => m.dispose());
+    this.skinMatCache.clear();
+    this.irisMatCache.clear();
+    this.outerCoatMatCache.clear();
+    this.pantsMatCache.clear();
+    this.headwearMatCache.clear();
+    this.actorById.clear();
+    this.citizenPositionsCache.clear();
   }
 }

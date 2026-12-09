@@ -84,26 +84,27 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
               <rect x={toSvgX(54)} y={toSvgY(22)} width={16} height={6} fill="#cbb999" />
 
               {/* Main Paved Asphalt Road Network & Lane Markings */}
-              <line x1={toSvgX(0)} y1={toSvgY(-76)} x2={toSvgX(0)} y2={toSvgY(69)} stroke="#2b2d31" strokeWidth={8.5} />
-              <line x1={toSvgX(-84)} y1={toSvgY(14)} x2={toSvgX(-18)} y2={toSvgY(14)} stroke="#2b2d31" strokeWidth={7.5} />
-              <line x1={toSvgX(-34)} y1={toSvgY(-28)} x2={toSvgX(86)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={7} />
-              <line x1={toSvgX(6)} y1={toSvgY(25)} x2={toSvgX(88)} y2={toSvgY(25)} stroke="#2b2d31" strokeWidth={6} />
-              <line x1={toSvgX(-38)} y1={toSvgY(42.5)} x2={toSvgX(52)} y2={toSvgY(42.5)} stroke="#2b2d31" strokeWidth={5.2} />
-              <line x1={toSvgX(-86)} y1={toSvgY(-10)} x2={toSvgX(-4)} y2={toSvgY(-10)} stroke="#2b2d31" strokeWidth={5.5} />
-              <line x1={toSvgX(-24)} y1={toSvgY(-62)} x2={toSvgX(-24)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={5} />
-              <line x1={toSvgX(41)} y1={toSvgY(-64)} x2={toSvgX(41)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={5} />
+              <line x1={toSvgX(0)} y1={toSvgY(-76)} x2={toSvgX(0)} y2={toSvgY(69)} stroke="#2b2d31" strokeWidth={10.2} />
+              <line x1={toSvgX(-84)} y1={toSvgY(14)} x2={toSvgX(-18)} y2={toSvgY(14)} stroke="#2b2d31" strokeWidth={8.6} />
+              <line x1={toSvgX(-52.5)} y1={toSvgY(-28)} x2={toSvgX(-52.5)} y2={toSvgY(14)} stroke="#2b2d31" strokeWidth={6.0} />
+              <line x1={toSvgX(-64)} y1={toSvgY(-28)} x2={toSvgX(86)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={9.2} />
+              <line x1={toSvgX(6)} y1={toSvgY(26)} x2={toSvgX(88)} y2={toSvgY(26)} stroke="#2b2d31" strokeWidth={7.0} />
+              <line x1={toSvgX(-72)} y1={toSvgY(45.2)} x2={toSvgX(52)} y2={toSvgY(45.2)} stroke="#2b2d31" strokeWidth={7.2} />
+              <line x1={toSvgX(-86)} y1={toSvgY(-10)} x2={toSvgX(-4)} y2={toSvgY(-10)} stroke="#2b2d31" strokeWidth={6.8} />
+              <line x1={toSvgX(-28)} y1={toSvgY(-62)} x2={toSvgX(-28)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={6.0} />
+              <line x1={toSvgX(39.5)} y1={toSvgY(-66)} x2={toSvgX(39.5)} y2={toSvgY(-28)} stroke="#2b2d31" strokeWidth={5.6} />
 
               {/* Dashed center markings */}
               <line x1={toSvgX(0)} y1={toSvgY(-74)} x2={toSvgX(0)} y2={toSvgY(68)} stroke="#f5f0e8" strokeOpacity={0.5} strokeWidth={0.55} strokeDasharray="2.5 2.5" />
               <line x1={toSvgX(-82)} y1={toSvgY(14)} x2={toSvgX(-20)} y2={toSvgY(14)} stroke="#fbbf24" strokeOpacity={0.65} strokeWidth={0.5} strokeDasharray="2.5 2.5" />
-              <line x1={toSvgX(-32)} y1={toSvgY(-28)} x2={toSvgX(84)} y2={toSvgY(-28)} stroke="#f5f0e8" strokeOpacity={0.45} strokeWidth={0.5} strokeDasharray="2.5 2.5" />
-              <line x1={toSvgX(8)} y1={toSvgY(25)} x2={toSvgX(86)} y2={toSvgY(25)} stroke="#c084fc" strokeOpacity={0.55} strokeWidth={0.45} strokeDasharray="2.2 2.2" />
+              <line x1={toSvgX(-60)} y1={toSvgY(-28)} x2={toSvgX(84)} y2={toSvgY(-28)} stroke="#f5f0e8" strokeOpacity={0.45} strokeWidth={0.5} strokeDasharray="2.5 2.5" />
+              <line x1={toSvgX(8)} y1={toSvgY(26)} x2={toSvgX(86)} y2={toSvgY(26)} stroke="#c084fc" strokeOpacity={0.55} strokeWidth={0.45} strokeDasharray="2.2 2.2" />
 
               {/* District Labels */}
-              <text x={toSvgX(-52)} y={toSvgY(1.2)} textAnchor="middle" fontSize="4.2" fill="#fcd34d" fontWeight="800">
+              <text x={toSvgX(-52)} y={toSvgY(0.5)} textAnchor="middle" fontSize="4.2" fill="#fcd34d" fontWeight="800">
                 منطقة المحلات التجارية
               </text>
-              <text x={toSvgX(20)} y={toSvgY(39)} textAnchor="middle" fontSize="3.9" fill="#d8b4fe" fontWeight="800">
+              <text x={toSvgX(20)} y={toSvgY(40.5)} textAnchor="middle" fontSize="3.9" fill="#d8b4fe" fontWeight="800">
                 التطويرات والظلال
               </text>
               <text x={toSvgX(0)} y={toSvgY(-44)} textAnchor="middle" fontSize="4.3" fill="#fca5a5" fontWeight="800">

@@ -456,7 +456,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-[#040308]/92 backdrop-blur-sm overflow-hidden"
+      className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-[#040308]/94 overflow-hidden"
     >
       <div className="w-full max-w-6xl bg-[#0b0813] border border-[#7c3aed]/35 rounded-2xl shadow-[0_0_50px_rgba(88,28,135,0.28)] overflow-hidden flex flex-col h-[94vh] max-h-[850px]">
         {/* Top Header */}

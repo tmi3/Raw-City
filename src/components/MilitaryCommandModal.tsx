@@ -480,7 +480,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#05080d]/90 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#05080d]/94"
     >
       <div
         className={`w-full max-w-6xl bg-[#0b111b] border rounded-2xl shadow-[0_0_55px_rgba(14,165,233,0.25)] flex flex-col max-h-[95vh] overflow-hidden text-[#f1f5f9] transition-transform duration-150 ${

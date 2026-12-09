@@ -53,7 +53,7 @@ export const SurveillanceAlertModal: React.FC<SurveillanceAlertModalProps> = ({
       className="fixed top-14 left-1/2 -translate-x-1/2 z-30 w-[94vw] max-w-[440px] pointer-events-auto select-none"
     >
       <div
-        className={`rounded-lg bg-[#0d0e14]/94 border ${borderClass} shadow-[0_18px_50px_rgba(0,0,0,0.75)] overflow-hidden backdrop-blur-md`}
+        className={`rounded-lg bg-[#0d0e14]/96 border ${borderClass} shadow-[0_18px_50px_rgba(0,0,0,0.75)] overflow-hidden`}
       >
         {/* Header Bar */}
         <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#141621] border-b border-[#f5f0e8]/10">

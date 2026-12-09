@@ -15,7 +15,7 @@ import { CollisionWorld } from './physics';
 /**
  * Placed directly beside the First Guardian Tower entrance in the North Bosses Zone.
  */
-export const PRE_BOSS_CHEST_POS = new THREE.Vector3(-7.8, 0.12, -37.8);
+export const PRE_BOSS_CHEST_POS = new THREE.Vector3(-7.6, 0.12, -38.5);
 
 export class StarterChestObject {
   public readonly root = new THREE.Group();
@@ -234,7 +234,7 @@ export class StarterChestObject {
  */
 export class ArsenalChestObject {
   public readonly root = new THREE.Group();
-  public readonly position = new THREE.Vector3(19.5, 0.1, 37.4);
+  public readonly position = new THREE.Vector3(20.0, 0.1, 38.0);
   private readonly lidPivot = new THREE.Group();
   private readonly displaySword: THREE.Group;
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -340,7 +340,7 @@ export class ArsenalChestObject {
  */
 export class TrainingDummyObject {
   public readonly root = new THREE.Group();
-  public readonly position = new THREE.Vector3(19.5, 0.1, 34.5);
+  public readonly position = new THREE.Vector3(20.0, 0.1, 35.0);
   private readonly postPivot = new THREE.Group();
   private readonly torsoMaterial: THREE.MeshStandardMaterial;
   private readonly geometries: THREE.BufferGeometry[] = [];

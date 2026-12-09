@@ -1,34 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ghost, Sparkles, Sword, X } from 'lucide-react';
-import { AnimeComboOverlay } from './components/AnimeComboOverlay';
 import { BossRewardModal } from './components/BossRewardModal';
 import { CityConquestCommandModal } from './components/CityConquestCommandModal';
 import { CityAdminTab, CityConquestEconomyModal } from './components/CityConquestEconomyModal';
-import { CityEditorOverlay } from './components/CityEditorOverlay';
 import { CityManagementModal } from './components/CityManagementModal';
 import { CityMapModal } from './components/CityMapModal';
 import { DeveloperStudioModal } from './components/DeveloperStudioModal';
 import { FpsCounter } from './components/FpsCounter';
 import { FridgeModal } from './components/FridgeModal';
-import { GameHUD, ItemCollectionNotice } from './components/GameHUD';
+import { type ItemCollectionNotice } from './components/GameHUD';
 import { GateGuardModal } from './components/GateGuardModal';
 import { IntroCinematicOverlay } from './components/IntroCinematicOverlay';
 import { InventoryModal } from './components/InventoryModal';
 import { MainMenu } from './components/MainMenu';
 import { MilitaryBaseModalTab, MilitaryCommandModal } from './components/MilitaryCommandModal';
-import { MobileControls } from './components/MobileControls';
 import { NpcDialogueModal } from './components/NpcDialogueModal';
 import { OwnerAdminModal } from './components/OwnerAdminModal';
 import { PlayerHomeModal } from './components/PlayerHomeModal';
+import { PlayingHudLayer } from './components/PlayingHudLayer';
 import { PreBossGiftModal } from './components/PreBossGiftModal';
 import { PrivateMapModal } from './components/PrivateMapModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShadowEvolutionModal } from './components/ShadowEvolutionModal';
-import { ShadowExtractionOverlay } from './components/ShadowExtractionOverlay';
 import { ShadowsModal } from './components/ShadowsModal';
 import { ShopModal } from './components/ShopModal';
 import { SoldierControlModal } from './components/SoldierControlModal';
-import { SurveillanceAlertModal } from './components/SurveillanceAlertModal';
 import { TvCameraModal } from './components/TvCameraModal';
 import { WarCommanderModal } from './components/WarCommanderModal';
 import { AudioEngine } from './systems/audio';
@@ -327,6 +323,50 @@ export default function App() {
   );
   const [hasCloudBackup, setHasCloudBackup] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const hudRef = useRef<HudSnapshot>(INITIAL_HUD);
+  const hudListenersRef = useRef<Set<(snap: HudSnapshot) => void>>(new Set());
+  const subscribeHud = useCallback((cb: (snap: HudSnapshot) => void) => {
+    hudListenersRef.current.add(cb);
+    return () => {
+      hudListenersRef.current.delete(cb);
+    };
+  }, []);
+
+  const anyModalOpen = Boolean(
+    isPaused ||
+      showSettings ||
+      showPrivateMapModal ||
+      showDeveloperStudio ||
+      showOwnerAdmin ||
+      showMap ||
+      showInventory ||
+      showShadows ||
+      activeShop ||
+      activeDialogue ||
+      showHomeModal ||
+      showFridgeModal ||
+      showTvModal ||
+      showGateGuardModal ||
+      showShadowEvolution ||
+      showWarCommander ||
+      showCityConquestCommand ||
+      showCityConquestEconomy ||
+      showCityManagement ||
+      showMilitaryBase ||
+      showSoldierControl ||
+      showPreBossGift ||
+      showRagnaTokenModal ||
+      bossRewards,
+  );
+  const anyModalOpenRef = useRef(anyModalOpen);
+  anyModalOpenRef.current = anyModalOpen;
+
+  useEffect(() => {
+    if (anyModalOpen || screen !== 'playing') {
+      setHud(hudRef.current);
+    }
+  }, [anyModalOpen, screen]);
+
   const [discoveredToast, setDiscoveredToast] = useState<LandmarkInfo | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [collectedNotice, setCollectedNotice] = useState<ItemCollectionNotice | null>(null);
@@ -1026,7 +1066,13 @@ export default function App() {
     audioRef.current = audio;
 
     const engine = new RawCityEngine(mount, settings, audio, {
-      onHudUpdate: (snapshot) => setHud(snapshot),
+      onHudUpdate: (snapshot) => {
+        hudRef.current = snapshot;
+        hudListenersRef.current.forEach((cb) => cb(snapshot));
+        if (anyModalOpenRef.current || screenRef.current !== 'playing') {
+          setHud(snapshot);
+        }
+      },
       onLandmarkDiscovered: (lm) => {
         setDiscoveredToast(lm);
         window.clearTimeout(toastTimerRef.current);
@@ -2663,6 +2709,26 @@ export default function App() {
     engineRef.current?.setMilitaryBaseDashboardOpen(showMilitaryBase);
   }, [showMilitaryBase]);
 
+  const handleEditorSelectBuilding = useCallback(
+    (buildingId: string) => {
+      if (buildingId) engineRef.current?.selectCityConquestEditorBuilding(buildingId);
+    },
+    [],
+  );
+  const handleEditorNudge = useCallback((dx: number, dz: number) => {
+    engineRef.current?.nudgeCityConquestEditor(dx, dz);
+  }, []);
+  const handleEditorRotate = useCallback(() => {
+    engineRef.current?.rotateCityConquestEditor();
+  }, []);
+  const handleEditorConfirm = useCallback(() => {
+    engineRef.current?.confirmCityConquestEditor();
+    performSave(true, true);
+  }, [performSave]);
+  const handleEditorCancel = useCallback(() => {
+    engineRef.current?.cancelCityConquestEditor();
+  }, []);
+
   useEffect(() => {
     engineRef.current?.setDeveloperPrivileges(
       Boolean(collabSession) || activeWorldSession.kind === 'dev_test',
@@ -2745,278 +2811,67 @@ export default function App() {
       )}
 
       {screen === 'playing' && (
-        <>
-          <AnimeComboOverlay
-            active={hud.isGuardianAnimeComboActive}
-            stage={hud.animeComboStage}
-            strikeCount={hud.animeComboStrikeCount}
-            thunderActive={hud.isGuardianThunderActive}
-            impactFrame={hud.impactFrame}
-          />
-
-          {!isPaused && <ShadowExtractionOverlay extraction={hud.foundingExtraction} />}
-
-          {!isPaused && hud.astralPortalTransition?.active && (() => {
-            const p = Math.max(0, Math.min(1, hud.astralPortalTransition.progress));
-            const eyeScale = 0.62 + p * 0.52;
-            const ringRot = p * 220;
-            const irisRot = -p * 165;
-            const blackout = p > 0.72 ? (p - 0.72) / 0.28 : 0;
-            return (
-              <div
-                dir="rtl"
-                className="fixed inset-0 z-30 pointer-events-none flex flex-col items-center justify-center overflow-hidden"
-                style={{
-                  background: `radial-gradient(circle at 50% 48%, rgba(147, 51, 234, ${0.18 + p * 0.34}) 0%, rgba(16, 4, 28, ${0.72 + p * 0.24}) 54%, rgba(3, 1, 8, ${0.9 + blackout * 0.1}) 100%)`,
-                }}
-              >
-                <div
-                  className="relative flex items-center justify-center"
-                  style={{
-                    width: 'min(58vmin, 310px)',
-                    height: 'min(58vmin, 310px)',
-                    transform: `scale(${eyeScale.toFixed(3)})`,
-                  }}
-                >
-                  <svg viewBox="0 0 240 240" className="w-full h-full drop-shadow-[0_0_45px_rgba(244,63,94,0.65)]">
-                    <defs>
-                      <radialGradient id="astralEyeIrisGrad" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stopColor="#09020e" />
-                        <stop offset="22%" stopColor="#f43f5e" />
-                        <stop offset="56%" stopColor="#dc2626" />
-                        <stop offset="82%" stopColor="#7e22ce" />
-                        <stop offset="100%" stopColor="#12041f" />
-                      </radialGradient>
-                      <radialGradient id="astralPortalHalo" cx="50%" cy="50%" r="50%">
-                        <stop offset="55%" stopColor="rgba(168,85,247,0)" />
-                        <stop offset="84%" stopColor="rgba(192,38,211,0.5)" />
-                        <stop offset="100%" stopColor="rgba(244,63,94,0)" />
-                      </radialGradient>
-                    </defs>
-                    <circle cx="120" cy="120" r="116" fill="url(#astralPortalHalo)" />
-                    <g transform={`rotate(${ringRot.toFixed(1)} 120 120)`}>
-                      <circle
-                        cx="120"
-                        cy="120"
-                        r="102"
-                        fill="none"
-                        stroke="#c084fc"
-                        strokeWidth="2.4"
-                        strokeDasharray="18 8 4 8"
-                        strokeOpacity="0.9"
-                      />
-                      <circle cx="120" cy="120" r="90" fill="none" stroke="#f43f5e" strokeWidth="1.2" strokeOpacity="0.7" />
-                      {[0, 90, 180, 270].map((deg) => (
-                        <polygon
-                          key={deg}
-                          points="120,6 125,20 120,16 115,20"
-                          fill="#f0abfc"
-                          transform={`rotate(${deg} 120 120)`}
-                        />
-                      ))}
-                    </g>
-                    <path
-                      d="M 24 120 Q 120 48 216 120 Q 120 192 24 120 Z"
-                      fill="#120520"
-                      stroke="#a855f7"
-                      strokeWidth="3"
-                    />
-                    <circle cx="120" cy="120" r="52" fill="url(#astralEyeIrisGrad)" stroke="#fda4af" strokeWidth="1.6" />
-                    <g transform={`rotate(${irisRot.toFixed(1)} 120 120)`}>
-                      <circle cx="120" cy="120" r="36" fill="none" stroke="#190314" strokeWidth="2.2" />
-                      <circle cx="120" cy="120" r="24" fill="none" stroke="#fecdd3" strokeWidth="1.1" strokeDasharray="8 6" />
-                      {[0, 120, 240].map((deg) => (
-                        <g key={deg} transform={`rotate(${deg} 120 120)`}>
-                          <path
-                            d="M 120 74 L 124 88 L 120 84 L 116 88 Z"
-                            fill="#0c0211"
-                          />
-                          <circle cx="120" cy="85" r="4.2" fill="#09020e" stroke="#fda4af" strokeWidth="1.1" />
-                        </g>
-                      ))}
-                    </g>
-                    <polygon points="120,70 126,120 120,170 114,120" fill="#09020e" fillOpacity="0.92" />
-                    <circle cx="120" cy="120" r="10.5" fill="#05010a" stroke="#f43f5e" strokeWidth="2" />
-                    <circle cx="120" cy="120" r="3.6" fill="#fff1f2" />
-                  </svg>
-                </div>
-
-                <div className="mt-5 flex flex-col items-center gap-2 px-4 text-center">
-                  <span className="text-[11px] font-mono-tabular tracking-[0.28em] text-[#e879f9] uppercase">
-                    ASTRAL EYE · DIMENSIONAL RIFT
-                  </span>
-                  <h2 className="font-display text-lg sm:text-2xl font-black text-[#fff1f2] drop-shadow-[0_2px_14px_rgba(244,63,94,0.85)]">
-                    {hud.astralPortalTransition.stageAr}
-                  </h2>
-                  <div className="w-56 sm:w-72 h-1.5 rounded-full bg-[#1a0a29] border border-[#c084fc]/50 overflow-hidden mt-1">
-                    <div
-                      className="h-full bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]"
-                      style={{ width: `${Math.round(p * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                {blackout > 0 && (
-                  <div
-                    className="absolute inset-0 bg-[#05010a]"
-                    style={{ opacity: Math.min(0.96, blackout * 0.96) }}
-                  />
-                )}
-              </div>
-            );
-          })()}
-
-          <GameHUD
-            hud={hud}
-            settings={settings}
-            isPaused={isPaused}
-            isMobileMode={isMobileControls}
-            discoveredToast={discoveredToast}
-            saveFeedback={saveFeedback}
-            collectedNotice={collectedNotice}
-            floatingDamages={floatingDamages}
-            worldModeLabel={worldModeLabel}
-            isCloudSignedIn={Boolean(
-              cloudUser && cloudUser.emailVerified && isFirebaseConfigured,
-            )}
-            onOpenDeveloperStudio={
-              activeWorldSession.kind === 'dev_test' || collabSession || isVerifiedOwner
-                ? handleOpenDeveloperStudioPaused
-                : undefined
-            }
-            onOpenOwnerAdmin={isVerifiedOwner ? handleOpenOwnerAdmin : undefined}
-            onResume={handleResume}
-            onPause={handlePause}
-            onOpenMap={handleOpenMap}
-            onOpenInventory={handleOpenInventory}
-            onOpenShadows={handleOpenShadows}
-            onQuickSummonShadow={handleQuickSummonShadow}
-            onOpenSettings={handleOpenSettings}
-            onInteractWorld={handleInteractWorld}
-            onExtractShadow={handleExtractShadow}
-            onExitBuilding={handleExitBuilding}
-            onClaimStarterChest={handleClaimStarterChest}
-            onTriggerAttack={handleTriggerAttack}
-            onTriggerSpecial={handleTriggerSpecial}
-            onTriggerGuardianCombo={handleTriggerGuardianCombo}
-            onTriggerDodge={handleTriggerDodge}
-            onManualSave={handleManualSave}
-            onReturnToMenu={handleReturnToMenu}
-            onOpenSurveillance={handleOpenSurveillance}
-            onOpenTvFromSofa={handleOpenTvFromSofa}
-            onStandUpFromSofa={handleStandUpFromSofa}
-            onEnterCityConquest={handleEnterCityConquest}
-            onExitCityConquest={handleExitCityConquest}
-            onOpenCityConquestCommand={handleOpenCityConquestCommand}
-            onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
-            onOpenMilitaryBase={handleOpenMilitaryBase}
-            onOpenSoldierControl={handleOpenSoldierControl}
-          />
-
-          {!isPaused &&
-            !hud.inBossArena &&
-            !hud.inSecondBossWorld &&
-            !hud.inRandomGateWorld &&
-            !hud.inAstralDimension &&
-            !hud.inCityConquest &&
-            !hud.bossGateEntering &&
-            !hud.secondBossGateEntering &&
-            !hud.astralPortalTransition?.active &&
-            !hud.foundingExtraction?.active &&
-            hud.kingdomDefense?.surveillance.visible &&
-            !showInventory &&
-            !showShadows &&
-            !showMap &&
-            !showWarCommander &&
-            !showCityConquestCommand &&
-            !showCityConquestEconomy &&
-            !showCityManagement &&
-            !showMilitaryBase &&
-            !showSoldierControl &&
-            !showSettings &&
-            !showPrivateMapModal &&
-            !showDeveloperStudio &&
-            !showOwnerAdmin &&
-            !showHomeModal &&
-            !showFridgeModal &&
-            !showTvModal &&
-            !showGateGuardModal &&
-            !showShadowEvolution &&
-            !showPreBossGift &&
-            !showRagnaTokenModal &&
-            !bossRewards &&
-            !activeShop &&
-            !activeDialogue && (
-              <SurveillanceAlertModal
-                defense={hud.kingdomDefense}
-                registerFeedCanvas={handleRegisterWatcherFeed}
-                onFocusModeChange={handleSurveillanceFocusMode}
-                onClose={handleDismissSurveillance}
-              />
-            )}
-
-          {isMobileControls &&
-            !isPaused &&
-            !hud.bossGateEntering &&
-            !hud.secondBossGateEntering &&
-            !hud.astralPortalTransition?.active &&
-            !hud.foundingExtraction?.active &&
-            !showInventory &&
-            !showShadows &&
-            !showMap &&
-            !showSettings &&
-            !showPrivateMapModal &&
-            !showDeveloperStudio &&
-            !showOwnerAdmin &&
-            !activeShop &&
-            !activeDialogue &&
-            !showHomeModal &&
-            !showFridgeModal &&
-            !showTvModal &&
-            !showGateGuardModal &&
-            !showShadowEvolution &&
-            !showWarCommander &&
-            !showCityConquestCommand &&
-            !showCityConquestEconomy &&
-            !showCityManagement &&
-            !showMilitaryBase &&
-            !showSoldierControl &&
-            !showPreBossGift &&
-            !showRagnaTokenModal &&
-            !bossRewards &&
-            !hud.cityConquest?.editor.active && (
-              <MobileControls
-                hud={hud}
-                onMove={handleVirtualMove}
-                onSprint={handleVirtualSprint}
-                onLookDelta={handleLookDelta}
-                onAttack={handleTriggerAttack}
-                onSpecial={handleTriggerSpecial}
-                onGuardianCombo={handleTriggerGuardianCombo}
-                onDodge={handleTriggerDodge}
-                onJump={handleTriggerJump}
-                onInteract={handleInteractWorld}
-                onOpenShadows={handleOpenShadows}
-                onQuickSummonShadow={handleQuickSummonShadow}
-                onOpenCityConquestCommand={handleOpenCityConquestCommand}
-                onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
-              />
-            )}
-
-          {!isPaused && hud.inCityConquest && hud.cityConquest?.editor.active && (
-            <CityEditorOverlay
-              conquest={hud.cityConquest}
-              onSelectBuilding={(id) => engineRef.current?.selectCityConquestEditorBuilding(id)}
-              onNudge={(dx, dz) => engineRef.current?.nudgeCityConquestEditor(dx, dz)}
-              onRotate={() => engineRef.current?.rotateCityConquestEditor()}
-              onConfirm={() => {
-                engineRef.current?.confirmCityConquestEditor();
-                performSave(true, true);
-              }}
-              onCancel={() => engineRef.current?.cancelCityConquestEditor()}
-            />
+        <PlayingHudLayer
+          initialHud={hudRef.current}
+          subscribeHud={subscribeHud}
+          settings={settings}
+          isPaused={isPaused}
+          isMobileMode={isMobileControls}
+          canShowSurveillanceModal={!anyModalOpen}
+          canShowMobileControls={isMobileControls && !anyModalOpen}
+          discoveredToast={discoveredToast}
+          saveFeedback={saveFeedback}
+          collectedNotice={collectedNotice}
+          floatingDamages={floatingDamages}
+          worldModeLabel={worldModeLabel}
+          isCloudSignedIn={Boolean(
+            cloudUser && cloudUser.emailVerified && isFirebaseConfigured,
           )}
-        </>
+          onOpenDeveloperStudio={
+            activeWorldSession.kind === 'dev_test' || collabSession || isVerifiedOwner
+              ? handleOpenDeveloperStudioPaused
+              : undefined
+          }
+          onOpenOwnerAdmin={isVerifiedOwner ? handleOpenOwnerAdmin : undefined}
+          onResume={handleResume}
+          onPause={handlePause}
+          onOpenMap={handleOpenMap}
+          onOpenInventory={handleOpenInventory}
+          onOpenShadows={handleOpenShadows}
+          onQuickSummonShadow={handleQuickSummonShadow}
+          onOpenSettings={handleOpenSettings}
+          onInteractWorld={handleInteractWorld}
+          onExtractShadow={handleExtractShadow}
+          onExitBuilding={handleExitBuilding}
+          onClaimStarterChest={handleClaimStarterChest}
+          onTriggerAttack={handleTriggerAttack}
+          onTriggerSpecial={handleTriggerSpecial}
+          onTriggerGuardianCombo={handleTriggerGuardianCombo}
+          onTriggerDodge={handleTriggerDodge}
+          onTriggerJump={handleTriggerJump}
+          onManualSave={handleManualSave}
+          onReturnToMenu={handleReturnToMenu}
+          onOpenSurveillance={handleOpenSurveillance}
+          onOpenTvFromSofa={handleOpenTvFromSofa}
+          onStandUpFromSofa={handleStandUpFromSofa}
+          onEnterCityConquest={handleEnterCityConquest}
+          onExitCityConquest={handleExitCityConquest}
+          onOpenCityConquestCommand={handleOpenCityConquestCommand}
+          onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
+          onOpenMilitaryBase={handleOpenMilitaryBase}
+          onOpenSoldierControl={handleOpenSoldierControl}
+          onVirtualMove={handleVirtualMove}
+          onVirtualSprint={handleVirtualSprint}
+          onLookDelta={handleLookDelta}
+          registerFeedCanvas={handleRegisterWatcherFeed}
+          onSurveillanceFocusMode={handleSurveillanceFocusMode}
+          onDismissSurveillance={handleDismissSurveillance}
+          onEditorSelectBuilding={handleEditorSelectBuilding}
+          onEditorNudge={handleEditorNudge}
+          onEditorRotate={handleEditorRotate}
+          onEditorConfirm={handleEditorConfirm}
+          onEditorCancel={handleEditorCancel}
+        />
       )}
 
       {activeShop && (
@@ -3242,7 +3097,7 @@ export default function App() {
         return (
           <div
             dir="rtl"
-            className="fixed inset-0 z-45 flex items-center justify-center p-4 bg-[#07050a]/92 backdrop-blur-sm"
+            className="fixed inset-0 z-45 flex items-center justify-center p-4 bg-[#07050a]/95"
           >
             <div className="w-full max-w-2xl bg-[#120b10] border border-[#f43f5e]/70 rounded-2xl shadow-[0_0_45px_rgba(225,29,72,0.38)] overflow-hidden flex flex-col max-h-[86vh]">
               <div className="px-5 py-4 bg-gradient-to-l from-[#3b0714] via-[#1c0810] to-[#110c14] border-b border-[#f43f5e]/40 flex items-center justify-between gap-3">

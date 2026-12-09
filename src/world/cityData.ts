@@ -18,9 +18,9 @@ export const DISTRICTS: DistrictZone[] = [
     arabicName: 'منطقة التطويرات والظلال',
     subtitle: 'بيت تطوير الظلال وورشة الصقل وساحة التدريب',
     minX: 6,
-    maxX: 33,
+    maxX: 35,
     minZ: 22,
-    maxZ: 40,
+    maxZ: 42,
     accentColor: '#a855f7',
   },
   {
@@ -53,7 +53,7 @@ export const DISTRICTS: DistrictZone[] = [
     minX: -22,
     maxX: 55,
     minZ: -15,
-    maxZ: 38,
+    maxZ: 40,
     accentColor: '#d4a359',
   },
   {
@@ -63,7 +63,7 @@ export const DISTRICTS: DistrictZone[] = [
     subtitle: 'بيوت الحجر الأبلق والواجهات الملونة والبيوت الملكية',
     minX: -84,
     maxX: 90,
-    minZ: 38,
+    minZ: 41,
     maxZ: 68,
     accentColor: '#cf7d5b',
   },
@@ -125,8 +125,8 @@ export const LANDMARKS: LandmarkInfo[] = [
     arabicName: 'منطقة التطويرات والظلال',
     districtId: 'upgrades-shadows',
     description: 'ساحة مخصصة تضم بيت تطوير الظلال وورشة الصقل والتطوير ودمية وصندوق الترسانة.',
-    position: { x: 19.5, y: 0, z: 34 },
-    radius: 14,
+    position: { x: 20, y: 0, z: 35 },
+    radius: 15,
   },
   {
     id: 'hama-norias',
@@ -179,7 +179,7 @@ export const LANDMARKS: LandmarkInfo[] = [
     arabicName: 'ساحة ساسكي',
     districtId: 'bosses-zone',
     description: 'ساحة قتال مفتوحة في شمال شرق منطقة الزعماء يتمركز فيها ساسكي أوتشيها (100,000 HP).',
-    position: { x: 41, y: 0, z: -64 },
+    position: { x: 39.5, y: 0, z: -65.5 },
     radius: 11,
   },
   {
@@ -197,7 +197,7 @@ export const LANDMARKS: LandmarkInfo[] = [
     arabicName: 'عرين راغنا السري تحت الأرض',
     districtId: 'bosses-zone',
     description: 'بوابة سرية متوهجة في شمال منطقة الزعماء تقود إلى عرين راغنا (50,000,000 HP).',
-    position: { x: -24, y: 0, z: -56 },
+    position: { x: -28, y: 0, z: -56 },
     radius: 11,
   },
   {
@@ -206,7 +206,7 @@ export const LANDMARKS: LandmarkInfo[] = [
     arabicName: 'ساحة وحش العناصر الأربعة',
     districtId: 'bosses-zone',
     description: 'ساحة مفتوحة في شمال منطقة الزعماء يقف فيها ELEMENTAL MONSTER (200,000 HP) بقوى الماء والكهرباء والهواء والأرض.',
-    position: { x: -16.5, y: 0, z: -68.5 },
+    position: { x: -15, y: 0, z: -65.5 },
     radius: 11,
   },
   {
@@ -215,7 +215,7 @@ export const LANDMARKS: LandmarkInfo[] = [
     arabicName: 'النفق السري · موزان (S-RANK)',
     districtId: 'bosses-zone',
     description: 'مدخل سري تحت الأرض في قلب منطقة الزعماء يحرسه موزان برتبة S-RANK أمام الباب الضخم المؤدي إلى بوابة K+.',
-    position: { x: -13.5, y: 0, z: -42.5 },
+    position: { x: -15, y: 0, z: -40.5 },
     radius: 10,
   },
   {
