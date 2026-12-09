@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import type {
   CityConquestSaveState,
+  DailyMissionsSaveState,
   GameSettings,
   KingdomDefenseSaveState,
   KingdomWarSaveState,
@@ -60,6 +61,7 @@ import {
   saveSettings,
 } from './storage';
 import { createDefaultRandomGateState } from '../world/randomGates';
+import { normalizeDailyMissionsState } from './dailyMissions';
 import {
   createDefaultRawCityLifeState,
   normalizeRawCityLifeState,
@@ -375,6 +377,8 @@ function boundRandomGates(
   militaryBase?: MilitaryBaseSaveState,
   tojiInvasion?: TojiInvasionSaveState,
   playerBoosts?: { coinsBoost2xRemainingSec: number; xpBoost2xRemainingSec: number },
+  dailyMissions?: DailyMissionsSaveState,
+  playerSeedHint?: string,
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -392,6 +396,9 @@ function boundRandomGates(
   out.__rawCityLife = boundRawCityLife(rawCityLife);
   out.__militaryBase = boundMilitaryBase(militaryBase);
   out.__tojiInvasion = boundTojiInvasion(tojiInvasion);
+  out.__dailyMissions = stripUndefinedForFirestore(
+    normalizeDailyMissionsState(dailyMissions, playerSeedHint),
+  );
   if (playerBoosts) {
     out.__playerBoosts = {
       coinsBoost2xRemainingSec: toSafeInt(playerBoosts.coinsBoost2xRemainingSec, 0, 0, 86400),
@@ -615,6 +622,8 @@ export function buildMutableCloudSavePayload(
         coinsBoost2xRemainingSec: normalized.coinsBoost2xRemainingSec ?? 0,
         xpBoost2xRemainingSec: normalized.xpBoost2xRemainingSec ?? 0,
       },
+      normalized.dailyMissions,
+      normalized.playerId,
     ),
   };
 }
@@ -678,6 +687,11 @@ export function computeSaveContentFingerprint(save: SaveData): string {
     pb.coinsBoost2xRemainingSec = Math.ceil((Number(pb.coinsBoost2xRemainingSec) || 0) / 60);
     pb.xpBoost2xRemainingSec = Math.ceil((Number(pb.xpBoost2xRemainingSec) || 0) / 60);
     rg.__playerBoosts = pb;
+  }
+  if (rg.__dailyMissions && typeof rg.__dailyMissions === 'object') {
+    const dm = { ...(rg.__dailyMissions as Record<string, unknown>) };
+    dm.activePlaySeconds = Math.floor((Number(dm.activePlaySeconds) || 0) / 60);
+    rg.__dailyMissions = dm;
   }
   const stable = {
     ...payload,
@@ -910,7 +924,19 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__militaryBase;
       delete clone.__tojiInvasion;
       delete clone.__playerBoosts;
+      delete clone.__dailyMissions;
       return clone as unknown as RandomGateSaveState;
+    })(),
+    dailyMissions: (() => {
+      const seedHint = typeof rawDoc.playerId === 'string' ? rawDoc.playerId : undefined;
+      if (rawDoc.dailyMissions && typeof rawDoc.dailyMissions === 'object') {
+        return normalizeDailyMissionsState(rawDoc.dailyMissions, seedHint);
+      }
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg && rg.__dailyMissions && typeof rg.__dailyMissions === 'object') {
+        return normalizeDailyMissionsState(rg.__dailyMissions, seedHint);
+      }
+      return undefined;
     })(),
     cityConquest: (() => {
       if (rawDoc.cityConquest && typeof rawDoc.cityConquest === 'object') {

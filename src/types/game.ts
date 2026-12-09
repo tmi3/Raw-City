@@ -571,12 +571,81 @@ export interface SaveData {
   rawCityLife?: RawCityLifeSaveState;
   militaryBase?: MilitaryBaseSaveState;
   tojiInvasion?: TojiInvasionSaveState;
+  dailyMissions?: DailyMissionsSaveState;
   settings?: GameSettings;
   saveRevision?: number;
   playerId?: string;
   migratedFromLegacy?: boolean;
   pendingCloudSync?: boolean;
   explicitResetAt?: number;
+}
+
+export type DailyMissionDifficulty = 'easy' | 'medium' | 'hard';
+
+export type DailyMissionMetric =
+  | 'kill_monsters'
+  | 'collect_resources'
+  | 'combo_hits'
+  | 'open_chests'
+  | 'defeat_bosses'
+  | 'complete_gates'
+  | 'upgrade_weapons'
+  | 'complete_defense'
+  | 'active_play_minutes'
+  | 'extract_shadow_s'
+  | 'extract_shadow_k_plus';
+
+export interface DailyMissionCounters {
+  kill_monsters: number;
+  collect_resources: number;
+  combo_hits: number;
+  open_chests: number;
+  defeat_bosses: number;
+  complete_gates: number;
+  upgrade_weapons: number;
+  complete_defense: number;
+  extract_shadow_s: number;
+  extract_shadow_k_plus: number;
+}
+
+export interface DailyMissionsSaveState {
+  playerSeed: string;
+  cycleSeq: number;
+  cycleStartEpochMs: number;
+  expiresAtEpochMs: number;
+  missionIds: string[];
+  counters: DailyMissionCounters;
+  activePlaySeconds: number;
+  claimedIds: string[];
+}
+
+export interface DailyMissionEntrySnapshot {
+  id: string;
+  titleAr: string;
+  descriptionAr: string;
+  difficulty: DailyMissionDifficulty;
+  difficultyLabelAr: string;
+  metric: DailyMissionMetric;
+  current: number;
+  target: number;
+  completed: boolean;
+  claimed: boolean;
+  canClaim: boolean;
+  rewardXp: number;
+  rewardCoins: number;
+  rewardShadowShards: number;
+}
+
+export interface DailyMissionsHudSnapshot {
+  cycleStartEpochMs: number;
+  expiresAtEpochMs: number;
+  remainingMs: number;
+  activePlaySeconds: number;
+  completedCount: number;
+  claimedCount: number;
+  claimableCount: number;
+  totalCount: number;
+  missions: DailyMissionEntrySnapshot[];
 }
 
 export interface TojiInvasionSaveState {
@@ -1854,6 +1923,7 @@ export interface HudSnapshot {
   militaryBase?: MilitaryBaseHudSnapshot | null;
   militaryBaseBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   tojiInvasion?: TojiInvasionHudSnapshot | null;
+  dailyMissions?: DailyMissionsHudSnapshot | null;
 }
 
 export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;

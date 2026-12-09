@@ -84,6 +84,10 @@ import {
   createDefaultMilitaryBaseState,
   normalizeMilitaryBaseState,
 } from '../world/militaryBaseData';
+import {
+  createDefaultDailyMissionsState,
+  normalizeDailyMissionsState,
+} from './dailyMissions';
 
 export const CURRENT_SAVE_SCHEMA_VERSION = 6;
 
@@ -438,7 +442,7 @@ export function createDefaultCityConquestState(nowMs = Date.now()): CityConquest
 export function createFreshSave(): SaveData {
   const starters = createCanonicalStarterShadows();
   return {
-    version: 4,
+    version: CURRENT_SAVE_SCHEMA_VERSION,
     playerPosition: { ...STARTING_POSITION },
     playerRotationY: Math.PI,
     cameraYaw: Math.PI,
@@ -508,6 +512,7 @@ export function createFreshSave(): SaveData {
     rawCityLife: createDefaultRawCityLifeState(),
     militaryBase: createDefaultMilitaryBaseState(),
     tojiInvasion: createDefaultTojiInvasionState(),
+    dailyMissions: createDefaultDailyMissionsState(),
   };
 }
 
@@ -1800,6 +1805,7 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (parsed.rawCityLife !== undefined && typeof parsed.rawCityLife === 'object') ||
     (parsed.militaryBase !== undefined && typeof parsed.militaryBase === 'object') ||
     (parsed.tojiInvasion !== undefined && typeof parsed.tojiInvasion === 'object') ||
+    (parsed.dailyMissions !== undefined && typeof parsed.dailyMissions === 'object') ||
     (typeof parsed.sasukeClearCount === 'number' && parsed.sasukeClearCount > 0) ||
     (typeof parsed.ragnaClearCount === 'number' && parsed.ragnaClearCount > 0) ||
     (typeof parsed.elementalClearCount === 'number' && parsed.elementalClearCount > 0) ||
@@ -2059,6 +2065,7 @@ export function normalizeSaveData(
     rawCityLife: normalizeRawCityLifeState(parsed.rawCityLife),
     militaryBase: normalizeMilitaryBaseState(parsed.militaryBase),
     tojiInvasion: normalizeTojiInvasionState(parsed.tojiInvasion),
+    dailyMissions: normalizeDailyMissionsState(parsed.dailyMissions, playerId),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -2210,6 +2217,11 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     !save.tojiInvasion?.defeated &&
     !save.tojiInvasion?.rewardClaimed &&
     (save.tojiInvasion?.savedHp ?? TOJI_INVASION_MAX_HP) >= TOJI_INVASION_MAX_HP &&
+    (!save.dailyMissions ||
+      ((save.dailyMissions.activePlaySeconds ?? 0) <= 0 &&
+        (save.dailyMissions.claimedIds?.length ?? 0) === 0 &&
+        (!save.dailyMissions.counters ||
+          Object.values(save.dailyMissions.counters).every((v) => (v ?? 0) <= 0)))) &&
     (save.astralTitanClearCount ?? 0) === 0 &&
     (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
   );
@@ -2306,6 +2318,15 @@ export function computeSaveProgressScore(save: SaveData): number {
       Math.min(save.militaryBase.militaryBudgetCoins ?? 0, 500_000) * 0.01
     : 0;
 
+  const dailyMissionsScore = save.dailyMissions
+    ? (save.dailyMissions.claimedIds?.length ?? 0) * 140 +
+      Math.min(save.dailyMissions.activePlaySeconds ?? 0, 7200) * 0.05 +
+      Object.values(save.dailyMissions.counters ?? {}).reduce(
+        (s, v) => s + Math.min(200, Math.max(0, v ?? 0)),
+        0,
+      )
+    : 0;
+
   return (
     Math.max(0, level - 1) * 1000 +
     Math.min(xp, 500000) * 0.25 +
@@ -2321,6 +2342,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     cityConquestScore +
     rawCityLifeScore +
     militaryBaseScore +
+    dailyMissionsScore +
     Math.min(save.playTimeSeconds ?? 0, 360000) * 0.5
   );
 }

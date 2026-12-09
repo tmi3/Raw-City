@@ -220,6 +220,7 @@ export interface RandomGateCallbacks {
   onGateExpired: (difficulty: RandomGateDifficulty, locationNameAr: string) => void;
   onGateCleared: (reward: RandomGateRewardPayload) => void;
   onGateClearedExit?: () => void;
+  onMonsterDefeated?: () => void;
   getPlayerShadowTargets?: () => Array<{ id: string; pos: THREE.Vector3 }>;
   onStateDirty: () => void;
 }
@@ -911,6 +912,7 @@ export class RandomGatesSystem {
         m.alive = false;
         m.rig.root.visible = false;
         cb.combatVfx.spawnBossShockwave(m.pos, cfg.coreColorHex, m.isChampion ? 3.8 : 2.1);
+        cb.onMonsterDefeated?.();
       }
     }
 

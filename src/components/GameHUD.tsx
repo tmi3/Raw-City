@@ -21,6 +21,7 @@ import {
   Pause,
   Radio,
   Save,
+  ScrollText,
   Settings,
   Shield,
   Snowflake,
@@ -61,6 +62,7 @@ interface GameHUDProps {
   onPause: () => void;
   onOpenMap: () => void;
   onOpenInventory: () => void;
+  onOpenDailyMissions?: () => void;
   onOpenShadows: () => void;
   onQuickSummonShadow: () => void;
   onOpenSettings: () => void;
@@ -102,6 +104,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onPause,
   onOpenMap,
   onOpenInventory,
+  onOpenDailyMissions,
   onOpenShadows,
   onQuickSummonShadow,
   onOpenSettings,
@@ -804,10 +807,41 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               >
                 <Menu className="w-3.5 h-3.5 text-[#c084fc]" />
                 <span>القائمة</span>
+                {(hud.dailyMissions?.claimableCount ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-[#f59e0b] text-[#140a02] text-[10px] font-black font-mono-tabular">
+                    {hud.dailyMissions?.claimableCount}
+                  </span>
+                )}
               </button>
 
               {menuOpen && (
-                <div className="absolute top-9 right-0 z-30 w-44 p-1 rounded-lg bg-[#090512]/96 border border-[#a855f7]/35 shadow-[0_12px_32px_rgba(5,3,9,0.85)] flex flex-col gap-0.5">
+                <div className="absolute top-9 right-0 z-30 w-52 p-1 rounded-lg bg-[#090512]/96 border border-[#a855f7]/35 shadow-[0_12px_32px_rgba(5,3,9,0.85)] flex flex-col gap-0.5">
+                  {onOpenDailyMissions && (
+                    <button
+                      type="button"
+                      data-testid="play-menu-daily-missions"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenDailyMissions();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-[#180d2d]/85 hover:bg-[#251445] border border-[#a855f7]/30 text-xs font-bold text-[#fde68a] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ScrollText className="w-3.5 h-3.5 text-[#fbbf24]" />
+                        <span>المهام اليومية</span>
+                      </span>
+                      {(hud.dailyMissions?.claimableCount ?? 0) > 0 ? (
+                        <span className="px-1.5 py-0.5 rounded bg-[#f59e0b] text-[#140a02] text-[10px] font-black font-mono-tabular">
+                          CLAIM {hud.dailyMissions?.claimableCount}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono-tabular text-[#c084fc]">
+                          {hud.dailyMissions?.completedCount ?? 0}/10
+                        </span>
+                      )}
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1922,6 +1956,25 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               >
                 متابعة اللعب
               </button>
+
+              {onOpenDailyMissions && (
+                <button
+                  type="button"
+                  data-testid="pause-menu-daily-missions"
+                  onClick={onOpenDailyMissions}
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-[#1a0f2e] hover:bg-[#261645] text-[#fde68a] border border-[#fbbf24]/45 text-sm font-bold rounded-lg transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <span>المهام اليومية</span>
+                    {(hud.dailyMissions?.claimableCount ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#f59e0b] text-[#140a02] text-[10px] font-black font-mono-tabular">
+                        CLAIM {hud.dailyMissions?.claimableCount}
+                      </span>
+                    )}
+                  </span>
+                  <ScrollText className="w-4 h-4 text-[#fbbf24]" />
+                </button>
+              )}
 
               <button
                 onClick={onOpenShadows}

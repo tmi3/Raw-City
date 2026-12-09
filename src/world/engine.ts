@@ -23,6 +23,7 @@ import {
   CityConquestTaxRate,
   CityConquestWallTier,
   CityMission,
+  DailyMissionsSaveState,
   EquippedGear,
   FloatingDamageEvent,
   GameItem,
@@ -57,6 +58,17 @@ import {
   TEMPORARY_ALL_PLAYERS_LEVEL_35,
   WarBossId,
 } from '../types/game';
+import {
+  buildDailyMissionsHudSnapshot,
+  claimDailyMissionInState,
+  CounterDailyMissionMetric,
+  createDefaultDailyMissionsState,
+  ensureDailyMissionsCycleCurrent,
+  normalizeDailyMissionsState,
+  recordDailyMissionMetric,
+  syncDailyMissionActivePlaySeconds,
+} from '../systems/dailyMissions';
+import { CURRENT_SAVE_SCHEMA_VERSION } from '../systems/storage';
 import { KingdomDefenseSystem } from './kingdomDefense';
 import {
   COMMANDER_SUMMON_COST,
@@ -793,6 +805,10 @@ export class RawCityEngine {
   private discoveredIds = new Set<string>(['sahat-al-yasmin']);
   private nearbyLandmark: LandmarkInfo | null = null;
   private playTimeSeconds = 0;
+  private dailyMissionsState: DailyMissionsSaveState = createDefaultDailyMissionsState();
+  private dailyActivePlayAccum = 0;
+  private dailyCycleCheckAccum = 0;
+  private lastActiveGameplayInputAtMs = 0;
 
   // Input state (PC + Mobile)
   private keys = new Set<string>();
@@ -1020,6 +1036,7 @@ export class RawCityEngine {
         }
       },
       onToast: (msgAr) => this.callbacks.onToast(msgAr),
+      onDefenseEventCompleted: () => this.recordDailyMetric('complete_defense', 1),
       onStateDirty: (immediateCloud) => this.callbacks.onProgressChanged(Boolean(immediateCloud)),
     });
     this.scene.add(this.militaryBase.root);
@@ -1235,6 +1252,7 @@ export class RawCityEngine {
       onConquestSuccession: () => {
         this.audio.playUpgradeSuccess();
         this.grantXp(2500);
+        this.recordDailyMetric('defeat_bosses', 1);
         this.triggerImpactFrame('execution', 'تتويج الملك الجديد · CITY CONQUEST ملكك!', 0.48);
         this.callbacks.onToast(
           '👑 انتصرت على الملك أوريليوس الأول! أصبحت الآن الملك الحاكم لـ CITY CONQUEST وانتقل الجيش الملكي لقيادتك!',
@@ -1640,6 +1658,7 @@ export class RawCityEngine {
         }
 
         const coinNote = grantedWallCoins > 0 ? ` (+${grantedWallCoins} د.س)` : '';
+        this.recordDailyMetric('kill_monsters', 1);
         this.callbacks.onToast(
           giant.variant === 'main'
             ? `سقط عملاق السور المدرع${coinNote}! يمكنك استخراج ظله (F)!`
@@ -1670,11 +1689,15 @@ export class RawCityEngine {
       onGrantBossReward: (_bossId: WarBossId, coins: number, weaponId: string, nameAr: string) => {
         const grantedCoins = this.grantEarnedCoins(coins);
         const tpl = ITEM_CATALOG[weaponId];
+        let collectedCount = 0;
         if (tpl && !this.inventory.some((i) => i.id === tpl.id)) {
           const added = this.addItemToInventory(tpl, 1);
           this.callbacks.onItemCollected(added, 1);
+          collectedCount += 1;
         }
         this.grantXp(260);
+        this.recordDailyMetric('defeat_bosses', 1);
+        if (collectedCount > 0) this.recordDailyMetric('collect_resources', collectedCount);
         this.audio.playCoin();
         this.callbacks.onToast(
           `هزمت ${nameAr}! +${grantedCoins.toLocaleString('en-US')} عملة وسلاح أسطوري!`,
@@ -1706,6 +1729,7 @@ export class RawCityEngine {
         const grantedCoins = this.grantEarnedCoins(coins);
         this.shadowShards += shards;
         this.grantXp(500);
+        this.recordDailyMetric('complete_defense', 1);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
           `نصر المملكة! +${grantedCoins.toLocaleString('en-US')} عملة و+${shards} شظايا ظلال`,
@@ -1716,12 +1740,16 @@ export class RawCityEngine {
       onGrantLevel5VictoryReward: (xp, coins, weaponId) => {
         const grantedCoins = this.grantEarnedCoins(coins);
         const tpl = ITEM_CATALOG[weaponId] ?? ODO_SWORD_ITEM;
+        let collectedCount = 0;
         if (tpl && !this.inventory.some((i) => i.id === tpl.id)) {
           const added = this.addItemToInventory(tpl, 1);
           this.callbacks.onItemCollected(added, 1);
+          collectedCount += 1;
         }
         const effectiveXp = this.xpBoost2xRemainingSec > 0 ? xp * 2 : xp;
         this.grantXp(xp);
+        this.recordDailyMetric('complete_defense', 1);
+        if (collectedCount > 0) this.recordDailyMetric('collect_resources', collectedCount);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
           `نصر المملكة الأسطوري! +${effectiveXp.toLocaleString('en-US')} XP · +${grantedCoins.toLocaleString('en-US')} عملة · ${tpl.nameAr}!`,
@@ -1734,7 +1762,12 @@ export class RawCityEngine {
       getDefenseGuardTargets: () => this.defense.getWallGuardPositions(),
       onExtractBossShadow: (bossId, success, chancePct, nameAr) => {
         if (success) {
-          this.shadows.addExtractedWarBossShadow(bossId, this.playerPos);
+          const extracted = this.shadows.addExtractedWarBossShadow(bossId, this.playerPos);
+          if (extracted?.rank === 'S') {
+            this.recordDailyMetric('extract_shadow_s', 1);
+          } else if (extracted?.rank === 'K+') {
+            this.recordDailyMetric('extract_shadow_k_plus', 1);
+          }
           this.audio.playShadowExtractSuccess(true);
           this.callbacks.onToast(`نجح استخراج ظل ${nameAr} بنسبة ${chancePct}%!`);
         } else {
@@ -1746,6 +1779,7 @@ export class RawCityEngine {
         this.callbacks.onProgressChanged(true);
         this.emitHud();
       },
+      onMonsterDefeated: () => this.recordDailyMetric('kill_monsters', 1),
       onWarHornSound: () => this.audio.playWarHorn(),
       onDistantArmyAmbience: () => this.audio.playDistantWarArmyAmbience(),
       onBossSkillSound: (bossId) => {
@@ -1828,6 +1862,8 @@ export class RawCityEngine {
         const effectiveGateXp = this.xpBoost2xRemainingSec > 0 ? reward.xp * 2 : reward.xp;
         this.grantXp(reward.xp);
         this.unlockedAchievements.add('ach-random-gate');
+        this.recordDailyMetric('complete_gates', 1);
+        this.recordDailyMetric('collect_resources', reward.equipmentItemId ? 2 : 1);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
           `تم تطهير بوابة رتبة ${reward.difficulty}! +${grantedCoins.toLocaleString('en-US')} د.س · +${effectiveGateXp.toLocaleString('en-US')} XP · +${totalShards} شظية ظل${itemNote}`,
@@ -1840,6 +1876,7 @@ export class RawCityEngine {
           this.exitRandomGateWorld(true, 'cleared');
         }
       },
+      onMonsterDefeated: () => this.recordDailyMetric('kill_monsters', 1),
       getPlayerShadowTargets: () => this.shadows.getActiveShadowTargetPositions(),
       onStateDirty: () => {
         this.callbacks.onProgressChanged();
@@ -2466,6 +2503,10 @@ export class RawCityEngine {
     this.discoveredIds = new Set(save.discoveredLandmarks);
     this.hudLandmarksDirty = true;
     this.playTimeSeconds = save.playTimeSeconds;
+    this.dailyMissionsState = normalizeDailyMissionsState(save.dailyMissions, save.playerId);
+    this.dailyActivePlayAccum = this.dailyMissionsState.activePlaySeconds;
+    this.dailyCycleCheckAccum = 0;
+    this.lastActiveGameplayInputAtMs = 0;
     this.baseMaxHp = save.maxHp || 100;
     this.coins = typeof save.coins === 'number' && Number.isFinite(save.coins) ? save.coins : 120;
     this.shadowShards =
@@ -2820,7 +2861,7 @@ export class RawCityEngine {
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();
     return {
-      version: 4,
+      version: CURRENT_SAVE_SCHEMA_VERSION,
       playerPosition: {
         x: Number(savePos.x.toFixed(2)),
         y: Number(savePos.y.toFixed(2)),
@@ -2887,6 +2928,12 @@ export class RawCityEngine {
       rawCityLife: this.rawCityLife.exportState(),
       militaryBase: this.militaryBase.exportState(),
       tojiInvasion: this.tojiInvasion.exportState(),
+      dailyMissions: {
+        ...this.dailyMissionsState,
+        missionIds: [...this.dailyMissionsState.missionIds],
+        counters: { ...this.dailyMissionsState.counters },
+        claimedIds: [...this.dailyMissionsState.claimedIds],
+      },
       settings: { ...this.settings },
     };
   }
@@ -3614,9 +3661,12 @@ export class RawCityEngine {
     return effective;
   }
 
-  private grantXp(amount: number, suppressLevelUpSave = false): boolean {
+  private grantXp(amount: number, suppressLevelUpSave = false, ignoreBoost = false): boolean {
     if (amount <= 0) return false;
-    const effectiveXp = this.xpBoost2xRemainingSec > 0 ? Math.round(amount * 2) : Math.round(amount);
+    const effectiveXp =
+      !ignoreBoost && this.xpBoost2xRemainingSec > 0
+        ? Math.round(amount * 2)
+        : Math.round(amount);
     this.xp += effectiveXp;
     let leveledUp = false;
     while (this.xp >= this.getXpForNextLevel(this.level)) {
@@ -3701,10 +3751,12 @@ export class RawCityEngine {
     const dropEntries: BossVictoryRewards['dropEntries'] = [];
 
     // 1. TOJI CURSED SWORD (100% guaranteed, upgradable, prevent duplicate)
+    let tojiCollectedCount = 0;
     const hadSword = this.inventory.some((i) => i.id === TOJI_CURSED_SWORD_ID);
     if (!hadSword) {
       const addedSword = this.addItemToInventory(TOJI_CURSED_SWORD_ITEM, 1);
       this.callbacks.onItemCollected(addedSword, 1);
+      tojiCollectedCount += 1;
     }
     dropEntries.push({
       item: TOJI_CURSED_SWORD_ITEM,
@@ -3719,7 +3771,10 @@ export class RawCityEngine {
     if (!hadHoodie) {
       const addedHoodie = this.addItemToInventory(TOJI_HOODIE_ITEM, 1);
       this.callbacks.onItemCollected(addedHoodie, 1);
+      tojiCollectedCount += 1;
     }
+    this.recordDailyMetric('defeat_bosses', 1);
+    if (tojiCollectedCount > 0) this.recordDailyMetric('collect_resources', tojiCollectedCount);
     dropEntries.push({
       item: TOJI_HOODIE_ITEM,
       obtained: !hadHoodie,
@@ -4678,6 +4733,10 @@ export class RawCityEngine {
     const addedMuzanToken = this.addItemToInventory(MUZAN_TOKEN_ITEM, 1);
     this.callbacks.onItemCollected(addedMuzanToken, 1);
 
+    this.recordDailyMetric('defeat_bosses', 1);
+    this.recordDailyMetric('complete_gates', 1);
+    this.recordDailyMetric('collect_resources', 4);
+
     // 100% Guaranteed MUZAN SHADOW (K+ rank, non-duplicating, special entrance on first summon)
     const hadMuzanShadow = this.shadows.hasMuzanShadow();
     const muzanShadowOutcome = this.shadows.grantMuzanShadowFree();
@@ -4918,6 +4977,10 @@ export class RawCityEngine {
     const addedChest = this.addItemToInventory(S_RANK_CHEST_RARE_ITEM, 1);
     this.callbacks.onItemCollected(addedChest, 1);
 
+    this.recordDailyMetric('defeat_bosses', 1);
+    this.recordDailyMetric('complete_gates', 1);
+    this.recordDailyMetric('collect_resources', 1);
+
     const rewards: BossVictoryRewards = {
       bossId: 'k-plus-boss',
       isFirstClear: false,
@@ -5030,6 +5093,10 @@ export class RawCityEngine {
       const addedToken = this.addItemToInventory(RAGNA_TOKEN_ITEM, 1);
       this.callbacks.onItemCollected(addedToken, 1);
     }
+    this.recordDailyMetric('defeat_bosses', 1);
+    this.recordDailyMetric('complete_gates', 1);
+    const ragnaCollectedCount = (!alreadyOwnedSword ? 1 : 0) + (tokenDropped ? 1 : 0);
+    if (ragnaCollectedCount > 0) this.recordDailyMetric('collect_resources', ragnaCollectedCount);
     dropEntries.push({
       item: RAGNA_TOKEN_ITEM,
       obtained: tokenDropped,
@@ -5153,6 +5220,11 @@ export class RawCityEngine {
     this.shadowShards += shadowShardsEarned;
     const effectiveAstralXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
+
+    this.recordDailyMetric('defeat_bosses', 1);
+    if (inDimension) this.recordDailyMetric('complete_gates', 1);
+    const astralCollectedCount = (!hadSword ? 1 : 0) + (!hadHoodie ? 1 : 0);
+    if (astralCollectedCount > 0) this.recordDailyMetric('collect_resources', astralCollectedCount);
 
     const rewards: BossVictoryRewards = {
       bossId: 'astral-titan',
@@ -5734,6 +5806,7 @@ export class RawCityEngine {
     const collected = this.cityConquest.collectTreasuryToCoins();
     if (collected > 0) {
       this.coins += collected;
+      this.recordDailyMetric('collect_resources', 1);
       this.audio.playCoin();
       this.callbacks.onToast(`تم تحصيل ${collected.toLocaleString('en-US')} ذهب من خزينة القصر إلى عملاتك!`);
       this.emitHud();
@@ -6741,6 +6814,7 @@ export class RawCityEngine {
     const res = this.rawCityLife.withdrawTreasuryToPlayer(amountOrAll, Date.now());
     if (res.withdrawn > 0) {
       this.coins += res.withdrawn;
+      this.recordDailyMetric('collect_resources', 1);
       this.audio.playCoin();
       this.callbacks.onToast(
         `تم سحب وتحويل ${res.withdrawn.toLocaleString('en-US')} عملة من خزينة المدينة إلى رصيدك الشخصي!`,
@@ -6909,6 +6983,7 @@ export class RawCityEngine {
       this.playerRotY,
     );
     if (!outcome.attempted) return false;
+    this.markActiveGameplayInput();
 
     if (outcome.startedFoundingExtraction) {
       this.character.resetCombatPose();
@@ -6942,6 +7017,12 @@ export class RawCityEngine {
     }
 
     if (outcome.success) {
+      const extractedRank = outcome.feedback?.rank;
+      if (extractedRank === 'S') {
+        this.recordDailyMetric('extract_shadow_s', 1);
+      } else if (extractedRank === 'K+') {
+        this.recordDailyMetric('extract_shadow_k_plus', 1);
+      }
       this.audio.playShadowExtractSuccess(outcome.feedback?.isBossShadow ?? false);
       this.cameraShake = Math.max(this.cameraShake, outcome.feedback?.isBossShadow ? 0.36 : 0.18);
       this.autoFillEmptyMasterGateGuards();
@@ -7296,6 +7377,7 @@ export class RawCityEngine {
     ) {
       return;
     }
+    this.markActiveGameplayInput();
     const inAnyArenaWorld =
       this.inBossArena ||
       this.inSecondBossWorld ||
@@ -7757,6 +7839,7 @@ export class RawCityEngine {
     item.maxUpgradeLevel = preview.maxLevel;
     if (item.category === 'sword') {
       item.stats.damage = preview.nextStat;
+      this.recordDailyMetric('upgrade_weapons', 1);
     } else {
       item.stats.defense = preview.nextStat;
     }
@@ -7797,6 +7880,7 @@ export class RawCityEngine {
         return { ok: false, messageAr: msg };
       }
       sword.powerMultiplier = Math.max(1, sword.powerMultiplier ?? 1) * 2;
+      this.recordDailyMetric('upgrade_weapons', 1);
       this.consumeOne(tokenIdx);
       this.hudInventoryDirty = true;
       this.audio.playUpgradeSuccess();
@@ -8139,6 +8223,89 @@ export class RawCityEngine {
     return true;
   }
 
+  private markActiveGameplayInput(): void {
+    this.lastActiveGameplayInputAtMs = Date.now();
+  }
+
+  private recordDailyMetric(metric: CounterDailyMissionMetric, amount = 1): void {
+    if (amount <= 0) return;
+    const nowMs = Date.now();
+    const res = recordDailyMissionMetric(this.dailyMissionsState, metric, amount, nowMs);
+    if (res.renewed) {
+      this.dailyActivePlayAccum = 0;
+    }
+    if (res.newlyCompleted.length > 0) {
+      const firstCompleted = res.newlyCompleted[0];
+      this.callbacks.onToast(
+        `اكتملت مهمة يومية: ${firstCompleted.titleAr} — افتح المهام اليومية للاستلام (CLAIM)!`,
+      );
+    }
+  }
+
+  public claimDailyMissionReward(missionId: string): {
+    ok: boolean;
+    rewardXp: number;
+    rewardCoins: number;
+    rewardShadowShards: number;
+    reasonAr?: string;
+  } {
+    const nowMs = Date.now();
+    const prevAccum = this.dailyActivePlayAccum;
+    const res = claimDailyMissionInState(this.dailyMissionsState, missionId, nowMs);
+    if (res.renewed) {
+      this.dailyActivePlayAccum = 0;
+    } else {
+      this.dailyActivePlayAccum = Math.max(prevAccum, this.dailyMissionsState.activePlaySeconds);
+    }
+
+    if (!res.ok) {
+      this.audio.resume();
+      this.audio.playPenaltyWarning();
+      if (res.reasonAr) {
+        this.callbacks.onToast(res.reasonAr);
+      }
+      this.emitHud();
+      return {
+        ok: false,
+        rewardXp: 0,
+        rewardCoins: 0,
+        rewardShadowShards: 0,
+        reasonAr: res.reasonAr,
+      };
+    }
+
+    if (res.rewardCoins > 0) {
+      this.coins += res.rewardCoins;
+    }
+    if (res.rewardShadowShards > 0) {
+      this.shadowShards += res.rewardShadowShards;
+    }
+    if (res.rewardXp > 0) {
+      this.grantXp(res.rewardXp, true, true);
+    }
+
+    this.audio.resume();
+    this.audio.playCoin();
+    this.audio.playUpgradeSuccess();
+
+    const parts: string[] = [];
+    if (res.rewardXp > 0) parts.push(`+${res.rewardXp.toLocaleString('en-US')} XP`);
+    if (res.rewardCoins > 0) parts.push(`+${res.rewardCoins.toLocaleString('en-US')} Coins`);
+    if (res.rewardShadowShards > 0) parts.push(`+${res.rewardShadowShards} Shadow Shards`);
+    this.callbacks.onToast(
+      `تم استلام مكافأة (${res.template?.titleAr ?? ''}): ${parts.join(' · ')}`,
+    );
+
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+    return {
+      ok: true,
+      rewardXp: res.rewardXp,
+      rewardCoins: res.rewardCoins,
+      rewardShadowShards: res.rewardShadowShards,
+    };
+  }
+
   public interactStarterChest(): void {
     if (!this.starterChest.isNear(this.playerPos)) return;
     if (this.starterChest.isClaimed()) return;
@@ -8146,6 +8313,7 @@ export class RawCityEngine {
     this.audio.resume();
     if (!this.starterChest.isOpened()) {
       this.starterChest.open();
+      this.recordDailyMetric('open_chests', 1);
       this.audio.playChestOpen();
       this.callbacks.onChestOpened();
       this.emitHud();
@@ -8168,6 +8336,9 @@ export class RawCityEngine {
       const s = this.addItemToInventory(BASIC_SWORD_ITEM, 1);
       granted.push(s);
       this.callbacks.onItemCollected(s, 1);
+    }
+    if (granted.length > 0) {
+      this.recordDailyMetric('collect_resources', granted.length);
     }
 
     if (equipImmediately) {
@@ -8194,6 +8365,7 @@ export class RawCityEngine {
   private claimArsenalChest(): void {
     if (this.arsenalChest.isClaimed()) return;
     this.arsenalChest.setClaimed(true);
+    this.recordDailyMetric('open_chests', 1);
     this.audio.resume();
     this.audio.playChestOpen();
 
@@ -8212,6 +8384,9 @@ export class RawCityEngine {
       granted.push(item);
       this.callbacks.onItemCollected(item, template.quantity);
     }
+    if (granted.length > 0) {
+      this.recordDailyMetric('collect_resources', granted.length);
+    }
 
     this.playerHouses.syncFridgeInventory(this.inventory);
     this.audio.playItemClaim();
@@ -8227,6 +8402,7 @@ export class RawCityEngine {
     this.audio.resume();
     if (!this.preBossChest.isOpened()) {
       this.preBossChest.open();
+      this.recordDailyMetric('open_chests', 1);
       this.audio.playChestOpen();
       this.callbacks.onChestOpened();
       this.emitHud();
@@ -8255,6 +8431,9 @@ export class RawCityEngine {
       const hoodie = this.addItemToInventory(GUARDIAN_HUNTER_HOODIE_ITEM, 1);
       granted.push(hoodie);
       this.callbacks.onItemCollected(hoodie, 1);
+    }
+    if (granted.length > 0) {
+      this.recordDailyMetric('collect_resources', granted.length);
     }
 
     if (equipImmediately) {
@@ -8385,6 +8564,7 @@ export class RawCityEngine {
         this.callbacks.onToast(`تم شحذ ${sword.nameAr} (+${item.stats.upgradeBonus ?? 2} ضرر)`);
       }
       this.unlockedAchievements.add('ach-first-upgrade');
+      this.recordDailyMetric('upgrade_weapons', 1);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
       return;
@@ -8444,6 +8624,7 @@ export class RawCityEngine {
 
     if (item.id === S_RANK_CHEST_RARE_ID) {
       this.consumeOne(idx);
+      this.recordDailyMetric('open_chests', 1);
       const chestCoins = this.grantEarnedCoins(2_500);
       const chestShards = 15;
       this.shadowShards += chestShards;
@@ -8459,6 +8640,7 @@ export class RawCityEngine {
       const bonusTpl = rarePool[Math.floor(Math.random() * rarePool.length)] ?? ALEPPO_WHETSTONE_ITEM;
       const bonusAdded = this.addItemToInventory(bonusTpl, 1);
       this.callbacks.onItemCollected(bonusAdded, 1);
+      this.recordDailyMetric('collect_resources', 1);
       this.audio.playChestOpen();
       this.audio.playUpgradeSuccess();
       this.callbacks.onToast(
@@ -8554,6 +8736,7 @@ export class RawCityEngine {
 
     const res = this.character.triggerAttack();
     if (res.started) {
+      this.markActiveGameplayInput();
       const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
       const isMuzanTwinSword = sword.id === MUZAN_TWIN_BLADES_ID;
       const assistTarget = this.findCombatTarget(isIronChainSword ? 5.2 : isMuzanTwinSword ? 4.4 : 3.9);
@@ -9016,6 +9199,7 @@ export class RawCityEngine {
     const ability = sword.specialAbility;
     const started = this.character.triggerSpecialAttack(ability.id);
     if (started) {
+      this.markActiveGameplayInput();
       this.consumeEnergy(22);
       this.abilityCooldownTotal = ability.cooldownSec;
       this.abilityCooldownRemaining = ability.cooldownSec;
@@ -9143,6 +9327,7 @@ export class RawCityEngine {
     }
 
     if (!this.character.triggerGuardianAnimeCombo()) return;
+    this.markActiveGameplayInput();
 
     this.consumeEnergy(28);
     this.hoodieAbilityCooldownTotal = hoodieAbility.cooldownSec;
@@ -9175,6 +9360,7 @@ export class RawCityEngine {
     }
 
     if (!this.character.triggerGuardianThunder()) return;
+    this.markActiveGameplayInput();
 
     this.consumeEnergy(28);
     this.hoodieAbilityCooldownTotal = 20;
@@ -9213,6 +9399,7 @@ export class RawCityEngine {
       baseThunder * this.getSpecialEnergyMultiplier() * (1 + hoodieSwordBonus * 0.5),
     );
     const labelAr = 'صاعقة الحارس!';
+    let thunderHitSomething = false;
 
     const equippedSwordId = this.getEquippedSword()?.id;
     const bypassReductions =
@@ -9235,6 +9422,7 @@ export class RawCityEngine {
         bypassReductions,
       );
       if (res.hitApplied) {
+        thunderHitSomething = true;
         this.emitProjectedDamage(
           this.firstGuardian.position,
           res.finalDamage,
@@ -9256,6 +9444,7 @@ export class RawCityEngine {
         bypassReductions,
       );
       if (res.hitApplied) {
+        thunderHitSomething = true;
         this.emitProjectedDamage(this.darknessKing.position, res.finalDamage, labelAr, 'special');
       }
     } else if (this.thunderTarget?.kind === 'darkness_minion' && this.inSecondBossWorld) {
@@ -9266,6 +9455,7 @@ export class RawCityEngine {
         const dmg = isPrimary ? finalDamage : Math.round(finalDamage * 0.7);
         const res = this.darknessKing.applyMinionHit(m.id, dmg, this.playerPos, bypassReductions);
         if (res.hitApplied) {
+          thunderHitSomething = true;
           this.emitProjectedDamage(m.position, res.finalDamage, labelAr, 'special');
         }
       }
@@ -9287,11 +9477,13 @@ export class RawCityEngine {
           this.giantCallbacks,
         );
         if (res.appliedDamage > 0) {
+          thunderHitSomething = true;
           this.emitProjectedDamage(g.position, res.appliedDamage, labelAr, 'special');
         }
       }
     } else if (this.thunderTarget?.kind === 'dummy' && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inCityConquest) {
       this.trainingDummy.triggerHit(true);
+      thunderHitSomething = true;
       this.emitProjectedDamage(this.trainingDummy.position, finalDamage, labelAr, 'special');
     } else if (
       this.thunderTarget?.kind === 'sasuke_boss' &&
@@ -9303,6 +9495,7 @@ export class RawCityEngine {
     ) {
       const applied = this.sasukeBoss.applyHit(finalDamage, this.playerPos, this.sasukeCallbacks);
       if (applied > 0) {
+        thunderHitSomething = true;
         const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
         this.emitProjectedDamage(sPos, applied, labelAr, 'special');
       }
@@ -9316,6 +9509,7 @@ export class RawCityEngine {
     ) {
       const applied = this.elementalBoss.applyHit(finalDamage, this.playerPos, this.elementalCallbacks);
       if (applied > 0) {
+        thunderHitSomething = true;
         const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
         this.emitProjectedDamage(ePos, applied, labelAr, 'special');
       }
@@ -9326,6 +9520,7 @@ export class RawCityEngine {
     ) {
       const applied = this.ragnaBoss.applyHit(finalDamage, this.playerPos, this.ragnaCallbacks);
       if (applied > 0) {
+        thunderHitSomething = true;
         const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
         this.combatVfx.spawnHitSparks(rPos, 'special', 0xf43f5e);
         this.emitProjectedDamage(rPos, applied, labelAr, 'special');
@@ -9337,6 +9532,7 @@ export class RawCityEngine {
     ) {
       const applied = this.muzanGuard.applyHit(finalDamage, this.playerPos, this.muzanCallbacks);
       if (applied > 0) {
+        thunderHitSomething = true;
         const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
         this.combatVfx.spawnHitSparks(mPos, 'special', 0xe11d48);
         this.emitProjectedDamage(mPos, applied, labelAr, 'special');
@@ -9348,6 +9544,7 @@ export class RawCityEngine {
     ) {
       const applied = this.kPlusGateArena.applyHit(finalDamage, this.playerPos, this.kPlusCallbacks);
       if (applied > 0) {
+        thunderHitSomething = true;
         const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
         this.combatVfx.spawnHitSparks(kPos, 'special', 0xf43f5e);
         this.emitProjectedDamage(kPos, applied, labelAr, 'special');
@@ -9371,6 +9568,7 @@ export class RawCityEngine {
         () => this.handleTojiInvasionDefeated(),
       );
       if (hitRes.hitApplied) {
+        thunderHitSomething = true;
         const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
         this.combatVfx.spawnHitSparks(tPos, 'special', 0xe11d48);
         this.emitProjectedDamage(tPos, hitRes.finalDamage, labelAr, 'special');
@@ -9382,6 +9580,7 @@ export class RawCityEngine {
     ) {
       const res = this.astralTitan.applyHit(finalDamage, this.playerPos, this.astralHitCallbacks);
       if (res.appliedDamage > 0) {
+        thunderHitSomething = true;
         const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
         this.combatVfx.spawnHitSparks(aPos, 'special', 0xa855f7);
         this.emitProjectedDamage(aPos, res.appliedDamage, labelAr, 'special');
@@ -9430,6 +9629,8 @@ export class RawCityEngine {
           (defeatedEnemy) => {
             const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
             this.grantXp(45);
+            this.recordDailyMetric('kill_monsters', 1);
+            this.recordDailyMetric('collect_resources', 1);
             this.audio.playCoin();
             this.callbacks.onToast(
               `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
@@ -9439,6 +9640,7 @@ export class RawCityEngine {
           (pos) => this.combatVfx.spawnDefeatPuff(pos),
         );
         if (res.hitApplied) {
+          thunderHitSomething = true;
           this.emitProjectedDamage(
             enemy.position,
             res.finalDamage,
@@ -9448,7 +9650,7 @@ export class RawCityEngine {
         }
       }
     } else if (this.thunderTarget?.kind === 'random_gate_monster' && this.inRandomGateWorld) {
-      this.randomGates.applyPlayerOrShadowAoE(
+      const gateRes = this.randomGates.applyPlayerOrShadowAoE(
         strikePos,
         5.2,
         finalDamage,
@@ -9457,12 +9659,13 @@ export class RawCityEngine {
         this.getRandomGateCallbacks(),
         10,
       );
+      if (gateRes.hitsApplied > 0) thunderHitSomething = true;
     } else if (
       (this.thunderTarget?.kind === 'city_conquest_king' ||
         this.thunderTarget?.kind === 'city_conquest_unit') &&
       this.inCityConquest
     ) {
-      this.cityConquest.applyPlayerOrShadowAttack(
+      const ccRes = this.cityConquest.applyPlayerOrShadowAttack(
         strikePos,
         5.4,
         finalDamage,
@@ -9470,6 +9673,7 @@ export class RawCityEngine {
         labelAr,
         this.cityConquestCallbacks,
       );
+      if (ccRes.hitApplied) thunderHitSomething = true;
     } else if (
       this.thunderTarget?.kind === 'war_enemy' &&
       !this.inBossArena &&
@@ -9480,7 +9684,7 @@ export class RawCityEngine {
       !this.inKPlusGateArena &&
       !this.inCityConquest
     ) {
-      this.war.applyPlayerOrShadowAoE(
+      const warRes = this.war.applyPlayerOrShadowAoE(
         strikePos,
         4.8,
         finalDamage,
@@ -9490,6 +9694,10 @@ export class RawCityEngine {
         this.getWarCallbacks(),
         8,
       );
+      if (warRes.hitsApplied > 0) thunderHitSomething = true;
+    }
+    if (thunderHitSomething) {
+      this.recordDailyMetric('combo_hits', 1);
     }
     this.emitHud();
   }
@@ -9547,6 +9755,7 @@ export class RawCityEngine {
       eqSwordId === RAGNA_SWORD_ID ||
       eqSwordId === TOJI_CURSED_SWORD_ID ||
       eqSwordId === MUZAN_TWIN_BLADES_ID;
+    let animeHitSomething = false;
     if (this.animeComboTarget?.kind === 'boss') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -9559,6 +9768,7 @@ export class RawCityEngine {
         bypassReductions,
       );
       if (res.hitApplied) {
+        animeHitSomething = true;
         this.combatVfx.spawnHitSparks(this.firstGuardian.position, 'special', 0x3be3ff);
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(
@@ -9578,6 +9788,7 @@ export class RawCityEngine {
         bypassReductions,
       );
       if (res.hitApplied) {
+        animeHitSomething = true;
         this.combatVfx.spawnHitSparks(this.darknessKing.position, 'special', 0xd946ef);
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(this.darknessKing.position, res.finalDamage, labelAr, 'special');
@@ -9596,6 +9807,7 @@ export class RawCityEngine {
           strikeIndex >= 3 && bypassReductions,
         );
         if (res.hitApplied) {
+          animeHitSomething = true;
           this.combatVfx.spawnHitSparks(m.position, 'special', 0xd946ef);
           this.audio.playSwordHit('special');
           this.emitProjectedDamage(m.position, res.finalDamage, labelAr, 'special');
@@ -9613,6 +9825,7 @@ export class RawCityEngine {
           this.giantCallbacks,
         );
         if (res.appliedDamage > 0) {
+          animeHitSomething = true;
           this.combatVfx.spawnHitSparks(g.position, 'special', 0x3be3ff);
           this.audio.playSwordHit('special');
           this.emitProjectedDamage(g.position, res.appliedDamage, labelAr, 'special');
@@ -9620,6 +9833,7 @@ export class RawCityEngine {
       }
     } else if (this.animeComboTarget?.kind === 'dummy') {
       this.trainingDummy.triggerHit(strikeIndex >= 3);
+      animeHitSomething = true;
       this.combatVfx.spawnHitSparks(this.trainingDummy.position, 'special', 0x3be3ff);
       this.audio.playSwordHit('special');
       this.emitProjectedDamage(this.trainingDummy.position, finalDamage, labelAr, 'special');
@@ -9631,6 +9845,7 @@ export class RawCityEngine {
     ) {
       const applied = this.sasukeBoss.applyHit(finalDamage, this.playerPos, this.sasukeCallbacks);
       if (applied > 0) {
+        animeHitSomething = true;
         const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
         this.combatVfx.spawnHitSparks(sPos, 'special', 0xdc2626);
         this.audio.playSwordHit('special');
@@ -9644,6 +9859,7 @@ export class RawCityEngine {
     ) {
       const applied = this.elementalBoss.applyHit(finalDamage, this.playerPos, this.elementalCallbacks);
       if (applied > 0) {
+        animeHitSomething = true;
         const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
         this.combatVfx.spawnHitSparks(ePos, 'special', 0x22d3ee);
         this.audio.playSwordHit('special');
@@ -9656,6 +9872,7 @@ export class RawCityEngine {
     ) {
       const applied = this.ragnaBoss.applyHit(finalDamage, this.playerPos, this.ragnaCallbacks);
       if (applied > 0) {
+        animeHitSomething = true;
         const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
         this.combatVfx.spawnHitSparks(rPos, 'special', 0xf43f5e);
         this.audio.playSwordHit('special');
@@ -9668,6 +9885,7 @@ export class RawCityEngine {
     ) {
       const applied = this.muzanGuard.applyHit(finalDamage, this.playerPos, this.muzanCallbacks);
       if (applied > 0) {
+        animeHitSomething = true;
         const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
         this.combatVfx.spawnHitSparks(mPos, 'special', 0xe11d48);
         this.audio.playSwordHit('special');
@@ -9680,6 +9898,7 @@ export class RawCityEngine {
     ) {
       const applied = this.kPlusGateArena.applyHit(finalDamage, this.playerPos, this.kPlusCallbacks);
       if (applied > 0) {
+        animeHitSomething = true;
         const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
         this.combatVfx.spawnHitSparks(kPos, 'special', 0xf43f5e);
         this.audio.playSwordHit('special');
@@ -9696,6 +9915,7 @@ export class RawCityEngine {
         () => this.handleTojiInvasionDefeated(),
       );
       if (hitRes.hitApplied) {
+        animeHitSomething = true;
         const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
         this.combatVfx.spawnHitSparks(tPos, 'special', 0xe11d48);
         this.audio.playSwordHit('special');
@@ -9707,6 +9927,7 @@ export class RawCityEngine {
     ) {
       const res = this.astralTitan.applyHit(finalDamage, this.playerPos, this.astralHitCallbacks);
       if (res.appliedDamage > 0) {
+        animeHitSomething = true;
         const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
         this.combatVfx.spawnHitSparks(aPos, 'special', 0xa855f7);
         this.audio.playSwordHit('special');
@@ -9734,6 +9955,8 @@ export class RawCityEngine {
           (defeatedEnemy) => {
             const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
             this.grantXp(45);
+            this.recordDailyMetric('kill_monsters', 1);
+            this.recordDailyMetric('collect_resources', 1);
             this.audio.playCoin();
             this.callbacks.onToast(
               `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
@@ -9743,6 +9966,7 @@ export class RawCityEngine {
           (pos) => this.combatVfx.spawnDefeatPuff(pos),
         );
         if (res.hitApplied) {
+          animeHitSomething = true;
           this.combatVfx.spawnHitSparks(enemy.position, 'special', 0x3be3ff);
           this.audio.playSwordHit('special');
           this.emitProjectedDamage(enemy.position, res.finalDamage, res.blocked ? 'صدّ!' : labelAr, 'special');
@@ -9762,6 +9986,7 @@ export class RawCityEngine {
         isFinisher ? 10 : 3,
       );
       if (gateRes.hitsApplied > 0) {
+        animeHitSomething = true;
         this.audio.playSwordHit('special');
       }
     } else if (
@@ -9778,6 +10003,7 @@ export class RawCityEngine {
         this.cityConquestCallbacks,
       );
       if (ccRes.hitApplied) {
+        animeHitSomething = true;
         this.combatVfx.spawnHitSparks(targetPos, 'special', 0xfbbf24);
         this.audio.playSwordHit('special');
       }
@@ -9802,8 +10028,12 @@ export class RawCityEngine {
         isFinisher ? 8 : 3,
       );
       if (warRes.hitsApplied > 0) {
+        animeHitSomething = true;
         this.audio.playSwordHit('special');
       }
+    }
+    if (animeHitSomething) {
+      this.recordDailyMetric('combo_hits', 1);
     }
     this.emitHud();
   }
@@ -10144,6 +10374,8 @@ export class RawCityEngine {
   private handleEnemyDefeatedReward(defeatedEnemy: EnemyActor): void {
     const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
     this.grantXp(45);
+    this.recordDailyMetric('kill_monsters', 1);
+    this.recordDailyMetric('collect_resources', 1);
     this.audio.playCoin();
     this.callbacks.onToast(
       `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
@@ -10186,6 +10418,7 @@ export class RawCityEngine {
   private completeFullArenaEncounter(): void {
     if (this.encounterCompletedForRun) return;
     this.encounterCompletedForRun = true;
+    this.recordDailyMetric('complete_gates', 1);
 
     // Stop battle music & restore normal ambient audio ONLY once all wall giants are also defeated!
     this.audio.stopFoundingBattleMusic();
@@ -10280,6 +10513,15 @@ export class RawCityEngine {
 
     this.guardianClearCount += 1;
     this.unlockedAchievements.add('ach-first-guardian');
+    this.recordDailyMetric('defeat_bosses', 1);
+    const guardianCollectedCount = isFirstClear
+      ? 2 + (dropEntries[2]?.obtained ? 1 : 0)
+      : !dropEntries[0]?.chanceLabelAr.includes('بالفعل')
+        ? 1
+        : 0;
+    if (guardianCollectedCount > 0) {
+      this.recordDailyMetric('collect_resources', guardianCollectedCount);
+    }
     const grantedTotalCoins = this.grantEarnedCoins(totalCoinsEarned);
     const effectiveGuardianXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned);
@@ -10374,6 +10616,12 @@ export class RawCityEngine {
     const grantedDarknessCoins = this.grantEarnedCoins(guaranteedCoins);
     const effectiveDarknessXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
+    this.recordDailyMetric('defeat_bosses', 1);
+    this.recordDailyMetric('complete_gates', 1);
+    const darknessCollectedCount = (!hadSword ? 1 : 0) + (!hadHoodie ? 1 : 0);
+    if (darknessCollectedCount > 0) {
+      this.recordDailyMetric('collect_resources', darknessCollectedCount);
+    }
     this.callbacks.onProgressChanged(true);
     this.callbacks.onToast(
       spawnedRemnant
@@ -10470,6 +10718,9 @@ export class RawCityEngine {
     const grantedSasukeCoins = this.grantEarnedCoins(guaranteedCoins);
     const effectiveSasukeXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
+    this.recordDailyMetric('defeat_bosses', 1);
+    const sasukeCollectedCount = (dropRoll.swordDropped ? 1 : 0) + dropRoll.eyesDropped;
+    if (sasukeCollectedCount > 0) this.recordDailyMetric('collect_resources', sasukeCollectedCount);
 
     const obtainedSummary: string[] = [];
     if (dropRoll.swordDropped) obtainedSummary.push('سيف ساسكي');
@@ -10560,6 +10811,8 @@ export class RawCityEngine {
       this.xpBoost2xRemainingSec > 0 ? ELEMENTAL_XP_REWARD * 2 : ELEMENTAL_XP_REWARD;
     this.elementalClearCount += 1;
     const leveledUp = this.grantXp(ELEMENTAL_XP_REWARD, true);
+    this.recordDailyMetric('defeat_bosses', 1);
+    if (dropRoll.swordDropped) this.recordDailyMetric('collect_resources', 1);
 
     this.callbacks.onToast(
       dropRoll.swordDropped
@@ -10616,6 +10869,7 @@ export class RawCityEngine {
     }
 
     if (this.character.triggerDodge()) {
+      this.markActiveGameplayInput();
       this.consumeEnergy(7);
       this.dodgeTimer = 0.34;
       this.dodgeCooldown = 0.72;
@@ -10672,6 +10926,7 @@ export class RawCityEngine {
       this.standUpFromSofa();
     }
     this.consumeEnergy(4);
+    this.markActiveGameplayInput();
     this.playerVel.y = 6.6;
     this.isGrounded = false;
     this.audio.resume();
@@ -10681,6 +10936,9 @@ export class RawCityEngine {
   public setVirtualMove(x: number, y: number): void {
     this.virtualMoveX = THREE.MathUtils.clamp(x, -1, 1);
     this.virtualMoveY = THREE.MathUtils.clamp(y, -1, 1);
+    if (Math.hypot(this.virtualMoveX, this.virtualMoveY) > 0.08) {
+      this.markActiveGameplayInput();
+    }
   }
 
   public setVirtualSprint(sprinting: boolean): void {
@@ -10694,6 +10952,9 @@ export class RawCityEngine {
       this.shadows.isFoundingSummonCinematicActive()
     ) {
       return;
+    }
+    if (Math.hypot(dx, dy) > 0.5) {
+      this.markActiveGameplayInput();
     }
     const sens = 0.0042 * this.settings.mouseSensitivity;
     this.cameraYaw -= dx * sens;
@@ -11512,6 +11773,8 @@ export class RawCityEngine {
           (defeatedEnemy) => {
             const grantedCoins = this.grantEarnedCoins(defeatedEnemy.rewardCoins);
             this.grantXp(45);
+            this.recordDailyMetric('kill_monsters', 1);
+            this.recordDailyMetric('collect_resources', 1);
             this.audio.playCoin();
             this.callbacks.onToast(
               `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
@@ -11546,6 +11809,8 @@ export class RawCityEngine {
         const res = this.customMap.applyEnemyHit(ce, finalDamage, (defeated) => {
           const grantedCoins = this.grantEarnedCoins(defeated.spec.rewardCoins);
           this.grantXp(45);
+          this.recordDailyMetric('kill_monsters', 1);
+          this.recordDailyMetric('collect_resources', 1);
           this.audio.playCoin();
           this.callbacks.onToast(
             `انتصرت على ${defeated.spec.nameAr} (+${grantedCoins} د.س)`,
@@ -11667,6 +11932,9 @@ export class RawCityEngine {
     }
 
     if (hitSomething) {
+      if (attackKind === 'combo' || attackKind === 'special' || comboStep >= 2) {
+        this.recordDailyMetric('combo_hits', 1);
+      }
       // Visual spatial-splitting effect on targets hit by Dimension Cutter (never damages player)
       if (isDimensionCutterSword || specialId === 'dimension-cutter-rift') {
         const splitCenter = executionHitPos
@@ -11977,6 +12245,7 @@ export class RawCityEngine {
     }
     if (this.mode !== 'playing') return;
 
+    this.markActiveGameplayInput();
     this.keys.add(e.code);
     if (e.repeat) return;
 
@@ -12028,6 +12297,7 @@ export class RawCityEngine {
   private onPointerDown = (e: PointerEvent) => {
     if (this.mode !== 'playing') return;
     if (e.pointerType === 'touch') return; // Mobile look is handled by MobileControls zone
+    this.markActiveGameplayInput();
     this.audio.resume();
     if (this.shadows.isFoundingSummonCinematicActive()) return;
 
@@ -12077,6 +12347,9 @@ export class RawCityEngine {
     const sens = 0.0024 * this.settings.mouseSensitivity;
 
     if (document.pointerLockElement === this.renderer.domElement) {
+      if (Math.abs(e.movementX) > 0.5 || Math.abs(e.movementY) > 0.5) {
+        this.markActiveGameplayInput();
+      }
       this.cameraYaw -= e.movementX * sens;
       this.cameraPitch = THREE.MathUtils.clamp(
         this.cameraPitch + e.movementY * sens,
@@ -12526,6 +12799,39 @@ export class RawCityEngine {
     }
 
     this.playTimeSeconds += delta;
+    const nowMs = Date.now();
+    const docVisible =
+      typeof document === 'undefined' || document.visibilityState === 'visible';
+    const hasMovementInput =
+      this.keys.size > 0 || Math.hypot(this.virtualMoveX, this.virtualMoveY) > 0.08;
+    const hasRecentGameplayInput =
+      this.lastActiveGameplayInputAtMs > 0 &&
+      nowMs - this.lastActiveGameplayInputAtMs <= 20_000;
+    if (docVisible && (hasMovementInput || hasRecentGameplayInput)) {
+      this.dailyActivePlayAccum += delta;
+    }
+    this.dailyCycleCheckAccum += delta;
+    if (this.dailyCycleCheckAccum >= 1.0) {
+      this.dailyCycleCheckAccum = 0;
+      const cycleRenewed = ensureDailyMissionsCycleCurrent(this.dailyMissionsState, nowMs);
+      if (cycleRenewed) {
+        this.dailyActivePlayAccum = 0;
+      }
+      const timeSync = syncDailyMissionActivePlaySeconds(
+        this.dailyMissionsState,
+        Math.floor(this.dailyActivePlayAccum),
+        nowMs,
+      );
+      if (timeSync.newlyCompleted.length > 0) {
+        this.callbacks.onToast(
+          `اكتملت مهمة يومية: ${timeSync.newlyCompleted[0].titleAr} — افتح المهام اليومية للاستلام (CLAIM)!`,
+        );
+      }
+      if (cycleRenewed || timeSync.minuteChanged) {
+        this.callbacks.onProgressChanged(false);
+        this.emitHud();
+      }
+    }
     if (this.coinsBoost2xRemainingSec > 0) {
       this.coinsBoost2xRemainingSec = Math.max(0, this.coinsBoost2xRemainingSec - delta);
       if (this.coinsBoost2xRemainingSec <= 0) {
@@ -14125,6 +14431,8 @@ export class RawCityEngine {
           this.audio.playBossParry();
         }
       },
+      onRaiderDefeated: () => this.recordDailyMetric('kill_monsters', 1),
+      onPerimeterDefenseCleared: () => this.recordDailyMetric('complete_defense', 1),
     });
 
     const inSurfaceCity =
@@ -14389,6 +14697,11 @@ export class RawCityEngine {
       onAstralExtractionComplete: (companion) => {
         this.astralTitanShadowExtracted = true;
         this.unlockedAchievements.add('ach-astral-titan-shadow');
+        if (companion.rank === 'S') {
+          this.recordDailyMetric('extract_shadow_s', 1);
+        } else if (companion.rank === 'K+') {
+          this.recordDailyMetric('extract_shadow_k_plus', 1);
+        }
         this.audio.playShadowExtractSuccess(true);
         this.callbacks.onToast(
           `أَنهَض! تمت إضافة ${companion.nameAr} إلى مخزون الظلال وحفظه بشكل دائم!`,
@@ -15927,6 +16240,7 @@ export class RawCityEngine {
       rawCityLife: this.rawCityLife.getHudSnapshot(includeRawCityDetails),
       militaryBase: this.militaryBase.getHudSnapshot(this.playerPos, includeMilitaryDetails),
       tojiInvasion: this.tojiInvasion.getHudSnapshot(this.playerPos, this.camera, w, h),
+      dailyMissions: buildDailyMissionsHudSnapshot(this.dailyMissionsState, Date.now()),
     });
   }
 

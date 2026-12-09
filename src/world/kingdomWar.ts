@@ -337,6 +337,7 @@ export interface WarSimulationCallbacks {
   onCommanderSkillSound?: () => void;
   onRebuildSound?: () => void;
   onAbsorbStructureDamage?: (rawLoss: number) => number;
+  onMonsterDefeated?: () => void;
   onToast?: (msgAr: string) => void;
   onStateDirty: () => void;
 }
@@ -1863,6 +1864,7 @@ export class KingdomWarSystem {
     m.alive = false;
     m.rig.root.visible = false;
     cb.combatVfx.spawnDefeatPuff(m.pos);
+    cb.onMonsterDefeated?.();
 
     if (this.state.phase === 'occupied' && m.districtId) {
       this.checkOccupiedDistrictCleared(m.districtId, cb);

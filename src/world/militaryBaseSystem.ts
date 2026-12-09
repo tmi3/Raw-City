@@ -81,6 +81,7 @@ export interface MilitarySystemCallbacks {
   onBombardmentEvacuation?: (reasonAr: string, worldPos: THREE.Vector3) => void;
   onRecordEconomyExpense?: (titleAr: string, amount: number, sourceAr: string) => void;
   onGrantCoins?: (amount: number) => void;
+  onDefenseEventCompleted?: () => void;
   onToast: (messageAr: string) => void;
   onStateDirty: (immediateCloud?: boolean) => void;
 }
@@ -3052,6 +3053,7 @@ export class MilitaryBaseSystem {
 
     if (m.threatId) {
       this.callbacks.onToast('🛡️ انفجار اعتراضي ناجح في السماء وحماية المدينة!');
+      this.callbacks.onDefenseEventCompleted?.();
       this.hudDirty = true;
       return;
     }

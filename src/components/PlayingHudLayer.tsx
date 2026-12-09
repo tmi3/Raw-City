@@ -32,6 +32,7 @@ interface PlayingHudLayerProps {
   onPause: () => void;
   onOpenMap: () => void;
   onOpenInventory: () => void;
+  onOpenDailyMissions?: () => void;
   onOpenShadows: () => void;
   onQuickSummonShadow: () => void;
   onOpenSettings: () => void;
@@ -90,6 +91,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
   onPause,
   onOpenMap,
   onOpenInventory,
+  onOpenDailyMissions,
   onOpenShadows,
   onQuickSummonShadow,
   onOpenSettings,
@@ -273,6 +275,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
         onPause={onPause}
         onOpenMap={onOpenMap}
         onOpenInventory={onOpenInventory}
+        onOpenDailyMissions={onOpenDailyMissions}
         onOpenShadows={onOpenShadows}
         onQuickSummonShadow={onQuickSummonShadow}
         onOpenSettings={onOpenSettings}

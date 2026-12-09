@@ -5,6 +5,7 @@ import { CityConquestCommandModal } from './components/CityConquestCommandModal'
 import { CityAdminTab, CityConquestEconomyModal } from './components/CityConquestEconomyModal';
 import { CityManagementModal } from './components/CityManagementModal';
 import { CityMapModal } from './components/CityMapModal';
+import { DailyMissionsModal } from './components/DailyMissionsModal';
 import { DeveloperStudioModal } from './components/DeveloperStudioModal';
 import { FpsCounter } from './components/FpsCounter';
 import { FridgeModal } from './components/FridgeModal';
@@ -284,6 +285,7 @@ export default function App() {
   });
   const [showMap, setShowMap] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
+  const [showDailyMissions, setShowDailyMissions] = useState(false);
   const [showShadows, setShowShadows] = useState(false);
   const [activeShop, setActiveShop] = useState<{
     shopType: ShopType;
@@ -340,6 +342,7 @@ export default function App() {
       showOwnerAdmin ||
       showMap ||
       showInventory ||
+      showDailyMissions ||
       showShadows ||
       activeShop ||
       activeDialogue ||
@@ -1468,6 +1471,7 @@ export default function App() {
           showSoldierControl ||
           showPreBossGift ||
           showSettings ||
+          showDailyMissions ||
           showPrivateMapModal ||
           showDeveloperStudio ||
           showOwnerAdmin ||
@@ -1551,6 +1555,9 @@ export default function App() {
         } else if (showHomeModal) {
           setShowHomeModal(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showDailyMissions) {
+          setShowDailyMissions(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showShadows) {
           setShowShadows(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
@@ -1575,6 +1582,7 @@ export default function App() {
     showOwnerAdmin,
     showMap,
     showInventory,
+    showDailyMissions,
     showShadows,
     activeShop,
     activeDialogue,
@@ -1706,6 +1714,7 @@ export default function App() {
     setShowSettings(false);
     setShowMap(false);
     setShowInventory(false);
+    setShowDailyMissions(false);
     setShowShadows(false);
     setShowPrivateMapModal(false);
     setShowDeveloperStudio(false);
@@ -1754,6 +1763,7 @@ export default function App() {
     setIsPaused(false);
     setShowMap(false);
     setShowInventory(false);
+    setShowDailyMissions(false);
     setShowShadows(false);
     setShowSettings(false);
     setShowPrivateMapModal(false);
@@ -1852,6 +1862,7 @@ export default function App() {
     setIsPaused(false);
     setShowMap(false);
     setShowInventory(false);
+    setShowDailyMissions(false);
     setShowShadows(false);
     setShowSettings(false);
     setShowPrivateMapModal(false);
@@ -1941,6 +1952,7 @@ export default function App() {
       setIsPaused(false);
       setShowMap(false);
       setShowInventory(false);
+      setShowDailyMissions(false);
       setShowShadows(false);
       setShowSettings(false);
       setShowPrivateMapModal(false);
@@ -2514,6 +2526,7 @@ export default function App() {
 
   const handleOpenMap = useCallback(() => {
     setShowInventory(false);
+    setShowDailyMissions(false);
     setShowShadows(false);
     setShowMap(true);
     engineRef.current?.setMode('paused');
@@ -2521,14 +2534,24 @@ export default function App() {
 
   const handleOpenInventory = useCallback(() => {
     setShowMap(false);
+    setShowDailyMissions(false);
     setShowShadows(false);
     setShowInventory(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenDailyMissions = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowDailyMissions(true);
     engineRef.current?.setMode('paused');
   }, []);
 
   const handleOpenShadows = useCallback(() => {
     setShowMap(false);
     setShowInventory(false);
+    setShowDailyMissions(false);
     setShowShadows(true);
     engineRef.current?.setMode('paused');
   }, []);
@@ -2837,6 +2860,7 @@ export default function App() {
           onPause={handlePause}
           onOpenMap={handleOpenMap}
           onOpenInventory={handleOpenInventory}
+          onOpenDailyMissions={handleOpenDailyMissions}
           onOpenShadows={handleOpenShadows}
           onQuickSummonShadow={handleQuickSummonShadow}
           onOpenSettings={handleOpenSettings}
@@ -3746,6 +3770,24 @@ export default function App() {
           }}
           onClose={() => {
             setShowSoldierControl(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showDailyMissions && hud.dailyMissions && (
+        <DailyMissionsModal
+          dailyMissions={hud.dailyMissions}
+          onClaimMission={(missionId) => {
+            const res = engineRef.current?.claimDailyMissionReward(missionId);
+            if (res?.ok) {
+              performSave(true, true);
+            }
+          }}
+          onClose={() => {
+            setShowDailyMissions(false);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
             }

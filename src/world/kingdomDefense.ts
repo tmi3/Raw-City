@@ -162,6 +162,8 @@ export interface KingdomDefenseUpdateContext {
   onThreatDetected?: (alert: SurveillanceAlertSnapshot) => void;
   onGuardShotSound?: (isSS: boolean) => void;
   onInterceptSound?: () => void;
+  onRaiderDefeated?: () => void;
+  onPerimeterDefenseCleared?: () => void;
 }
 
 const SIDE_GATE_COORDS: Record<WallSide, { x: number; z: number; outwardX: number; outwardZ: number }> = {
@@ -1511,12 +1513,16 @@ export class KingdomDefenseSystem {
     return hits;
   }
 
+  private onRaiderDefeatedCb?: () => void;
+  private hadAliveFrontierWave = false;
+
   private handleRaiderDefeated(r: FrontierRaider, combatVfx: CombatVfxSystem): void {
     if (!r.alive) return;
     r.alive = false;
     r.rig.root.visible = false;
     this.totalKills += 1;
     combatVfx.spawnDefeatPuff(r.pos);
+    this.onRaiderDefeatedCb?.();
   }
 
   // =========================================================================
@@ -1524,6 +1530,7 @@ export class KingdomDefenseSystem {
   // =========================================================================
   public update(delta: number, elapsed: number, ctx: KingdomDefenseUpdateContext): void {
     const dt = Math.min(delta, 0.05);
+    this.onRaiderDefeatedCb = ctx.onRaiderDefeated;
 
     if (ctx.inBossArena || ctx.mode === 'menu') {
       return;
@@ -1550,6 +1557,9 @@ export class KingdomDefenseSystem {
     let aliveRaiders = 0;
     for (let i = 0; i < this.raiders.length; i++) {
       if (this.raiders[i].alive) aliveRaiders++;
+    }
+    if (aliveRaiders > 0) {
+      this.hadAliveFrontierWave = true;
     }
     if (warPhase !== 'attack_active' && warPhase !== 'occupied') {
       if (aliveRaiders === 0) {
@@ -1584,6 +1594,10 @@ export class KingdomDefenseSystem {
         this.root.remove(r.rig.root);
       }
       this.raiders.length = 0;
+      if (this.hadAliveFrontierWave) {
+        this.hadAliveFrontierWave = false;
+        ctx.onPerimeterDefenseCleared?.();
+      }
     }
   }
 
@@ -2895,6 +2909,7 @@ export class KingdomDefenseSystem {
       r.alive = false;
       this.root.remove(r.rig.root);
       this.totalKills += 1;
+      this.onRaiderDefeatedCb?.();
       return true;
     }
     return false;
