@@ -1322,18 +1322,12 @@ export function buildTitanModels(): TitanModelsBundle {
 }
 
 function createFoundingShadowTextures(): {
-  boneAlbedo: THREE.CanvasTexture | null;
-  boneEmissive: THREE.CanvasTexture | null;
-  boneBump: THREE.CanvasTexture | null;
   wispTex: THREE.CanvasTexture | null;
   voidPoolTex: THREE.CanvasTexture | null;
   textures: THREE.Texture[];
 } {
   if (typeof document === 'undefined') {
     return {
-      boneAlbedo: null,
-      boneEmissive: null,
-      boneBump: null,
       wispTex: null,
       voidPoolTex: null,
       textures: [],
@@ -1343,8 +1337,6 @@ function createFoundingShadowTextures(): {
   const makeTex = (
     w: number,
     h: number,
-    isSrgb: boolean,
-    repeat: boolean,
     draw: (ctx: CanvasRenderingContext2D) => void,
   ): THREE.CanvasTexture => {
     const canvas = document.createElement('canvas');
@@ -1353,113 +1345,62 @@ function createFoundingShadowTextures(): {
     const ctx = canvas.getContext('2d');
     if (ctx) draw(ctx);
     const tex = new THREE.CanvasTexture(canvas);
-    if (repeat) {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-    }
-    if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     textures.push(tex);
     return tex;
   };
 
-  // Obsidian etched bone albedo + hairline cyan-violet energy cracks
-  const boneAlbedo = makeTex(256, 256, true, true, (ctx) => {
-    const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#0d0b1a');
-    grad.addColorStop(0.5, '#191430');
-    grad.addColorStop(1, '#090814');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 84; i++) {
-      const x = (i * 41) % 256;
-      const y = (i * 67) % 256;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(139, 92, 246, 0.16)' : 'rgba(56, 189, 248, 0.11)';
-      ctx.fillRect(x, y, 2, 18 + (i % 28));
-    }
-  });
-
-  const boneEmissive = makeTex(256, 256, true, true, (ctx) => {
-    ctx.fillStyle = '#070411';
-    ctx.fillRect(0, 0, 256, 256);
-    let seed = 4271;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    for (let c = 0; c < 18; c++) {
-      let x = rand() * 256;
-      let y = rand() * 256;
-      let ang = rand() * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 6; s++) {
-        ang += (rand() - 0.5) * 1.1;
-        x += Math.cos(ang) * (10 + rand() * 18);
-        y += Math.sin(ang) * (10 + rand() * 18);
-        ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = c % 2 === 0 ? 'rgba(139, 92, 246, 0.72)' : 'rgba(56, 189, 248, 0.68)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-  });
-
-  const boneBump = makeTex(256, 256, false, true, (ctx) => {
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 120; i++) {
-      const x = (i * 31) % 256;
-      const y = (i * 59) % 256;
-      ctx.fillStyle = i % 2 === 0 ? '#404040' : '#c4c4c4';
-      ctx.fillRect(x, y, 2, 18);
-    }
-  });
-
-  // Soft rising dark-violet/cyan spectral smoke wisp
-  const wispTex = makeTex(128, 128, true, false, (ctx) => {
+  // Soft dark smoke wisp for subtle shadow aura around base/edges
+  const wispTex = makeTex(128, 128, (ctx) => {
     const grad = ctx.createRadialGradient(64, 68, 4, 64, 64, 58);
-    grad.addColorStop(0, 'rgba(125, 211, 252, 0.78)');
-    grad.addColorStop(0.32, 'rgba(139, 92, 246, 0.52)');
-    grad.addColorStop(0.68, 'rgba(49, 16, 102, 0.22)');
-    grad.addColorStop(1, 'rgba(8, 6, 18, 0)');
+    grad.addColorStop(0, 'rgba(18, 16, 28, 0.72)');
+    grad.addColorStop(0.45, 'rgba(10, 8, 18, 0.42)');
+    grad.addColorStop(1, 'rgba(4, 3, 10, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
   });
 
-  // Deep radial abyssal ground shadow pool beneath the giant
-  const voidPoolTex = makeTex(128, 128, true, false, (ctx) => {
+  // Subtle dark radial shadow pool beneath feet
+  const voidPoolTex = makeTex(128, 128, (ctx) => {
     const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-    grad.addColorStop(0, 'rgba(4, 3, 14, 0.92)');
-    grad.addColorStop(0.55, 'rgba(26, 12, 58, 0.62)');
-    grad.addColorStop(0.82, 'rgba(56, 189, 248, 0.22)');
-    grad.addColorStop(1, 'rgba(4, 3, 14, 0)');
+    grad.addColorStop(0, 'rgba(4, 3, 10, 0.88)');
+    grad.addColorStop(0.62, 'rgba(12, 10, 22, 0.46)');
+    grad.addColorStop(1, 'rgba(4, 3, 10, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
   });
 
-  return { boneAlbedo, boneEmissive, boneBump, wispTex, voidPoolTex, textures };
+  return { wispTex, voidPoolTex, textures };
 }
 
 /**
- * Builds the legendary Founding Titan Shadow companion rig (VARKON — SHADOW OF RAW):
- * Preserves the exact towering skeletal ribcage, dorsal spine, proportions, and scale (0.36),
- * upgraded with etched dark-energy bone veins, layered abyssal heart core & rune rings,
- * piercing eyes with ocular flare streaks, floating halo crown, flowing shadow mane,
- * billowing dark-energy aura wisps, orbiting ember shards, and dual-tone lighting.
+ * Builds Varkon's Shadow companion rig as a faithful visual replica of the
+ * Phase-2 Founding Titan (weathered ivory skeletal ribcage, crimson muscle sinew,
+ * warm ember spinal core, golden eyes in dark sockets, and black curtain hair),
+ * accompanied only by a subtle dark shadow pool & low edge wisps that never obscure features.
  */
-export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitanShadowRig {
+export function buildFoundingTitanShadowRig(_accentHex = 0x7c3aed): FoundingTitanShadowRig {
   const geos: THREE.BufferGeometry[] = [];
-  const mats: THREE.MeshStandardMaterial[] = [];
+  const stdMats: Array<{
+    mat: THREE.MeshStandardMaterial;
+    baseOpacity: number;
+    baseTransparent: boolean;
+  }> = [];
   const basicMats: Array<{ mat: THREE.MeshBasicMaterial; baseOpacity: number }> = [];
-  const texSet = createFoundingShadowTextures();
+  const bodyTexSet = createMuscleAndBoneTextures();
+  const auraTexSet = createFoundingShadowTextures();
 
   const regG = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
     return g;
   };
   const regM = (m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {
-    mats.push(m);
+    stdMats.push({
+      mat: m,
+      baseOpacity: m.opacity,
+      baseTransparent: m.transparent,
+    });
     return m;
   };
   const regB = (m: THREE.MeshBasicMaterial, baseOpacity: number): THREE.MeshBasicMaterial => {
@@ -1468,175 +1409,87 @@ export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitan
     return m;
   };
 
-  const boneObsidianMat = regM(
+  // Authentic Phase-2 Founding Titan materials
+  const boneMat = regM(
     new THREE.MeshStandardMaterial({
-      color: 0x18142e,
-      map: texSet.boneAlbedo,
-      emissive: 0x5b21b6,
-      emissiveMap: texSet.boneEmissive,
-      emissiveIntensity: 1.15,
-      bumpMap: texSet.boneBump,
-      bumpScale: 0.06,
-      roughness: 0.34,
-      metalness: 0.48,
-      transparent: true,
-      opacity: 0.97,
+      color: 0xd9cdb8,
+      map: bodyTexSet.boneColor,
+      bumpMap: bodyTexSet.boneBump,
+      bumpScale: 0.055,
+      roughness: 0.72,
+      metalness: 0.06,
     }),
   );
 
-  const sinewVoidMat = regM(
+  const sinewMat = regM(
     new THREE.MeshStandardMaterial({
-      color: 0x070612,
-      emissive: accentHex,
-      emissiveIntensity: 0.48,
-      bumpMap: texSet.boneBump,
-      bumpScale: 0.04,
-      roughness: 0.62,
-      metalness: 0.22,
-      transparent: true,
-      opacity: 0.95,
+      color: 0x6b2523,
+      map: bodyTexSet.darkSinewColor,
+      bumpMap: bodyTexSet.muscleBump,
+      bumpScale: 0.045,
+      roughness: 0.48,
+      metalness: 0.05,
     }),
   );
 
   const darkSocketMat = regM(
     new THREE.MeshStandardMaterial({
-      color: 0x020207,
-      roughness: 0.95,
-      metalness: 0.05,
-      transparent: true,
-      opacity: 0.98,
+      color: 0x0b090a,
+      roughness: 0.9,
+    }),
+  );
+
+  const hairMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: 0x101012,
+      map: bodyTexSet.hairColor,
+      roughness: 0.82,
+      side: THREE.DoubleSide,
     }),
   );
 
   const coreMat = regM(
     new THREE.MeshStandardMaterial({
-      color: 0xa855f7,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 2.35,
-      roughness: 0.14,
-      metalness: 0.25,
-      transparent: true,
-      opacity: 0.94,
-      toneMapped: false,
-    }),
-  );
-
-  const veinMat = regM(
-    new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
-      emissive: 0x7c3aed,
-      emissiveIntensity: 2.1,
-      roughness: 0.18,
-      metalness: 0.2,
-      transparent: true,
-      opacity: 0.9,
-      toneMapped: false,
-    }),
-  );
-
-  const eyeMat = regM(
-    new THREE.MeshStandardMaterial({
-      color: 0xe0f7ff,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 3.6,
-      roughness: 0.08,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 1,
-      toneMapped: false,
+      color: 0x3b120e,
+      emissive: 0xd94826,
+      emissiveIntensity: 0.85,
+      roughness: 0.45,
     }),
   );
 
   const mawGlowMat = regM(
     new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
-      emissive: 0x6366f1,
-      emissiveIntensity: 2.2,
-      roughness: 0.18,
-      transparent: true,
-      opacity: 0.88,
-      toneMapped: false,
+      color: 0x3b120e,
+      emissive: 0xd94826,
+      emissiveIntensity: 0.9,
+      roughness: 0.42,
     }),
   );
 
-  const eyeFlareMat = regB(
-    new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+  const eyeMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: 0xffe49c,
+      emissive: 0xffb347,
+      emissiveIntensity: 2.8,
+      roughness: 0.1,
     }),
-    0.82,
   );
 
-  const wispCyanMat = regB(
+  const wispMat = regB(
     new THREE.MeshBasicMaterial({
-      map: texSet.wispTex,
-      color: 0x7dd3fc,
+      map: auraTexSet.wispTex,
+      color: 0x0e0c18,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     }),
-    0.46,
-  );
-
-  const wispVioletMat = regB(
-    new THREE.MeshBasicMaterial({
-      map: texSet.wispTex,
-      color: 0x9333ea,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    }),
-    0.56,
-  );
-
-  const plumeMat = regB(
-    new THREE.MeshBasicMaterial({
-      color: 0x4c1d95,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    }),
-    0.44,
-  );
-
-  const sealOuterMat = regB(
-    new THREE.MeshBasicMaterial({
-      color: 0x7c3aed,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-    0.72,
-  );
-
-  const sealInnerMat = regB(
-    new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-    0.78,
+    0.28,
   );
 
   const voidPoolMat = regB(
     new THREE.MeshBasicMaterial({
-      map: texSet.voidPoolTex,
-      color: 0x160a30,
+      map: auraTexSet.voidPoolTex,
+      color: 0x080710,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1644,464 +1497,337 @@ export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitan
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     }),
-    0.78,
+    0.62,
+  );
+
+  const hiddenStubMat = regB(
+    new THREE.MeshBasicMaterial({
+      color: 0x080710,
+      transparent: true,
+      depthWrite: false,
+      visible: false,
+    }),
+    0,
   );
 
   const root = new THREE.Group();
   root.scale.setScalar(0.36);
 
-  // Grand Ground Void Pool & Dual Counter-Rotating Legendary Aura Sigils
-  const voidPoolGeo = regG(new THREE.PlaneGeometry(7.2, 7.2));
+  // Subtle dark ground shadow pool beneath feet
+  const voidPoolGeo = regG(new THREE.PlaneGeometry(5.6, 5.6));
   voidPoolGeo.rotateX(-Math.PI / 2);
   const voidPool = new THREE.Mesh(voidPoolGeo, voidPoolMat);
-  voidPool.position.y = 0.05;
+  voidPool.position.y = 0.04;
   root.add(voidPool);
 
-  const baseSealOuterGeo = regG(new THREE.RingGeometry(2.55, 2.98, 28));
-  baseSealOuterGeo.rotateX(-Math.PI / 2);
-  const baseSealOuter = new THREE.Mesh(baseSealOuterGeo, sealOuterMat);
-  baseSealOuter.position.y = 0.09;
-  // Add 8 radial sigil teeth to outer ring
-  const toothSigilGeo = regG(new THREE.ConeGeometry(0.16, 0.55, 3));
-  toothSigilGeo.rotateX(-Math.PI / 2);
-  for (let s = 0; s < 8; s++) {
-    const a = (s / 8) * Math.PI * 2;
-    const sp = new THREE.Mesh(toothSigilGeo, sealOuterMat);
-    sp.position.set(Math.sin(a) * 3.12, 0.01, Math.cos(a) * 3.12);
-    sp.rotation.y = a;
-    baseSealOuter.add(sp);
-  }
-  root.add(baseSealOuter);
-
-  const baseSealInnerGeo = regG(new THREE.RingGeometry(1.55, 1.82, 24));
-  baseSealInnerGeo.rotateX(-Math.PI / 2);
-  const baseSealInner = new THREE.Mesh(baseSealInnerGeo, sealInnerMat);
-  baseSealInner.position.y = 0.12;
-  root.add(baseSealInner);
-
-  // Preserved skeletal hip height (3.55 -> towering ~7.8m local frame * 0.36 scale)
+  // Preserved skeletal hip height (3.55 -> towering ~7.8m local frame)
   const hips = new THREE.Group();
   hips.position.y = 3.55;
   root.add(hips);
 
-  // Sculpted obsidian skeletal pelvis + iliac wings + sacrum energy node
-  const pelvis = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.3, 0.24, 0.38, 10)), boneObsidianMat);
+  // Exposed skeletal Pelvis (Iliac wings + sacrum)
+  const pelvis = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.28, 0.22, 0.34, 10)), boneMat);
   pelvis.castShadow = true;
   hips.add(pelvis);
 
-  const sacrumGem = new THREE.Mesh(regG(new THREE.OctahedronGeometry(0.2, 0)), veinMat);
-  sacrumGem.position.set(0, 0.02, 0.22);
-  hips.add(sacrumGem);
-
   for (const side of [-1, 1] as const) {
-    const iliac = new THREE.Mesh(regG(new THREE.BoxGeometry(0.5, 0.42, 0.3)), boneObsidianMat);
-    iliac.position.set(side * 0.36, 0.1, 0.02);
-    iliac.rotation.z = side * -0.34;
+    const iliac = new THREE.Mesh(regG(new THREE.BoxGeometry(0.46, 0.38, 0.26)), boneMat);
+    iliac.position.set(side * 0.32, 0.1, 0.02);
+    iliac.rotation.z = side * -0.35;
     iliac.rotation.y = side * 0.22;
     iliac.castShadow = true;
     hips.add(iliac);
 
-    const hipSpur = new THREE.Mesh(regG(new THREE.ConeGeometry(0.08, 0.42, 5)), veinMat);
-    hipSpur.position.set(side * 0.62, 0.22, -0.05);
-    hipSpur.rotation.z = -side * 0.85;
-    hips.add(hipSpur);
+    const glute = new THREE.Mesh(regG(new THREE.SphereGeometry(0.22, 10, 8)), sinewMat);
+    glute.scale.set(0.95, 1.15, 0.85);
+    glute.position.set(side * 0.24, -0.06, -0.16);
+    hips.add(glute);
   }
 
+  // Elongated Lower Spine (exposed segmented lumbar vertebrae)
   const lowerSpine = new THREE.Group();
-  lowerSpine.position.y = 0.22;
+  lowerSpine.position.y = 0.24;
   hips.add(lowerSpine);
 
+  const vertBodyGeo = regG(new THREE.CylinderGeometry(0.15, 0.17, 0.16, 10));
+  const vertProcessGeo = regG(new THREE.BoxGeometry(0.08, 0.12, 0.28));
   const lumbarCore = new THREE.Mesh(
-    regG(new THREE.CylinderGeometry(0.2, 0.17, 1.04, 10)),
-    sinewVoidMat,
+    regG(new THREE.CylinderGeometry(0.22, 0.19, 1.05, 10)),
+    sinewMat,
   );
-  lumbarCore.position.set(0, 0.52, 0.04);
+  lumbarCore.position.set(0, 0.52, 0.06);
   lowerSpine.add(lumbarCore);
 
-  // Inner glowing spinal cord running through lower spine
-  const lumbarVein = new THREE.Mesh(
-    regG(new THREE.CylinderGeometry(0.075, 0.065, 1.06, 8)),
-    coreMat,
-  );
-  lumbarVein.position.set(0, 0.52, -0.02);
-  lowerSpine.add(lumbarVein);
-
-  const vertGeo = regG(new THREE.CylinderGeometry(0.15, 0.17, 0.17, 8));
-  const dorsalGeo = regG(new THREE.ConeGeometry(0.075, 0.44, 5));
-  const dorsalTipGeo = regG(new THREE.ConeGeometry(0.042, 0.26, 4));
-  for (let v = 0; v < 5; v++) {
-    const vy = 0.1 + v * 0.2;
-    const disc = new THREE.Mesh(vertGeo, boneObsidianMat);
-    disc.position.set(0, vy, -0.08);
+  for (let v = 0; v < 6; v++) {
+    const vy = 0.08 + v * 0.18;
+    const disc = new THREE.Mesh(vertBodyGeo, boneMat);
+    disc.position.set(0, vy, -0.06);
     lowerSpine.add(disc);
-    const spike = new THREE.Mesh(dorsalGeo, boneObsidianMat);
-    spike.position.set(0, vy, -0.27);
-    spike.rotation.x = -Math.PI * 0.65;
-    lowerSpine.add(spike);
-    const tip = new THREE.Mesh(dorsalTipGeo, veinMat);
-    tip.position.set(0, vy + 0.06, -0.46);
-    tip.rotation.x = -Math.PI * 0.65;
-    lowerSpine.add(tip);
+
+    const dorsalSpike = new THREE.Mesh(vertProcessGeo, boneMat);
+    dorsalSpike.position.set(0, vy, -0.24);
+    dorsalSpike.rotation.x = -0.35;
+    lowerSpine.add(dorsalSpike);
   }
 
   const upperSpine = new THREE.Group();
-  upperSpine.position.y = 1.0;
+  upperSpine.position.y = 1.06;
   lowerSpine.add(upperSpine);
 
   const ribCage = new THREE.Group();
   upperSpine.add(ribCage);
 
-  // Layered Legendary Abyssal Heart Core inside the hollow ribcage
-  const shadowCore = new THREE.Mesh(
-    regG(new THREE.CylinderGeometry(0.25, 0.18, 1.92, 10)),
+  // Subtle glowing dark ember ribcage core (exact match to Founding Titan Phase 2)
+  const spineInnerCore = new THREE.Mesh(
+    regG(new THREE.CylinderGeometry(0.26, 0.18, 1.9, 10)),
     coreMat,
   );
-  shadowCore.position.set(0, 1.06, -0.1);
-  ribCage.add(shadowCore);
+  spineInnerCore.position.set(0, 1.05, -0.14);
+  ribCage.add(spineInnerCore);
 
-  const coreHeart = new THREE.Mesh(regG(new THREE.OctahedronGeometry(0.36, 0)), eyeMat);
-  coreHeart.scale.set(0.95, 1.48, 0.85);
-  coreHeart.position.set(0, 1.24, 0.05);
-  ribCage.add(coreHeart);
+  // Extended thoracic spine + flaring dorsal bone spikes down back
+  const dorsalConeGeo = regG(new THREE.ConeGeometry(0.07, 0.36, 5));
+  for (let v = 0; v < 12; v++) {
+    const vy = 0.12 + v * 0.185;
+    const t = v / 11;
+    const zBack = -0.36 - Math.sin(t * Math.PI) * 0.22;
 
-  const coreRings: THREE.Mesh[] = [];
-  const cRingGeo = regG(new THREE.TorusGeometry(0.48, 0.028, 6, 22));
-  for (let cr = 0; cr < 2; cr++) {
-    const ring = new THREE.Mesh(cRingGeo, cr === 0 ? eyeMat : veinMat);
-    ring.position.set(0, 1.22, 0.04);
-    ring.rotation.set(cr === 0 ? 0.65 : -0.72, cr * 1.1, 0.4);
-    ribCage.add(ring);
-    coreRings.push(ring);
+    const thoracicVert = new THREE.Mesh(vertBodyGeo, boneMat);
+    thoracicVert.scale.set(1.1, 1.05, 1.15);
+    thoracicVert.position.set(0, vy, zBack + 0.14);
+    ribCage.add(thoracicVert);
+
+    const dorsalSpike = new THREE.Mesh(dorsalConeGeo, boneMat);
+    dorsalSpike.scale.set(1, v > 6 ? 1.33 : 1, 1);
+    dorsalSpike.position.set(0, vy, zBack - 0.12);
+    dorsalSpike.rotation.x = -Math.PI * 0.62;
+    ribCage.add(dorsalSpike);
   }
 
-  // Extended dorsal spine with towering jagged spikes + glowing cyan-violet tips
-  for (let v = 0; v < 10; v++) {
-    const t = v / 9;
-    const vy = 0.15 + v * 0.21;
-    const zBack = -0.34 - Math.sin(t * Math.PI) * 0.2;
-    const tv = new THREE.Mesh(vertGeo, boneObsidianMat);
-    tv.scale.set(1.12, 1.05, 1.15);
-    tv.position.set(0, vy, zBack + 0.12);
-    ribCage.add(tv);
-
-    const spScale = 1.25 + Math.sin(t * Math.PI) * 0.55;
-    const sp = new THREE.Mesh(dorsalGeo, boneObsidianMat);
-    sp.scale.set(1.1, spScale, 1.1);
-    sp.position.set(0, vy, zBack - 0.16);
-    sp.rotation.x = -Math.PI * 0.62;
-    sp.castShadow = true;
-    ribCage.add(sp);
-
-    const tip = new THREE.Mesh(dorsalTipGeo, v % 2 === 0 ? eyeMat : veinMat);
-    tip.scale.set(1.0, spScale * 0.9, 1.0);
-    tip.position.set(0, vy + 0.1 * spScale, zBack - 0.36 - spScale * 0.12);
-    tip.rotation.x = -Math.PI * 0.62;
-    ribCage.add(tip);
-  }
-
-  // Sternum Crest + glowing central sovereign rune bar
-  const sternum = new THREE.Mesh(regG(new THREE.BoxGeometry(0.22, 1.48, 0.16)), boneObsidianMat);
-  sternum.position.set(0, 1.35, 0.58);
+  // Central Sternum Shield Bone at the front of the ribcage
+  const sternum = new THREE.Mesh(regG(new THREE.BoxGeometry(0.2, 1.48, 0.13)), boneMat);
+  sternum.position.set(0, 1.38, 0.62);
   sternum.rotation.x = -0.12;
   sternum.castShadow = true;
   ribCage.add(sternum);
 
-  const sternumRune = new THREE.Mesh(regG(new THREE.BoxGeometry(0.075, 1.26, 0.06)), eyeMat);
-  sternumRune.position.set(0, 1.36, 0.65);
-  sternumRune.rotation.x = -0.12;
-  ribCage.add(sternumRune);
-
-  // 8 Pairs of Curved Shadow Skeleton Ribs + inner dark-energy rim veins
-  for (let r = 0; r < 8; r++) {
-    const t = r / 7;
-    const yBase = 0.28 + t * 1.78;
-    const widthCurve = 0.56 + Math.sin(Math.pow(t, 0.72) * Math.PI * 0.92) * 0.66;
-    const depthFront = 0.38 + Math.sin(t * Math.PI * 0.9) * 0.28;
-    const zSpine = -0.32 - Math.sin(t * Math.PI) * 0.15;
+  // 11 Pairs of sculpted ivory TubeGeometry ribs forming the authentic Founding Titan ribcage
+  for (let r = 0; r < 11; r++) {
+    const t = r / 10;
+    const yBase = 0.26 + t * 1.82;
+    const widthCurve = 0.56 + Math.sin(Math.pow(t, 0.72) * Math.PI * 0.92) * 0.68;
+    const depthFront = 0.38 + Math.sin(t * Math.PI * 0.9) * 0.32;
+    const zSpine = -0.34 - Math.sin(t * Math.PI) * 0.16;
 
     for (const side of [-1, 1] as const) {
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.1, yBase + 0.06, zSpine + 0.08),
-        new THREE.Vector3(side * (widthCurve * 0.68), yBase + 0.03, zSpine * 0.25),
-        new THREE.Vector3(side * widthCurve, yBase - 0.07, 0.15),
-        new THREE.Vector3(side * (r < 2 ? widthCurve * 0.42 : 0.11), yBase - 0.16, depthFront),
+        new THREE.Vector3(side * 0.1, yBase + 0.08, zSpine + 0.08),
+        new THREE.Vector3(side * (widthCurve * 0.68), yBase + 0.04, zSpine * 0.25),
+        new THREE.Vector3(side * widthCurve, yBase - 0.08, 0.16),
+        new THREE.Vector3(
+          side * (r < 3 ? widthCurve * 0.42 : 0.12),
+          yBase - 0.18,
+          r < 3 ? depthFront * 0.65 : depthFront,
+        ),
       ]);
       const ribMesh = new THREE.Mesh(
-        regG(new THREE.TubeGeometry(curve, 12, 0.054, 7, false)),
-        boneObsidianMat,
+        regG(new THREE.TubeGeometry(curve, 12, 0.048 - (1 - t) * 0.008, 7, false)),
+        boneMat,
       );
       ribMesh.castShadow = true;
       ribCage.add(ribMesh);
-
-      // Highlight glowing inner energy vein on alternating ribs for crisp read & low draw calls
-      if (r % 2 === 1) {
-        const innerCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 0.12, yBase + 0.04, zSpine + 0.12),
-          new THREE.Vector3(side * (widthCurve * 0.63), yBase + 0.01, zSpine * 0.2 + 0.04),
-          new THREE.Vector3(side * (widthCurve * 0.93), yBase - 0.08, 0.16),
-          new THREE.Vector3(side * 0.14, yBase - 0.16, depthFront - 0.04),
-        ]);
-        const ribVein = new THREE.Mesh(
-          regG(new THREE.TubeGeometry(innerCurve, 10, 0.018, 5, false)),
-          r === 5 ? eyeMat : veinMat,
-        );
-        ribCage.add(ribVein);
-      }
     }
   }
 
-  // Broad Clavicle Collarbones + Winged Obsidian Scapulae Shoulder Blades
+  // Broad Clavicle Collarbone + Winged Scapulae Shoulder Blades
   for (const side of [-1, 1] as const) {
     const clavicle = new THREE.Mesh(
-      regG(new THREE.CylinderGeometry(0.068, 0.082, 1.18, 8)),
-      boneObsidianMat,
+      regG(new THREE.CylinderGeometry(0.065, 0.075, 1.15, 8)),
+      boneMat,
     );
-    clavicle.position.set(side * 0.56, 2.2, 0.34);
+    clavicle.position.set(side * 0.56, 2.24, 0.34);
     clavicle.rotation.z = side * 1.44;
     clavicle.rotation.y = side * -0.35;
     ribCage.add(clavicle);
 
-    const scapula = new THREE.Mesh(regG(new THREE.BoxGeometry(0.56, 0.78, 0.14)), boneObsidianMat);
-    scapula.position.set(side * 0.62, 1.92, -0.44);
-    scapula.rotation.z = side * -0.28;
-    scapula.rotation.y = side * 0.28;
+    const scapula = new THREE.Mesh(regG(new THREE.BoxGeometry(0.54, 0.68, 0.12)), boneMat);
+    scapula.position.set(side * 0.58, 1.92, -0.42);
+    scapula.rotation.z = side * -0.24;
+    scapula.rotation.y = side * 0.26;
     scapula.castShadow = true;
     ribCage.add(scapula);
-
-    const scapCrest = new THREE.Mesh(regG(new THREE.ConeGeometry(0.11, 0.85, 4)), veinMat);
-    scapCrest.position.set(side * 0.88, 2.48, -0.56);
-    scapCrest.rotation.z = -side * 0.42;
-    scapCrest.rotation.x = -0.32;
-    ribCage.add(scapCrest);
   }
 
-  // 4 Surging Spectral Back Energy Plumes behind scapulae (legendary winged shadow silhouette)
-  const backPlumes: THREE.Mesh[] = [];
-  const plumeGeo = regG(new THREE.ConeGeometry(0.42, 2.95, 5));
-  for (const side of [-1, 1] as const) {
-    for (let p = 0; p < 2; p++) {
-      const plume = new THREE.Mesh(plumeGeo, plumeMat);
-      plume.scale.set(0.65 + p * 0.22, 1.0 + p * 0.35, 0.28);
-      plume.position.set(side * (0.95 + p * 0.62), 2.55 + p * 0.28, -0.78 - p * 0.18);
-      plume.rotation.z = -side * (0.48 + p * 0.32);
-      plume.rotation.x = -0.34;
-      ribCage.add(plume);
-      backPlumes.push(plume);
-    }
-  }
+  // Gaunt Exposed Muscular Neck & Haunting Skull Head + Long Black Hair
+  const neck = new THREE.Group();
+  neck.position.y = 2.28;
+  upperSpine.add(neck);
 
-  // Exposed Neck Vertebrae & Sinew Cords
-  const neckCol = new THREE.Mesh(
-    regG(new THREE.CylinderGeometry(0.14, 0.19, 0.5, 8)),
-    boneObsidianMat,
+  const neckVerts = new THREE.Mesh(
+    regG(new THREE.CylinderGeometry(0.14, 0.19, 0.52, 10)),
+    boneMat,
   );
-  neckCol.position.set(0, 2.34, -0.02);
-  upperSpine.add(neckCol);
+  neckVerts.position.set(0, 0.24, -0.05);
+  neck.add(neckVerts);
+
   for (const side of [-1, 1] as const) {
-    const cord = new THREE.Mesh(
-      regG(new THREE.CylinderGeometry(0.036, 0.055, 0.46, 6)),
-      veinMat,
+    const neckSinew = new THREE.Mesh(
+      regG(new THREE.CylinderGeometry(0.04, 0.07, 0.52, 8)),
+      sinewMat,
     );
-    cord.position.set(side * 0.13, 2.34, 0.08);
-    cord.rotation.z = side * 0.18;
-    upperSpine.add(cord);
+    neckSinew.position.set(side * 0.12, 0.24, 0.08);
+    neckSinew.rotation.z = side * 0.2;
+    neck.add(neckSinew);
   }
 
-  // Head + Sovereign Skeletal Crown + Floating Spectral Halo + Distinctive Piercing Eyes
   const head = new THREE.Group();
-  head.position.set(0, 2.58, 0.04);
-  upperSpine.add(head);
+  head.position.y = 0.52;
+  neck.add(head);
 
-  const skull = new THREE.Mesh(regG(new THREE.SphereGeometry(0.32, 14, 12)), sinewVoidMat);
-  skull.scale.set(0.8, 1.24, 0.98);
-  skull.position.set(0, 0.34, 0.02);
+  const skull = new THREE.Mesh(regG(new THREE.SphereGeometry(0.31, 16, 14)), sinewMat);
+  skull.scale.set(0.76, 1.24, 0.96);
+  skull.position.set(0, 0.32, 0.02);
   skull.castShadow = true;
   head.add(skull);
 
-  // Heavy furrowed brow & sculpted bony cheekbones for ferocious presence
-  const browRidge = new THREE.Mesh(regG(new THREE.BoxGeometry(0.44, 0.11, 0.24)), boneObsidianMat);
-  browRidge.position.set(0, 0.44, 0.24);
-  browRidge.rotation.x = 0.22;
-  head.add(browRidge);
-
-  const cheekbones = new THREE.Mesh(regG(new THREE.BoxGeometry(0.4, 0.12, 0.26)), boneObsidianMat);
-  cheekbones.position.set(0, 0.26, 0.2);
+  const cheekbones = new THREE.Mesh(regG(new THREE.BoxGeometry(0.36, 0.12, 0.24)), boneMat);
+  cheekbones.position.set(0, 0.24, 0.18);
   head.add(cheekbones);
 
-  // Sovereign 3-Spire Obsidian Crown Crest (preserves central spire + flanking horns)
-  const crownSpire = new THREE.Mesh(regG(new THREE.ConeGeometry(0.12, 0.62, 5)), boneObsidianMat);
-  crownSpire.position.set(0, 0.84, -0.04);
-  crownSpire.rotation.x = -0.22;
-  head.add(crownSpire);
-  const crownTip = new THREE.Mesh(regG(new THREE.ConeGeometry(0.055, 0.28, 4)), eyeMat);
-  crownTip.position.set(0, 1.12, -0.1);
-  crownTip.rotation.x = -0.22;
-  head.add(crownTip);
-
-  for (const side of [-1, 1] as const) {
-    const sideHorn = new THREE.Mesh(regG(new THREE.ConeGeometry(0.085, 0.58, 5)), boneObsidianMat);
-    sideHorn.position.set(side * 0.24, 0.74, -0.02);
-    sideHorn.rotation.z = -side * 0.48;
-    sideHorn.rotation.x = -0.26;
-    head.add(sideHorn);
-
-    const hornGlow = new THREE.Mesh(regG(new THREE.ConeGeometry(0.038, 0.24, 4)), veinMat);
-    hornGlow.position.set(side * 0.38, 0.96, -0.08);
-    hornGlow.rotation.z = -side * 0.48;
-    hornGlow.rotation.x = -0.26;
-    head.add(hornGlow);
-  }
-
-  // Floating Segmented Legendary Shadow Halo behind the skull
-  const haloGroup = new THREE.Group();
-  haloGroup.position.set(0, 0.52, -0.44);
-  head.add(haloGroup);
-  const haloRing = new THREE.Mesh(
-    regG(new THREE.TorusGeometry(0.74, 0.028, 6, 28)),
-    sealInnerMat,
-  );
-  haloGroup.add(haloRing);
-  const haloOuter = new THREE.Mesh(
-    regG(new THREE.TorusGeometry(0.92, 0.018, 6, 28)),
-    sealOuterMat,
-  );
-  haloGroup.add(haloOuter);
-  const haloShardGeo = regG(new THREE.OctahedronGeometry(0.075, 0));
-  for (let hs = 0; hs < 6; hs++) {
-    const a = (hs / 6) * Math.PI * 2;
-    const hShard = new THREE.Mesh(haloShardGeo, hs % 2 === 0 ? eyeMat : veinMat);
-    hShard.position.set(Math.cos(a) * 0.83, Math.sin(a) * 0.83, 0);
-    hShard.scale.set(0.65, 1.5, 0.65);
-    hShard.rotation.z = a + Math.PI / 2;
-    haloGroup.add(hShard);
-  }
-
-  // Distinctive Piercing Eyes: deep dark sockets + sharp slanted cyan-white cores + ocular flare streaks + trailing eye-flames
-  const socketGeo = regG(new THREE.SphereGeometry(0.078, 10, 8));
-  const eyeCoreGeo = regG(new THREE.BoxGeometry(0.115, 0.044, 0.06));
-  const flareGeo = regG(new THREE.PlaneGeometry(0.42, 0.085));
-  const trailGeo = regG(new THREE.ConeGeometry(0.042, 0.46, 4));
-  const eyeFlares: THREE.Mesh[] = [];
+  const socketGeo = regG(new THREE.SphereGeometry(0.065, 8, 8));
+  const eyeGeo = regG(new THREE.SphereGeometry(0.032, 8, 8));
   for (const side of [-1, 1] as const) {
     const sock = new THREE.Mesh(socketGeo, darkSocketMat);
-    sock.scale.set(1.25, 0.78, 0.62);
-    sock.position.set(side * 0.112, 0.36, 0.255);
-    sock.rotation.z = side * 0.22;
+    sock.scale.set(1.05, 0.72, 0.55);
+    sock.position.set(side * 0.1, 0.34, 0.25);
     head.add(sock);
 
-    const eye = new THREE.Mesh(eyeCoreGeo, eyeMat);
-    eye.position.set(side * 0.112, 0.36, 0.295);
-    eye.rotation.z = side * 0.26;
-    eye.rotation.y = side * 0.16;
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(side * 0.1, 0.34, 0.27);
     head.add(eye);
-
-    const flare = new THREE.Mesh(flareGeo, eyeFlareMat);
-    flare.position.set(side * 0.125, 0.36, 0.325);
-    flare.rotation.z = side * 0.18;
-    head.add(flare);
-    eyeFlares.push(flare);
-
-    const eyeTrail = new THREE.Mesh(trailGeo, eyeFlareMat);
-    eyeTrail.position.set(side * 0.19, 0.41, 0.14);
-    eyeTrail.rotation.x = -Math.PI * 0.56;
-    eyeTrail.rotation.z = -side * 0.45;
-    head.add(eyeTrail);
-    eyeFlares.push(eyeTrail);
   }
 
-  // Upper teeth row + glowing roar maw inside skull
-  const toothGeo = regG(new THREE.ConeGeometry(0.02, 0.068, 4));
-  for (let t = -2; t <= 2; t++) {
-    const upTooth = new THREE.Mesh(toothGeo, boneObsidianMat);
-    upTooth.position.set(t * 0.045, 0.16, 0.26 - Math.abs(t) * 0.015);
-    upTooth.rotation.x = Math.PI;
-    head.add(upTooth);
-  }
-
+  // Gaunt Hinged Skeletal Jaw
   const jawPivot = new THREE.Group();
-  jawPivot.position.set(0, 0.14, 0.04);
+  jawPivot.position.set(0, 0.12, 0.04);
   head.add(jawPivot);
-  const jawMesh = new THREE.Mesh(regG(new THREE.BoxGeometry(0.24, 0.18, 0.28)), boneObsidianMat);
+
+  const jawMesh = new THREE.Mesh(regG(new THREE.BoxGeometry(0.22, 0.18, 0.26)), boneMat);
   jawMesh.position.set(0, -0.08, 0.11);
   jawPivot.add(jawMesh);
-  const mawCore = new THREE.Mesh(regG(new THREE.SphereGeometry(0.11, 8, 6)), mawGlowMat);
-  mawCore.scale.set(1.05, 0.6, 0.9);
-  mawCore.position.set(0, 0.03, 0.14);
-  jawPivot.add(mawCore);
-  for (let t = -2; t <= 2; t++) {
-    const lowTooth = new THREE.Mesh(toothGeo, veinMat);
-    lowTooth.position.set(t * 0.042, 0.02, 0.22 - Math.abs(t) * 0.014);
-    jawPivot.add(lowTooth);
-  }
 
-  // Flowing Animated Spectral Shadow Mane Strands trailing back
+  const mawCore = new THREE.Mesh(regG(new THREE.SphereGeometry(0.095, 8, 6)), mawGlowMat);
+  mawCore.scale.set(1.0, 0.55, 0.85);
+  mawCore.position.set(0, 0.02, 0.12);
+  jawPivot.add(mawCore);
+
+  // Authentic Long Black Stringy Curtain Hair framing the skull face
+  const hairCrown = new THREE.Mesh(
+    regG(new THREE.SphereGeometry(0.33, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)),
+    hairMat,
+  );
+  hairCrown.scale.set(0.84, 1.05, 0.98);
+  hairCrown.position.set(0, 0.36, -0.02);
+  head.add(hairCrown);
+
   const maneStrands: THREE.Mesh[] = [];
-  const hairGeo = regG(new THREE.ConeGeometry(0.082, 1.48, 5));
-  for (let h = 0; h < 11; h++) {
-    const ang = (h / 10) * Math.PI * 1.66 - Math.PI * 0.83;
-    const strand = new THREE.Mesh(hairGeo, h % 3 === 0 ? boneObsidianMat : sinewVoidMat);
-    strand.scale.set(0.85, 0.9 + (h % 3) * 0.22, 0.5);
-    strand.position.set(Math.sin(ang) * 0.27, 0.06, -Math.cos(ang) * 0.27);
-    strand.rotation.x = Math.PI - 0.12;
-    strand.rotation.z = Math.sin(ang) * -0.14;
+  const longHairGeo = regG(new THREE.ConeGeometry(0.075, 1.32, 6));
+  for (let h = 0; h < 12; h++) {
+    const ang = (h / 11) * Math.PI * 1.7 - Math.PI * 0.85;
+    const strand = new THREE.Mesh(longHairGeo, hairMat);
+    const sx = Math.sin(ang);
+    const sz = -Math.cos(ang);
+    strand.scale.set(0.75, 0.92 + (h % 3) * 0.18, 0.45);
+    strand.position.set(sx * 0.26, 0.02, sz * 0.26);
+    strand.rotation.x = Math.PI - 0.08;
+    strand.rotation.z = sx * -0.1;
     head.add(strand);
     maneStrands.push(strand);
   }
 
-  // Long Clawed Skeletal Arms with Pauldron Crests, Tendon Veins & 4 Blazing Spectral Claws
+  // Long Slender Skeletal & Stripped-Sinew Arms + Bony Clawed Hands (authentic Phase-2 Founding Titan)
   const buildShadowArm = (side: -1 | 1): [THREE.Group, THREE.Group] => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 1.12, 2.02, 0.04);
+    shoulder.position.set(side * 1.18, 2.08, 0.04);
     upperSpine.add(shoulder);
 
-    const joint = new THREE.Mesh(regG(new THREE.SphereGeometry(0.25, 12, 10)), boneObsidianMat);
+    const joint = new THREE.Mesh(regG(new THREE.SphereGeometry(0.24, 12, 10)), boneMat);
     joint.castShadow = true;
     shoulder.add(joint);
 
-    const shoulderSpike = new THREE.Mesh(regG(new THREE.ConeGeometry(0.095, 0.56, 5)), boneObsidianMat);
-    shoulderSpike.position.set(side * 0.22, 0.24, -0.04);
-    shoulderSpike.rotation.z = -side * 0.72;
-    shoulder.add(shoulderSpike);
+    const upperSinew = new THREE.Mesh(
+      regG(
+        buildLathe(
+          [
+            [0.09, -1.42],
+            [0.145, -0.75],
+            [0.185, -0.22],
+            [0.15, 0.0],
+          ],
+          14,
+          0.9,
+          0.95,
+        ),
+      ),
+      sinewMat,
+    );
+    upperSinew.castShadow = true;
+    shoulder.add(upperSinew);
 
-    const upper = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.12, 0.155, 1.4, 8)), sinewVoidMat);
-    upper.position.y = -0.7;
-    upper.castShadow = true;
-    shoulder.add(upper);
-
-    const upperVein = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.032, 0.04, 1.32, 6)), veinMat);
-    upperVein.position.set(side * 0.1, -0.7, 0.03);
-    shoulder.add(upperVein);
+    const humerus = new THREE.Mesh(
+      regG(new THREE.CylinderGeometry(0.055, 0.065, 1.35, 8)),
+      boneMat,
+    );
+    humerus.position.set(side * 0.08, -0.72, 0);
+    shoulder.add(humerus);
 
     const elbow = new THREE.Group();
-    elbow.position.y = -1.42;
+    elbow.position.set(0, -1.44, 0);
     shoulder.add(elbow);
 
-    const elbowCap = new THREE.Mesh(regG(new THREE.SphereGeometry(0.15, 8, 8)), boneObsidianMat);
-    elbow.add(elbowCap);
-    const elbowSpur = new THREE.Mesh(regG(new THREE.ConeGeometry(0.06, 0.36, 4)), veinMat);
-    elbowSpur.position.set(side * 0.06, 0.04, -0.2);
-    elbowSpur.rotation.x = -1.2;
-    elbow.add(elbowSpur);
+    const elbowBone = new THREE.Mesh(regG(new THREE.SphereGeometry(0.14, 10, 8)), boneMat);
+    elbow.add(elbowBone);
 
-    const fore = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.088, 0.13, 1.42, 8)), boneObsidianMat);
-    fore.position.y = -0.72;
-    fore.castShadow = true;
-    elbow.add(fore);
+    const forearmSinew = new THREE.Mesh(
+      regG(
+        buildLathe(
+          [
+            [0.075, -1.46],
+            [0.105, -0.82],
+            [0.145, -0.25],
+            [0.11, 0.0],
+          ],
+          14,
+          0.88,
+          0.96,
+        ),
+      ),
+      sinewMat,
+    );
+    forearmSinew.castShadow = true;
+    elbow.add(forearmSinew);
 
-    const foreVein = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.025, 0.032, 1.32, 6)), coreMat);
-    foreVein.position.set(side * 0.06, -0.72, 0.06);
-    elbow.add(foreVein);
+    const ulnaBone = new THREE.Mesh(
+      regG(new THREE.CylinderGeometry(0.045, 0.055, 1.4, 8)),
+      boneMat,
+    );
+    ulnaBone.position.set(side * 0.06, -0.74, -0.02);
+    elbow.add(ulnaBone);
 
-    const palm = new THREE.Mesh(regG(new THREE.BoxGeometry(0.22, 0.24, 0.14)), boneObsidianMat);
-    palm.position.set(0, -1.46, 0.03);
-    elbow.add(palm);
+    const hand = new THREE.Group();
+    hand.position.set(0, -1.48, 0);
+    elbow.add(hand);
 
-    const clawGeo = regG(new THREE.ConeGeometry(0.032, 0.54, 5));
-    for (let c = 0; c < 4; c++) {
-      const claw = new THREE.Mesh(clawGeo, c === 1 || c === 2 ? eyeMat : coreMat);
-      claw.position.set((c - 1.5) * 0.056, -1.72, 0.07);
-      claw.rotation.x = Math.PI + 0.26;
-      elbow.add(claw);
+    const palmBone = new THREE.Mesh(regG(new THREE.BoxGeometry(0.19, 0.28, 0.14)), boneMat);
+    palmBone.position.y = -0.14;
+    hand.add(palmBone);
+
+    const fingerGeo = regG(new THREE.ConeGeometry(0.026, 0.36, 5));
+    for (let f = 0; f < 4; f++) {
+      const finger = new THREE.Mesh(fingerGeo, boneMat);
+      finger.position.set((f - 1.5) * 0.045, -0.42, 0.04);
+      finger.rotation.x = Math.PI + 0.25;
+      hand.add(finger);
     }
 
     return [shoulder, elbow];
@@ -2110,45 +1836,73 @@ export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitan
   const [leftShoulder, leftElbow] = buildShadowArm(-1);
   const [rightShoulder, rightElbow] = buildShadowArm(1);
 
-  // Towering Gaunt Legs with Exposed Energy Ridges & Patella Crests
+  // Towering Gaunt Legs with Exposed Femur, Patella, Tibia & Bony Feet
   const buildShadowLeg = (side: -1 | 1): [THREE.Group, THREE.Group] => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.4, -0.14, 0);
+    hip.position.set(side * 0.42, -0.14, 0);
     hips.add(hip);
 
-    const thigh = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.15, 0.2, 1.68, 8)), sinewVoidMat);
-    thigh.position.y = -0.84;
+    const thigh = new THREE.Mesh(
+      regG(
+        buildLathe(
+          [
+            [0.13, -1.68],
+            [0.21, -0.92],
+            [0.26, -0.3],
+            [0.21, 0.06],
+          ],
+          14,
+          0.88,
+          0.96,
+        ),
+      ),
+      sinewMat,
+    );
     thigh.castShadow = true;
     hip.add(thigh);
 
-    const femurRidge = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.052, 0.06, 1.56, 6)), boneObsidianMat);
-    femurRidge.position.set(side * 0.11, -0.84, 0.06);
+    const femurRidge = new THREE.Mesh(
+      regG(new THREE.CylinderGeometry(0.065, 0.07, 1.58, 8)),
+      boneMat,
+    );
+    femurRidge.position.set(side * 0.09, -0.84, 0.06);
     hip.add(femurRidge);
 
-    const thighVein = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.022, 0.026, 1.48, 5)), veinMat);
-    thighVein.position.set(side * 0.06, -0.84, 0.14);
-    hip.add(thighVein);
-
     const knee = new THREE.Group();
-    knee.position.y = -1.7;
+    knee.position.set(0, -1.7, 0.03);
     hip.add(knee);
 
-    const kneeSpike = new THREE.Mesh(regG(new THREE.ConeGeometry(0.11, 0.36, 5)), boneObsidianMat);
-    kneeSpike.position.set(0, 0.04, 0.18);
-    kneeSpike.rotation.x = 1.15;
-    knee.add(kneeSpike);
+    const patella = new THREE.Mesh(regG(new THREE.SphereGeometry(0.16, 10, 8)), boneMat);
+    knee.add(patella);
 
-    const shin = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.098, 0.14, 1.65, 8)), boneObsidianMat);
-    shin.position.y = -0.84;
-    shin.castShadow = true;
-    knee.add(shin);
+    const calf = new THREE.Mesh(
+      regG(
+        buildLathe(
+          [
+            [0.085, -1.68],
+            [0.125, -1.1],
+            [0.19, -0.52],
+            [0.14, 0.0],
+          ],
+          14,
+          0.88,
+          0.98,
+        ),
+      ),
+      sinewMat,
+    );
+    calf.castShadow = true;
+    knee.add(calf);
 
-    const shinVein = new THREE.Mesh(regG(new THREE.CylinderGeometry(0.02, 0.024, 1.48, 5)), coreMat);
-    shinVein.position.set(0, -0.84, 0.11);
-    knee.add(shinVein);
+    const tibiaRidge = new THREE.Mesh(
+      regG(new THREE.CylinderGeometry(0.055, 0.06, 1.62, 8)),
+      boneMat,
+    );
+    tibiaRidge.position.set(0, -0.84, 0.08);
+    knee.add(tibiaRidge);
 
-    const foot = new THREE.Mesh(regG(new THREE.BoxGeometry(0.32, 0.17, 0.74)), boneObsidianMat);
-    foot.position.set(0, -1.72, 0.18);
+    const foot = new THREE.Mesh(regG(new THREE.BoxGeometry(0.28, 0.16, 0.72)), boneMat);
+    foot.position.set(0, -1.74, 0.18);
     foot.castShadow = true;
     knee.add(foot);
 
@@ -2158,119 +1912,78 @@ export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitan
   const [leftHip, leftKnee] = buildShadowLeg(-1);
   const [rightHip, rightKnee] = buildShadowLeg(1);
 
-  // Rising Additive Dark-Energy Aura Wisps encircling the colossus
+  // Subtle low dark shadow wisps drifting around feet/outer perimeter without blocking features
   const auraWisps: THREE.Mesh[] = [];
-  const wispGeo = regG(new THREE.PlaneGeometry(2.3, 3.2));
-  for (let w = 0; w < 10; w++) {
-    const wisp = new THREE.Mesh(wispGeo, w % 3 === 0 ? wispCyanMat : wispVioletMat);
-    const ang = (w / 10) * Math.PI * 2;
-    const rad = w < 5 ? 1.55 : 2.15;
-    wisp.position.set(Math.cos(ang) * rad, 1.4 + (w % 5) * 1.15, Math.sin(ang) * rad);
+  const wispGeo = regG(new THREE.PlaneGeometry(1.75, 2.2));
+  for (let w = 0; w < 6; w++) {
+    const wisp = new THREE.Mesh(wispGeo, wispMat);
+    const ang = (w / 6) * Math.PI * 2;
+    const rad = 1.95;
+    wisp.position.set(Math.cos(ang) * rad, 0.9 + (w % 3) * 0.45, Math.sin(ang) * rad);
     wisp.rotation.y = -ang + Math.PI * 0.5;
     root.add(wisp);
     auraWisps.push(wisp);
   }
 
-  // Orbiting Obsidian & Cyan-Violet Shadow Ember Shards
-  const auraShards: THREE.Mesh[] = [];
-  const shardGeo = regG(new THREE.OctahedronGeometry(0.14, 0));
-  for (let sh = 0; sh < 12; sh++) {
-    const shard = new THREE.Mesh(shardGeo, sh % 2 === 0 ? eyeMat : veinMat);
-    shard.scale.set(0.65, 1.65, 0.65);
-    root.add(shard);
-    auraShards.push(shard);
-  }
-
-  // Dual-tone legendary lighting rig (deep violet body glow + crisp cyan head/eye rim glow)
-  const auraLight = new THREE.PointLight(0x7c3aed, 4.2, 22, 1.35);
-  auraLight.position.set(0, 4.6, 0.55);
+  // Subtle warm rim lighting matching Founding Titan boss without tinting materials
+  const auraLight = new THREE.PointLight(0xffb44c, 1.25, 16, 1.35);
+  auraLight.position.set(0, 5.2, 0.4);
   root.add(auraLight);
 
-  const eyeLight = new THREE.PointLight(0x38bdf8, 2.6, 13, 1.45);
+  const eyeLight = new THREE.PointLight(0xffb347, 0.75, 8, 1.45);
   eyeLight.position.set(0, 0.42, 0.85);
   head.add(eyeLight);
+
+  // Empty hidden stubs to preserve full FoundingTitanShadowRig interface cleanly
+  const haloGroup = new THREE.Group();
+  haloGroup.visible = false;
+  const stubGeo = regG(new THREE.BufferGeometry());
+  const coreHeart = new THREE.Mesh(stubGeo, hiddenStubMat);
+  coreHeart.visible = false;
+  const baseSealOuter = new THREE.Mesh(stubGeo, hiddenStubMat);
+  baseSealOuter.visible = false;
+  const baseSealInner = new THREE.Mesh(stubGeo, hiddenStubMat);
+  baseSealInner.visible = false;
 
   let currentFade = 1.0;
 
   const setFade = (alpha: number): void => {
     currentFade = THREE.MathUtils.clamp(alpha, 0, 1);
-    for (let i = 0; i < mats.length; i++) {
-      mats[i].opacity = currentFade * 0.96;
+    const fading = currentFade < 0.99;
+    for (let i = 0; i < stdMats.length; i++) {
+      const entry = stdMats[i];
+      entry.mat.transparent = entry.baseTransparent || fading;
+      entry.mat.opacity = currentFade * entry.baseOpacity;
     }
     for (let i = 0; i < basicMats.length; i++) {
       basicMats[i].mat.opacity = currentFade * basicMats[i].baseOpacity;
     }
-    auraLight.intensity = 4.2 * currentFade;
-    eyeLight.intensity = 2.6 * currentFade;
+    auraLight.intensity = 1.25 * currentFade;
+    eyeLight.intensity = 0.75 * currentFade;
   };
 
-  const updateAura = (elapsed: number, dt: number, intensityBoost = 1.0): void => {
+  const updateAura = (elapsed: number, _dt: number, intensityBoost = 1.0): void => {
     const boost = Math.max(0.6, intensityBoost);
-    baseSealOuter.rotation.y += dt * 0.72 * boost;
-    baseSealInner.rotation.y -= dt * 1.35 * boost;
-    haloGroup.rotation.z += dt * 0.85 * boost;
-    const haloScale = 1 + Math.sin(elapsed * 3.4) * 0.045 * boost;
-    haloGroup.scale.setScalar(haloScale);
-
-    coreHeart.rotation.y += dt * 2.4 * boost;
-    coreHeart.rotation.x = Math.sin(elapsed * 2.1) * 0.18;
-    const heartPulse = 1 + Math.sin(elapsed * 4.8) * 0.12;
-    coreHeart.scale.set(0.95 * heartPulse, 1.48 * heartPulse, 0.85 * heartPulse);
-    coreRings[0].rotation.z += dt * 2.8 * boost;
-    coreRings[0].rotation.x += dt * 1.1;
-    coreRings[1].rotation.y -= dt * 3.1 * boost;
-    coreRings[1].rotation.z -= dt * 1.4;
-
-    // Subtle undulating shadow mane & back energy plumes
     for (let h = 0; h < maneStrands.length; h++) {
       const st = maneStrands[h];
-      st.rotation.x = Math.PI - 0.14 + Math.sin(elapsed * 3.6 + h * 0.75) * 0.11 * boost;
-    }
-    for (let p = 0; p < backPlumes.length; p++) {
-      const pl = backPlumes[p];
-      const py = (1.0 + (p % 2) * 0.35) * (0.94 + Math.sin(elapsed * 5.2 + p * 1.4) * 0.18 * boost);
-      pl.scale.y = py;
+      st.rotation.x = Math.PI - 0.08 + Math.sin(elapsed * 3.2 + h * 0.75) * 0.08 * boost;
     }
 
-    // Eye flare shimmer
-    const flarePulse = (0.92 + Math.sin(elapsed * 9.5) * 0.16) * boost;
-    for (let e = 0; e < eyeFlares.length; e++) {
-      const f = eyeFlares[e];
-      if (e % 2 === 0) {
-        f.scale.set(flarePulse, 0.85 + Math.cos(elapsed * 8.2) * 0.15, 1);
-      } else {
-        f.scale.set(1, flarePulse * 1.05, 1);
-      }
-    }
-
-    // Rising swirling dark-energy smoke wisps
+    // Subtle drifting dark shadow wisps around the base perimeter
     for (let w = 0; w < auraWisps.length; w++) {
       const wisp = auraWisps[w];
-      const cycle = (elapsed * (0.34 + (w % 3) * 0.08) * boost + w * 0.19) % 1.0;
-      const ang = (w / auraWisps.length) * Math.PI * 2 + elapsed * (w % 2 === 0 ? 0.55 : -0.42);
-      const rad = 1.4 + (1 - cycle) * 0.95 + Math.sin(elapsed * 2.2 + w) * 0.18;
-      wisp.position.set(Math.cos(ang) * rad, 0.75 + cycle * 6.4, Math.sin(ang) * rad);
+      const cycle = (elapsed * 0.28 * boost + w * 0.17) % 1.0;
+      const ang = (w / auraWisps.length) * Math.PI * 2 + elapsed * (w % 2 === 0 ? 0.38 : -0.32);
+      const rad = 1.85 + (1 - cycle) * 0.65;
+      wisp.position.set(Math.cos(ang) * rad, 0.45 + cycle * 2.1, Math.sin(ang) * rad);
       wisp.rotation.y = -ang + Math.PI * 0.5;
       const env = Math.sin(cycle * Math.PI);
-      const s = (0.62 + env * 0.65) * (boost > 1.2 ? 1.18 : 1.0);
-      wisp.scale.set(s, s * 1.15, 1);
+      const s = 0.55 + env * 0.45;
+      wisp.scale.set(s, s, 1);
     }
 
-    // Orbiting shadow ember shards
-    for (let sh = 0; sh < auraShards.length; sh++) {
-      const shard = auraShards[sh];
-      const cycle = (elapsed * 0.24 + sh / auraShards.length) % 1.0;
-      const ang = sh * 1.15 + elapsed * (1.25 + (sh % 3) * 0.28) * (sh % 2 === 0 ? 1 : -1);
-      const rad = 1.85 + Math.sin(elapsed * 1.9 + sh) * 0.52;
-      shard.position.set(Math.cos(ang) * rad, 1.1 + cycle * 5.9, Math.sin(ang) * rad);
-      shard.rotation.y += dt * 3.4;
-      shard.rotation.x += dt * 2.1;
-    }
-
-    veinMat.emissiveIntensity = (1.9 + Math.sin(elapsed * 4.4) * 0.45) * boost;
-    mawGlowMat.emissiveIntensity = (1.7 + Math.sin(elapsed * 5.6) * 0.4) * boost;
-    auraLight.intensity = (4.0 + Math.sin(elapsed * 3.8) * 0.65) * boost * currentFade;
-    eyeLight.intensity = (2.5 + Math.sin(elapsed * 6.5) * 0.35) * boost * currentFade;
+    auraLight.intensity = (1.15 + Math.sin(elapsed * 3.4) * 0.22) * boost * currentFade;
+    eyeLight.intensity = (0.7 + Math.sin(elapsed * 5.2) * 0.15) * boost * currentFade;
   };
 
   return {
@@ -2291,17 +2004,17 @@ export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitan
     rightKnee,
     eyeMat,
     coreMat,
-    veinMat,
+    veinMat: sinewMat,
     mawGlowMat,
-    shadowMaterials: mats,
+    shadowMaterials: stdMats.map((s) => s.mat),
     haloGroup,
     coreHeart,
-    coreRings,
-    eyeFlares,
+    coreRings: [],
+    eyeFlares: [],
     maneStrands,
     auraWisps,
-    auraShards,
-    backPlumes,
+    auraShards: [],
+    backPlumes: [],
     baseSealOuter,
     baseSealInner,
     auraLight,
@@ -2310,9 +2023,10 @@ export function buildFoundingTitanShadowRig(accentHex = 0x7c3aed): FoundingTitan
     updateAura,
     dispose: () => {
       geos.forEach((g) => g.dispose());
-      mats.forEach((m) => m.dispose());
+      stdMats.forEach((m) => m.mat.dispose());
       basicMats.forEach((b) => b.mat.dispose());
-      texSet.textures.forEach((t) => t.dispose());
+      bodyTexSet.textures.forEach((t) => t.dispose());
+      auraTexSet.textures.forEach((t) => t.dispose());
     },
   };
 }

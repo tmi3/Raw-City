@@ -443,53 +443,53 @@ export function buildAstralTitanRig(options?: {
   const armorTex = createArmorFissureTextures();
   ownTexs.push(armorTex.map, armorTex.emissiveMap);
 
-  // Core PBR Materials (distinct roughness & metalness variation between adjacent parts)
+  // Core PBR Materials (identical visual fidelity between Astral Titan boss and extracted shadow)
   const obsidianArmorMat = regM(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x07040f : 0x120d1d,
+      color: 0x120d1d,
       map: armorTex.map,
-      emissive: new THREE.Color(isShadow ? 0x9333ea : 0x8b5cf6),
+      emissive: new THREE.Color(0x8b5cf6),
       emissiveMap: armorTex.emissiveMap,
-      emissiveIntensity: isShadow ? 1.45 : 1.05,
+      emissiveIntensity: 1.05,
       roughness: 0.34,
       metalness: 0.78,
-      transparent: isShadow,
-      opacity: isShadow ? 0.94 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
   const darkUnderArmorMat = regM(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x04020a : 0x09060f,
+      color: 0x09060f,
       roughness: 0.72,
       metalness: 0.25,
-      transparent: isShadow,
-      opacity: isShadow ? 0.9 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
   const violetTrimMat = regM(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x6d28d9 : 0x4c1d95,
-      emissive: new THREE.Color(isShadow ? 0x7c3aed : 0x5b21b6),
-      emissiveIntensity: isShadow ? 1.1 : 0.65,
+      color: 0x4c1d95,
+      emissive: new THREE.Color(0x5b21b6),
+      emissiveIntensity: 0.65,
       roughness: 0.22,
       metalness: 0.88,
-      transparent: isShadow,
-      opacity: isShadow ? 0.95 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
   const cloakMat = regM(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x05020c : 0x0c0814,
+      color: 0x0c0814,
       emissive: new THREE.Color(0x3b0764),
-      emissiveIntensity: isShadow ? 0.85 : 0.32,
+      emissiveIntensity: 0.32,
       roughness: 0.88,
       metalness: 0.08,
       side: THREE.DoubleSide,
-      transparent: isShadow,
-      opacity: isShadow ? 0.82 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -497,7 +497,7 @@ export function buildAstralTitanRig(options?: {
     new THREE.MeshStandardMaterial({
       color: 0xd8b4fe,
       emissive: new THREE.Color(0xa855f7),
-      emissiveIntensity: isShadow ? 2.8 : 2.35,
+      emissiveIntensity: 2.35,
       roughness: 0.14,
       metalness: 0.2,
       toneMapped: false,
@@ -521,13 +521,13 @@ export function buildAstralTitanRig(options?: {
 
   const wingFeatherMat = regM(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x06030d : 0x100b1b,
+      color: 0x100b1b,
       emissive: new THREE.Color(0x6b21a8),
-      emissiveIntensity: isShadow ? 1.15 : 0.55,
+      emissiveIntensity: 0.55,
       roughness: 0.38,
       metalness: 0.72,
-      transparent: isShadow,
-      opacity: isShadow ? 0.88 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -1190,13 +1190,13 @@ export function buildAstralTitanRig(options?: {
       wingFeatherMat.emissiveIntensity = 0.8 + flashAmt * 2.0;
     } else {
       obsidianArmorMat.emissive.setHex(
-        currentPhase === 3 ? 0xff1e56 : currentPhase === 2 ? 0xc026d3 : isShadow ? 0x9333ea : 0x8b5cf6,
+        currentPhase === 3 ? 0xff1e56 : currentPhase === 2 ? 0xc026d3 : 0x8b5cf6,
       );
       obsidianArmorMat.emissiveIntensity =
-        currentPhase === 3 ? 2.35 : currentPhase === 2 ? 1.65 : isShadow ? 1.45 : 1.05;
+        currentPhase === 3 ? 2.35 : currentPhase === 2 ? 1.65 : 1.05;
       wingFeatherMat.emissive.setHex(currentPhase === 3 ? 0xd91a46 : 0x6b21a8);
       wingFeatherMat.emissiveIntensity =
-        currentPhase === 3 ? 1.5 : currentPhase === 2 ? 0.95 : isShadow ? 1.15 : 0.55;
+        currentPhase === 3 ? 1.5 : currentPhase === 2 ? 0.95 : 0.55;
     }
   };
 
@@ -1237,13 +1237,13 @@ export function buildAstralTitanRig(options?: {
           coreLight.intensity = 4.6 + pulse * 1.1;
         }
       } else {
-        obsidianArmorMat.emissive.setHex(isShadow ? 0x9333ea : 0x8b5cf6);
-        obsidianArmorMat.emissiveIntensity = (isShadow ? 1.45 : 1.0) + pulse * 0.28;
+        obsidianArmorMat.emissive.setHex(0x8b5cf6);
+        obsidianArmorMat.emissiveIntensity = 1.0 + pulse * 0.28;
         energyVioletMat.color.setHex(0xd8b4fe);
         energyVioletMat.emissive.setHex(0xa855f7);
-        energyVioletMat.emissiveIntensity = (isShadow ? 2.6 : 2.2) + pulse * 0.35;
+        energyVioletMat.emissiveIntensity = 2.2 + pulse * 0.35;
         wingFeatherMat.emissive.setHex(0x6b21a8);
-        wingFeatherMat.emissiveIntensity = (isShadow ? 1.05 : 0.52) + pulse * 0.18;
+        wingFeatherMat.emissiveIntensity = 0.52 + pulse * 0.18;
         swordAuraMat.color.setHex(0xc084fc);
         swordAuraMat.opacity = 0.45 + pulse * 0.14;
         swordBladeCore.scale.set(1, 1, 1);
@@ -1287,12 +1287,13 @@ export function buildAstralTitanRig(options?: {
       const mat = m as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
       if (a < 0.995) {
         mat.transparent = true;
-        mat.opacity = a * (m === swordAuraMat ? 0.52 : m === cloakMat && isShadow ? 0.82 : 1.0);
+        mat.opacity =
+          a * (m === swordAuraMat ? 0.52 : m === energyVioletMat ? 0.95 : m === energyCrimsonMat ? 0.96 : 1.0);
       } else {
         mat.transparent =
-          isShadow || m === energyVioletMat || m === energyCrimsonMat || m === astralEyeMat || m === swordAuraMat;
+          m === energyVioletMat || m === energyCrimsonMat || m === astralEyeMat || m === swordAuraMat;
         mat.opacity =
-          m === swordAuraMat ? 0.52 : m === cloakMat && isShadow ? 0.82 : isShadow ? 0.92 : 1.0;
+          m === swordAuraMat ? 0.52 : m === energyVioletMat ? 0.95 : m === energyCrimsonMat ? 0.96 : 1.0;
       }
     }
   };

@@ -39,17 +39,17 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const skinMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x261a2e : 0xdfb193,
-      roughness: isShadow ? 0.52 : 0.62,
-      metalness: isShadow ? 0.25 : 0.04,
-      emissive: isShadow ? new THREE.Color(0x2d0a2e) : new THREE.Color(0x000000),
-      emissiveIntensity: isShadow ? 0.45 : 0,
+      color: 0xdfb193,
+      roughness: 0.62,
+      metalness: 0.04,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
     }),
   );
 
   const hairMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x0b0812 : 0x0c0e14,
+      color: 0x0c0e14,
       roughness: 0.72,
       metalness: 0.14,
     }),
@@ -57,27 +57,27 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const shirtMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x0d0b14 : 0x11141c,
+      color: 0x11141c,
       roughness: 0.76,
       metalness: 0.12,
-      emissive: isShadow ? new THREE.Color(0x28081e) : new THREE.Color(0x05060a),
-      emissiveIntensity: isShadow ? 0.4 : 0.1,
+      emissive: new THREE.Color(0x05060a),
+      emissiveIntensity: 0.1,
     }),
   );
 
   const pantsMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x1d1828 : 0xe9ecf2,
+      color: 0xe9ecf2,
       roughness: 0.84,
       metalness: 0.04,
-      emissive: isShadow ? new THREE.Color(0x1f0b26) : new THREE.Color(0x000000),
-      emissiveIntensity: isShadow ? 0.28 : 0,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
     }),
   );
 
   const sashMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x9f1239 : 0x12141a,
+      color: 0x12141a,
       roughness: 0.68,
       metalness: 0.16,
     }),
@@ -85,19 +85,19 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const wormMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x3b183f : 0x2d2238,
+      color: 0x2d2238,
       roughness: 0.56,
       metalness: 0.18,
-      emissive: isShadow ? new THREE.Color(0x4c0519) : new THREE.Color(0x140d1c),
+      emissive: new THREE.Color(0x140d1c),
       emissiveIntensity: 0.35,
     }),
   );
 
   const wormEyeMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0xfda4af : 0xf1f5f9,
-      emissive: isShadow ? new THREE.Color(0xe11d48) : new THREE.Color(0x64748b),
-      emissiveIntensity: isShadow ? 1.1 : 0.25,
+      color: 0xf1f5f9,
+      emissive: new THREE.Color(0x64748b),
+      emissiveIntensity: 0.25,
       roughness: 0.25,
     }),
   );
@@ -107,7 +107,7 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
       color: 0xb8c4d4,
       roughness: 0.2,
       metalness: 0.92,
-      emissive: isShadow ? new THREE.Color(0x7f1d1d) : new THREE.Color(0x0b2236),
+      emissive: new THREE.Color(0x0b2236),
       emissiveIntensity: 0.3,
     }),
   );
@@ -122,8 +122,8 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const slotGlowMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0xf43f5e : 0x38bdf8,
-      emissive: isShadow ? new THREE.Color(0xe11d48) : new THREE.Color(0x0284c7),
+      color: 0x38bdf8,
+      emissive: new THREE.Color(0x0284c7),
       emissiveIntensity: 1.9,
       roughness: 0.15,
       toneMapped: false,
@@ -132,9 +132,9 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const eyeGlowMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0xfb7185 : 0xfef2f2,
-      emissive: isShadow ? new THREE.Color(0xf43f5e) : new THREE.Color(0xdc2626),
-      emissiveIntensity: isShadow ? 1.8 : 0.4,
+      color: 0xfef2f2,
+      emissive: new THREE.Color(0xdc2626),
+      emissiveIntensity: 0.4,
       roughness: 0.15,
       toneMapped: false,
     }),
@@ -142,17 +142,17 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const auraMat = regMat(
     new THREE.MeshBasicMaterial({
-      color: isShadow ? 0xe11d48 : 0xdc2626,
+      color: isShadow ? 0x1e1b2e : 0xdc2626,
       transparent: true,
-      opacity: isShadow ? 0.42 : 0.28,
+      opacity: isShadow ? 0.32 : 0.28,
       side: THREE.DoubleSide,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     }),
   );
 
   const root = new THREE.Group();
-  const scale = isShadow ? 1.06 : 1.16;
+  const scale = isShadow ? 1.0 : 1.16;
   root.scale.setScalar(scale);
 
   const auraRing = new THREE.Mesh(regGeo(new THREE.RingGeometry(0.42, 0.72, 28)), auraMat);
@@ -431,16 +431,16 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
 
   const setOverdrive = (intensity: number) => {
     const cl = Math.max(0, Math.min(2, intensity));
-    eyeGlowMat.emissiveIntensity = (isShadow ? 1.8 : 0.45) + cl * 2.2;
+    eyeGlowMat.emissiveIntensity = 0.45 + cl * 2.2;
     slotGlowMat.emissiveIntensity = 1.9 + cl * 1.4;
-    auraMat.opacity = Math.min(0.85, (isShadow ? 0.35 : 0.25) + cl * 0.32);
+    auraMat.opacity = Math.min(0.85, (isShadow ? 0.32 : 0.25) + cl * 0.32);
     auraRing.scale.setScalar(1 + cl * 0.45);
   };
 
   const setHitFlash = (flash: number) => {
     const f = Math.max(0, Math.min(1, flash));
-    shirtMat.emissive.setHex(f > 0.05 ? 0xdc2626 : isShadow ? 0x28081e : 0x05060a);
-    shirtMat.emissiveIntensity = f > 0.05 ? 0.4 + f * 0.8 : isShadow ? 0.4 : 0.1;
+    shirtMat.emissive.setHex(f > 0.05 ? 0xdc2626 : 0x05060a);
+    shirtMat.emissiveIntensity = f > 0.05 ? 0.4 + f * 0.8 : 0.1;
   };
 
   const setGunVisible = (visible: boolean) => {

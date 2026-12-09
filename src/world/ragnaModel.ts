@@ -41,10 +41,10 @@ export function createRagnaWeaponMesh(
 
   const obsidianMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: variant === 'shadow' ? 0x0c0a12 : 0x111018,
+      color: 0x111018,
       roughness: 0.36,
       metalness: 0.84,
-      emissive: new THREE.Color(variant === 'shadow' ? 0x2a0616 : 0x1a0308),
+      emissive: new THREE.Color(0x1a0308),
       emissiveIntensity: 0.3,
     }),
   );
@@ -230,16 +230,16 @@ export function createRagnaRig(options?: { variant?: RagnaRigVariant }): RagnaRi
 
   const skinMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x0b0710 : 0x211920,
+      color: 0x211920,
       roughness: 0.72,
       metalness: 0.25,
-      emissive: new THREE.Color(isShadow ? 0x2e0618 : 0x16040a),
+      emissive: new THREE.Color(0x16040a),
       emissiveIntensity: 0.25,
     }),
   );
   const obsidianArmorMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x09070e : 0x131218,
+      color: 0x131218,
       roughness: 0.36,
       metalness: 0.82,
       emissive: new THREE.Color(0x1f050c),
@@ -248,14 +248,14 @@ export function createRagnaRig(options?: { variant?: RagnaRigVariant }): RagnaRi
   );
   const darkPlateMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x160a1e : 0x1e1b24,
+      color: 0x1e1b24,
       roughness: 0.42,
       metalness: 0.72,
     }),
   );
   const silverHairMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0xdbeafe : 0xe5e7eb,
+      color: 0xe5e7eb,
       roughness: 0.28,
       metalness: 0.55,
       emissive: new THREE.Color(0x64748b),
@@ -294,9 +294,9 @@ export function createRagnaRig(options?: { variant?: RagnaRigVariant }): RagnaRi
   if (isShadow) {
     const auraMat = regMat(
       new THREE.MeshBasicMaterial({
-        color: 0xf43f5e,
+        color: 0x160a14,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.4,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),

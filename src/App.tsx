@@ -84,6 +84,7 @@ import {
   loadSaveFromIndexedDbForUid,
   loadSettings,
   markIntroSeen,
+  normalizePrivateSave,
   normalizeSettings,
   parseAndMigrateSaveBackup,
   persistPrivateSaveData,
@@ -1830,8 +1831,9 @@ export default function App() {
       let isolatedSave = loadPrivateSaveData(entry.mapData.mapId, entry.playerKey);
       try {
         const remote = await loadRemotePrivateProgress(entry.visitorToken);
-        if (remote.save) {
-          const best = chooseSafestSave(isolatedSave, remote.save);
+        const normalizedRemote = remote.save ? normalizePrivateSave(remote.save) : null;
+        if (normalizedRemote) {
+          const best = chooseSafestSave(isolatedSave, normalizedRemote);
           if (best) {
             isolatedSave = best.chosen;
           }

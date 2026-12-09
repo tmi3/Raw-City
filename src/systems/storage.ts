@@ -85,7 +85,7 @@ import {
   normalizeMilitaryBaseState,
 } from '../world/militaryBaseData';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 5;
+export const CURRENT_SAVE_SCHEMA_VERSION = 6;
 
 const SETTINGS_KEY = 'raw_city_settings_v1';
 const SAVE_KEY = 'raw_city_save_v1';
@@ -1832,6 +1832,7 @@ export function normalizeSaveData(
       ? Math.floor(parsed.version)
       : 1;
   const isLegacy = rawVersion < CURRENT_SAVE_SCHEMA_VERSION || Boolean(options?.markMigratedFromLegacy);
+  const shouldResetLevelToOne = rawVersion < 6;
 
   const mergedShadows = mergeStarterShadows(
     parsed.shadows,
@@ -1855,12 +1856,14 @@ export function normalizeSaveData(
   const normalizeSlotId = (val: unknown): string | null =>
     typeof val === 'string' && val.length > 0 && val.length <= 128 ? val : null;
 
-  const level =
-    typeof parsed.level === 'number' && Number.isFinite(parsed.level)
+  const level = shouldResetLevelToOne
+    ? 1
+    : typeof parsed.level === 'number' && Number.isFinite(parsed.level)
       ? Math.max(1, Math.min(10000, Math.floor(parsed.level)))
       : 1;
-  const xp =
-    typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
+  const xp = shouldResetLevelToOne
+    ? 0
+    : typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
       ? Math.max(0, parsed.xp)
       : 0;
   const coins =
@@ -2512,14 +2515,21 @@ export function loadSaveDataForUid(uid: string): SaveData | null {
   const matchingGlobalCheckpoint =
     globalCheckpoint && globalCheckpoint.playerId === uid ? globalCheckpoint : null;
 
-  // Archive pre-migration snapshot before schema upgrades modify primary
+  // Archive pre-migration snapshot before schema upgrades modify primary and persist migrated v6 save
   if (
     uidPrimary &&
-    hasRealProgress(uidPrimary) &&
     uidPrimaryRawVer !== null &&
     uidPrimaryRawVer < CURRENT_SAVE_SCHEMA_VERSION
   ) {
-    archiveLocalBackupSave(uidPrimary);
+    if (hasRealProgress(uidPrimary)) {
+      archiveLocalBackupSave(uidPrimary);
+    }
+    try {
+      localStorage.setItem(uidKey, JSON.stringify(uidPrimary));
+      void mirrorSaveToIndexedDb(`uid_${uid}`, uidPrimary);
+    } catch {
+      // Ignore quota errors
+    }
   }
 
   // Respect explicit New Game reset ONLY when primary is intentionally stamped with explicitResetAt
@@ -2725,6 +2735,12 @@ export function loadSaveData(): SaveData | null {
   if (primary && hasRealProgress(primary)) {
     if (primaryRawVer !== null && primaryRawVer < CURRENT_SAVE_SCHEMA_VERSION) {
       archiveLocalBackupSave(primary);
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(primary));
+        void mirrorSaveToIndexedDb('main', primary);
+      } catch {
+        // Ignore quota errors
+      }
     }
     if (isFirebaseUid(primary.playerId)) {
       const uidSave = readSaveFromKey(getUidSaveStorageKey(primary.playerId));
@@ -2739,6 +2755,15 @@ export function loadSaveData(): SaveData | null {
       }
     }
     return primary;
+  }
+
+  if (primary && primaryRawVer !== null && primaryRawVer < CURRENT_SAVE_SCHEMA_VERSION) {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(primary));
+      void mirrorSaveToIndexedDb('main', primary);
+    } catch {
+      // Ignore quota errors
+    }
   }
 
   // Respect an explicit New Game reset if primary was intentionally reset and nothing newer was saved

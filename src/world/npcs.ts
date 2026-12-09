@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { NpcDialogueData, RawCityCitizenStatus, ShopType, TimeOfDay } from '../types/game';
 import { CollisionWorld } from './physics';
-import { ProceduralTextureSet } from './textures';
+import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import type { RawCityCitizenDirective, ShopInteractionEvent } from './rawCityLife';
 
 type NpcAiState = 'walk' | 'idle' | 'sit' | 'chat' | 'react' | 'defeated';
@@ -924,6 +924,477 @@ function steerAroundObstacles(
   _steerOut.repulsionZ = repZ;
   _steerOut.blockedAll = !foundClear;
   return _steerOut;
+}
+
+export interface EnemyVisualRig {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  head: THREE.Group;
+  leftBrow: THREE.Mesh;
+  rightBrow: THREE.Mesh;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  shieldMesh: THREE.Mesh;
+  swordGroup: THREE.Group;
+  setFade: (alpha: number) => void;
+  dispose: () => void;
+}
+
+const FALLBACK_ENEMY_PALETTES = [
+  { armorHex: 0x6e2420, pantsHex: 0x1e1d20, crestHex: 0x992b24 },
+  { armorHex: 0x382848, pantsHex: 0x1b1c22, crestHex: 0x992b24 },
+  { armorHex: 0x2c3442, pantsHex: 0x17181c, crestHex: 0x992b24 },
+  { armorHex: 0x5c361e, pantsHex: 0x1f1e1c, crestHex: 0x992b24 },
+];
+
+let cachedFallbackEnemyTextures: ProceduralTextureSet | null = null;
+function getEnemyTextures(textures?: ProceduralTextureSet): ProceduralTextureSet {
+  if (textures) return textures;
+  if (!cachedFallbackEnemyTextures) {
+    cachedFallbackEnemyTextures = createProceduralTextures(4);
+  }
+  return cachedFallbackEnemyTextures;
+}
+
+export function getEnemyPresetAppearance(sourceEnemyId: string): {
+  armorHex: number;
+  pantsHex: number;
+  crestHex: number;
+  skinHex: number;
+  irisHex: number;
+} {
+  const preset = ENEMY_PRESETS.find((e) => e.id === sourceEnemyId);
+  if (preset) {
+    return {
+      armorHex: preset.armorHex,
+      pantsHex: preset.pantsHex,
+      crestHex: 0x992b24,
+      skinHex: 0xba8b69,
+      irisHex: 0x3b2214,
+    };
+  }
+  let hash = 0;
+  for (let i = 0; i < sourceEnemyId.length; i++) {
+    hash = (hash * 31 + sourceEnemyId.charCodeAt(i)) >>> 0;
+  }
+  const fallback = FALLBACK_ENEMY_PALETTES[hash % FALLBACK_ENEMY_PALETTES.length];
+  return {
+    armorHex: fallback.armorHex,
+    pantsHex: fallback.pantsHex,
+    crestHex: fallback.crestHex,
+    skinHex: 0xba8b69,
+    irisHex: 0x3b2214,
+  };
+}
+
+/**
+ * Builds an exact visual replica of RAW CITY's armored warrior enemies
+ * (identical proportions, sculpted face, beard, open-face nasal helm, crimson crest,
+ * chestplate, trousers, iron boots, shield, and sword) without altering live NPC state.
+ */
+export function createEnemyVisualRig(
+  sourceEnemyId: string,
+  textures?: ProceduralTextureSet,
+): EnemyVisualRig {
+  const tex = getEnemyTextures(textures);
+  const appearance = getEnemyPresetAppearance(sourceEnemyId);
+
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: Array<{
+    mat: THREE.Material & { opacity: number; transparent: boolean };
+    baseOpacity: number;
+    baseTransparent: boolean;
+  }> = [];
+
+  const regG = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const regM = <T extends THREE.Material & { opacity: number; transparent: boolean }>(m: T): T => {
+    mats.push({ mat: m, baseOpacity: m.opacity, baseTransparent: m.transparent });
+    return m;
+  };
+
+  // Exact enemy warrior geometries matching NpcManager
+  const beltGeo = regG(
+    buildHumanLathe(
+      [
+        [0.135, -0.02],
+        [0.137, 0.02],
+      ],
+      20,
+      1.16,
+      0.8,
+    ),
+  );
+  const neckGeo = regG(
+    buildHumanLathe(
+      [
+        [0.056, 0.0],
+        [0.048, 0.055],
+        [0.046, 0.09],
+      ],
+      16,
+    ),
+  );
+  const craniumGeo = regG(new THREE.SphereGeometry(0.106, 22, 18));
+  craniumGeo.scale(0.84, 1.0, 0.94);
+  const jawGeo = regG(new THREE.CapsuleGeometry(0.06, 0.046, 8, 14));
+  jawGeo.scale(1.06, 0.95, 0.92);
+  const noseBridgeGeo = regG(new THREE.CapsuleGeometry(0.011, 0.032, 6, 10));
+  const noseTipGeo = regG(new THREE.SphereGeometry(0.014, 12, 10));
+  const nostrilGeo = regG(new THREE.SphereGeometry(0.0072, 8, 6));
+  nostrilGeo.scale(1.1, 0.72, 0.95);
+  const lipGeo = regG(new THREE.CapsuleGeometry(0.0055, 0.026, 6, 10));
+  lipGeo.rotateZ(Math.PI / 2);
+  const earGeo = regG(new THREE.SphereGeometry(0.018, 10, 8));
+  earGeo.scale(0.45, 1.15, 0.78);
+
+  const eyeballGeo = regG(new THREE.SphereGeometry(0.013, 14, 12));
+  const irisGeo = regG(new THREE.CircleGeometry(0.007, 14));
+  const pupilGeo = regG(new THREE.CircleGeometry(0.0036, 12));
+  const catchlightGeo = regG(new THREE.CircleGeometry(0.0015, 8));
+  const upperLidGeo = regG(
+    new THREE.SphereGeometry(0.014, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.44),
+  );
+  const lowerLidGeo = regG(
+    new THREE.SphereGeometry(0.0136, 12, 6, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.34),
+  );
+  const browGeo = regG(new THREE.CapsuleGeometry(0.004, 0.024, 5, 10));
+  browGeo.rotateZ(Math.PI / 2);
+  const beardGeo = regG(
+    new THREE.SphereGeometry(0.082, 16, 10, Math.PI * 0.58, Math.PI * 0.84, Math.PI * 0.45, Math.PI * 0.5),
+  );
+  beardGeo.scale(0.92, 0.95, 1.06);
+  const mustacheGeo = regG(new THREE.CapsuleGeometry(0.0058, 0.036, 4, 8));
+  mustacheGeo.rotateZ(Math.PI / 2);
+
+  const upperArmGeo = regG(
+    buildHumanLathe(
+      [
+        [0.045, -0.23],
+        [0.049, -0.12],
+        [0.053, -0.01],
+      ],
+      16,
+    ),
+  );
+  const forearmGeo = regG(
+    buildHumanLathe(
+      [
+        [0.033, -0.44],
+        [0.039, -0.35],
+        [0.045, -0.24],
+      ],
+      16,
+    ),
+  );
+  const wristGeo = regG(new THREE.CylinderGeometry(0.029, 0.026, 0.028, 12));
+  const handPalmGeo = regG(new THREE.CapsuleGeometry(0.022, 0.032, 6, 10));
+  handPalmGeo.scale(0.65, 1.0, 1.15);
+  const handFingersGeo = regG(new THREE.CapsuleGeometry(0.015, 0.024, 6, 10));
+  handFingersGeo.scale(0.56, 1.0, 1.15);
+
+  const thighGeo = regG(
+    buildHumanLathe(
+      [
+        [0.062, -0.39],
+        [0.072, -0.22],
+        [0.078, -0.02],
+      ],
+      18,
+    ),
+  );
+  const calfGeo = regG(
+    buildHumanLathe(
+      [
+        [0.044, -0.74],
+        [0.056, -0.58],
+        [0.062, -0.4],
+      ],
+      18,
+    ),
+  );
+  const shoeUpperGeo = regG(new THREE.CapsuleGeometry(0.044, 0.115, 8, 14));
+  shoeUpperGeo.rotateX(Math.PI / 2);
+  shoeUpperGeo.scale(1.02, 0.62, 1.0);
+  const shoeSoleGeo = regG(new THREE.CapsuleGeometry(0.047, 0.12, 8, 14));
+  shoeSoleGeo.rotateX(Math.PI / 2);
+  shoeSoleGeo.scale(1.04, 0.22, 1.0);
+
+  const pauldronGeo = regG(new THREE.SphereGeometry(0.088, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.65));
+  pauldronGeo.scale(1.1, 0.9, 1.15);
+  const chestPlateGeo = regG(
+    buildHumanLathe(
+      [
+        [0.145, 0.04],
+        [0.162, 0.2],
+        [0.178, 0.38],
+        [0.155, 0.49],
+      ],
+      20,
+      1.18,
+      0.84,
+    ),
+  );
+  const helmGeo = regG(new THREE.SphereGeometry(0.118, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56));
+  helmGeo.scale(0.89, 1.04, 1.0);
+  const nasalBarGeo = regG(new THREE.BoxGeometry(0.015, 0.068, 0.018));
+  const cheekGuardGeo = regG(new THREE.BoxGeometry(0.018, 0.072, 0.056));
+  const crestGeo = regG(new THREE.CapsuleGeometry(0.016, 0.14, 6, 10));
+  crestGeo.rotateX(Math.PI / 2);
+  const bladeGeo = regG(new THREE.BoxGeometry(0.028, 0.72, 0.058));
+  const hiltGeo = regG(new THREE.BoxGeometry(0.16, 0.028, 0.036));
+  const shieldGeo = regG(new THREE.CylinderGeometry(0.24, 0.24, 0.036, 20));
+  shieldGeo.rotateX(Math.PI / 2);
+
+  // Materials matching enemy warrior presets
+  const scleraMat = regM(
+    new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.18, metalness: 0.02 }),
+  );
+  const irisMat = regM(
+    new THREE.MeshStandardMaterial({ color: appearance.irisHex, roughness: 0.22, metalness: 0.04 }),
+  );
+  const pupilMat = regM(new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.12 }));
+  const catchlightMat = regM(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const browHairMat = regM(new THREE.MeshStandardMaterial({ color: 0x1d1612, roughness: 0.74 }));
+  const lipMat = regM(new THREE.MeshStandardMaterial({ color: 0xa46d59, roughness: 0.56 }));
+  const beltMat = regM(
+    new THREE.MeshStandardMaterial({ color: 0x261d16, roughness: 0.55, metalness: 0.12 }),
+  );
+  const darkSoleMat = regM(new THREE.MeshStandardMaterial({ color: 0x181716, roughness: 0.88 }));
+  const ironMat = regM(
+    new THREE.MeshStandardMaterial({ color: 0x454b54, metalness: 0.78, roughness: 0.32 }),
+  );
+  const bladeMat = regM(
+    new THREE.MeshStandardMaterial({ color: 0xd5dbe3, metalness: 0.9, roughness: 0.18 }),
+  );
+  const crimsonAccentMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: appearance.crestHex,
+      bumpMap: tex.fabricWeaveBump,
+      bumpScale: 0.007,
+      roughness: 0.58,
+    }),
+  );
+  const skinMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: appearance.skinHex,
+      map: tex.npcFaceOverlay,
+      roughness: 0.53,
+      metalness: 0.02,
+    }),
+  );
+  const armorMat = regM(
+    new THREE.MeshStandardMaterial({ color: appearance.armorHex, roughness: 0.62, metalness: 0.24 }),
+  );
+  const pantsMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: appearance.pantsHex,
+      map: tex.denimTrouserColor,
+      bumpMap: tex.fabricWeaveBump,
+      bumpScale: 0.008,
+      roughness: 0.84,
+    }),
+  );
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const buildEnemyLeg = (xSign: -1 | 1): THREE.Group => {
+    const leg = new THREE.Group();
+    leg.position.set(xSign * 0.095, 0.78, 0);
+    const thigh = new THREE.Mesh(thighGeo, pantsMat);
+    thigh.castShadow = true;
+    const calf = new THREE.Mesh(calfGeo, pantsMat);
+    const bootUpper = new THREE.Mesh(shoeUpperGeo, ironMat);
+    bootUpper.position.set(0, -0.742, 0.042);
+    const bootSole = new THREE.Mesh(shoeSoleGeo, darkSoleMat);
+    bootSole.position.set(0, -0.768, 0.044);
+    leg.add(thigh, calf, bootUpper, bootSole);
+    return leg;
+  };
+  const leftLeg = buildEnemyLeg(-1);
+  const rightLeg = buildEnemyLeg(1);
+
+  const torso = new THREE.Mesh(chestPlateGeo, armorMat);
+  torso.position.y = 0.78;
+  torso.castShadow = true;
+  torso.receiveShadow = true;
+
+  const belt = new THREE.Mesh(beltGeo, beltMat);
+  belt.position.set(0, 0.815, 0);
+
+  const buildEnemyArm = (xSign: -1 | 1): THREE.Group => {
+    const arm = new THREE.Group();
+    arm.position.set(xSign * 0.228, 1.24, 0);
+    const pauldron = new THREE.Mesh(pauldronGeo, ironMat);
+    pauldron.position.set(xSign * 0.015, 0.01, 0);
+    const uArm = new THREE.Mesh(upperArmGeo, armorMat);
+    uArm.castShadow = true;
+    const fArm = new THREE.Mesh(forearmGeo, ironMat);
+    const wrist = new THREE.Mesh(wristGeo, skinMat);
+    wrist.position.set(0, -0.455, 0);
+    const palm = new THREE.Mesh(handPalmGeo, skinMat);
+    palm.position.set(0, -0.482, 0.004);
+    const fingers = new THREE.Mesh(handFingersGeo, skinMat);
+    fingers.position.set(-xSign * 0.004, -0.512, 0.004);
+    fingers.rotation.z = xSign * 0.14;
+    arm.add(pauldron, uArm, fArm, wrist, palm, fingers);
+    return arm;
+  };
+
+  const leftArm = buildEnemyArm(-1);
+  const shieldMesh = new THREE.Mesh(shieldGeo, crimsonAccentMat);
+  shieldMesh.position.set(-0.065, -0.33, 0.14);
+  shieldMesh.visible = false;
+  leftArm.add(shieldMesh);
+
+  const rightArm = buildEnemyArm(1);
+  const swordGroup = new THREE.Group();
+  swordGroup.position.set(0, -0.48, 0.04);
+  swordGroup.rotation.x = Math.PI * 0.45;
+  const hilt = new THREE.Mesh(hiltGeo, ironMat);
+  const blade = new THREE.Mesh(bladeGeo, bladeMat);
+  blade.position.y = 0.38;
+  swordGroup.add(hilt, blade);
+  rightArm.add(swordGroup);
+
+  const neck = new THREE.Mesh(neckGeo, skinMat);
+  neck.position.set(0, 1.31, 0.002);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.385, 0.005);
+
+  const cranium = new THREE.Mesh(craniumGeo, skinMat);
+  cranium.position.set(0, 0.115, 0);
+  head.add(cranium);
+
+  const jaw = new THREE.Mesh(jawGeo, skinMat);
+  jaw.position.set(0, 0.068, 0.022);
+  jaw.rotation.x = 0.2;
+  head.add(jaw);
+
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeo, skinMat);
+    ear.position.set(sx * 0.09, 0.106, -0.004);
+    ear.rotation.y = sx * 0.22;
+    head.add(ear);
+  }
+
+  const noseBridge = new THREE.Mesh(noseBridgeGeo, skinMat);
+  noseBridge.position.set(0, 0.108, 0.094);
+  noseBridge.rotation.x = -0.24;
+  const noseTip = new THREE.Mesh(noseTipGeo, skinMat);
+  noseTip.position.set(0, 0.092, 0.103);
+  const nostrilL = new THREE.Mesh(nostrilGeo, skinMat);
+  nostrilL.position.set(0.01, 0.089, 0.097);
+  const nostrilR = new THREE.Mesh(nostrilGeo, skinMat);
+  nostrilR.position.set(-0.01, 0.089, 0.097);
+  head.add(noseBridge, noseTip, nostrilL, nostrilR);
+
+  const mouthGroup = new THREE.Group();
+  mouthGroup.position.set(0, 0.063, 0.09);
+  const lipUpper = new THREE.Mesh(lipGeo, lipMat);
+  lipUpper.position.set(0, 0.004, 0.001);
+  const lipLower = new THREE.Mesh(lipGeo, lipMat);
+  lipLower.scale.set(0.92, 1.05, 0.92);
+  lipLower.position.set(0, -0.005, -0.001);
+  mouthGroup.add(lipUpper, lipLower);
+  head.add(mouthGroup);
+
+  for (const sx of [-1, 1]) {
+    const eyeGroup = new THREE.Group();
+    eyeGroup.position.set(sx * 0.032, 0.122, 0.085);
+    eyeGroup.rotation.y = sx * 0.17;
+    head.add(eyeGroup);
+
+    const sclera = new THREE.Mesh(eyeballGeo, scleraMat);
+    sclera.scale.set(1.08, 0.88, 0.84);
+    eyeGroup.add(sclera);
+
+    const iris = new THREE.Mesh(irisGeo, irisMat);
+    iris.position.set(0, 0, 0.0112);
+    eyeGroup.add(iris);
+
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.position.set(0, 0, 0.0116);
+    eyeGroup.add(pupil);
+
+    const catchlight = new THREE.Mesh(catchlightGeo, catchlightMat);
+    catchlight.position.set(0.0022, 0.0024, 0.0119);
+    eyeGroup.add(catchlight);
+
+    const upperLid = new THREE.Mesh(upperLidGeo, skinMat);
+    upperLid.rotation.x = -0.22;
+    eyeGroup.add(upperLid);
+
+    const lowerLid = new THREE.Mesh(lowerLidGeo, skinMat);
+    eyeGroup.add(lowerLid);
+  }
+
+  const leftBrow = new THREE.Mesh(browGeo, browHairMat);
+  leftBrow.position.set(0.033, 0.141, 0.094);
+  leftBrow.rotation.set(0.06, 0.16, -0.18);
+
+  const rightBrow = new THREE.Mesh(browGeo, browHairMat);
+  rightBrow.position.set(-0.033, 0.141, 0.094);
+  rightBrow.rotation.set(0.06, -0.16, 0.18);
+  head.add(leftBrow, rightBrow);
+
+  const beard = new THREE.Mesh(beardGeo, browHairMat);
+  beard.position.set(0, 0.072, 0.025);
+  beard.rotation.y = Math.PI;
+  const mustache = new THREE.Mesh(mustacheGeo, browHairMat);
+  mustache.position.set(0, 0.076, 0.092);
+  head.add(beard, mustache);
+
+  const helm = new THREE.Mesh(helmGeo, ironMat);
+  helm.position.set(0, 0.128, -0.004);
+  helm.rotation.x = -0.12;
+  const nasal = new THREE.Mesh(nasalBarGeo, ironMat);
+  nasal.position.set(0, 0.132, 0.106);
+  const cheekL = new THREE.Mesh(cheekGuardGeo, ironMat);
+  cheekL.position.set(0.088, 0.09, 0.025);
+  const cheekR = new THREE.Mesh(cheekGuardGeo, ironMat);
+  cheekR.position.set(-0.088, 0.09, 0.025);
+  const crest = new THREE.Mesh(crestGeo, crimsonAccentMat);
+  crest.position.set(0, 0.248, -0.018);
+  head.add(helm, nasal, cheekL, cheekR, crest);
+
+  bodyPivot.add(leftLeg, rightLeg, torso, belt, leftArm, rightArm, neck, head);
+
+  const setFade = (alpha: number): void => {
+    const clamped = THREE.MathUtils.clamp(alpha, 0, 1);
+    const fading = clamped < 0.99;
+    for (let i = 0; i < mats.length; i++) {
+      const entry = mats[i];
+      entry.mat.transparent = entry.baseTransparent || fading;
+      entry.mat.opacity = clamped * entry.baseOpacity;
+    }
+  };
+
+  return {
+    root,
+    bodyPivot,
+    head,
+    leftBrow,
+    rightBrow,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    shieldMesh,
+    swordGroup,
+    setFade,
+    dispose: () => {
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.mat.dispose());
+    },
+  };
 }
 
 export class NpcManager {

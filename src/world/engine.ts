@@ -1183,7 +1183,7 @@ export class RawCityEngine {
     this.giantInvasion = new GiantInvasionManager();
     this.scene.add(this.giantInvasion.root);
 
-    this.shadows = new ShadowSystem();
+    this.shadows = new ShadowSystem(this.textures);
     this.shadows.setOnShadowStateMutated(() => this.callbacks.onProgressChanged(false));
     this.scene.add(this.shadows.root);
 

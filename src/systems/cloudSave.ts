@@ -1193,6 +1193,7 @@ export interface LoadedCloudSlot {
   save: SaveData | null;
   revision: number;
   lastWriteKind?: CloudWriteKind;
+  rawVersion?: number;
 }
 
 export async function loadCloudSaveSlot(
@@ -1210,10 +1211,14 @@ export async function loadCloudSaveSlot(
       return { exists: false, save: null, revision: 0 };
     }
     const raw = snap.data() as Record<string, unknown>;
+    const rawVersion =
+      typeof raw.version === 'number' && Number.isFinite(raw.version)
+        ? Math.floor(raw.version)
+        : 1;
     const save = cloudDocToSaveData(raw);
     const revision = toSafeInt(raw.saveRevision, 1, 1);
     const rawKind = typeof raw.lastWriteKind === 'string' ? (raw.lastWriteKind as CloudWriteKind) : undefined;
-    return { exists: true, save, revision, lastWriteKind: rawKind };
+    return { exists: true, save, revision, lastWriteKind: rawKind, rawVersion };
   } catch (error) {
     if (isOfflineError(error) || isQuotaExceededError(error)) {
       throw error;
@@ -1311,12 +1316,10 @@ export async function writeCloudSaveSlot(
     baseRev = Math.max(baseRev, current.revision, safeSlot === 'main' ? ensuredProfile.activeSaveRevision : 0);
     if (
       current.exists &&
-      current.save &&
-      hasRealProgress(current.save) &&
       isUntouchedDefaultSave(normalized) &&
       options.writeKind !== 'explicit_reset'
     ) {
-      return { saved: false, revision: current.revision, save: current.save };
+      return { saved: false, revision: current.revision, save: current.save ?? normalized };
     }
   } else if (!exists) {
     ensuredProfile = await ensurePlayerProfile(
@@ -1386,12 +1389,10 @@ export async function writeCloudSaveSlot(
         lastSavedAt: Date.now(),
       };
       if (
-        recoveredRemote.save &&
-        hasRealProgress(recoveredRemote.save) &&
         isUntouchedDefaultSave(docToUpdate) &&
         options.writeKind !== 'explicit_reset'
       ) {
-        return { saved: false, revision: recoveredRemote.revision, save: recoveredRemote.save };
+        return { saved: false, revision: recoveredRemote.revision, save: recoveredRemote.save ?? docToUpdate };
       }
       try {
         const mutable = buildMutableCloudSavePayload(docToUpdate, mergedRev, options.writeKind);
@@ -1805,7 +1806,14 @@ export async function reconcileMainSaveOnSignIn(
       ownerLevelChanged = true;
     }
 
-    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged || ownerLevelChanged || (decision.source === 'remote' && recoveredFromCloudBackup)) {
+    const remoteNeedsSchemaMigration = Boolean(
+      decision.source === 'remote' &&
+        mainSlot.exists &&
+        (mainSlot.rawVersion ?? CURRENT_SAVE_SCHEMA_VERSION) < CURRENT_SAVE_SCHEMA_VERSION &&
+        hasRealProgress(resolvedChosen),
+    );
+
+    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged || ownerLevelChanged || remoteNeedsSchemaMigration || (decision.source === 'remote' && recoveredFromCloudBackup)) {
       const mergedSettings = normalizeSettings(
         decision.source === 'local'
           ? (resolvedChosen.settings ?? fallbackSettings)
@@ -1819,9 +1827,11 @@ export async function reconcileMainSaveOnSignIn(
       const writeKind: CloudWriteKind =
         decision.source === 'remote' && recoveredFromCloudBackup
           ? 'restore'
-          : mainSlot.exists
-            ? 'autosave'
-            : 'migration';
+          : remoteNeedsSchemaMigration
+            ? 'migration'
+            : mainSlot.exists
+              ? 'autosave'
+              : 'migration';
       const res = await writeCloudSaveSlot(
         identity,
         { ...resolvedChosen, settings: mergedSettings },
@@ -1837,7 +1847,11 @@ export async function reconcileMainSaveOnSignIn(
         allowOverwriteWithDefault: Boolean(res.save.explicitResetAt),
       });
       let finalHasCloudBackup = hasCloudBackup;
-      if (!finalHasCloudBackup && hasRealProgress(res.save)) {
+      const backupNeedsSchemaMigration = Boolean(
+        backupSlot.exists &&
+          (backupSlot.rawVersion ?? CURRENT_SAVE_SCHEMA_VERSION) < CURRENT_SAVE_SCHEMA_VERSION,
+      );
+      if ((!finalHasCloudBackup || backupNeedsSchemaMigration) && hasRealProgress(res.save)) {
         try {
           const bkpRes = await syncCloudBackupSnapshot(identity, res.save, {
             knownExists: backupSlot.exists,

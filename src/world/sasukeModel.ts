@@ -158,17 +158,15 @@ export function createSasukeRig(options: {
   };
 
   // Faithful palette sampled directly from the Sasuke reference illustration
-  const flashEmissive = isShadow
-    ? new THREE.Color(0x0b1630)
-    : new THREE.Color(0x000000);
+  const flashEmissive = new THREE.Color(0x000000);
 
   const skinMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0xd9c2b2 : 0xf2d2ba,
+      color: 0xf2d2ba,
       roughness: 0.62,
       metalness: 0.04,
-      emissive: isShadow ? 0x0a1324 : 0x000000,
-      emissiveIntensity: isShadow ? 0.25 : 0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
     }),
   );
 
@@ -177,38 +175,38 @@ export function createSasukeRig(options: {
       color: 0x10141f,
       roughness: 0.56,
       metalness: 0.14,
-      emissive: isShadow ? 0x0b1838 : 0x04060c,
-      emissiveIntensity: isShadow ? 0.35 : 0.1,
+      emissive: 0x04060c,
+      emissiveIntensity: 0.1,
     }),
   );
 
   const tunicMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0xa3aab8 : 0xc6cbd2,
+      color: 0xc6cbd2,
       roughness: 0.72,
       metalness: 0.06,
-      emissive: isShadow ? 0x0d1b36 : 0x000000,
-      emissiveIntensity: isShadow ? 0.22 : 0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
     }),
   );
 
   const hakamaMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x2a3147 : 0x3b4254,
+      color: 0x3b4254,
       roughness: 0.76,
       metalness: 0.08,
-      emissive: isShadow ? 0x101c3a : 0x000000,
-      emissiveIntensity: isShadow ? 0.28 : 0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
     }),
   );
 
   const ropeMat = regMat(
     new THREE.MeshStandardMaterial({
-      color: isShadow ? 0x745896 : 0x6f577f,
+      color: 0x6f577f,
       roughness: 0.78,
       metalness: 0.06,
-      emissive: isShadow ? 0x1e0e3a : 0x000000,
-      emissiveIntensity: isShadow ? 0.35 : 0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
     }),
   );
 
@@ -301,29 +299,20 @@ export function createSasukeRig(options: {
   );
 
   let resolvedSharinganTex = sharinganTex;
-  if (!isShadow && !resolvedSharinganTex) {
+  if (!resolvedSharinganTex) {
     resolvedSharinganTex = createSharinganTexture(256);
     ownTextures.push(resolvedSharinganTex);
   }
 
   const eyeIrisMat = regMat(
-    isShadow
-      ? new THREE.MeshStandardMaterial({
-          // Shadow variant: fierce cyan-indigo K+ eyes (NO Sharingan!)
-          color: 0x38bdf8,
-          emissive: new THREE.Color(0x0284c7),
-          emissiveIntensity: 1.5,
-          roughness: 0.2,
-          toneMapped: false,
-        })
-      : new THREE.MeshStandardMaterial({
-          // Boss variant: faithful Sharingan texture
-          map: resolvedSharinganTex,
-          emissiveMap: resolvedSharinganTex,
-          emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.9,
-          roughness: 0.2,
-        }),
+    new THREE.MeshStandardMaterial({
+      // Faithful Sharingan texture matching original Sasuke boss eyes
+      map: resolvedSharinganTex,
+      emissiveMap: resolvedSharinganTex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    }),
   );
 
   const root = new THREE.Group();
@@ -805,7 +794,7 @@ export function createSasukeRig(options: {
     chidoriMat,
   );
   kEdgeGlow.position.set(0, 0.58, 0);
-  kEdgeGlow.visible = isShadow;
+  kEdgeGlow.visible = false;
   swordMesh.add(kGrip, kCollar, kBlade, kEdgeGlow);
   rightArm.elbow.add(swordMesh);
 
@@ -877,22 +866,21 @@ export function createSasukeRig(options: {
   const leftLeg = buildLeg(1);
   const rightLeg = buildLeg(-1);
 
-  // K+ Shadow Aura ring (only on Shadow companion; NO Sharingan seal)
+  // Subtle dark shadow aura ring on Shadow companion
   let auraRing: THREE.Mesh | null = null;
   if (isShadow) {
     const auraMat = regMat(
       new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+        color: 0x161224,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.35,
         side: THREE.DoubleSide,
         depthWrite: false,
-        toneMapped: false,
       }),
     );
-    auraRing = new THREE.Mesh(regGeo(new THREE.RingGeometry(0.56, 0.72, 32)), auraMat);
+    auraRing = new THREE.Mesh(regGeo(new THREE.RingGeometry(0.54, 0.7, 32)), auraMat);
     auraRing.rotation.x = -Math.PI / 2;
-    auraRing.position.y = 0.05;
+    auraRing.position.y = 0.03;
     root.add(auraRing);
   }
 
@@ -905,7 +893,7 @@ export function createSasukeRig(options: {
   const setChidoriIntensity = (intensity: number, timeSec = 0) => {
     const v = Math.max(0, intensity);
     chidoriGroup.visible = v > 0.02;
-    kEdgeGlow.visible = isShadow || v > 0.1;
+    kEdgeGlow.visible = v > 0.1;
     if (v > 0.02) {
       const pulse = 0.86 + Math.sin(timeSec * 38) * 0.24;
       chidoriGroup.scale.setScalar(Math.max(0.35, v * pulse));
@@ -927,11 +915,11 @@ export function createSasukeRig(options: {
       skinMat.emissiveIntensity = f * 0.5;
     } else {
       tunicMat.emissive.copy(flashEmissive);
-      tunicMat.emissiveIntensity = isShadow ? 0.22 : 0;
-      hakamaMat.emissive.setHex(isShadow ? 0x101c3a : 0x000000);
-      hakamaMat.emissiveIntensity = isShadow ? 0.28 : 0;
-      skinMat.emissive.setHex(isShadow ? 0x0a1324 : 0x000000);
-      skinMat.emissiveIntensity = isShadow ? 0.25 : 0;
+      tunicMat.emissiveIntensity = 0;
+      hakamaMat.emissive.setHex(0x000000);
+      hakamaMat.emissiveIntensity = 0;
+      skinMat.emissive.setHex(0x000000);
+      skinMat.emissiveIntensity = 0;
     }
   };
 

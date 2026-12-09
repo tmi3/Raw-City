@@ -19,7 +19,13 @@ import {
   GiantInvasionManager,
   GiantUnit,
 } from './giantInvasion';
-import { EnemyActor, NpcManager } from './npcs';
+import {
+  createEnemyVisualRig,
+  EnemyActor,
+  EnemyVisualRig,
+  NpcManager,
+} from './npcs';
+import { ProceduralTextureSet } from './textures';
 import { CollisionWorld } from './physics';
 import { ArmoredGiantRig, buildArmoredGiantRig } from './giantModels';
 import { SECOND_ARENA_CENTER } from './secondBossGate';
@@ -28,6 +34,7 @@ import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 import { createSasukeRig, SasukeRig } from './sasukeModel';
 import { SasukeBoss } from './sasukeBoss';
 import { ElementalMonsterBoss } from './elementalMonsterBoss';
+import { createElementalMonsterRig, ElementalMonsterRig } from './elementalMonsterModel';
 import { MuzanTunnelGuardBoss } from './muzanTunnelGuard';
 import { createMuzanGuardRig, MuzanGuardRig } from './muzanGuardModel';
 import { MUZAN_TUNNEL_FLOOR_Y, MuzanTunnelArena } from './muzanTunnelArena';
@@ -39,7 +46,7 @@ import { createRagnaRig, RagnaRig } from './ragnaModel';
 import { RagnaBoss } from './ragnaBoss';
 import { RagnaUndergroundArena } from './ragnaArena';
 import { createTojiRig, TojiRig } from './tojiModel';
-import { WarBossId } from '../types/game';
+import { WarBossId, WarMonsterType } from '../types/game';
 
 export const MAX_ACTIVE_SHADOWS = 16;
 export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 50;
@@ -1094,6 +1101,24 @@ interface RankKVisualExtra {
   dispose: () => void;
 }
 
+interface ShadowMaterialFadeEntry {
+  mat: THREE.Material & { opacity: number; transparent: boolean };
+  baseOpacity: number;
+  baseTransparent: boolean;
+}
+
+interface ShadowAuraHandle {
+  group: THREE.Group;
+  pool: THREE.Mesh;
+  wisps: THREE.Mesh[];
+  wispBaseY: number[];
+  wispRadius: number[];
+  wispAngles: number[];
+  maxHeight: number;
+  fadeMats: Array<{ mat: THREE.MeshBasicMaterial; baseOpacity: number }>;
+  dispose: () => void;
+}
+
 interface SummonedShadowRig {
   shadowId: string;
   data: ShadowCompanion;
@@ -1105,11 +1130,13 @@ interface SummonedShadowRig {
   rightLeg: THREE.Group;
   foundingRig?: FoundingTitanShadowRig;
   darknessRig?: DarknessKingRig;
-  darknessShadowMats?: THREE.MeshStandardMaterial[];
   rankKExtra?: RankKVisualExtra;
   giantRig?: ArmoredGiantRig;
-  giantShadowMats?: THREE.MeshStandardMaterial[];
+  enemyVisualRig?: EnemyVisualRig;
   warBossRig?: WarArticulatedRig;
+  elementalRig?: ElementalMonsterRig;
+  fadeEntries?: ShadowMaterialFadeEntry[];
+  shadowAura?: ShadowAuraHandle;
   sCombatExtra?: SCombatExtraRig;
   rescueRig?: RescueFlyingRig;
   sasukeRig?: SasukeRig;
@@ -1286,12 +1313,145 @@ export interface ShadowExtractOutcome {
   feedback: ShadowExtractionFeedback | null;
 }
 
-/** Target standing height for all player-owned shadows (matches PlayerCharacter ~2.15–2.21m height). */
-export const NORMALIZED_SHADOW_TARGET_HEIGHT = 2.15;
-// Raw Astral Titan rig height is 10.95m (y: -0.17 -> 10.78). Scale to ~2.36m (~10% taller than normal 2.15m shadows).
+/**
+ * Calibrated target heights:
+ * - Player character height in world space is ~2.10–2.22m.
+ * - Standard & humanoid shadows stand slightly taller (~2.36–2.42m).
+ * - Colossal bosses & wall giants are proportionally scaled down (~2.46–2.72m)
+ *   so they remain imposing without obstructing movement or camera visibility.
+ */
+export const NORMALIZED_SHADOW_TARGET_HEIGHT = 2.38;
 export const ASTRAL_SHADOW_RAW_HEIGHT = 10.95;
-export const ASTRAL_SHADOW_TARGET_HEIGHT = NORMALIZED_SHADOW_TARGET_HEIGHT * 1.1;
+export const ASTRAL_SHADOW_TARGET_HEIGHT = 2.72;
 export const ASTRAL_SHADOW_RIG_SCALE = ASTRAL_SHADOW_TARGET_HEIGHT / ASTRAL_SHADOW_RAW_HEIGHT;
+
+const _normBox = new THREE.Box3();
+const _normMeshBox = new THREE.Box3();
+const _normSize = new THREE.Vector3();
+
+function getTargetShadowHeight(shadow: ShadowCompanion): number {
+  const src = shadow.sourceEnemyId;
+  if (shadow.id === ASTRAL_TITAN_SHADOW_ID || src === ASTRAL_TITAN_SOURCE_ID) return 2.72;
+  if (shadow.id === DARKNESS_KING_SHADOW_ID || src === DARKNESS_KING_SOURCE_ID) return 2.7;
+  if (shadow.id === VARKON_SHADOW_ID || src === VARKON_BOSS_SOURCE_ID) return 2.68;
+  if (src === 'war-boss-destruction') return 2.64;
+  if (shadow.id === GIANT_MAIN_SHADOW_ID || src === GIANT_MAIN_SOURCE_ID) return 2.62;
+  if (src === 'war-boss-darkness') return 2.6;
+  if (src === 'elemental-monster' || src.includes('elemental')) return 2.58;
+  if (src === 'war-monster-massive') return 2.56;
+  if (shadow.id === RAGNA_SHADOW_ID || src === RAGNA_BOSS_SOURCE_ID) return 2.54;
+  if (src === 'war-boss-hunter') return 2.48;
+  if (shadow.id === GIANT_SMALL_SHADOW_ID || src === GIANT_SMALL_SOURCE_ID) return 2.46;
+  if (
+    shadow.id === MUZAN_SHADOW_ID ||
+    src === MUZAN_BOSS_SOURCE_ID ||
+    shadow.id === TOJI_SHADOW_ID ||
+    src === TOJI_BOSS_SOURCE_ID ||
+    shadow.id === SASUKE_SHADOW_ID ||
+    src === SASUKE_BOSS_SOURCE_ID ||
+    shadow.id === STARTER_S_SHADOW_ID
+  ) {
+    return 2.4;
+  }
+  if (shadow.id === STARTER_SUPPORT_SHADOW_ID) return 2.36;
+  if (shadow.isBossShadow) return 2.58;
+  return NORMALIZED_SHADOW_TARGET_HEIGHT;
+}
+
+function measureObjectStandingBounds(obj: THREE.Object3D): {
+  minY: number;
+  maxY: number;
+  height: number;
+  spanXZ: number;
+} {
+  obj.updateMatrixWorld(true);
+  _normBox.makeEmpty();
+  obj.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.visible) return;
+    if (!mesh.geometry.boundingBox) {
+      mesh.geometry.computeBoundingBox();
+    }
+    const localBox = mesh.geometry.boundingBox;
+    if (!localBox) return;
+    _normMeshBox.copy(localBox).applyMatrix4(mesh.matrixWorld);
+    // Ignore thin horizontal ground pools/aura discs when computing standing silhouette height
+    const mHeight = _normMeshBox.max.y - _normMeshBox.min.y;
+    const mSpanXZ = Math.max(
+      _normMeshBox.max.x - _normMeshBox.min.x,
+      _normMeshBox.max.z - _normMeshBox.min.z,
+    );
+    if (mHeight < 0.035 && mSpanXZ > 0.35) return;
+    _normBox.union(_normMeshBox);
+  });
+  if (_normBox.isEmpty()) {
+    return { minY: 0, maxY: 2.0, height: 2.0, spanXZ: 0.9 };
+  }
+  _normBox.getSize(_normSize);
+  return {
+    minY: _normBox.min.y,
+    maxY: _normBox.max.y,
+    height: Math.max(0.25, _normSize.y),
+    spanXZ: Math.max(0.45, Math.max(_normSize.x, _normSize.z)),
+  };
+}
+
+function normalizeShadowModelScale(
+  modelRoot: THREE.Object3D,
+  targetHeight: number,
+  groundBiasY = 0.015,
+): { height: number; radius: number } {
+  const bounds = measureObjectStandingBounds(modelRoot);
+  const ratio = targetHeight / bounds.height;
+  modelRoot.scale.multiplyScalar(ratio);
+  const baseOffset = THREE.MathUtils.clamp(-bounds.minY * ratio + groundBiasY, 0.005, 0.24);
+  modelRoot.position.y += baseOffset;
+  return {
+    height: targetHeight,
+    radius: THREE.MathUtils.clamp(bounds.spanXZ * ratio * 0.5, 0.56, 1.32),
+  };
+}
+
+function createShadowPoolCanvasTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    g.addColorStop(0, 'rgba(6, 5, 12, 0.78)');
+    g.addColorStop(0.46, 'rgba(12, 9, 22, 0.52)');
+    g.addColorStop(0.76, 'rgba(20, 14, 38, 0.22)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createShadowWispCanvasTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 54, 4, 32, 48, 34);
+    g.addColorStop(0, 'rgba(10, 8, 18, 0.75)');
+    g.addColorStop(0.55, 'rgba(16, 12, 30, 0.34)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 96);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 /**
  * Computes a clean non-overlapping rear/side formation offset behind the player
@@ -1375,6 +1535,11 @@ export class ShadowSystem {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly warRigPool = new WarArmyModelPool();
+  private readonly textures?: ProceduralTextureSet;
+  private readonly shadowPoolTex: THREE.CanvasTexture | null;
+  private readonly shadowWispTex: THREE.CanvasTexture | null;
+  private readonly shadowPoolGeo: THREE.CircleGeometry;
+  private readonly shadowWispGeo: THREE.PlaneGeometry;
 
   private ownedShadows: ShadowCompanion[] = [];
   private summonedIds: string[] = [];
@@ -1463,7 +1628,13 @@ export class ShadowSystem {
   private readonly moteGeo: THREE.OctahedronGeometry;
   private readonly auraDiscGeo: THREE.RingGeometry;
 
-  constructor() {
+  constructor(textures?: ProceduralTextureSet) {
+    this.textures = textures;
+    this.shadowPoolTex = createShadowPoolCanvasTexture();
+    this.shadowWispTex = createShadowWispCanvasTexture();
+    this.shadowPoolGeo = this.regGeo(new THREE.CircleGeometry(1, 28));
+    this.shadowPoolGeo.rotateX(-Math.PI / 2);
+    this.shadowWispGeo = this.regGeo(new THREE.PlaneGeometry(0.38, 0.62));
     this.obsidianMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x090b12,
@@ -2879,18 +3050,20 @@ export class ShadowSystem {
     if (rig.astralRig) {
       rig.astralRig.setFade(clamped);
     }
-    if (rig.darknessShadowMats) {
-      for (const m of rig.darknessShadowMats) {
-        m.opacity = clamped * 0.95;
-      }
+    if (rig.enemyVisualRig) {
+      rig.enemyVisualRig.setFade(clamped);
     }
-    if (rig.darknessRig) {
-      const smokeTarget = rig.data.rank === 'K' ? 0.56 : 0.44;
-      rig.darknessRig.darkSmokeMat.opacity = clamped * smokeTarget;
+    if (rig.fadeEntries) {
+      this.applyFadeEntries(rig.fadeEntries, clamped);
     }
     if (rig.rankKExtra) {
       for (const m of rig.rankKExtra.fadeMats) {
         (m as THREE.MeshBasicMaterial).opacity = clamped * 0.85;
+      }
+    }
+    if (rig.shadowAura) {
+      for (const fm of rig.shadowAura.fadeMats) {
+        fm.mat.opacity = clamped * fm.baseOpacity;
       }
     }
   }
@@ -4257,10 +4430,13 @@ export class ShadowSystem {
 
   private disposeRigResources(rig: SummonedShadowRig): void {
     this.root.remove(rig.root);
+    rig.shadowAura?.dispose();
     rig.rankKExtra?.dispose();
     rig.foundingRig?.dispose();
     rig.darknessRig?.dispose();
     rig.giantRig?.dispose();
+    rig.enemyVisualRig?.dispose();
+    rig.elementalRig?.dispose();
     rig.sasukeRig?.dispose();
     rig.astralRig?.dispose();
     rig.ragnaRig?.dispose();
@@ -4297,21 +4473,175 @@ export class ShadowSystem {
     }
   }
 
+  private captureFadeEntries(
+    target: THREE.Object3D,
+    skipMats?: Set<THREE.Material>,
+  ): ShadowMaterialFadeEntry[] {
+    const entries: ShadowMaterialFadeEntry[] = [];
+    const seen = new Set<THREE.Material>();
+    target.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const matList = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const rawMat of matList) {
+        if (!rawMat || seen.has(rawMat) || skipMats?.has(rawMat)) continue;
+        seen.add(rawMat);
+        const m = rawMat as THREE.Material & { opacity?: number; transparent?: boolean };
+        if (typeof m.opacity === 'number') {
+          entries.push({
+            mat: m as THREE.Material & { opacity: number; transparent: boolean },
+            baseOpacity: m.opacity,
+            baseTransparent: Boolean(m.transparent),
+          });
+        }
+      }
+    });
+    return entries;
+  }
+
+  private applyFadeEntries(entries: ShadowMaterialFadeEntry[], alpha: number): void {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      e.mat.transparent = alpha < 0.999 ? true : e.baseTransparent;
+      e.mat.opacity = e.baseOpacity * alpha;
+    }
+  }
+
+  private createSubtleShadowAura(
+    root: THREE.Group,
+    radius: number,
+    maxHeight: number,
+    rank: ShadowRank,
+  ): { auraRing: THREE.Mesh; shadowAura: ShadowAuraHandle } {
+    const group = new THREE.Group();
+    const rankScale =
+      rank === 'M+' || rank === 'K+' || rank === 'K'
+        ? 1.12
+        : rank === 'SSS' || rank === 'SS'
+          ? 1.07
+          : 1.0;
+
+    const ringOpacity = 0.42;
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x161124,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: ringOpacity,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+    const auraRing = new THREE.Mesh(this.auraDiscGeo, ringMat);
+    auraRing.scale.setScalar(radius * 1.12 * rankScale);
+    auraRing.position.y = 0.026;
+    group.add(auraRing);
+
+    const poolOpacity = 0.62;
+    const poolMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: this.shadowPoolTex ?? undefined,
+      transparent: true,
+      opacity: poolOpacity,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+    if (!this.shadowPoolTex) {
+      poolMat.color.setHex(0x090710);
+    }
+    const pool = new THREE.Mesh(this.shadowPoolGeo, poolMat);
+    pool.scale.setScalar(radius * 1.28 * rankScale);
+    pool.position.y = 0.018;
+    group.add(pool);
+
+    const wispOpacity = 0.24;
+    const wispMat = new THREE.MeshBasicMaterial({
+      color: 0x0d0a18,
+      map: this.shadowWispTex ?? undefined,
+      transparent: true,
+      opacity: wispOpacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    const wisps: THREE.Mesh[] = [];
+    const wispBaseY: number[] = [];
+    const wispRadius: number[] = [];
+    const wispAngles: number[] = [];
+    const wispCount = 5;
+    for (let wi = 0; wi < wispCount; wi++) {
+      const ang = (wi / wispCount) * Math.PI * 2 + 0.35;
+      const rad = radius * (1.02 + (wi % 2) * 0.14) * rankScale;
+      const baseY = 0.14 + (wi % 3) * 0.12;
+      const wisp = new THREE.Mesh(this.shadowWispGeo, wispMat);
+      wisp.position.set(Math.cos(ang) * rad, baseY, Math.sin(ang) * rad);
+      wisp.rotation.y = -ang + Math.PI * 0.5;
+      group.add(wisp);
+      wisps.push(wisp);
+      wispBaseY.push(baseY);
+      wispRadius.push(rad);
+      wispAngles.push(ang);
+    }
+
+    root.add(group);
+    const fadeMats: Array<{ mat: THREE.MeshBasicMaterial; baseOpacity: number }> = [
+      { mat: ringMat, baseOpacity: ringOpacity },
+      { mat: poolMat, baseOpacity: poolOpacity },
+      { mat: wispMat, baseOpacity: wispOpacity },
+    ];
+    return {
+      auraRing,
+      shadowAura: {
+        group,
+        pool,
+        wisps,
+        wispBaseY,
+        wispRadius,
+        wispAngles,
+        maxHeight,
+        fadeMats,
+        dispose: () => {
+          ringMat.dispose();
+          poolMat.dispose();
+          wispMat.dispose();
+        },
+      },
+    };
+  }
+
+  private animateShadowAura(rig: SummonedShadowRig, elapsed: number, seed: number): void {
+    const aura = rig.shadowAura;
+    if (!aura) return;
+    aura.pool.rotation.z = elapsed * 0.45 + seed;
+    const wisps = aura.wisps;
+    for (let w = 0; w < wisps.length; w++) {
+      const wisp = wisps[w];
+      const ang = aura.wispAngles[w] + elapsed * 0.82;
+      const cycle = (elapsed * 0.62 + w * 0.21 + seed) % 1;
+      const rad = aura.wispRadius[w] * (0.95 + Math.sin(elapsed * 2.0 + w) * 0.06);
+      wisp.position.set(
+        Math.cos(ang) * rad,
+        aura.wispBaseY[w] + cycle * Math.min(0.68, aura.maxHeight * 0.3),
+        Math.sin(ang) * rad,
+      );
+      wisp.rotation.y = -ang + Math.PI * 0.5;
+      const s = 0.72 + Math.sin(cycle * Math.PI) * 0.36;
+      wisp.scale.set(s, s * 1.12, 1);
+    }
+  }
+
   private buildShadowRig(shadow: ShadowCompanion, spawnPos: THREE.Vector3, inArena: boolean): SummonedShadowRig {
-    // Dedicated MUZAN SHADOW K+ rig preserving Muzan's human form + dorsal/arm/body whips
+    const targetHeight = getTargetShadowHeight(shadow);
+
+    // Dedicated MUZAN SHADOW K+ rig preserving Muzan's authentic human silhouette + whips
     if (shadow.id === MUZAN_SHADOW_ID || shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
-      auraRing.scale.setScalar(1.18);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
       const muzanRig = createMuzanGuardRig({ isShadow: true });
-      muzanRig.root.scale.setScalar(1.06);
-      muzanRig.root.position.y = 0.02;
+      const norm = normalizeShadowModelScale(muzanRig.root, targetHeight, 0.015);
+      const fadeEntries = this.captureFadeEntries(muzanRig.root);
       root.add(muzanRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4324,6 +4654,8 @@ export class ShadowSystem {
         leftLeg: muzanRig.leftHip,
         rightLeg: muzanRig.rightHip,
         muzanRig,
+        fadeEntries,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4338,20 +4670,16 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated TOJI SHADOW rig with Inventory Curse worm, white hakama & Inverted Spear of Heaven
+    // Dedicated TOJI SHADOW rig preserving authentic outfit, skin tone, Inventory Curse worm & Inverted Spear
     if (shadow.id === TOJI_SHADOW_ID || shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
-      auraRing.scale.setScalar(1.16);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
       const tojiRig = createTojiRig({ variant: 'shadow' });
-      tojiRig.root.scale.setScalar(1.06);
-      tojiRig.root.position.y = 0.02;
+      const norm = normalizeShadowModelScale(tojiRig.root, targetHeight, 0.015);
+      const fadeEntries = this.captureFadeEntries(tojiRig.root);
       root.add(tojiRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4364,6 +4692,8 @@ export class ShadowSystem {
         leftLeg: tojiRig.leftHip,
         rightLeg: tojiRig.rightHip,
         tojiRig,
+        fadeEntries,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4377,21 +4707,17 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated RAGNA SHADOW M+ rig with silver hair, glowing red eyes, cracked black armor, chains & colossal sword
+    // Dedicated RAGNA SHADOW M+ rig preserving silver hair, glowing red eyes, cracked black armor, chains & greatsword
     if (shadow.id === RAGNA_SHADOW_ID || shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
-      auraRing.scale.setScalar(1.22);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
       const ragnaRig = createRagnaRig({ variant: 'shadow' });
-      ragnaRig.root.scale.setScalar(1.12);
-      ragnaRig.root.position.y = 0.04;
       ragnaRig.setWeaponDrawn(true);
+      const norm = normalizeShadowModelScale(ragnaRig.root, targetHeight, 0.018);
+      const fadeEntries = this.captureFadeEntries(ragnaRig.root);
       root.add(ragnaRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4404,6 +4730,8 @@ export class ShadowSystem {
         leftLeg: ragnaRig.leftHip,
         rightLeg: ragnaRig.rightHip,
         ragnaRig,
+        fadeEntries,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4417,24 +4745,35 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated Sasuke Shadow K+ rig matching reference Sasuke outfit/hair/sword (WITHOUT Sharingan eyes)
+    // Dedicated Sasuke Shadow K+ rig preserving authentic Uchiha outfit, Sharingan eyes, hair & Kusanagi
+    // Wrapped in an outer Group so emerge/summon root.scale resets never overwrite calibrated height
     if (shadow.id === SASUKE_SHADOW_ID || shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
       const sasukeRig = createSasukeRig({ variant: 'shadow' });
-      sasukeRig.root.scale.setScalar(1.08);
-      sasukeRig.root.position.copy(spawnPos);
       sasukeRig.setWeaponDrawn(true);
-      this.root.add(sasukeRig.root);
-      const auraRing = sasukeRig.auraRing ?? new THREE.Mesh(this.auraDiscGeo, this.ringBlueMat);
+      if (sasukeRig.auraRing) {
+        sasukeRig.auraRing.visible = false;
+      }
+      const norm = normalizeShadowModelScale(sasukeRig.root, targetHeight, 0.015);
+      const fadeEntries = this.captureFadeEntries(sasukeRig.root);
+      root.add(sasukeRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
       return {
         shadowId: shadow.id,
         data: { ...shadow },
-        root: sasukeRig.root,
+        root,
         bodyPivot: sasukeRig.root,
         leftArm: sasukeRig.leftShoulder,
         rightArm: sasukeRig.rightShoulder,
         leftLeg: sasukeRig.leftHip,
         rightLeg: sasukeRig.rightHip,
         sasukeRig,
+        fadeEntries,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4448,21 +4787,15 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated ASTRAL TITAN Shadow Companion Rig wrapped in an outer Group so emerge/summon
-    // root.scale resets NEVER enlarge it past normalized companion height (~2.36m).
+    // Dedicated ASTRAL TITAN Shadow Companion Rig preserving 100% original celestial design & proportionally scaled
     if (shadow.id === ASTRAL_TITAN_SHADOW_ID || shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
-      auraRing.scale.setScalar(1.16);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
       const astralRig = buildAstralTitanRig({ variant: 'shadow', withLight: false });
-      astralRig.root.scale.setScalar(ASTRAL_SHADOW_RIG_SCALE);
-      astralRig.root.position.y = 0.04;
+      const norm = normalizeShadowModelScale(astralRig.root, targetHeight, 0.02);
       root.add(astralRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4475,6 +4808,7 @@ export class ShadowSystem {
         leftLeg: astralRig.leftHip,
         rightLeg: astralRig.rightHip,
         astralRig,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4488,37 +4822,35 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated War Boss 3D Shadow Rig preserving boss identity & silhouette
+    // Dedicated War Boss 3D Shadow Rig preserving 100% original Destruction / Hunter / Darkness boss visuals
     if (
       shadow.sourceEnemyId === 'war-boss-destruction' ||
       shadow.sourceEnemyId === 'war-boss-hunter' ||
       shadow.sourceEnemyId === 'war-boss-darkness'
     ) {
-      const warBossRig = this.warRigPool.createWarBossRig(shadow.sourceEnemyId, true);
-      // Normalize War Boss shadow height to match player character (~2.15m) without touching world enemies
-      const wbRawTop =
-        shadow.sourceEnemyId === 'war-boss-destruction'
-          ? 4.618
-          : shadow.sourceEnemyId === 'war-boss-darkness'
-            ? 4.069
-            : 2.897;
-      warBossRig.bodyPivot.scale.multiplyScalar(NORMALIZED_SHADOW_TARGET_HEIGHT / wbRawTop);
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const warBossRig = this.warRigPool.createWarBossRig(shadow.sourceEnemyId, false);
       if (warBossRig.auraRing) {
-        warBossRig.auraRing.scale.setScalar(1.06);
+        warBossRig.auraRing.visible = false;
       }
-      warBossRig.root.position.copy(spawnPos);
-      this.root.add(warBossRig.root);
-      const auraRing = warBossRig.auraRing ?? new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
+      const norm = normalizeShadowModelScale(warBossRig.root, targetHeight, 0.018);
+      root.add(warBossRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
       return {
         shadowId: shadow.id,
         data: { ...shadow },
-        root: warBossRig.root,
+        root,
         bodyPivot: warBossRig.bodyPivot,
         leftArm: warBossRig.leftArm,
         rightArm: warBossRig.rightArm,
         leftLeg: warBossRig.leftLeg,
         rightLeg: warBossRig.rightLeg,
         warBossRig,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4531,84 +4863,105 @@ export class ShadowSystem {
       };
     }
 
-    if (shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID) {
+    // Future War Monster classes (war-monster-fast, war-monster-massive, war-monster-ranged, war-monster-armored)
+    if (shadow.sourceEnemyId.startsWith('war-monster-')) {
+      const rawType = shadow.sourceEnemyId.slice('war-monster-'.length);
+      const monsterType: WarMonsterType =
+        rawType === 'fast' || rawType === 'massive' || rawType === 'ranged' || rawType === 'armored'
+          ? rawType
+          : 'armored';
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const warMonsterRig = this.warRigPool.createWarMonsterRig(monsterType);
+      if (warMonsterRig.auraRing) {
+        warMonsterRig.auraRing.visible = false;
+      }
+      const norm = normalizeShadowModelScale(warMonsterRig.root, targetHeight, 0.015);
+      root.add(warMonsterRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: warMonsterRig.bodyPivot,
+        leftArm: warMonsterRig.leftArm,
+        rightArm: warMonsterRig.rightArm,
+        leftLeg: warMonsterRig.leftLeg,
+        rightLeg: warMonsterRig.rightLeg,
+        warBossRig: warMonsterRig,
+        shadowAura,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.35,
+        swingTimer: 0,
+        emergeTimer: 0.44,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
+
+    // Future Elemental Monster shadow preserving original basalt, water, cyclone & lightning visuals
+    if (shadow.sourceEnemyId === 'elemental-monster' || shadow.sourceEnemyId.includes('elemental')) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const elementalRig = createElementalMonsterRig();
+      const norm = normalizeShadowModelScale(elementalRig.root, targetHeight, 0.018);
+      const fadeEntries = this.captureFadeEntries(elementalRig.root);
+      root.add(elementalRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: elementalRig.root,
+        leftArm: elementalRig.leftShoulder,
+        rightArm: elementalRig.rightShoulder,
+        leftLeg: elementalRig.leftHip,
+        rightLeg: elementalRig.rightHip,
+        elementalRig,
+        fadeEntries,
+        shadowAura,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.32,
+        swingTimer: 0,
+        emergeTimer: 0.46,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
+
+    // THE DARKNESS KING — preserve 100% original obsidian armor, crimson magma fissures, red eyes, chains & spire crown
+    if (
+      shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
+      shadow.id === DARKNESS_KING_SHADOW_ID ||
+      shadow.id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`)
+    ) {
       const isRankK = shadow.rank === 'K';
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
-      auraRing.scale.setScalar(isRankK ? 1.24 : 1.08);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
       const darknessRig = buildDarknessKingRig();
-      // Normalize Darkness King shadow to player height (~2.15m) across all ranks (SS, SSS, K, etc.)
-      darknessRig.root.scale.setScalar(NORMALIZED_SHADOW_TARGET_HEIGHT / 10.481);
-      darknessRig.root.position.y = 0.035;
       darknessRig.phase3SpireGroup.visible = true;
-      const darknessMats: THREE.MeshStandardMaterial[] = [];
-      const seenMats = new Set<THREE.Material>();
-      darknessRig.root.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh || !mesh.material) return;
-        const rawMat = mesh.material as THREE.Material;
-        if (seenMats.has(rawMat)) return;
-        seenMats.add(rawMat);
-        if (rawMat === darknessRig.darkSmokeMat) {
-          darknessRig.darkSmokeMat.color.setHex(isRankK ? 0x6b21a8 : 0x4c1d95);
-          darknessRig.darkSmokeMat.transparent = true;
-          darknessRig.darkSmokeMat.opacity = isRankK ? 0.56 : 0.44;
-          return;
-        }
-        const m = rawMat as THREE.MeshStandardMaterial;
-        if (isRankK) {
-          if (m === darknessRig.redGlowMat) {
-            m.color.setHex(0xff4d88);
-            m.emissive.setHex(0xff1a5e);
-            m.emissiveIntensity = 3.5;
-          } else if (m === darknessRig.purpleEnergyMat) {
-            m.color.setHex(0xfde047);
-            m.emissive.setHex(0xf59e0b);
-            m.emissiveIntensity = 3.1;
-          } else if (m === darknessRig.crackedSkinMat) {
-            m.color.setHex(0x1f0820);
-            m.emissive.setHex(0xd946ef);
-            m.emissiveIntensity = 2.4;
-          } else if (m === darknessRig.obsidianArmorMat) {
-            m.color.setHex(0x0a0510);
-            m.emissive.setHex(0x4c0519);
-            m.emissiveIntensity = 0.65;
-          } else {
-            m.color.setHex(0x140a1f);
-            m.emissive.setHex(0x581c87);
-            m.emissiveIntensity = 0.55;
-          }
-        } else if (m === darknessRig.redGlowMat || m === darknessRig.purpleEnergyMat) {
-          m.color.setHex(0xc084fc);
-          m.emissive.setHex(0xa855f7);
-          m.emissiveIntensity = 2.6;
-        } else if (m === darknessRig.crackedSkinMat) {
-          m.color.setHex(0x160d29);
-          m.emissive.setHex(0x7e22ce);
-          m.emissiveIntensity = 1.9;
-        } else {
-          m.color.setHex(0x090712);
-          m.emissive.setHex(0x2e1065);
-          m.emissiveIntensity = 0.4;
-        }
-        m.transparent = true;
-        m.opacity = 0.95;
-        darknessMats.push(m);
-      });
+      const norm = normalizeShadowModelScale(darknessRig.root, targetHeight, 0.02);
+      const fadeEntries = this.captureFadeEntries(darknessRig.root);
 
       let rankKExtra: RankKVisualExtra | undefined;
       if (isRankK) {
-        darknessRig.auraLight.color.setHex(0xff2a6d);
-        darknessRig.auraLight.intensity = 3.6;
-        darknessRig.auraLight.distance = 14;
-        darknessRig.eyeLight.color.setHex(0xfacc15);
-        darknessRig.eyeLight.intensity = 2.6;
-        darknessRig.eyeLight.distance = 7.5;
+        darknessRig.auraLight.intensity = 3.2;
+        darknessRig.auraLight.distance = 13;
+        darknessRig.eyeLight.intensity = 2.4;
+        darknessRig.eyeLight.distance = 7.0;
 
         const extraGeos: THREE.BufferGeometry[] = [];
         const extraMats: THREE.Material[] = [];
@@ -4726,6 +5079,7 @@ export class ShadowSystem {
       }
 
       root.add(darknessRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4738,8 +5092,9 @@ export class ShadowSystem {
         leftLeg: darknessRig.leftHip,
         rightLeg: darknessRig.rightHip,
         darknessRig,
-        darknessShadowMats: darknessMats,
+        fadeEntries,
         rankKExtra,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4753,23 +5108,21 @@ export class ShadowSystem {
       };
     }
 
-    const isBoss = shadow.isBossShadow || shadow.id === VARKON_SHADOW_ID;
+    const isBoss =
+      shadow.isBossShadow ||
+      shadow.id === VARKON_SHADOW_ID ||
+      shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
+      shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID;
 
-    // Dedicated Founding Titan skeletal shadow rig for VARKON — SHADOW OF RAW
+    // Dedicated Founding Titan rig for VARKON — SHADOW OF RAW preserving Phase-2 bone, sinew, hair & golden eyes
     if (isBoss) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringPurpleMat);
-      auraRing.scale.setScalar(1.12);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
       const foundingRig = buildFoundingTitanShadowRig(shadow.accentHex);
-      // Normalize Founder Giant shadow height to match player character (~2.15m)
-      foundingRig.root.scale.setScalar(0.36 * (NORMALIZED_SHADOW_TARGET_HEIGHT / 3.306));
-      foundingRig.root.position.y = 0.05;
+      const norm = normalizeShadowModelScale(foundingRig.root, targetHeight, 0.02);
       root.add(foundingRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4782,6 +5135,7 @@ export class ShadowSystem {
         leftLeg: foundingRig.leftHip,
         rightLeg: foundingRig.rightHip,
         foundingRig,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4794,7 +5148,7 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated Armored Stone Giant Shadow Rig for extracted Wall Giants
+    // Dedicated Armored Stone Giant Shadow Rig preserving original stone flesh, bear hide, iron armor & amber eyes
     const giantVariant: 'main' | 'small' | null =
       shadow.id === GIANT_MAIN_SHADOW_ID || shadow.sourceEnemyId === GIANT_MAIN_SOURCE_ID
         ? 'main'
@@ -4806,47 +5160,11 @@ export class ShadowSystem {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
-      const auraRing = new THREE.Mesh(
-        this.auraDiscGeo,
-        giantVariant === 'main' ? this.ringPurpleMat : this.ringBlueMat,
-      );
-      auraRing.scale.setScalar(1.06);
-      auraRing.position.y = 0.035;
-      root.add(auraRing);
-
-      // Normalize both Armored Stone Giant shadow variants to player height (~2.15m)
-      const gRig = buildArmoredGiantRig(
-        giantVariant,
-        0.65 * (NORMALIZED_SHADOW_TARGET_HEIGHT / 3.582),
-      );
-      gRig.root.position.y = 0.035;
-      const shadowMats: THREE.MeshStandardMaterial[] = [];
-      const seenMats = new Set<THREE.Material>();
-      gRig.root.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh || !mesh.material) return;
-        const m = mesh.material as THREE.MeshStandardMaterial;
-        if (seenMats.has(m)) return;
-        seenMats.add(m);
-        if (m === gRig.eyeMat) {
-          m.color.setHex(shadow.accentHex);
-          m.emissive.setHex(giantVariant === 'main' ? 0xa855f7 : 0x60a5fa);
-          m.emissiveIntensity = 2.4;
-        } else if (m === gRig.armorMat) {
-          m.color.setHex(0x11172a);
-          m.emissive.setHex(giantVariant === 'main' ? 0x5b21b6 : 0x1d4ed8);
-          m.emissiveIntensity = 0.38;
-        } else {
-          m.color.setHex(0x090b14);
-          m.emissive.setHex(giantVariant === 'main' ? 0x31145e : 0x132758);
-          m.emissiveIntensity = 0.22;
-        }
-        m.transparent = true;
-        m.opacity = 0.94;
-        shadowMats.push(m);
-      });
-
+      const gRig = buildArmoredGiantRig(giantVariant, giantVariant === 'main' ? 1.0 : 0.56);
+      const norm = normalizeShadowModelScale(gRig.root, targetHeight, 0.018);
+      const fadeEntries = this.captureFadeEntries(gRig.root);
       root.add(gRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       return {
@@ -4859,7 +5177,8 @@ export class ShadowSystem {
         leftLeg: gRig.leftHip,
         rightLeg: gRig.rightHip,
         giantRig: gRig,
-        giantShadowMats: shadowMats,
+        fadeEntries,
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -4904,24 +5223,8 @@ export class ShadowSystem {
           roughness: 0.32,
         }),
       );
-      const sRingMat = this.regMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xf43f5e,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.86,
-          depthWrite: false,
-        }),
-      );
-
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, sRingMat);
-      auraRing.scale.setScalar(1.08);
-      auraRing.position.y = 0.04;
-      root.add(auraRing);
 
       const bodyPivot = new THREE.Group();
-      // Normalize Azrael starter S-rank knight to player height (~2.15m)
-      bodyPivot.scale.setScalar(1.26 * (NORMALIZED_SHADOW_TARGET_HEIGHT / 2.696));
       root.add(bodyPivot);
 
       const legGeo = this.regGeo(new THREE.BoxGeometry(0.16, 0.78, 0.18));
@@ -5027,6 +5330,8 @@ export class ShadowSystem {
         leftArm,
         rightArm,
       );
+      const norm = normalizeShadowModelScale(bodyPivot, targetHeight, 0.015);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
       const initialHp = Math.min(shadow.maxHp, shadow.hp ?? shadow.maxHp);
@@ -5055,6 +5360,7 @@ export class ShadowSystem {
           recoverTimer: initialHp <= 0 ? 4.0 : 0,
           repositionBurstTimer: 0,
         },
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -5091,10 +5397,6 @@ export class ShadowSystem {
           side: THREE.DoubleSide,
         }),
       );
-      const auraRing = new THREE.Mesh(this.auraDiscGeo, this.ringBlueMat);
-      auraRing.scale.setScalar(0.85);
-      auraRing.position.y = 0.03;
-      root.add(auraRing);
 
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
@@ -5123,8 +5425,7 @@ export class ShadowSystem {
       smallWingR.position.set(0.34, 1.45, -0.08);
       smallWingR.rotation.set(0.25, 0, 0.35);
       normalGroup.add(sTorso, sHood, sEyeL, sEyeR, smallWingL, smallWingR);
-      // Normalize Umbra Wing's standing/hovering companion form to player height (rescue flyingGroup stays full size)
-      normalGroup.scale.setScalar(NORMALIZED_SHADOW_TARGET_HEIGHT / 1.82);
+      normalGroup.scale.setScalar(targetHeight / 1.82);
       bodyPivot.add(normalGroup);
 
       // 2. Transformed Large Dark Flying Rescue Creature (5.4m wingspan + lower talons + carryAnchor)
@@ -5170,7 +5471,6 @@ export class ShadowSystem {
       fEyeR.position.set(0.13, 0.58, 1.56);
       flyingGroup.add(fEyeL, fEyeR);
 
-      // Articulated twin-jointed large shadow wings (left & right)
       const buildFlightWing = (side: -1 | 1) => {
         const inner = new THREE.Group();
         inner.position.set(side * 0.36, 0.22, 0.22);
@@ -5221,7 +5521,6 @@ export class ShadowSystem {
       tailGroup.add(tailMesh);
       flyingGroup.add(tailGroup);
 
-      // Grasping Talons & Carry Mount underneath flying beast
       const buildTalon = (xOff: number) => {
         const t = new THREE.Group();
         t.position.set(xOff, -0.34, 0.08);
@@ -5243,12 +5542,12 @@ export class ShadowSystem {
       const talonRight = buildTalon(0.28);
       flyingGroup.add(talonLeft, talonRight);
 
-      // Socket where the player's body visibly hangs while gripped by the shadow creature
       const carryAnchor = new THREE.Object3D();
       carryAnchor.position.set(0, -1.62, 0.05);
       flyingGroup.add(carryAnchor);
 
       bodyPivot.add(flyingGroup);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, 0.62, targetHeight, shadow.rank);
       this.root.add(root);
 
       const dummyArmL = new THREE.Group();
@@ -5279,6 +5578,7 @@ export class ShadowSystem {
           eyeMat,
           flapPhase: 0,
         },
+        shadowAura,
         auraRing,
         position: spawnPos.clone(),
         yaw: 0,
@@ -5291,132 +5591,30 @@ export class ShadowSystem {
       };
     }
 
+    // Standard & Future City Enemies (enemy-bab-1, enemy-hama-1, enemy-modern-1, enemy-citadel-1, and any enemy-*)
+    // Reuses the exact 3D sculpted enemy warrior model (face, beard, nasal helm, crimson crest, armor, shield & sword)
     const root = new THREE.Group();
     root.position.copy(spawnPos);
 
-    const auraRing = new THREE.Mesh(
-      this.auraDiscGeo,
-      shadow.rank === 'SS' || shadow.rank === 'SSS' || shadow.rank === 'K'
-        ? this.ringPurpleMat
-        : this.ringBlueMat,
-    );
-    auraRing.position.y = 0.03;
-    // Rank distinction is expressed via aura ring color/size while body height stays normalized to player (~2.15m) across ALL ranks (incl. SSS, K, and future ranks)
-    const auraRankScale =
-      shadow.rank === 'K'
-        ? 1.16
-        : shadow.rank === 'SSS'
-          ? 1.1
-          : shadow.rank === 'SS'
-            ? 1.05
-            : shadow.rank === 'S'
-              ? 1.02
-              : 0.96;
-    auraRing.scale.setScalar(auraRankScale);
-    root.add(auraRing);
-
-    const bodyPivot = new THREE.Group();
-    bodyPivot.scale.setScalar(NORMALIZED_SHADOW_TARGET_HEIGHT / 1.76);
-    root.add(bodyPivot);
-
-    // Legs
-    const legGeo = this.regGeo(new THREE.BoxGeometry(0.14, 0.72, 0.16));
-    const buildLeg = (xOffset: number) => {
-      const leg = new THREE.Group();
-      leg.position.set(xOffset, 0.76, 0);
-      const mesh = new THREE.Mesh(legGeo, this.obsidianMat);
-      mesh.position.y = -0.36;
-      leg.add(mesh);
-      const kneeGlow = new THREE.Mesh(
-        this.regGeo(new THREE.BoxGeometry(0.08, 0.12, 0.18)),
-        this.blueGlowMat,
-      );
-      kneeGlow.position.set(0, -0.26, 0.02);
-      leg.add(kneeGlow);
-      return leg;
-    };
-    const leftLeg = buildLeg(-0.11);
-    const rightLeg = buildLeg(0.11);
-
-    // Armored Torso
-    const torso = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(0.46, 0.6, 0.26)),
-      this.darkArmorMat,
-    );
-    torso.position.y = 1.08;
-    const chestCore = new THREE.Mesh(
-      this.regGeo(new THREE.OctahedronGeometry(0.075, 0)),
-      this.purpleGlowMat,
-    );
-    chestCore.position.set(0, 1.14, 0.135);
-
-    // Spectral cloak plates
-    const cloak = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(0.44, 0.84, 0.05)),
-      this.obsidianMat,
-    );
-    cloak.position.set(0, 0.92, -0.16);
-    cloak.rotation.x = 0.12;
-
-    // Head + Shadow Helm Crest
-    const head = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(0.24, 0.26, 0.24)),
-      this.obsidianMat,
-    );
-    head.position.set(0, 1.54, 0);
-
-    const eyeGeo = this.regGeo(new THREE.BoxGeometry(0.055, 0.028, 0.03));
-    const leftEye = new THREE.Mesh(eyeGeo, this.purpleGlowMat);
-    leftEye.position.set(-0.055, 1.56, 0.122);
-    const rightEye = new THREE.Mesh(eyeGeo, this.purpleGlowMat);
-    rightEye.position.set(0.055, 1.56, 0.122);
-
-    const crest = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(0.05, 0.14, 0.22)),
-      this.purpleGlowMat,
-    );
-    crest.position.set(0, 1.69, -0.02);
-    bodyPivot.add(crest);
-
-    // Arms + Pauldrons + Shadow Sword
-    const armGeo = this.regGeo(new THREE.BoxGeometry(0.13, 0.58, 0.14));
-    const pauldronGeo = this.regGeo(new THREE.SphereGeometry(0.11, 10, 8));
-    const buildArm = (xOffset: number, withSword: boolean) => {
-      const arm = new THREE.Group();
-      arm.position.set(xOffset, 1.32, 0);
-      const pdr = new THREE.Mesh(pauldronGeo, this.blueGlowMat);
-      pdr.position.set(Math.sign(xOffset) * 0.02, 0.02, 0);
-      const limb = new THREE.Mesh(armGeo, this.darkArmorMat);
-      limb.position.y = -0.28;
-      arm.add(pdr, limb);
-
-      if (withSword) {
-        const blade = new THREE.Mesh(
-          this.regGeo(new THREE.BoxGeometry(0.045, 0.82, 0.1)),
-          this.bladeMat,
-        );
-        blade.position.set(0, -0.56, 0.38);
-        blade.rotation.x = Math.PI * 0.44;
-        arm.add(blade);
-      }
-      return arm;
-    };
-
-    const leftArm = buildArm(-0.31, false);
-    const rightArm = buildArm(0.31, true);
-
-    bodyPivot.add(leftLeg, rightLeg, torso, chestCore, cloak, head, leftEye, rightEye, leftArm, rightArm);
+    const enemyVisualRig = createEnemyVisualRig(shadow.sourceEnemyId, this.textures);
+    const norm = normalizeShadowModelScale(enemyVisualRig.root, targetHeight, 0.015);
+    const fadeEntries = this.captureFadeEntries(enemyVisualRig.root);
+    root.add(enemyVisualRig.root);
+    const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
     this.root.add(root);
 
     return {
       shadowId: shadow.id,
       data: { ...shadow },
       root,
-      bodyPivot,
-      leftArm,
-      rightArm,
-      leftLeg,
-      rightLeg,
+      bodyPivot: enemyVisualRig.bodyPivot,
+      leftArm: enemyVisualRig.leftArm,
+      rightArm: enemyVisualRig.rightArm,
+      leftLeg: enemyVisualRig.leftLeg,
+      rightLeg: enemyVisualRig.rightLeg,
+      enemyVisualRig,
+      fadeEntries,
+      shadowAura,
       auraRing,
       position: spawnPos.clone(),
       yaw: 0,
@@ -5531,24 +5729,7 @@ export class ShadowSystem {
       d.root.scale.setScalar(0.35 + fadeRatio * 0.65);
       d.root.position.y = d.position.y - (1 - fadeRatio) * 1.1;
       d.auraRing.rotation.z -= dt * 4.5;
-      if (d.foundingRig) {
-        d.foundingRig.setFade(fadeRatio);
-      }
-      if (d.giantShadowMats) {
-        for (const m of d.giantShadowMats) {
-          m.opacity = fadeRatio * 0.94;
-        }
-      }
-      if (d.darknessShadowMats) {
-        for (const m of d.darknessShadowMats) {
-          m.opacity = fadeRatio * 0.94;
-        }
-      }
-      if (d.rankKExtra) {
-        for (const m of d.rankKExtra.fadeMats) {
-          m.opacity = fadeRatio * 0.85;
-        }
-      }
+      this.setBossRigFade(d, fadeRatio);
     }
 
     // 1c. Advance Shared Boss Summoning Cinematic Sequence (Founding Titan, Darkness King, & War Bosses)
@@ -5844,6 +6025,9 @@ export class ShadowSystem {
           rRig.normalGroup.visible = !ov.transformed;
           rRig.flyingGroup.visible = ov.transformed;
           rig.auraRing.visible = !ov.transformed;
+          if (rig.shadowAura) {
+            rig.shadowAura.group.visible = !ov.transformed;
+          }
           rig.auraRing.rotation.z += dt * 3.8;
 
           if (ov.transformed) {
@@ -5861,6 +6045,7 @@ export class ShadowSystem {
             rRig.eyeMat.emissiveIntensity = 2.8 + Math.abs(flap) * 0.7;
           } else {
             rRig.normalGroup.position.y = Math.sin(elapsed * 5.2) * 0.14;
+            this.animateShadowAura(rig, elapsed, i * 0.7);
           }
           continue;
         } else {
@@ -5868,6 +6053,10 @@ export class ShadowSystem {
           rRig.normalGroup.visible = true;
           rRig.flyingGroup.visible = rig.swingTimer > 0;
           rig.auraRing.visible = true;
+          if (rig.shadowAura) {
+            rig.shadowAura.group.visible = true;
+            this.animateShadowAura(rig, elapsed, i * 0.7);
+          }
           if (rig.attackCooldown > 0) rig.attackCooldown = Math.max(0, rig.attackCooldown - dt);
           if (rig.swingTimer > 0) rig.swingTimer = Math.max(0, rig.swingTimer - dt);
 
@@ -6521,6 +6710,7 @@ export class ShadowSystem {
       }
 
       rig.auraRing.rotation.z += dt * 1.6;
+      this.animateShadowAura(rig, elapsed, i * 0.7);
 
       // S-Rank Abyss Dragon Knight tactical timers & recovery state
       if (rig.sCombatExtra) {
@@ -7314,6 +7504,41 @@ export class ShadowSystem {
       } else if (rig.warBossRig) {
         const sp = rig.swingTimer > 0 ? 1 - rig.swingTimer / 0.38 : 0;
         this.warRigPool.animateRig(rig.warBossRig, moveSpeed, sp, elapsed, i * 0.9, dt);
+      } else if (rig.elementalRig) {
+        const eRig = rig.elementalRig;
+        eRig.setActiveElement(rig.swingTimer > 0 ? 'lightning' : 'idle', rig.swingTimer > 0 ? 1.15 : 0.75);
+        eRig.updateEffects(dt, elapsed);
+        if (moveSpeed > 0.25) {
+          rig.walkPhase += dt * 8.4;
+          const sw = Math.sin(rig.walkPhase) * 0.5;
+          eRig.hips.position.y = 0.94 + Math.abs(Math.cos(rig.walkPhase)) * 0.04;
+          eRig.leftHip.rotation.x = sw;
+          eRig.rightHip.rotation.x = -sw;
+          eRig.leftKnee.rotation.x = Math.max(0, -sw * 0.6);
+          eRig.rightKnee.rotation.x = Math.max(0, sw * 0.6);
+          eRig.leftShoulder.rotation.set(-sw * 0.55, 0, 0.14);
+          if (rig.swingTimer <= 0) {
+            eRig.rightShoulder.rotation.set(sw * 0.55, 0, -0.14);
+          }
+          eRig.torso.rotation.x = 0.12;
+        } else {
+          const b = Math.sin(elapsed * 2.4 + i);
+          eRig.hips.position.y = 0.94 + b * 0.015;
+          eRig.leftHip.rotation.x = THREE.MathUtils.damp(eRig.leftHip.rotation.x, 0, 10, dt);
+          eRig.rightHip.rotation.x = THREE.MathUtils.damp(eRig.rightHip.rotation.x, 0, 10, dt);
+          eRig.leftShoulder.rotation.set(b * 0.04, 0, 0.14);
+          if (rig.swingTimer <= 0) {
+            eRig.rightShoulder.rotation.set(-0.14 - b * 0.04, 0, -0.14);
+          }
+          eRig.torso.rotation.x = b * 0.03;
+        }
+        if (rig.swingTimer > 0) {
+          const sp = 1 - rig.swingTimer / 0.34;
+          eRig.rightShoulder.rotation.x = sp < 0.35 ? -1.9 : THREE.MathUtils.lerp(-1.9, 0.72, (sp - 0.35) / 0.65);
+          eRig.torso.rotation.y = sp < 0.35 ? -0.35 : THREE.MathUtils.lerp(-0.35, 0.45, (sp - 0.35) / 0.65);
+        } else {
+          eRig.torso.rotation.y = THREE.MathUtils.damp(eRig.torso.rotation.y, 0, 10, dt);
+        }
       } else if (rig.foundingRig) {
         const fRig = rig.foundingRig;
         const isRun = moveSpeed > 6.0;
@@ -7920,6 +8145,8 @@ export class ShadowSystem {
     }
     this.summonedRigs.length = 0;
     this.warRigPool.dispose();
+    this.shadowPoolTex?.dispose();
+    this.shadowWispTex?.dispose();
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
   }

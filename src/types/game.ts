@@ -1856,4 +1856,4 @@ export interface HudSnapshot {
   tojiInvasion?: TojiInvasionHudSnapshot | null;
 }
 
-export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = true;
+export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;
