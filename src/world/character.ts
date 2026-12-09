@@ -22,6 +22,7 @@ import {
   DIMENSION_CUTTER_SWORD_ID,
   ELEMENTAL_SWORD_ID,
   EquipmentMaterialSet,
+  GOJO_OUTFIT_ID,
   GUARDIAN_CROWN_ID,
   GUARDIAN_HOODIE_ID,
   GUARDIAN_HUNTER_HOODIE_ID,
@@ -173,6 +174,16 @@ export class PlayerCharacter {
   private readonly guardianExtras: THREE.Object3D[] = [];
   private readonly guardianHunterExtras: THREE.Object3D[] = [];
   private readonly proHoodieExtras: THREE.Object3D[] = [];
+  private readonly defaultMaskAndHoodMeshes: THREE.Object3D[] = [];
+  private readonly defaultOutfitTorsoMeshes: THREE.Object3D[] = [];
+  private readonly defaultPantsAndShoeMeshes: THREE.Object3D[] = [];
+  private readonly gojoCosplayExtras: THREE.Object3D[] = [];
+  private readonly playerInfinityGroup = new THREE.Group();
+  private readonly playerInfinitySphere: THREE.Mesh;
+  private readonly playerInfinityRing: THREE.Mesh;
+  private readonly playerInfinityGroundRing: THREE.Mesh;
+  private playerInfinityActive = false;
+  private neckMesh!: THREE.Mesh;
   private readonly drawstringMeshes: THREE.Mesh[] = [];
   private readonly cargoStrapMeshes: Array<{ mesh: THREE.Mesh; side: 1 | -1; offset: number }> = [];
   private backpackGroup!: THREE.Group;
@@ -223,6 +234,11 @@ export class PlayerCharacter {
   private leftHandTwinBladeModel: THREE.Group | null = null;
   private readonly equipMaterials: EquipmentMaterialSet;
 
+  private readonly faceSkinMat: THREE.MeshStandardMaterial;
+  private readonly skinMat: THREE.MeshStandardMaterial;
+  private readonly irisMat: THREE.MeshStandardMaterial;
+  private readonly browHairMat: THREE.MeshStandardMaterial;
+  private readonly maskMat: THREE.MeshStandardMaterial;
   private readonly defaultHoodieMat: THREE.MeshPhysicalMaterial;
   private readonly defaultRibMat: THREE.MeshStandardMaterial;
   private readonly plainRibMat: THREE.MeshStandardMaterial;
@@ -313,6 +329,7 @@ export class PlayerCharacter {
         metalness: 0.02,
       }),
     );
+    this.faceSkinMat = faceSkinMat;
     const skinMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xc99a7b,
@@ -320,6 +337,7 @@ export class PlayerCharacter {
         metalness: 0.02,
       }),
     );
+    this.skinMat = skinMat;
     const skinShadowMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xa6785c,
@@ -341,6 +359,7 @@ export class PlayerCharacter {
         metalness: 0.04,
       }),
     );
+    this.irisMat = irisMat;
     const pupilMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x0b0a0a,
@@ -358,6 +377,7 @@ export class PlayerCharacter {
         roughness: 0.72,
       }),
     );
+    this.browHairMat = browHairMat;
     const maskMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x161717,
@@ -367,6 +387,7 @@ export class PlayerCharacter {
         metalness: 0.04,
       }),
     );
+    this.maskMat = maskMat;
     const maskSeamMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x222424,
@@ -722,6 +743,106 @@ export class PlayerCharacter {
     this.visualRoot.add(this.auraParticles);
 
     // =========================================================================
+    // PLAYER INFINITY 3D SPATIAL BARRIER SHELL (M-Rank Reward Ability)
+    // =========================================================================
+    this.playerInfinityGroup.position.set(0, 1.05, 0);
+    this.playerInfinityGroup.visible = false;
+    this.visualRoot.add(this.playerInfinityGroup);
+
+    const infinitySphereMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.playerInfinitySphere = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.92, 20, 14)),
+      infinitySphereMat,
+    );
+    this.playerInfinityGroup.add(this.playerInfinitySphere);
+
+    const infinityRingMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xa5f3fc,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.playerInfinityRing = new THREE.Mesh(
+      regGeo(new THREE.TorusGeometry(0.84, 0.016, 10, 44)),
+      infinityRingMat,
+    );
+    this.playerInfinityRing.rotation.x = Math.PI * 0.38;
+    this.playerInfinityGroup.add(this.playerInfinityRing);
+
+    const infinityGroundMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x60a5fa,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.45,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.playerInfinityGroundRing = new THREE.Mesh(
+      regGeo(new THREE.RingGeometry(0.76, 1.12, 36)),
+      infinityGroundMat,
+    );
+    this.playerInfinityGroundRing.rotation.x = -Math.PI / 2;
+    this.playerInfinityGroundRing.position.y = -1.0;
+    this.playerInfinityGroup.add(this.playerInfinityGroundRing);
+
+    // Gojo Cosplay Outfit shared materials (Manga black tight tee + pale-grey hakama + white spiky hair)
+    const gojoShirtMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x14161b,
+        bumpMap: textures.fabricWeaveBump,
+        bumpScale: 0.008,
+        roughness: 0.72,
+        metalness: 0.05,
+      }),
+    );
+    const gojoHakamaMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd0d5de,
+        bumpMap: textures.fabricWeaveBump,
+        bumpScale: 0.007,
+        roughness: 0.84,
+        metalness: 0.02,
+      }),
+    );
+    const gojoSashMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x101218,
+        roughness: 0.78,
+        metalness: 0.04,
+      }),
+    );
+    const gojoShoeMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x171920,
+        roughness: 0.65,
+        metalness: 0.06,
+      }),
+    );
+    const gojoHairMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf3f6fc,
+        roughness: 0.44,
+        metalness: 0.06,
+        emissive: 0xdbeafe,
+        emissiveIntensity: 0.14,
+      }),
+    );
+
+    // =========================================================================
     // HIPS / PELVIS (Contoured Baggy Cargo Pants Waist)
     // =========================================================================
     const hips = new THREE.Group();
@@ -748,6 +869,57 @@ export class PlayerCharacter {
     pelvisMesh.castShadow = true;
     pelvisMesh.receiveShadow = true;
     hips.add(pelvisMesh);
+    this.defaultPantsAndShoeMeshes.push(pelvisMesh);
+
+    // Gojo Hakama Pelvis + Black Waist Sash & Tied Ribbon Tails
+    const gojoPelvisGeo = regGeo(
+      buildSculptedLathe(
+        [
+          [0.17, -0.095],
+          [0.178, -0.03],
+          [0.174, 0.03],
+          [0.162, 0.085],
+          [0.15, 0.1],
+        ],
+        24,
+        1.18,
+        0.88,
+        0.005,
+        12,
+      ),
+    );
+    const gojoPelvis = new THREE.Mesh(gojoPelvisGeo, gojoHakamaMat);
+    gojoPelvis.castShadow = true;
+    gojoPelvis.receiveShadow = true;
+    hips.add(gojoPelvis);
+    this.gojoCosplayExtras.push(gojoPelvis);
+
+    const gojoSashRing = new THREE.Mesh(
+      regGeo(new THREE.TorusGeometry(0.165, 0.015, 10, 26)),
+      gojoSashMat,
+    );
+    gojoSashRing.rotation.x = Math.PI / 2;
+    gojoSashRing.scale.set(1.16, 0.86, 1.0);
+    gojoSashRing.position.set(0, 0.068, 0);
+    hips.add(gojoSashRing);
+    this.gojoCosplayExtras.push(gojoSashRing);
+
+    const gojoSashKnot = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.026, 12, 10)),
+      gojoSashMat,
+    );
+    gojoSashKnot.position.set(0, 0.066, 0.146);
+    hips.add(gojoSashKnot);
+    this.gojoCosplayExtras.push(gojoSashKnot);
+
+    for (const sx of [-1, 1]) {
+      const ribbonGeo = regGeo(new THREE.BoxGeometry(0.028, 0.15, 0.014));
+      const ribbon = new THREE.Mesh(ribbonGeo, gojoSashMat);
+      ribbon.position.set(sx * 0.026, -0.01, 0.156);
+      ribbon.rotation.set(-0.1, 0, sx * 0.18);
+      hips.add(ribbon);
+      this.gojoCosplayExtras.push(ribbon);
+    }
 
     // =========================================================================
     // SPINE (Lower Hoodie Drape + Ribbed Hem + Smooth Kangaroo Pocket)
@@ -777,6 +949,27 @@ export class PlayerCharacter {
     hoodieWaist.receiveShadow = true;
     spine.add(hoodieWaist);
     this.hoodieClothMeshes.push(hoodieWaist);
+    this.defaultOutfitTorsoMeshes.push(hoodieWaist);
+
+    // Gojo fitted black compression waist (replaces bulky hoodie waist)
+    const gojoWaistGeo = regGeo(
+      buildSculptedLathe(
+        [
+          [0.142, 0.0],
+          [0.146, 0.06],
+          [0.152, 0.13],
+          [0.158, 0.21],
+        ],
+        24,
+        1.12,
+        0.8,
+      ),
+    );
+    const gojoWaist = new THREE.Mesh(gojoWaistGeo, gojoShirtMat);
+    gojoWaist.castShadow = true;
+    gojoWaist.receiveShadow = true;
+    spine.add(gojoWaist);
+    this.gojoCosplayExtras.push(gojoWaist);
 
     // Ribbed bottom waistband of hoodie
     const hemGeo = regGeo(
@@ -797,6 +990,7 @@ export class PlayerCharacter {
     hoodieHem.castShadow = true;
     spine.add(hoodieHem);
     this.hoodieWaistbandMeshes.push(hoodieHem);
+    this.defaultOutfitTorsoMeshes.push(hoodieHem);
 
     // Contoured Kangaroo front pocket
     const pocketGeo = regGeo(
@@ -821,6 +1015,7 @@ export class PlayerCharacter {
     pocketMesh.receiveShadow = true;
     spine.add(pocketMesh);
     this.hoodieClothMeshes.push(pocketMesh);
+    this.defaultOutfitTorsoMeshes.push(pocketMesh);
 
     // Ornate brocade piping along kangaroo pocket openings & contoured lower back panel
     for (const sx of [-1, 1]) {
@@ -886,6 +1081,7 @@ export class PlayerCharacter {
     hoodieChest.receiveShadow = true;
     chest.add(hoodieChest);
     this.hoodieClothMeshes.push(hoodieChest);
+    this.defaultOutfitTorsoMeshes.push(hoodieChest);
 
     // Smooth anatomical shoulder yoke
     const shoulderBridgeGeo = regGeo(new THREE.CapsuleGeometry(0.08, 0.31, 10, 18));
@@ -897,6 +1093,7 @@ export class PlayerCharacter {
     hoodieShoulder.receiveShadow = true;
     chest.add(hoodieShoulder);
     this.hoodieClothMeshes.push(hoodieShoulder);
+    this.defaultOutfitTorsoMeshes.push(hoodieShoulder);
 
     // Draped hoodie collar ring (where the raised hood meets the chest)
     const collarGeo = regGeo(
@@ -919,6 +1116,46 @@ export class PlayerCharacter {
     hoodieCollar.castShadow = true;
     chest.add(hoodieCollar);
     this.hoodieClothMeshes.push(hoodieCollar);
+    this.defaultOutfitTorsoMeshes.push(hoodieCollar);
+
+    // Gojo fitted black compression chest & crew collar
+    const gojoChestGeo = regGeo(
+      buildSculptedLathe(
+        [
+          [0.156, 0.0],
+          [0.168, 0.08],
+          [0.186, 0.16],
+          [0.196, 0.23],
+          [0.176, 0.278],
+          [0.114, 0.298],
+        ],
+        26,
+        1.19,
+        0.8,
+      ),
+    );
+    const gojoChest = new THREE.Mesh(gojoChestGeo, gojoShirtMat);
+    gojoChest.castShadow = true;
+    gojoChest.receiveShadow = true;
+    chest.add(gojoChest);
+    this.gojoCosplayExtras.push(gojoChest);
+
+    const gojoShoulders = new THREE.Mesh(shoulderBridgeGeo, gojoShirtMat);
+    gojoShoulders.position.set(0, 0.254, 0.0);
+    gojoShoulders.scale.set(0.96, 0.88, 0.84);
+    gojoShoulders.castShadow = true;
+    chest.add(gojoShoulders);
+    this.gojoCosplayExtras.push(gojoShoulders);
+
+    const gojoCrewCollar = new THREE.Mesh(
+      regGeo(new THREE.TorusGeometry(0.086, 0.013, 8, 22)),
+      gojoShirtMat,
+    );
+    gojoCrewCollar.rotation.x = Math.PI / 2;
+    gojoCrewCollar.scale.set(1.08, 0.92, 1.0);
+    gojoCrewCollar.position.set(0, 0.292, 0.006);
+    chest.add(gojoCrewCollar);
+    this.gojoCosplayExtras.push(gojoCrewCollar);
 
     // Subtle left-chest "RAW" graphic print + contoured upper-back ornate brocade yoke
     const chestEmblem = new THREE.Mesh(
@@ -972,6 +1209,7 @@ export class PlayerCharacter {
       aglet.position.set(sx * 0.038, 0.107, 0.156);
       aglet.rotation.x = -0.14;
       chest.add(aglet);
+      this.defaultMaskAndHoodMeshes.push(cordMesh, aglet);
     }
 
     // =========================================================================
@@ -1060,6 +1298,7 @@ export class PlayerCharacter {
       strapTube.scale(1.24, 1, 0.45);
       const strapMesh = new THREE.Mesh(regGeo(strapTube), strapMat);
       chest.add(strapMesh);
+      this.defaultMaskAndHoodMeshes.push(strapMesh);
     }
 
     // Horizontal sternum chest strap with matte buckle
@@ -1071,6 +1310,7 @@ export class PlayerCharacter {
     sternumStrap.scale.set(1, 1, 0.55);
     sternumStrap.position.set(0, 0.232, 0.155);
     chest.add(sternumStrap);
+    this.defaultMaskAndHoodMeshes.push(sternumStrap);
 
     const sternumBuckle = new THREE.Mesh(
       regGeo(new THREE.BoxGeometry(0.026, 0.026, 0.018)),
@@ -1078,6 +1318,7 @@ export class PlayerCharacter {
     );
     sternumBuckle.position.set(0, 0.232, 0.16);
     chest.add(sternumBuckle);
+    this.defaultMaskAndHoodMeshes.push(sternumBuckle);
 
     // =========================================================================
     // LEGENDARY GUARDIAN & HUNTER HOODIE EXTRAS (Mounted cleanly with backpack)
@@ -1340,6 +1581,7 @@ export class PlayerCharacter {
       ),
     );
     const neckMesh = new THREE.Mesh(neckGeo, maskMat);
+    this.neckMesh = neckMesh;
     neck.add(neckMesh);
 
     const head = new THREE.Group();
@@ -1446,6 +1688,7 @@ export class PlayerCharacter {
     maskUpper.rotation.x = 0.14;
     maskUpper.castShadow = true;
     head.add(maskUpper);
+    this.defaultMaskAndHoodMeshes.push(maskUpper);
 
     const maskNoseConeGeo = regGeo(new THREE.CapsuleGeometry(0.022, 0.048, 8, 14));
     maskNoseConeGeo.scale(1.22, 1.0, 0.88);
@@ -1453,6 +1696,7 @@ export class PlayerCharacter {
     maskNoseBridge.position.set(0, 0.068, 0.072);
     maskNoseBridge.rotation.x = Math.PI * 0.36;
     head.add(maskNoseBridge);
+    this.defaultMaskAndHoodMeshes.push(maskNoseBridge);
 
     // Subtle stitched center seam on the mask
     const maskSeam = new THREE.Mesh(
@@ -1462,6 +1706,7 @@ export class PlayerCharacter {
     maskSeam.position.set(0, 0.068, 0.098);
     maskSeam.rotation.x = 0.25;
     head.add(maskSeam);
+    this.defaultMaskAndHoodMeshes.push(maskSeam);
 
     // Smoothly Draped Pointed Tactical Hood UP
     const hoodShellGeo = regGeo(
@@ -1483,6 +1728,7 @@ export class PlayerCharacter {
     hoodShell.receiveShadow = true;
     head.add(hoodShell);
     this.hoodieClothMeshes.push(hoodShell);
+    this.defaultMaskAndHoodMeshes.push(hoodShell);
 
     // Smooth pointed top fold of the raised hood (Lathe with organic folds)
     const hoodPeakGeo = regGeo(
@@ -1507,6 +1753,7 @@ export class PlayerCharacter {
     hoodPeak.castShadow = true;
     head.add(hoodPeak);
     this.hoodieClothMeshes.push(hoodPeak);
+    this.defaultMaskAndHoodMeshes.push(hoodPeak);
 
     // Smooth draped front hood rim with ornate silver-grey brocade border (flattened band profile)
     const hoodRimGeo = regGeo(new THREE.TorusGeometry(0.114, 0.021, 12, 32, Math.PI * 1.44));
@@ -1518,6 +1765,7 @@ export class PlayerCharacter {
     hoodRim.castShadow = true;
     head.add(hoodRim);
     this.hoodRimMesh = hoodRim;
+    this.defaultMaskAndHoodMeshes.push(hoodRim);
 
     // Deep inner hood lining
     const hoodInnerGeo = regGeo(
@@ -1536,6 +1784,7 @@ export class PlayerCharacter {
     hoodInner.position.set(0, 0.12, -0.006);
     hoodInner.rotation.x = 0.08;
     head.add(hoodInner);
+    this.defaultMaskAndHoodMeshes.push(hoodInner);
 
     // Lower hood drape covering back of neck smoothly
     const hoodBackNeckGeo = regGeo(
@@ -1557,6 +1806,70 @@ export class PlayerCharacter {
     hoodBackNeck.castShadow = true;
     head.add(hoodBackNeck);
     this.hoodieClothMeshes.push(hoodBackNeck);
+    this.defaultMaskAndHoodMeshes.push(hoodBackNeck);
+
+    // Gojo Unmasked Face Chin/Jawline + Spiky White Hair Crown & Airy Forehead Bangs
+    const gojoJawGeo = regGeo(new THREE.SphereGeometry(0.072, 18, 14));
+    gojoJawGeo.scale(0.88, 0.92, 0.96);
+    const gojoJaw = new THREE.Mesh(gojoJawGeo, skinMat);
+    gojoJaw.position.set(0, 0.052, 0.022);
+    head.add(gojoJaw);
+    this.gojoCosplayExtras.push(gojoJaw);
+
+    const gojoSmirkGeo = regGeo(new THREE.TorusGeometry(0.015, 0.0018, 6, 12, Math.PI * 0.65));
+    gojoSmirkGeo.rotateX(Math.PI * 0.12);
+    gojoSmirkGeo.rotateZ(Math.PI * 1.17);
+    const gojoSmirk = new THREE.Mesh(gojoSmirkGeo, browHairMat);
+    gojoSmirk.position.set(0, 0.058, 0.086);
+    head.add(gojoSmirk);
+    this.gojoCosplayExtras.push(gojoSmirk);
+
+    const gojoHairBase = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.104, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+      gojoHairMat,
+    );
+    gojoHairBase.position.set(0, 0.132, -0.004);
+    gojoHairBase.scale.set(0.95, 0.96, 1.03);
+    gojoHairBase.castShadow = true;
+    head.add(gojoHairBase);
+    this.gojoCosplayExtras.push(gojoHairBase);
+
+    const hairSpikeGeo = regGeo(new THREE.ConeGeometry(0.028, 0.108, 7));
+    const gojoCrownSpikes: Array<[number, number, number, number, number, number]> = [
+      [0, 0.228, 0.01, 0.15, 0, 0],
+      [-0.048, 0.214, 0.012, 0.18, 0, 0.48],
+      [0.048, 0.214, 0.012, 0.18, 0, -0.48],
+      [-0.084, 0.182, -0.008, 0.06, 0, 0.92],
+      [0.084, 0.182, -0.008, 0.06, 0, -0.92],
+      [-0.056, 0.188, -0.072, -0.78, 0, 0.56],
+      [0.056, 0.188, -0.072, -0.78, 0, -0.56],
+      [0, 0.194, -0.088, -0.92, 0, 0],
+      [0, 0.132, -0.098, -1.28, 0, 0],
+    ];
+    for (const [px, py, pz, rx, ry, rz] of gojoCrownSpikes) {
+      const sp = new THREE.Mesh(hairSpikeGeo, gojoHairMat);
+      sp.position.set(px, py, pz);
+      sp.rotation.set(rx, ry, rz);
+      sp.castShadow = true;
+      head.add(sp);
+      this.gojoCosplayExtras.push(sp);
+    }
+
+    const hairBangGeo = regGeo(new THREE.ConeGeometry(0.017, 0.082, 6));
+    const gojoBangs: Array<[number, number, number, number, number]> = [
+      [0, 0.168, 0.086, 2.74, 0.04],
+      [-0.029, 0.165, 0.083, 2.72, 0.22],
+      [0.029, 0.165, 0.083, 2.72, -0.22],
+      [-0.056, 0.152, 0.068, 2.66, 0.42],
+      [0.056, 0.152, 0.068, 2.66, -0.42],
+    ];
+    for (const [px, py, pz, rx, rz] of gojoBangs) {
+      const bg = new THREE.Mesh(hairBangGeo, gojoHairMat);
+      bg.position.set(px, py, pz);
+      bg.rotation.set(rx, 0, rz);
+      head.add(bg);
+      this.gojoCosplayExtras.push(bg);
+    }
 
     // Guardian Crown wearable accessory mounted atop the hood peak
     this.crownGroup.position.set(0, 0.258, -0.01);
@@ -1643,6 +1956,24 @@ export class PlayerCharacter {
       sUpper.receiveShadow = true;
       shoulder.add(sCap, sUpper);
       this.hoodieClothMeshes.push(sCap, sUpper);
+      this.defaultOutfitTorsoMeshes.push(sCap, sUpper);
+
+      // Gojo short-sleeve cuff + bare muscular upper bicep
+      const gojoSCap = makeSmoothJointSphere(0.066, 0.066, 0.066, gojoShirtMat);
+      const gojoShortSleeve = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.063, 0.061, 0.145, 16)),
+        gojoShirtMat,
+      );
+      gojoShortSleeve.position.y = -0.072;
+      gojoShortSleeve.castShadow = true;
+      const gojoBicepSkin = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.048, 0.044, 0.14, 16)),
+        skinMat,
+      );
+      gojoBicepSkin.position.y = -0.2;
+      gojoBicepSkin.castShadow = true;
+      shoulder.add(gojoSCap, gojoShortSleeve, gojoBicepSkin);
+      this.gojoCosplayExtras.push(gojoSCap, gojoShortSleeve, gojoBicepSkin);
 
       const elbow = new THREE.Group();
       elbow.position.set(0, -0.27, 0);
@@ -1658,6 +1989,18 @@ export class PlayerCharacter {
       elbow.add(sElbCap, sFore, sCuff);
       this.hoodieClothMeshes.push(sElbCap, sFore);
       this.hoodieRibMeshes.push(sCuff);
+      this.defaultOutfitTorsoMeshes.push(sElbCap, sFore, sCuff);
+
+      // Gojo bare forearm skin
+      const gojoElbCap = makeSmoothJointSphere(0.043, 0.043, 0.043, skinMat);
+      const gojoForearmSkin = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.042, 0.032, 0.235, 16)),
+        skinMat,
+      );
+      gojoForearmSkin.position.y = -0.118;
+      gojoForearmSkin.castShadow = true;
+      elbow.add(gojoElbCap, gojoForearmSkin);
+      this.gojoCosplayExtras.push(gojoElbCap, gojoForearmSkin);
 
       // Back-shoulder paisley brocade cap connecting upper back yoke to sleeve stripe (View 3)
       const shoulderBrocadeGeo = regGeo(
@@ -1781,10 +2124,17 @@ export class PlayerCharacter {
       const glovePalm = new THREE.Mesh(palmGloveGeo, gloveMat);
       glovePalm.position.set(0, -0.278, 0.004);
       elbow.add(glovePalm);
+      this.defaultOutfitTorsoMeshes.push(glovePalm);
 
       const knucklePad = new THREE.Mesh(knucklePadGeo, knucklePadMat);
       knucklePad.position.set(side * 0.015, -0.292, 0.004);
       elbow.add(knucklePad);
+      this.defaultOutfitTorsoMeshes.push(knucklePad);
+
+      const gojoPalmSkin = new THREE.Mesh(palmGloveGeo, skinMat);
+      gojoPalmSkin.position.set(0, -0.278, 0.004);
+      elbow.add(gojoPalmSkin);
+      this.gojoCosplayExtras.push(gojoPalmSkin);
 
       // 4 Individual realistic curled fingers protruding from fingerless glove
       const fingerOffsetsZ = [0.021, 0.008, -0.005, -0.017];
@@ -1804,6 +2154,16 @@ export class PlayerCharacter {
       thumbGlove.position.set(-side * 0.008, -0.276, 0.038);
       thumbGlove.rotation.x = -0.45;
       elbow.add(thumbGlove);
+      this.defaultOutfitTorsoMeshes.push(thumbGlove);
+
+      const gojoThumbBase = new THREE.Mesh(
+        regGeo(new THREE.CapsuleGeometry(0.0078, 0.018, 6, 10)),
+        skinMat,
+      );
+      gojoThumbBase.position.set(-side * 0.008, -0.276, 0.038);
+      gojoThumbBase.rotation.x = -0.45;
+      elbow.add(gojoThumbBase);
+      this.gojoCosplayExtras.push(gojoThumbBase);
 
       const thumbTip = new THREE.Mesh(
         regGeo(new THREE.CapsuleGeometry(0.007, 0.016, 6, 10)),
@@ -1956,6 +2316,30 @@ export class PlayerCharacter {
       thighMesh.castShadow = true;
       thighMesh.receiveShadow = true;
       hip.add(hipCap, thighMesh);
+      this.defaultPantsAndShoeMeshes.push(hipCap, thighMesh);
+
+      // Gojo loose pale-grey hakama thigh
+      const gojoThighGeo = regGeo(
+        buildSculptedLathe(
+          [
+            [0.098, -0.44],
+            [0.106, -0.31],
+            [0.112, -0.17],
+            [0.108, -0.04],
+            [0.094, 0.02],
+          ],
+          22,
+          1.04,
+          1.08,
+          0.006,
+          83,
+        ),
+      );
+      const gojoThigh = new THREE.Mesh(gojoThighGeo, gojoHakamaMat);
+      gojoThigh.castShadow = true;
+      gojoThigh.receiveShadow = true;
+      hip.add(gojoThigh);
+      this.gojoCosplayExtras.push(gojoThigh);
 
       // Smooth 3D side cargo pocket + contoured flap + woven dangling strap
       const cargoPocketGeo = regGeo(new THREE.CapsuleGeometry(0.036, 0.095, 8, 14));
@@ -1964,6 +2348,7 @@ export class PlayerCharacter {
       cargoPocket.position.set(side * 0.084, -0.21, -0.005);
       cargoPocket.rotation.z = side * 0.05;
       hip.add(cargoPocket);
+      this.defaultPantsAndShoeMeshes.push(cargoPocket);
 
       const cargoFlapGeo = regGeo(new THREE.CapsuleGeometry(0.016, 0.08, 6, 10));
       cargoFlapGeo.rotateX(Math.PI / 2);
@@ -1972,6 +2357,7 @@ export class PlayerCharacter {
       cargoFlap.position.set(side * 0.088, -0.146, -0.005);
       cargoFlap.rotation.z = -side * 0.12;
       hip.add(cargoFlap);
+      this.defaultPantsAndShoeMeshes.push(cargoFlap);
 
       const strapCurveFront = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.092, -0.21, 0.026),
@@ -1985,6 +2371,7 @@ export class PlayerCharacter {
       cargoStrapFront.scale.set(0.6, 1, 1.35);
       hip.add(cargoStrapFront);
       this.cargoStrapMeshes.push({ mesh: cargoStrapFront, side, offset: 0 });
+      this.defaultPantsAndShoeMeshes.push(cargoStrapFront);
 
       const strapCurveBack = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.091, -0.215, -0.028),
@@ -1998,6 +2385,7 @@ export class PlayerCharacter {
       cargoStrapBack.scale.set(0.6, 1, 1.35);
       hip.add(cargoStrapBack);
       this.cargoStrapMeshes.push({ mesh: cargoStrapBack, side, offset: 0.9 });
+      this.defaultPantsAndShoeMeshes.push(cargoStrapBack);
 
       const knee = new THREE.Group();
       knee.position.set(0, -0.43, 0);
@@ -2016,6 +2404,30 @@ export class PlayerCharacter {
       const pantCuff = new THREE.Mesh(pantCuffGeo, this.trouserMat);
       pantCuff.position.y = -0.375;
       knee.add(kneeCap, kneeSeam, calfMesh, pantCuff);
+      this.defaultPantsAndShoeMeshes.push(kneeCap, kneeSeam, calfMesh, pantCuff);
+
+      // Gojo wide-leg hakama lower calf
+      const gojoCalfGeo = regGeo(
+        buildSculptedLathe(
+          [
+            [0.088, -0.37],
+            [0.098, -0.27],
+            [0.102, -0.14],
+            [0.098, -0.03],
+            [0.092, 0.02],
+          ],
+          22,
+          1.05,
+          1.08,
+          0.006,
+          93,
+        ),
+      );
+      const gojoCalf = new THREE.Mesh(gojoCalfGeo, gojoHakamaMat);
+      gojoCalf.castShadow = true;
+      gojoCalf.receiveShadow = true;
+      knee.add(gojoCalf);
+      this.gojoCosplayExtras.push(gojoCalf);
 
       // Lower outer calf pocket + patterned brocade flap
       const calfPocketGeo = regGeo(new THREE.CapsuleGeometry(0.025, 0.056, 6, 12));
@@ -2023,16 +2435,36 @@ export class PlayerCharacter {
       const calfPocket = new THREE.Mesh(calfPocketGeo, this.trouserMat);
       calfPocket.position.set(side * 0.066, -0.18, 0.005);
       knee.add(calfPocket);
+      this.defaultPantsAndShoeMeshes.push(calfPocket);
       const calfFlapGeo = regGeo(new THREE.CapsuleGeometry(0.012, 0.056, 5, 8));
       calfFlapGeo.rotateX(Math.PI / 2);
       const calfFlap = new THREE.Mesh(calfFlapGeo, this.rawPanelMat);
       calfFlap.position.set(side * 0.069, -0.145, 0.005);
       calfFlap.rotation.z = -side * 0.1;
       knee.add(calfFlap);
+      this.defaultPantsAndShoeMeshes.push(calfFlap);
 
       const ankle = new THREE.Group();
       ankle.position.set(0, -0.41, 0);
       knee.add(ankle);
+
+      // Gojo dark minimalist martial slip-on shoes + bare ankle
+      const gojoAnkleSkin = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.036, 0.038, 0.055, 14)),
+        skinMat,
+      );
+      gojoAnkleSkin.position.set(0, 0.014, 0.002);
+      const gojoSlipOnGeo = regGeo(new THREE.CapsuleGeometry(0.044, 0.132, 10, 16));
+      gojoSlipOnGeo.rotateX(Math.PI / 2);
+      gojoSlipOnGeo.scale(1.06, 0.48, 1.0);
+      const gojoSlipOn = new THREE.Mesh(gojoSlipOnGeo, gojoShoeMat);
+      gojoSlipOn.position.set(0, -0.028, 0.046);
+      gojoSlipOn.castShadow = true;
+      const gojoSlipSole = new THREE.Mesh(gojoSlipOnGeo, outsoleMat);
+      gojoSlipSole.position.set(0, -0.048, 0.046);
+      gojoSlipSole.scale.set(1.03, 0.45, 1.02);
+      ankle.add(gojoAnkleSkin, gojoSlipOn, gojoSlipSole);
+      this.gojoCosplayExtras.push(gojoAnkleSkin, gojoSlipOn, gojoSlipSole);
 
       // Realistic Contoured High-Top Grey & Black Sneakers
       // 1. Padded high-top ankle shaft + black collar trim
@@ -2055,6 +2487,7 @@ export class PlayerCharacter {
       collarShaft.position.set(0, -0.002, 0.002);
       collarShaft.castShadow = true;
       ankle.add(collarShaft);
+      this.defaultPantsAndShoeMeshes.push(collarShaft);
 
       const collarTrim = new THREE.Mesh(
         regGeo(new THREE.TorusGeometry(0.049, 0.011, 8, 20)),
@@ -2064,6 +2497,7 @@ export class PlayerCharacter {
       collarTrim.scale.set(0.95, 1.1, 1.0);
       collarTrim.position.set(0, 0.028, 0.002);
       ankle.add(collarTrim);
+      this.defaultPantsAndShoeMeshes.push(collarTrim);
 
       // 2. Sculpted mid-foot & rounded toe box upper
       const shoeBodyGeo = regGeo(new THREE.CapsuleGeometry(0.042, 0.135, 10, 18));
@@ -2074,6 +2508,7 @@ export class PlayerCharacter {
       shoeBody.castShadow = true;
       shoeBody.receiveShadow = true;
       ankle.add(shoeBody);
+      this.defaultPantsAndShoeMeshes.push(shoeBody);
 
       // 3. Curved black toe-cap mudguard, heel counter & eyestay + laces
       const toeWrapGeo = regGeo(
@@ -2084,6 +2519,7 @@ export class PlayerCharacter {
       const toeWrap = new THREE.Mesh(toeWrapGeo, this.sneakerOverlayMat);
       toeWrap.position.set(0, -0.034, 0.108);
       ankle.add(toeWrap);
+      this.defaultPantsAndShoeMeshes.push(toeWrap);
 
       const heelWrapGeo = regGeo(
         new THREE.CylinderGeometry(0.049, 0.051, 0.048, 16, 1, false, Math.PI * 0.55, Math.PI * 0.9),
@@ -2091,6 +2527,7 @@ export class PlayerCharacter {
       const heelWrap = new THREE.Mesh(heelWrapGeo, this.sneakerOverlayMat);
       heelWrap.position.set(0, -0.022, -0.006);
       ankle.add(heelWrap);
+      this.defaultPantsAndShoeMeshes.push(heelWrap);
 
       const eyestay = new THREE.Mesh(
         regGeo(new THREE.CapsuleGeometry(0.025, 0.048, 6, 12)),
@@ -2100,6 +2537,7 @@ export class PlayerCharacter {
       eyestay.position.set(0, 0.006, 0.056);
       eyestay.rotation.x = 0.44;
       ankle.add(eyestay);
+      this.defaultPantsAndShoeMeshes.push(eyestay);
 
       // Sneaker tongue & laces
       const laceGeo = regGeo(new THREE.CapsuleGeometry(0.0028, 0.036, 4, 8));
@@ -2108,6 +2546,7 @@ export class PlayerCharacter {
         const lace = new THREE.Mesh(laceGeo, laceMat);
         lace.position.set(0, 0.02 - l * 0.01, 0.042 + l * 0.018);
         ankle.add(lace);
+        this.defaultPantsAndShoeMeshes.push(lace);
       }
 
       // Curved Nike-style high-top side swoosh stripe on both sides of each sneaker
@@ -2123,6 +2562,7 @@ export class PlayerCharacter {
           this.sneakerOverlayMat,
         );
         ankle.add(stripe);
+        this.defaultPantsAndShoeMeshes.push(stripe);
       }
 
       // 4. Rounded rubber midsole & dark tread outsole (flush at y = -0.06)
@@ -2132,6 +2572,7 @@ export class PlayerCharacter {
       const midsole = new THREE.Mesh(midsoleGeo, this.sneakerMidsoleMat);
       midsole.position.set(0, -0.046, 0.048);
       ankle.add(midsole);
+      this.defaultPantsAndShoeMeshes.push(midsole);
 
       const outsoleGeo = regGeo(new THREE.CapsuleGeometry(0.05, 0.138, 8, 18));
       outsoleGeo.rotateX(Math.PI / 2);
@@ -2139,6 +2580,7 @@ export class PlayerCharacter {
       const outsole = new THREE.Mesh(outsoleGeo, outsoleMat);
       outsole.position.set(0, -0.055, 0.048);
       ankle.add(outsole);
+      this.defaultPantsAndShoeMeshes.push(outsole);
 
       return { hip, knee, ankle };
     };
@@ -2185,6 +2627,7 @@ export class PlayerCharacter {
     const isDarknessKingHoodie =
       hoodieId === DARKNESS_KING_HOODIE_ID || hoodieId === ASTRAL_TITAN_HOODIE_ID;
     const isTojiHoodie = hoodieId === TOJI_HOODIE_ID;
+    const isGojoOutfit = hoodieId === GOJO_OUTFIT_ID;
 
     let fabricMat: THREE.Material = this.defaultHoodieMat;
     let ribMat: THREE.Material = this.defaultRibMat;
@@ -2207,6 +2650,9 @@ export class PlayerCharacter {
     } else if (isTojiHoodie) {
       fabricMat = this.equipMaterials.tojiHoodieFabric;
       ribMat = this.equipMaterials.tojiHoodieRib;
+    } else if (isGojoOutfit) {
+      fabricMat = this.equipMaterials.gojoOutfitFabric;
+      ribMat = this.equipMaterials.gojoOutfitRib;
     } else if (isProHoodie) {
       fabricMat = this.equipMaterials.proHoodieFabric;
       ribMat = this.equipMaterials.proHoodieRib;
@@ -2256,7 +2702,13 @@ export class PlayerCharacter {
       m.material = ribMat;
     }
 
-    const showRawSignature = !isGuardianHoodie && !isGuardianHunterHoodie && !isProHoodie && !isDarknessKingHoodie && !isTojiHoodie;
+    const showRawSignature =
+      !isGuardianHoodie &&
+      !isGuardianHunterHoodie &&
+      !isProHoodie &&
+      !isDarknessKingHoodie &&
+      !isTojiHoodie &&
+      !isGojoOutfit;
     this.hoodRimMesh.material = showRawSignature ? this.rawTrimMat : fabricMat;
     for (const m of this.hoodieWaistbandMeshes) {
       m.material = showRawSignature ? this.plainRibMat : ribMat;
@@ -2273,7 +2725,45 @@ export class PlayerCharacter {
     for (const ex of this.proHoodieExtras) {
       ex.visible = isProHoodie;
     }
-    if (isDarknessKingHoodie) {
+
+    // Complete reversible Gojo Manga Outfit swap vs Original Hero appearance
+    for (const m of this.defaultMaskAndHoodMeshes) {
+      m.visible = !isGojoOutfit;
+    }
+    for (const m of this.defaultOutfitTorsoMeshes) {
+      m.visible = !isGojoOutfit;
+    }
+    for (const m of this.defaultPantsAndShoeMeshes) {
+      m.visible = !isGojoOutfit;
+    }
+    for (const m of this.gojoCosplayExtras) {
+      m.visible = isGojoOutfit;
+    }
+    if (this.backpackGroup) {
+      this.backpackGroup.visible = !isGojoOutfit;
+    }
+    if (isGojoOutfit) {
+      this.irisMat.color.setHex(0x38bdf8);
+      this.irisMat.emissive.setHex(0x0284c7);
+      this.irisMat.emissiveIntensity = 1.1;
+      this.browHairMat.color.setHex(0xeaf1fb);
+      this.neckMesh.material = this.skinMat;
+    } else {
+      this.irisMat.color.setHex(0x3b2618);
+      this.irisMat.emissive.setHex(0x000000);
+      this.irisMat.emissiveIntensity = 0;
+      this.browHairMat.color.setHex(0x1b1511);
+      this.neckMesh.material = this.maskMat;
+    }
+
+    if (isGojoOutfit) {
+      this.guardianAuraLight.color.setHex(0x38bdf8);
+      this.guardianAuraLight.intensity = 0.72;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0x0284c7);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xe0f2fe);
+      this.auraGroundMat.color.setHex(0x38bdf8);
+      this.auraParticleMat.color.setHex(0xbae6fd);
+    } else if (isDarknessKingHoodie) {
       this.guardianAuraLight.color.setHex(0xa855f7);
       this.guardianAuraLight.intensity = 0.72;
       this.auraShaderMat.uniforms.uCoreColor.value.setHex(0x9333ea);
@@ -2344,7 +2834,7 @@ export class PlayerCharacter {
       this.auraGroundMat.color.setHex(0x8fa6ff);
       this.auraParticleMat.color.setHex(0xc4d8ff);
     }
-    this.crownGroup.visible = crownId === GUARDIAN_CROWN_ID;
+    this.crownGroup.visible = crownId === GUARDIAN_CROWN_ID && !isGojoOutfit;
 
     // Pants appearance (default: charcoal-black baggy cargo pants)
     if (pantsId === COTTON_PANTS_ID) {
@@ -2775,6 +3265,11 @@ export class PlayerCharacter {
     this.landSquash = 1.0;
   }
 
+  public setPlayerInfinityActive(active: boolean): void {
+    this.playerInfinityActive = active;
+    this.playerInfinityGroup.visible = active;
+  }
+
   public updateAnimation(
     delta: number,
     state: MovementState,
@@ -2955,6 +3450,18 @@ export class PlayerCharacter {
       }
       pAttr.needsUpdate = true;
       this.auraParticleMat.opacity = (0.68 + 0.18 * this.auraActivityBoost) * pulse;
+    }
+
+    // Animate Player INFINITY spatial barrier dome & rings when active
+    if (this.playerInfinityActive) {
+      this.playerInfinityGroup.visible = true;
+      const infPulse = 1 + Math.sin(this.idleTime * 5.2) * 0.045;
+      this.playerInfinitySphere.scale.setScalar(infPulse);
+      this.playerInfinitySphere.rotation.y += dt * 0.95;
+      this.playerInfinityRing.rotation.z -= dt * 2.2;
+      this.playerInfinityRing.rotation.y += dt * 1.1;
+      this.playerInfinityGroundRing.scale.setScalar(1 + Math.sin(this.idleTime * 4.4) * 0.08);
+      this.auraShaderMat.uniforms.uIntensity.value *= 1.45;
     }
 
     // Update Guardian Hoodie reactive lighting & orbiting blue energy motes

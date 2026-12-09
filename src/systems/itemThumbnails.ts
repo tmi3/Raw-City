@@ -1997,6 +1997,96 @@ export function getItemImageUrl(itemId: string): string {
       }
       break;
     }
+    case 'gojo-manga-outfit': {
+      drawBackdrop(ctx, '#122645');
+      // Limitless cyan & violet aura
+      const aura = ctx.createRadialGradient(80, 68, 8, 80, 74, 66);
+      aura.addColorStop(0, 'rgba(56, 189, 248, 0.5)');
+      aura.addColorStop(0.55, 'rgba(139, 92, 246, 0.25)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(8, 8, 144, 144);
+
+      // Loose pale-grey hakama pants & black waist sash
+      ctx.fillStyle = '#cfd4dc';
+      ctx.beginPath();
+      ctx.moveTo(54, 102);
+      ctx.lineTo(106, 102);
+      ctx.lineTo(116, 142);
+      ctx.lineTo(84, 142);
+      ctx.lineTo(80, 118);
+      ctx.lineTo(76, 142);
+      ctx.lineTo(44, 142);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tight black Sukuna-fight short-sleeve shirt & bare arms
+      ctx.fillStyle = '#e0b89c';
+      ctx.fillRect(36, 70, 14, 34);
+      ctx.fillRect(110, 70, 14, 34);
+
+      ctx.fillStyle = '#14161b';
+      ctx.beginPath();
+      ctx.moveTo(46, 60);
+      ctx.quadraticCurveTo(80, 52, 114, 60);
+      ctx.lineTo(118, 80);
+      ctx.lineTo(104, 82);
+      ctx.lineTo(102, 104);
+      ctx.lineTo(58, 104);
+      ctx.lineTo(56, 82);
+      ctx.lineTo(42, 80);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tied black hakama waist sash & ribbon tails
+      ctx.fillStyle = '#0c0e13';
+      ctx.fillRect(54, 101, 52, 7);
+      ctx.beginPath();
+      ctx.moveTo(76, 106);
+      ctx.lineTo(68, 124);
+      ctx.lineTo(74, 126);
+      ctx.lineTo(80, 108);
+      ctx.lineTo(86, 126);
+      ctx.lineTo(92, 124);
+      ctx.lineTo(84, 106);
+      ctx.closePath();
+      ctx.fill();
+
+      // Uncovered face + neck + luminous cyan Six Eyes
+      ctx.fillStyle = '#e5be9e';
+      ctx.fillRect(72, 49, 16, 12);
+      ctx.beginPath();
+      ctx.arc(80, 38, 17, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.shadowColor = '#7dd3fc';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.ellipse(73, 40, 3.6, 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(87, 40, 3.6, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Spiky white Gojo hair
+      ctx.fillStyle = '#f3f6fc';
+      ctx.beginPath();
+      ctx.moveTo(55, 36);
+      ctx.lineTo(62, 19);
+      ctx.lineTo(72, 24);
+      ctx.lineTo(80, 12);
+      ctx.lineTo(88, 24);
+      ctx.lineTo(99, 18);
+      ctx.lineTo(105, 36);
+      ctx.lineTo(95, 31);
+      ctx.lineTo(86, 37);
+      ctx.lineTo(80, 29);
+      ctx.lineTo(74, 37);
+      ctx.lineTo(65, 31);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
     case 'damascus-silk':
     default:
       drawBackdrop(ctx, '#382c1a');

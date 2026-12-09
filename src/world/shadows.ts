@@ -37,6 +37,7 @@ import { ElementalMonsterBoss } from './elementalMonsterBoss';
 import { createElementalMonsterRig, ElementalMonsterRig } from './elementalMonsterModel';
 import { MuzanTunnelGuardBoss } from './muzanTunnelGuard';
 import { createMuzanGuardRig, MuzanGuardRig } from './muzanGuardModel';
+import { GojoBoss } from './gojoBoss';
 import { MUZAN_TUNNEL_FLOOR_Y, MuzanTunnelArena } from './muzanTunnelArena';
 import { K_PLUS_ARENA_FLOOR_Y, KPlusGateArena } from './kPlusGateArena';
 import { AstralTitanBoss, ASTRAL_TITAN_SOURCE_ID } from './astralTitanBoss';
@@ -1198,6 +1199,12 @@ export interface ShadowCombatHooks {
   muzanTunnelArena?: MuzanTunnelArena;
   inMuzanTunnel?: boolean;
   onMuzanGuardHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    labelAr: string,
+  ) => void;
+  gojoBoss?: GojoBoss;
+  onGojoBossHit?: (
     rawDamage: number,
     attackerPos: THREE.Vector3,
     labelAr: string,
@@ -6754,6 +6761,7 @@ export class ShadowSystem {
       let combatAstralBoss = false;
       let combatRagnaBoss = false;
       let combatTojiBoss = false;
+      let combatGojoBoss = false;
       let combatSasukeBoss = false;
       let combatElementalBoss = false;
       let combatMuzanGuard = false;
@@ -6830,7 +6838,7 @@ export class ShadowSystem {
         }
       } else {
         // Protect the player first if any hostile war soldier/boss closes in within 10m;
-        // otherwise check open-air Sasuke Boss arena, war enemies, or street enemies.
+        // otherwise check open-air Gojo / Sasuke / Elemental Boss arenas, war enemies, or street enemies.
         const playerThreat = hooks.findWarTarget?.(hooks.playerPos, 10.5);
         const warTarget = playerThreat ?? hooks.findWarTarget?.(rig.position, 26);
         if (warTarget) {
@@ -6850,6 +6858,14 @@ export class ShadowSystem {
         ) {
           combatAstralBoss = true;
           hooks.astralTitan.getCombatPosition(_targetTmp);
+        } else if (
+          hooks.gojoBoss &&
+          hooks.gojoBoss.isAlive() &&
+          hooks.gojoBoss.getStatus() === 'fighting' &&
+          hooks.gojoBoss.isPlayerNearArena(hooks.playerPos)
+        ) {
+          combatGojoBoss = true;
+          hooks.gojoBoss.getCombatPosition(_targetTmp);
         } else if (
           hooks.sasukeBoss &&
           hooks.sasukeBoss.isAlive() &&
@@ -6911,6 +6927,7 @@ export class ShadowSystem {
         combatAstralBoss ||
         combatRagnaBoss ||
         combatTojiBoss ||
+        combatGojoBoss ||
         combatSasukeBoss ||
         combatElementalBoss ||
         combatMuzanGuard ||
@@ -6939,21 +6956,23 @@ export class ShadowSystem {
                 ? hooks.astralTitan.getCombatRadius() + (isAstralShadow ? 2.6 : 2.15)
                 : combatDarknessBoss && hooks.darknessKing
                   ? hooks.darknessKing.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
-                  : combatSasukeBoss && hooks.sasukeBoss
-                    ? hooks.sasukeBoss.getCombatRadius() + 1.9
-                    : combatElementalBoss && hooks.elementalBoss
-                      ? hooks.elementalBoss.getCombatRadius() + 2.25
-                      : combatMuzanGuard && hooks.muzanGuard
-                        ? hooks.muzanGuard.getCombatRadius() + 1.95
-                        : combatDarknessMinionId
-                      ? combatDarknessMinionRadius + 1.65
-                      : combatBoss
-                        ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
-                        : combatGiant
-                          ? combatGiant.radius + 1.65
-                          : combatWarTarget
-                            ? 3.1
-                            : 2.3;
+                  : combatGojoBoss && hooks.gojoBoss
+                    ? hooks.gojoBoss.getCombatRadius() + 2.1
+                    : combatSasukeBoss && hooks.sasukeBoss
+                      ? hooks.sasukeBoss.getCombatRadius() + 1.9
+                      : combatElementalBoss && hooks.elementalBoss
+                        ? hooks.elementalBoss.getCombatRadius() + 2.25
+                        : combatMuzanGuard && hooks.muzanGuard
+                          ? hooks.muzanGuard.getCombatRadius() + 1.95
+                          : combatDarknessMinionId
+                        ? combatDarknessMinionRadius + 1.65
+                        : combatBoss
+                          ? hooks.firstGuardian.getCombatRadius() + (rig.sCombatExtra ? 2.15 : 1.8)
+                          : combatGiant
+                            ? combatGiant.radius + 1.65
+                            : combatWarTarget
+                              ? 3.1
+                              : 2.3;
         const reach = reachBase + (isRankKDarkness || isSasukeShadow || isAstralShadow || isRagnaShadow || isTojiShadow || isMuzanShadow ? 0.95 : 0);
 
         const desiredYaw = Math.atan2(dx, dz);
@@ -7189,6 +7208,9 @@ export class ShadowSystem {
               rig.data.isBossShadow || Boolean(rig.sCombatExtra) || isSasukeShadow,
               hitLabel,
             );
+          } else if (combatGojoBoss && hooks.gojoBoss && hooks.gojoBoss.isAlive()) {
+            spawnImpactVfx(_targetTmp, true);
+            hooks.onGojoBossHit?.(baseAtk, rig.position, hitLabel);
           } else if (combatSasukeBoss && hooks.sasukeBoss && hooks.sasukeBoss.isAlive()) {
             spawnImpactVfx(_targetTmp, true);
             hooks.onSasukeBossHit?.(baseAtk, rig.position, hitLabel);

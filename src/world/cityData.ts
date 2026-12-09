@@ -219,6 +219,15 @@ export const LANDMARKS: LandmarkInfo[] = [
     radius: 10,
   },
   {
+    id: 'm-rank-gojo-arena',
+    name: 'ساحة غوجو ساتورو — M-RANK GOJO',
+    arabicName: 'ساحة M-RANK GOJO',
+    districtId: 'bosses-zone',
+    description: 'ساحة مفتوحة في شمال منطقة الزعماء يتمركز فيها زعيم M-RANK GOJO (400,000,000 HP) بقوى BLUE وRED وHOLLOW PURPLE وINFINITY وUNLIMITED VOID.',
+    position: { x: 19.5, y: 0, z: -66.5 },
+    radius: 11,
+  },
+  {
     id: 'military-base-hq',
     name: 'المنطقة العسكرية والقاعدة الحربية',
     arabicName: 'المنطقة العسكرية',

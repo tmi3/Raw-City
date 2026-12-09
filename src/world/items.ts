@@ -294,6 +294,17 @@ export const TOJI_HOODIE_UPGRADE_COSTS = [
   240_000,
 ] as const;
 
+// M-RANK GOJO Defeat Guaranteed Outfit (complete Gojo appearance transformation)
+export const GOJO_OUTFIT_ID = 'gojo-manga-outfit';
+export const GOJO_OUTFIT_DEFENSE_BY_LEVEL = [48, 62, 78, 96, 118, 145] as const;
+export const GOJO_OUTFIT_UPGRADE_COSTS = [
+  120_000,
+  200_000,
+  320_000,
+  480_000,
+  700_000,
+] as const;
+
 // ELEMENTAL MONSTER Boss Exclusive Drop (5% drop rate, 800,000 coin merge/upgrade cost)
 export const ELEMENTAL_SWORD_ID = 'elemental-sword';
 export const ELEMENTAL_SWORD_DAMAGE_BY_LEVEL = [
@@ -749,6 +760,29 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       stats: {
         ...TOJI_HOODIE_ITEM.stats,
         defense: TOJI_HOODIE_DEFENSE_BY_LEVEL[clampedLevel] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0],
+      },
+      specialAbility: null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === GOJO_OUTFIT_ID) {
+    const maxLevel = GOJO_OUTFIT_DEFENSE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...GOJO_OUTFIT_ITEM,
+      ...item,
+      name: GOJO_OUTFIT_ITEM.name,
+      nameAr: GOJO_OUTFIT_ITEM.nameAr,
+      rarity: GOJO_OUTFIT_ITEM.rarity,
+      rarityAr: GOJO_OUTFIT_ITEM.rarityAr,
+      description: GOJO_OUTFIT_ITEM.description,
+      descriptionAr: GOJO_OUTFIT_ITEM.descriptionAr,
+      stats: {
+        ...GOJO_OUTFIT_ITEM.stats,
+        defense: GOJO_OUTFIT_DEFENSE_BY_LEVEL[clampedLevel] ?? GOJO_OUTFIT_DEFENSE_BY_LEVEL[0],
       },
       specialAbility: null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
@@ -2299,6 +2333,32 @@ export const TOJI_HOODIE_ITEM: GameItem = {
   maxUpgradeLevel: 5,
 };
 
+export const GOJO_OUTFIT_ITEM: GameItem = {
+  id: GOJO_OUTFIT_ID,
+  name: 'GOJO OUTFIT (M-RANK)',
+  nameAr: 'طقم غوجو الكامل (GOJO OUTFIT)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · M-RANK GOJO',
+  category: 'hoodie',
+  description:
+    'Complete M-Rank Satoru Gojo transformation outfit from the Sukuna manga showdown: spiky white hair, uncovered luminous Six Eyes, dark compression shirt, loose pale-grey hakama pants, and black waist sash. Grants +1,800 Max HP, +30% Movement Speed, +45% Attack Power, and +35% Sword Damage.',
+  descriptionAr:
+    'طقم غوجو الكامل المستوحى من قتال المانغا: شعر أبيض، عيون الستة الزرقاء الساطعة دون عصابة، قميص ضيق أسود، وسروال هاكاما رمادي فاتح بحزام أسود. يحوّل مظهر اللاعب بالكامل إلى غوجو مع إمكانية العودة للمظهر الأصلي بأمان، ويمنح +1,800 صحة قصوى و+45% قوة هجوم.',
+  stats: {
+    defense: GOJO_OUTFIT_DEFENSE_BY_LEVEL[0],
+    bonusHp: 1800,
+    speedBonusPct: 30,
+    attackPowerPct: 45,
+    swordDamagePct: 35,
+    weightKg: 0.5,
+  },
+  specialAbility: null,
+  sellPrice: 120_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: GOJO_OUTFIT_DEFENSE_BY_LEVEL.length - 1,
+};
+
 export const ELEMENTAL_SWORD_ITEM: GameItem = {
   id: ELEMENTAL_SWORD_ID,
   name: 'ELEMENTAL MONSTER BLADE',
@@ -2502,6 +2562,7 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [RAGNA_TOKEN_ID]: RAGNA_TOKEN_ITEM,
   [TOJI_CURSED_SWORD_ID]: TOJI_CURSED_SWORD_ITEM,
   [TOJI_HOODIE_ID]: TOJI_HOODIE_ITEM,
+  [GOJO_OUTFIT_ID]: GOJO_OUTFIT_ITEM,
   [ELEMENTAL_SWORD_ID]: ELEMENTAL_SWORD_ITEM,
   [MUZAN_TOKEN_ID]: MUZAN_TOKEN_ITEM,
   [MUZAN_TWIN_BLADES_ID]: MUZAN_TWIN_BLADES_ITEM,
@@ -2604,6 +2665,7 @@ export function getAllCatalogSwordsAndHoodies(): GameItem[] {
       item.id === RAGNA_SWORD_ID ||
       item.id === TOJI_CURSED_SWORD_ID ||
       item.id === TOJI_HOODIE_ID ||
+      item.id === GOJO_OUTFIT_ID ||
       item.id === ELEMENTAL_SWORD_ID
     ) {
       return;
@@ -2640,6 +2702,7 @@ export function getAllCatalogItems(): GameItem[] {
       item.id === RAGNA_TOKEN_ID ||
       item.id === TOJI_CURSED_SWORD_ID ||
       item.id === TOJI_HOODIE_ID ||
+      item.id === GOJO_OUTFIT_ID ||
       item.id === ELEMENTAL_SWORD_ID ||
       item.id === MUZAN_TOKEN_ID ||
       item.id === MUZAN_TWIN_BLADES_ID ||
@@ -3113,6 +3176,25 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  if (item.id === GOJO_OUTFIT_ID) {
+    const maxLevel = GOJO_OUTFIT_DEFENSE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = GOJO_OUTFIT_DEFENSE_BY_LEVEL[level] ?? GOJO_OUTFIT_DEFENSE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? GOJO_OUTFIT_DEFENSE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? GOJO_OUTFIT_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'الدفاع',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   if (item.id === ELEMENTAL_SWORD_ID) {
     const maxLevel = ELEMENTAL_SWORD_DAMAGE_BY_LEVEL.length - 1;
     const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
@@ -3289,6 +3371,8 @@ export interface EquipmentMaterialSet {
   dimensionHoodieRib: THREE.MeshStandardMaterial;
   tojiHoodieFabric: THREE.MeshStandardMaterial;
   tojiHoodieRib: THREE.MeshStandardMaterial;
+  gojoOutfitFabric: THREE.MeshStandardMaterial;
+  gojoOutfitRib: THREE.MeshStandardMaterial;
   tojiSpearSteel: THREE.MeshStandardMaterial;
   tojiSpearSlotGlow: THREE.MeshStandardMaterial;
   elementalBladeSteel: THREE.MeshStandardMaterial;
@@ -3923,6 +4007,23 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     roughness: 0.35,
     metalness: 0.3,
   });
+  const gojoOutfitFabric = new THREE.MeshStandardMaterial({
+    color: 0x14161b,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.02,
+    roughness: 0.62,
+    metalness: 0.14,
+    emissive: new THREE.Color(0x0c1b33),
+    emissiveIntensity: 0.25,
+  });
+  const gojoOutfitRib = new THREE.MeshStandardMaterial({
+    color: 0xd0d6df,
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.52,
+    roughness: 0.42,
+    metalness: 0.18,
+  });
   const tojiSpearSteel = new THREE.MeshStandardMaterial({
     color: 0xc2cddb,
     roughness: 0.18,
@@ -4049,6 +4150,8 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     dimensionHoodieRib,
     tojiHoodieFabric,
     tojiHoodieRib,
+    gojoOutfitFabric,
+    gojoOutfitRib,
     tojiSpearSteel,
     tojiSpearSlotGlow,
     elementalBladeSteel,
@@ -4125,6 +4228,8 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       dimensionHoodieRib.dispose();
       tojiHoodieFabric.dispose();
       tojiHoodieRib.dispose();
+      gojoOutfitFabric.dispose();
+      gojoOutfitRib.dispose();
       tojiSpearSteel.dispose();
       tojiSpearSlotGlow.dispose();
       elementalBladeSteel.dispose();
@@ -6184,6 +6289,9 @@ export function createHoodieDisplayModel(
   } else if (hoodieId === TOJI_HOODIE_ID) {
     fabricMat = mats.tojiHoodieFabric;
     ribMat = mats.tojiHoodieRib;
+  } else if (hoodieId === GOJO_OUTFIT_ID) {
+    fabricMat = mats.gojoOutfitFabric;
+    ribMat = mats.gojoOutfitRib;
   }
 
   const hoodie = new THREE.Group();

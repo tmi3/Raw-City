@@ -379,6 +379,7 @@ function boundRandomGates(
   playerBoosts?: { coinsBoost2xRemainingSec: number; xpBoost2xRemainingSec: number },
   dailyMissions?: DailyMissionsSaveState,
   playerSeedHint?: string,
+  gojoState?: { gojoClearCount: number; infinityAbilityUnlocked: boolean },
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -403,6 +404,12 @@ function boundRandomGates(
     out.__playerBoosts = {
       coinsBoost2xRemainingSec: toSafeInt(playerBoosts.coinsBoost2xRemainingSec, 0, 0, 86400),
       xpBoost2xRemainingSec: toSafeInt(playerBoosts.xpBoost2xRemainingSec, 0, 0, 86400),
+    };
+  }
+  if (gojoState) {
+    out.__gojoState = {
+      gojoClearCount: toSafeInt(gojoState.gojoClearCount, 0, 0, 100000),
+      infinityAbilityUnlocked: Boolean(gojoState.infinityAbilityUnlocked),
     };
   }
   return out;
@@ -624,6 +631,10 @@ export function buildMutableCloudSavePayload(
       },
       normalized.dailyMissions,
       normalized.playerId,
+      {
+        gojoClearCount: normalized.gojoClearCount ?? 0,
+        infinityAbilityUnlocked: Boolean(normalized.infinityAbilityUnlocked),
+      },
     ),
   };
 }
@@ -802,6 +813,20 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
           ? ((rawDoc.bossExtractionAttempts as Record<string, number>)[MUZAN_KEY_CLEARS] ?? 0)
           : (rawDoc.muzanGuardClearCount as number | undefined)
         : (rawDoc.muzanGuardClearCount as number | undefined),
+    gojoClearCount: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      const gs = rg?.__gojoState as Record<string, unknown> | undefined;
+      return typeof gs?.gojoClearCount === 'number'
+        ? gs.gojoClearCount
+        : (rawDoc.gojoClearCount as number | undefined);
+    })(),
+    infinityAbilityUnlocked: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      const gs = rg?.__gojoState as Record<string, unknown> | undefined;
+      return typeof gs?.infinityAbilityUnlocked === 'boolean'
+        ? gs.infinityAbilityUnlocked
+        : Boolean(rawDoc.infinityAbilityUnlocked);
+    })(),
     coinsBoost2xRemainingSec: (() => {
       const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
       const pb = rg?.__playerBoosts as Record<string, unknown> | undefined;
@@ -925,6 +950,7 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__tojiInvasion;
       delete clone.__playerBoosts;
       delete clone.__dailyMissions;
+      delete clone.__gojoState;
       return clone as unknown as RandomGateSaveState;
     })(),
     dailyMissions: (() => {

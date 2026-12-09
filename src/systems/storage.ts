@@ -1812,7 +1812,9 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (typeof parsed.muzanGuardClearCount === 'number' && parsed.muzanGuardClearCount > 0) ||
     (typeof parsed.coinsBoost2xRemainingSec === 'number' && parsed.coinsBoost2xRemainingSec > 0) ||
     (typeof parsed.xpBoost2xRemainingSec === 'number' && parsed.xpBoost2xRemainingSec > 0) ||
-    (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0)
+    (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0) ||
+    (typeof parsed.gojoClearCount === 'number' && parsed.gojoClearCount > 0) ||
+    parsed.infinityAbilityUnlocked === true
   );
 }
 
@@ -1978,6 +1980,11 @@ export function normalizeSaveData(
       typeof parsed.muzanGuardClearCount === 'number' && Number.isFinite(parsed.muzanGuardClearCount)
         ? Math.max(0, Math.floor(parsed.muzanGuardClearCount))
         : 0,
+    gojoClearCount:
+      typeof parsed.gojoClearCount === 'number' && Number.isFinite(parsed.gojoClearCount)
+        ? Math.max(0, Math.floor(parsed.gojoClearCount))
+        : 0,
+    infinityAbilityUnlocked: Boolean(parsed.infinityAbilityUnlocked),
     coinsBoost2xRemainingSec:
       typeof parsed.coinsBoost2xRemainingSec === 'number' &&
       Number.isFinite(parsed.coinsBoost2xRemainingSec)
@@ -2182,6 +2189,8 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.ragnaClearCount ?? 0) === 0 &&
     (save.elementalClearCount ?? 0) === 0 &&
     (save.muzanGuardClearCount ?? 0) === 0 &&
+    (save.gojoClearCount ?? 0) === 0 &&
+    !save.infinityAbilityUnlocked &&
     (save.coinsBoost2xRemainingSec ?? 0) === 0 &&
     (save.xpBoost2xRemainingSec ?? 0) === 0 &&
     !save.astralTitanDefeated &&

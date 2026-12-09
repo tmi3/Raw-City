@@ -541,6 +541,8 @@ export interface SaveData {
   ragnaClearCount?: number;
   elementalClearCount?: number;
   muzanGuardClearCount?: number;
+  gojoClearCount?: number;
+  infinityAbilityUnlocked?: boolean;
   coinsBoost2xRemainingSec?: number;
   xpBoost2xRemainingSec?: number;
   astralTitanDefeated?: boolean;
@@ -1710,7 +1712,7 @@ export type BossPhase = 1 | 2 | 3;
 export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
 
 export interface BossHudSnapshot {
-  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss';
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo';
   status: BossStatus;
   nameEn: string;
   nameAr: string;
@@ -1793,7 +1795,7 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo';
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
@@ -1924,6 +1926,22 @@ export interface HudSnapshot {
   militaryBaseBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   tojiInvasion?: TojiInvasionHudSnapshot | null;
   dailyMissions?: DailyMissionsHudSnapshot | null;
+  gojoBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  playerInfinity?: {
+    unlocked: boolean;
+    activeRemainingSec: number;
+    activeTotalSec: number;
+    cooldownRemainingSec: number;
+    cooldownTotalSec: number;
+  } | null;
+  unlimitedVoidOverlay?: {
+    active: boolean;
+    source: 'boss' | 'player';
+    titleAr: string;
+    subtitleAr: string;
+    startedAtMs: number;
+    durationSec: number;
+  } | null;
 }
 
 export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;

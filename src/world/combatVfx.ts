@@ -3416,6 +3416,90 @@ export class CombatVfxSystem {
     this.hasActivePoolFx = anyRemaining;
   }
 
+  public spawnGojoBlueVortex(pos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
+    const blueColors = [0x0ea5e9, 0x38bdf8, 0xe0f2fe];
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(blueColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.32 + k * 0.28, pos.z);
+      ring.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      ring.mesh.scale.setScalar(2.8 - k * 0.5);
+      ring.maxLife = 0.56 - k * 0.07;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = -3.8;
+      ring.baseOpacity = 0.9;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+    this.spawnHitSparks(pos, 'special', 0x38bdf8);
+  }
+
+  public spawnGojoRedBlast(pos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
+    const redColors = [0xef4444, 0xfca5a5, 0xdc2626];
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(redColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.26 + k * 0.22, pos.z);
+      ring.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      ring.mesh.scale.setScalar(0.85 + k * 0.35);
+      ring.maxLife = 0.52 + k * 0.08;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = 12.5 - k * 1.8;
+      ring.baseOpacity = 0.94;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+    this.spawnHitSparks(pos, 'special', 0xef4444);
+  }
+
+  public spawnGojoHollowPurple(pos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
+    const purpleColors = [0xa855f7, 0xd946ef, 0x38bdf8, 0xef4444];
+    for (let k = 0; k < 4; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(purpleColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.35 + k * 0.3, pos.z);
+      ring.mesh.rotation.set(k % 2 === 0 ? -Math.PI / 2 : -Math.PI * 0.34, k * 0.5, 0);
+      ring.mesh.scale.setScalar(1.2 + k * 0.45);
+      ring.maxLife = 0.7 + k * 0.08;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = 14.5 - k * 1.5;
+      ring.baseOpacity = 0.96;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+    this.spawnHitSparks(pos, 'special', 0xc084fc);
+  }
+
+  public spawnGojoInfinityPulse(pos: THREE.Vector3): void {
+    this.hasActivePoolFx = true;
+    const infColors = [0x38bdf8, 0xa5f3fc, 0x818cf8];
+    for (let k = 0; k < 3; k++) {
+      const ring = this.allocRing();
+      const mat = ring.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(infColors[k]);
+      ring.mesh.position.set(pos.x, pos.y + 0.18 + k * 0.25, pos.z);
+      ring.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      ring.mesh.scale.setScalar(0.95 + k * 0.35);
+      ring.maxLife = 0.62 + k * 0.09;
+      ring.life = ring.maxLife;
+      ring.expandSpeed = 11.2 - k * 1.4;
+      ring.baseOpacity = 0.92;
+      mat.opacity = ring.baseOpacity;
+      ring.mesh.visible = true;
+    }
+    this.spawnHitSparks(pos, 'special', 0x7dd3fc);
+  }
+
+  public spawnPlayerInfinityPulse(pos: THREE.Vector3): void {
+    this.spawnGojoInfinityPulse(pos);
+  }
+
   public dispose(): void {
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
