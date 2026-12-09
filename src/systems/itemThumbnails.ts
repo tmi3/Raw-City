@@ -1902,6 +1902,101 @@ export function getItemImageUrl(itemId: string): string {
       ctx.fillText('S', 80, 81);
       break;
     }
+    case 'muzan-token': {
+      drawBackdrop(ctx, '#33060f');
+      const aura = ctx.createRadialGradient(80, 80, 8, 80, 80, 56);
+      aura.addColorStop(0, 'rgba(244, 63, 94, 0.55)');
+      aura.addColorStop(0.65, 'rgba(136, 19, 55, 0.25)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(10, 10, 140, 140);
+
+      // Crimson octagon blood crest medallion
+      ctx.fillStyle = '#18060c';
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI / 4) * i + Math.PI / 8;
+        const x = 80 + Math.cos(a) * 44;
+        const y = 80 + Math.sin(a) * 44;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(80, 80, 31, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Demonic slit eye emblem inside coin
+      ctx.fillStyle = '#ffe4e6';
+      ctx.beginPath();
+      ctx.ellipse(80, 74, 18, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9f1239';
+      ctx.beginPath();
+      ctx.ellipse(80, 74, 4, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fecdd3';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('MUZAN TOKEN', 80, 104);
+      break;
+    }
+    case 'muzan-twin-blades': {
+      drawBackdrop(ctx, '#2b0510');
+      const aura = ctx.createRadialGradient(80, 78, 8, 80, 78, 62);
+      aura.addColorStop(0, 'rgba(225, 29, 72, 0.42)');
+      aura.addColorStop(1, 'rgba(225, 29, 72, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(10, 10, 140, 140);
+
+      // Twin crossed crimson-obsidian demon blades
+      for (const dir of [-1, 1] as const) {
+        ctx.save();
+        ctx.translate(80, 82);
+        ctx.rotate(dir * 0.56);
+        // Hilt
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-3.5, 22, 7, 26);
+        // Crimson blood guard
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(-13, 17, 26, 6);
+        // Dark steel spine
+        ctx.fillStyle = '#111118';
+        ctx.beginPath();
+        ctx.moveTo(-5, 17);
+        ctx.lineTo(-4, -46);
+        ctx.lineTo(0, -60);
+        ctx.lineTo(6, -42);
+        ctx.lineTo(5, 17);
+        ctx.closePath();
+        ctx.fill();
+        // Glowing blood edge + jagged vein core
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 16);
+        ctx.lineTo(0, -56);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(4, 15);
+        ctx.lineTo(4, -44);
+        ctx.lineTo(0, -58);
+        ctx.stroke();
+        ctx.restore();
+      }
+      break;
+    }
     case 'damascus-silk':
     default:
       drawBackdrop(ctx, '#382c1a');
@@ -1973,13 +2068,15 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
 
   // Glowing twin eyes
   ctx.fillStyle =
-    sourceId === 'toji-boss'
-      ? '#e11d48'
-      : sourceId === 'ragna-boss'
-        ? '#fb7185'
-        : sourceId === 'sasuke-boss'
-          ? '#ef4444'
-          : '#e9d5ff';
+    sourceId === 'muzan-guard'
+      ? '#fb7185'
+      : sourceId === 'toji-boss'
+        ? '#e11d48'
+        : sourceId === 'ragna-boss'
+          ? '#fb7185'
+          : sourceId === 'sasuke-boss'
+            ? '#ef4444'
+            : '#e9d5ff';
   ctx.shadowColor = hex;
   ctx.shadowBlur = 10;
   ctx.beginPath();

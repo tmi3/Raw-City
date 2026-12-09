@@ -23,6 +23,7 @@ import { EquippedGear, GameItem, ItemCategory } from '../types/game';
 import {
   COINS_BOOST_2X_10M_ID,
   getEffectiveSwordDamage,
+  MUZAN_TOKEN_ID,
   RAGNA_TOKEN_ID,
   S_RANK_CHEST_RARE_ID,
   XP_BOOST_2X_10M_ID,
@@ -446,7 +447,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           ? 'تناول'
                           : item.id === RAGNA_TOKEN_ID
                             ? 'تفعيل ×2'
-                            : 'استخدام';
+                            : item.id === MUZAN_TOKEN_ID
+                              ? 'للمتجر'
+                              : 'استخدام';
 
                       return (
                         <div
@@ -774,48 +777,56 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       </button>
                     )}
 
-                    {(selectedItem.category === 'food' ||
-                      selectedItem.category === 'material' ||
-                      selectedItem.category === 'other') && (
-                      <button
-                        type="button"
-                        onClick={() => onUseItem(selectedItem.id)}
-                        className="w-full min-h-[46px] py-2.5 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] transition-all cursor-pointer"
-                      >
-                        {selectedItem.category === 'food' ? (
-                          <>
-                            <Utensils className="w-4 h-4" />
-                            <span>تناول الآن</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" />
-                            <span>
-                              {selectedItem.id === RAGNA_TOKEN_ID
-                                ? 'تفعيل رمز راغنا (مضاعفة ×2)'
-                                : selectedItem.id === COINS_BOOST_2X_10M_ID
-                                  ? 'تفعيل تعزيز ×2 عملات (10 د)'
-                                  : selectedItem.id === XP_BOOST_2X_10M_ID
-                                    ? 'تفعيل تعزيز ×2 XP (10 د)'
-                                    : selectedItem.id === S_RANK_CHEST_RARE_ID
-                                      ? 'فتح صندوق S-RANK النادر'
-                                      : 'استخدام'}
-                            </span>
-                          </>
+                    {selectedItem.id === MUZAN_TOKEN_ID ? (
+                      <div className="w-full py-2.5 px-3 rounded-xl text-xs font-extrabold text-center bg-[#2b0914] border border-[#fb7185]/45 text-[#fecdd3] leading-relaxed">
+                        عملة موزان (MUZAN TOKEN) — اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف
+                      </div>
+                    ) : (
+                      <>
+                        {(selectedItem.category === 'food' ||
+                          selectedItem.category === 'material' ||
+                          selectedItem.category === 'other') && (
+                          <button
+                            type="button"
+                            onClick={() => onUseItem(selectedItem.id)}
+                            className="w-full min-h-[46px] py-2.5 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] transition-all cursor-pointer"
+                          >
+                            {selectedItem.category === 'food' ? (
+                              <>
+                                <Utensils className="w-4 h-4" />
+                                <span>تناول الآن</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-4 h-4" />
+                                <span>
+                                  {selectedItem.id === RAGNA_TOKEN_ID
+                                    ? 'تفعيل رمز راغنا (مضاعفة ×2)'
+                                    : selectedItem.id === COINS_BOOST_2X_10M_ID
+                                      ? 'تفعيل تعزيز ×2 عملات (10 د)'
+                                      : selectedItem.id === XP_BOOST_2X_10M_ID
+                                        ? 'تفعيل تعزيز ×2 XP (10 د)'
+                                        : selectedItem.id === S_RANK_CHEST_RARE_ID
+                                          ? 'فتح صندوق S-RANK النادر'
+                                          : 'استخدام'}
+                                </span>
+                              </>
+                            )}
+                          </button>
                         )}
-                      </button>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => onSellItem(selectedItem.id)}
-                      className="w-full min-h-[42px] py-2 px-4 rounded-xl text-xs font-bold bg-[#140f22] hover:bg-[#1e1633] text-[#fde68a] border border-[#8b5cf6]/30 flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <Tag className="w-3.5 h-3.5 text-[#facc15]" />
-                      <span>
-                        بيع ({selectedItem.sellPrice.toLocaleString('en-US')} د.س)
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => onSellItem(selectedItem.id)}
+                          className="w-full min-h-[42px] py-2 px-4 rounded-xl text-xs font-bold bg-[#140f22] hover:bg-[#1e1633] text-[#fde68a] border border-[#8b5cf6]/30 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Tag className="w-3.5 h-3.5 text-[#facc15]" />
+                          <span>
+                            بيع ({selectedItem.sellPrice.toLocaleString('en-US')} د.س)
+                          </span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </>
               ) : (

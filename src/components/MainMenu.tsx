@@ -17,7 +17,7 @@ import {
 import type { CloudSyncStatus, CloudUserIdentity } from '../systems/cloudSave';
 import { hasRealProgress } from '../systems/storage';
 import type { CollabSessionInfo } from '../types/collab';
-import { SaveData } from '../types/game';
+import { SaveData, TEMPORARY_ALL_PLAYERS_LEVEL_35 } from '../types/game';
 import { LANDMARKS } from '../world/cityData';
 
 interface MainMenuProps {
@@ -143,7 +143,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#d5ccbe] font-mono-tabular">
-              <span>المستوى {existingSave.level ?? 1}</span>
+              <span>
+                المستوى{' '}
+                {TEMPORARY_ALL_PLAYERS_LEVEL_35 || isOwner || Boolean(collabSession)
+                  ? Math.max(35, existingSave.level ?? 1)
+                  : (existingSave.level ?? 1)}
+              </span>
               <span className={isOwner || infiniteCoins ? 'text-[#facc15] font-bold' : ''}>
                 {isOwner
                   ? '∞ عملات غير محدودة (OWNER)'

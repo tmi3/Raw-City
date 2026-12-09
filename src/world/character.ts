@@ -36,6 +36,7 @@ import {
   KATANA_SWORD_ID,
   LEATHER_BOOTS_ID,
   LINEN_SHIRT_ID,
+  MUZAN_TWIN_BLADES_ID,
   OBSIDIAN_PANTS_ID,
   ODO_SWORD_ID,
   OLIVE_PANTS_ID,
@@ -93,6 +94,7 @@ export type SwordSpecialAnimId =
   | 'sasuke-amaterasu-chidori'
   | 'ragna-heaven-inversion'
   | 'toji-inverted-spear'
+  | 'muzan-crimson-twin-storm'
   | 'elemental-lightning-thunder';
 
 export interface CharacterAnimResult {
@@ -217,6 +219,8 @@ export class PlayerCharacter {
   private readonly crownGroup = new THREE.Group();
   private readonly swordModels: Record<string, THREE.Group> = {};
   private readonly rightHandSocket: THREE.Group;
+  private readonly leftHandSocket: THREE.Group;
+  private leftHandTwinBladeModel: THREE.Group | null = null;
   private readonly equipMaterials: EquipmentMaterialSet;
 
   private readonly defaultHoodieMat: THREE.MeshPhysicalMaterial;
@@ -1843,12 +1847,29 @@ export class PlayerCharacter {
       RAGNA_SWORD_ID,
       TOJI_CURSED_SWORD_ID,
       ELEMENTAL_SWORD_ID,
+      MUZAN_TWIN_BLADES_ID,
     ]) {
       const m = createSwordModelById(sId, equipMaterials, this.geometriesToDispose);
       m.visible = false;
       this.rightHandSocket.add(m);
       this.swordModels[sId] = m;
     }
+
+    // Left-hand Sword Socket (for dual-wield MUZAN TWIN BLADES)
+    this.leftHandSocket = new THREE.Group();
+    this.leftHandSocket.position.set(0, -0.295, 0.02);
+    this.leftHandSocket.rotation.set(Math.PI * 0.44, 0, 0);
+    leftArm.elbow.add(this.leftHandSocket);
+
+    const leftMuzanBlade = createSwordModelById(
+      MUZAN_TWIN_BLADES_ID,
+      equipMaterials,
+      this.geometriesToDispose,
+    );
+    leftMuzanBlade.rotation.y = Math.PI;
+    leftMuzanBlade.visible = false;
+    this.leftHandSocket.add(leftMuzanBlade);
+    this.leftHandTwinBladeModel = leftMuzanBlade;
 
     // Handheld food mesh for realistic hand-to-mouth eating animation
     this.heldFoodMat = regMat(
@@ -2362,6 +2383,9 @@ export class PlayerCharacter {
     for (const [id, model] of Object.entries(this.swordModels)) {
       model.visible = id === swordId;
     }
+    if (this.leftHandTwinBladeModel) {
+      this.leftHandTwinBladeModel.visible = swordId === MUZAN_TWIN_BLADES_ID;
+    }
   }
 
   public setLowPowerLights(disablePointLight: boolean): void {
@@ -2374,10 +2398,16 @@ export class PlayerCharacter {
         }
       });
     }
+    this.leftHandTwinBladeModel?.traverse((obj) => {
+      if ((obj as THREE.Light).isLight && obj instanceof THREE.PointLight) {
+        obj.visible = !disablePointLight;
+      }
+    });
   }
 
   public getMaxComboSteps(): number {
     if (this.swordEquippedId === INFINITY_SWORD_ID) return 10;
+    if (this.swordEquippedId === MUZAN_TWIN_BLADES_ID) return 10;
     if (this.swordEquippedId === IRON_CHAIN_SWORD_ID) return 4;
     if (this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID) return 4;
     if (this.swordEquippedId === RAGNA_SWORD_ID) return 4;
@@ -2413,6 +2443,7 @@ export class PlayerCharacter {
   private startComboStep(step: number): void {
     const isVoid = this.swordEquippedId === VOID_DESTROYER_SWORD_ID;
     const isInfinity = this.swordEquippedId === INFINITY_SWORD_ID;
+    const isMuzanTwin = this.swordEquippedId === MUZAN_TWIN_BLADES_ID;
     const isIronChain = this.swordEquippedId === IRON_CHAIN_SWORD_ID;
     const isDimensionCutter = this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID;
     const isRagna = this.swordEquippedId === RAGNA_SWORD_ID;
@@ -2423,10 +2454,10 @@ export class PlayerCharacter {
     this.isAttacking = true;
     this.activeSpecial = null;
     this.attackTimer = 0;
-    this.attackDuration = isInfinity
+    this.attackDuration = isInfinity || isMuzanTwin
       ? step === 10
         ? 0.38
-        : 0.26
+        : 0.25
       : isTojiSword
         ? step === 4
           ? 0.38
@@ -2460,8 +2491,8 @@ export class PlayerCharacter {
                       : 0.36;
     this.hitCheckedThisSwing = false;
     this.bufferedAttack = false;
-    this.comboResetTimer = isInfinity
-      ? 1.45
+    this.comboResetTimer = isInfinity || isMuzanTwin
+      ? 1.5
       : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev || isElemental
         ? 1.25
         : 1.05;
@@ -2480,7 +2511,7 @@ export class PlayerCharacter {
     this.activeSpecial = abilityId;
     this.attackTimer = 0;
     this.attackDuration =
-      abilityId === 'infinity-ten-slash'
+      abilityId === 'infinity-ten-slash' || abilityId === 'muzan-crimson-twin-storm'
         ? 1.65
         : abilityId === 'brooks-fire-combo'
           ? 1.55
@@ -2701,6 +2732,9 @@ export class PlayerCharacter {
     this.heldFoodGroup.visible = true;
     for (const model of Object.values(this.swordModels)) {
       model.visible = false;
+    }
+    if (this.leftHandTwinBladeModel) {
+      this.leftHandTwinBladeModel.visible = false;
     }
   }
 
@@ -3382,6 +3416,9 @@ export class PlayerCharacter {
         this.heldFoodGroup.scale.setScalar(1);
         for (const [id, model] of Object.entries(this.swordModels)) {
           model.visible = id === this.swordEquippedId;
+        }
+        if (this.leftHandTwinBladeModel) {
+          this.leftHandTwinBladeModel.visible = this.swordEquippedId === MUZAN_TWIN_BLADES_ID;
         }
       }
     }
@@ -4071,6 +4108,12 @@ export class PlayerCharacter {
         18,
         dt,
       );
+      this.leftHandSocket.rotation.x = THREE.MathUtils.damp(
+        this.leftHandSocket.rotation.x,
+        Math.PI * 0.44,
+        18,
+        dt,
+      );
     }
 
     // 3. Advanced Sword Combo & Special Ability Upper-Body Pose Overlay
@@ -4079,17 +4122,21 @@ export class PlayerCharacter {
       const t = Math.min(1, this.attackTimer / this.attackDuration);
       const isVoidSword = this.swordEquippedId === VOID_DESTROYER_SWORD_ID;
       const isInfinitySword = this.swordEquippedId === INFINITY_SWORD_ID;
+      const isMuzanTwinSword = this.swordEquippedId === MUZAN_TWIN_BLADES_ID;
       const isIronChainSword = this.swordEquippedId === IRON_CHAIN_SWORD_ID;
       const isDimensionCutterSword = this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID;
       const isElementalSword = this.swordEquippedId === ELEMENTAL_SWORD_ID;
 
-      if (this.activeSpecial === 'infinity-ten-slash') {
+      if (
+        this.activeSpecial === 'infinity-ten-slash' ||
+        this.activeSpecial === 'muzan-crimson-twin-storm'
+      ) {
         const thresholds = [0.08, 0.17, 0.26, 0.35, 0.44, 0.53, 0.62, 0.71, 0.80, 0.90];
         for (let sIdx = 0; sIdx < thresholds.length; sIdx++) {
           if (t >= thresholds[sIdx] && !this.infinityStrikeFired[sIdx]) {
             this.infinityStrikeFired[sIdx] = true;
             specialMultiStrikeIndex = sIdx + 1;
-            triggeredSpecialId = 'infinity-ten-slash';
+            triggeredSpecialId = this.activeSpecial;
             attackKind = 'special';
             break;
           }
@@ -4483,6 +4530,37 @@ export class PlayerCharacter {
         j.leftShoulder.rotation.set(-0.4, 0, 0.85);
         j.chest.rotation.y = 0.45;
         j.spine.rotation.x = 0.22;
+      } else if (this.activeSpecial === 'muzan-crimson-twin-storm') {
+        // MUZAN TWIN BLADES 10-hit Special: whirlwind synchronized left+right crimson twin storm
+        const beat = Math.min(9, Math.floor(t * 10));
+        const sub = (t * 10) % 1;
+        const dir = beat % 2 === 0 ? 1 : -1;
+        if (beat === 9) {
+          this.visualRoot.rotation.y = Math.min(1, sub * 1.4) * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.84, 1.06, Math.sin(sub * Math.PI));
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.45, -0.15, sub), 0.3, -0.35);
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-2.45, -0.15, sub), -0.3, 0.35);
+          j.rightElbow.rotation.x = -0.18;
+          j.leftElbow.rotation.x = -0.18;
+          j.spine.rotation.x = 0.38;
+        } else {
+          this.visualRoot.rotation.y = (beat % 3 === 2 ? 0.32 : -0.22) * dir;
+          j.hips.position.y = 0.84;
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.85, -0.3, sub),
+            THREE.MathUtils.lerp(-0.95 * dir, 1.15 * dir, sub),
+            THREE.MathUtils.lerp(-0.8 * dir, 0.55 * dir, sub),
+          );
+          j.leftShoulder.rotation.set(
+            THREE.MathUtils.lerp(-0.35, -1.75, sub),
+            THREE.MathUtils.lerp(0.95 * dir, -1.1 * dir, sub),
+            THREE.MathUtils.lerp(0.75 * dir, -0.5 * dir, sub),
+          );
+          j.rightElbow.rotation.x = -0.22;
+          j.leftElbow.rotation.x = -0.22;
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.58 * dir, 0.68 * dir, sub);
+          j.spine.rotation.x = 0.26;
+        }
       } else if (this.activeSpecial === 'infinity-ten-slash') {
         const beat = Math.min(9, Math.floor(t * 10));
         const sub = (t * 10) % 1;
@@ -4592,6 +4670,88 @@ export class PlayerCharacter {
         j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.65, -0.05, p);
         j.spine.rotation.x = 0.28 * p;
         j.chest.rotation.y = -0.25 * p;
+      } else if (isMuzanTwinSword) {
+        // MUZAN TWIN BLADES 10-hit linked dual-blade combat choreography
+        const step = this.comboStep;
+        const ease = 1 - Math.pow(1 - Math.min(1, t * 1.48), 3);
+        const dir = step % 2 === 0 ? -1 : 1;
+        if (step === 10) {
+          // Hit 10: 360° whirlwind twin guillotine finisher
+          this.visualRoot.rotation.y = Math.min(1, t * 1.35) * Math.PI * 2;
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 1.08, Math.sin(t * Math.PI));
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-2.55, -0.1, t), 0.28 * t, -0.35);
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-2.55, -0.1, t), -0.28 * t, 0.35);
+          j.rightElbow.rotation.x = -0.14;
+          j.leftElbow.rotation.x = -0.14;
+          j.spine.rotation.x = THREE.MathUtils.lerp(-0.18, 0.42, t);
+        } else if (step === 3 || step === 7) {
+          // Hits 3 & 7: Scissoring twin X-cleave across the chest
+          j.hips.position.y = 0.85;
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.6, -0.45, ease),
+            THREE.MathUtils.lerp(-1.1, 1.05, ease),
+            THREE.MathUtils.lerp(-0.85, 0.6, ease),
+          );
+          j.leftShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.6, -0.45, ease),
+            THREE.MathUtils.lerp(1.1, -1.05, ease),
+            THREE.MathUtils.lerp(0.85, -0.6, ease),
+          );
+          j.rightElbow.rotation.x = -0.18;
+          j.leftElbow.rotation.x = -0.18;
+          j.spine.rotation.x = 0.24;
+        } else if (step === 5 || step === 8) {
+          // Hits 5 & 8: Coiled low twin-blade piercing thrust (inspired by reference video crouch dash)
+          const p = Math.sin(t * Math.PI);
+          j.hips.position.y = THREE.MathUtils.lerp(0.93, 0.76, p);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.4, -1.62, p), 0.14, -0.2);
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-0.4, -1.62, p), -0.14, 0.2);
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.62, -0.05, p);
+          j.leftElbow.rotation.x = THREE.MathUtils.lerp(-0.62, -0.05, p);
+          j.spine.rotation.x = 0.38 * p;
+          j.chest.rotation.y = -0.22 * p * dir;
+        } else if (step === 6) {
+          // Hit 6: Reverse spinning twin roundhouse slash
+          this.visualRoot.rotation.y = ease * Math.PI * 2;
+          j.hips.position.y = 0.88;
+          j.rightShoulder.rotation.set(-1.15, 0.65, -0.85);
+          j.leftShoulder.rotation.set(-1.15, -0.65, 0.85);
+          j.rightElbow.rotation.x = -0.16;
+          j.leftElbow.rotation.x = -0.16;
+          j.spine.rotation.x = 0.22;
+        } else if (step === 9) {
+          // Hit 9: Dual rising uppercut cross-launch
+          j.hips.position.y = THREE.MathUtils.lerp(0.82, 1.04, ease);
+          j.rightShoulder.rotation.set(THREE.MathUtils.lerp(-0.15, -2.35, ease), -0.35, -0.25);
+          j.leftShoulder.rotation.set(THREE.MathUtils.lerp(-0.15, -2.35, ease), 0.35, 0.25);
+          j.rightElbow.rotation.x = -0.25;
+          j.leftElbow.rotation.x = -0.25;
+          j.spine.rotation.x = THREE.MathUtils.lerp(0.32, -0.2, ease);
+        } else if (dir > 0) {
+          // Odd steps (1, 5-alt): Lead right diagonal slash + off-hand parry cocked back
+          j.rightShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.82, -0.36, ease),
+            THREE.MathUtils.lerp(-0.78, 1.04, ease),
+            THREE.MathUtils.lerp(-0.68, 0.48, ease),
+          );
+          j.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.82, -0.14, ease);
+          j.leftShoulder.rotation.set(-0.75, 0.38, 0.55);
+          j.leftElbow.rotation.x = -0.75;
+          j.chest.rotation.y = THREE.MathUtils.lerp(-0.46, 0.58, ease);
+          j.spine.rotation.x = 0.18;
+        } else {
+          // Even steps (2, 4): Lead left reverse slash + right blade poised
+          j.leftShoulder.rotation.set(
+            THREE.MathUtils.lerp(-1.82, -0.36, ease),
+            THREE.MathUtils.lerp(0.78, -1.04, ease),
+            THREE.MathUtils.lerp(0.68, -0.48, ease),
+          );
+          j.leftElbow.rotation.x = THREE.MathUtils.lerp(-0.82, -0.14, ease);
+          j.rightShoulder.rotation.set(-0.75, -0.38, -0.55);
+          j.rightElbow.rotation.x = -0.75;
+          j.chest.rotation.y = THREE.MathUtils.lerp(0.46, -0.58, ease);
+          j.spine.rotation.x = 0.18;
+        }
       } else if (isInfinitySword) {
         // Infinity Sword 10-hit consecutive combo choreography
         const step = this.comboStep;
@@ -4852,11 +5012,13 @@ export class PlayerCharacter {
         if (
           this.activeSpecial === 'whirlwind' ||
           this.activeSpecial === 'infinity-ten-slash' ||
+          this.activeSpecial === 'muzan-crimson-twin-storm' ||
           this.activeSpecial === 'iron-chain-tempest' ||
           this.activeSpecial === 'dimension-cutter-rift' ||
           this.activeSpecial === 'toji-inverted-spear' ||
           this.activeSpecial === 'elemental-lightning-thunder' ||
           this.swordEquippedId === INFINITY_SWORD_ID ||
+          this.swordEquippedId === MUZAN_TWIN_BLADES_ID ||
           this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID ||
           this.swordEquippedId === ELEMENTAL_SWORD_ID
         ) {

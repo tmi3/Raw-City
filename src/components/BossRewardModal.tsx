@@ -240,7 +240,7 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                 {isToji
                   ? 'حدث لمرة واحدة · إيقاف غزو TOJI INVASION نهائياً'
                   : isMuzanGuard
-                    ? 'انتصار على حارس النفق · رتبة S-RANK'
+                    ? 'انتصار على حارس النفق · رتبة S-RANK (ظل K+ وMUZAN TOKEN مضمونان)'
                     : isKPlusBoss
                       ? 'انتصار في بوابة K+ المنفصلة · رتبة K+'
                       : rewards.isFirstClear
@@ -384,7 +384,7 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                 {isToji
                   ? 'المكافآت المضمونة 100% (مرة واحدة فقط — تم الحفظ الدائم)'
                   : isMuzanGuard
-                    ? 'غنائم هزيمة موزان (S-RANK) — أُضيفت مباشرة إلى المخزون دون تفعيل تلقائي'
+                    ? 'غنائم هزيمة موزان — أُضيفت مباشرة إلى المخزون وجيش الظلال'
                     : isKPlusBoss
                       ? 'غنائم بوابة K+ المنفصلة'
                       : isRagna

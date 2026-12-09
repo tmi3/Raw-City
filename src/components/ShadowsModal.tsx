@@ -29,6 +29,9 @@ import {
   getShadowRankIndex,
   getShadowUpgradeCoinCost,
   MAX_ACTIVE_SHADOWS,
+  MUZAN_BOSS_SOURCE_ID,
+  MUZAN_SHADOW_BASE_ATTACK,
+  MUZAN_SHADOW_ID,
   RAGNA_BOSS_SOURCE_ID,
   RAGNA_SHADOW_ID,
   SASUKE_BOSS_SOURCE_ID,
@@ -61,6 +64,7 @@ interface ShadowsModalProps {
 
 const RANK_STYLE: Record<string, string> = {
   'M+': 'bg-gradient-to-l from-[#4c0519] via-[#7f1d1d] to-[#1f2937] border-[#f43f5e] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]',
+  'K+': 'bg-gradient-to-l from-[#4c0519] via-[#9f1239] to-[#1e1b4b] border-[#fb7185] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.42)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.35)]',
   SSS: 'bg-[#3b0764] border-[#f472b6] text-[#fdf2f8]',
   SS: 'bg-[#31104d] border-[#e879f9] text-[#fae8ff]',
@@ -119,8 +123,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
   }
 
   const sortedShadows = [...shadows].sort((a, b) => {
-    const aSpecial = a.rank === 'M+' ? 2 : a.rank === 'K' ? 1 : 0;
-    const bSpecial = b.rank === 'M+' ? 2 : b.rank === 'K' ? 1 : 0;
+    const aSpecial = a.rank === 'M+' ? 3 : a.rank === 'K+' ? 2 : a.rank === 'K' ? 1 : 0;
+    const bSpecial = b.rank === 'M+' ? 3 : b.rank === 'K+' ? 2 : b.rank === 'K' ? 1 : 0;
     if (aSpecial !== bSpecial) return bSpecial - aSpecial;
     const aPriority = a.kind === 's-combat' ? 3 : a.isBossShadow ? 2 : a.kind === 'rescue-support' ? 1 : 0;
     const bPriority = b.kind === 's-combat' ? 3 : b.isBossShadow ? 2 : b.kind === 'rescue-support' ? 1 : 0;
@@ -425,6 +429,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isSRankCombat = shadow.kind === 's-combat';
                 const isRescueSupport = shadow.kind === 'rescue-support';
                 const isRankK = shadow.rank === 'K';
+                const isRankKPlus = shadow.rank === 'K+';
                 const isRankMPlus = shadow.rank === 'M+';
                 const isRagnaShadow =
                   shadow.id === RAGNA_SHADOW_ID ||
@@ -432,6 +437,9 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isTojiShadow =
                   shadow.id === TOJI_SHADOW_ID ||
                   shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID;
+                const isMuzanShadow =
+                  shadow.id === MUZAN_SHADOW_ID ||
+                  shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID;
                 const effectiveAttackPower = Math.round(
                   shadow.attackPower * Math.max(1, shadow.powerMultiplier ?? 1),
                 );
@@ -446,6 +454,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isFoundingShadow =
                   !isRagnaShadow &&
                   !isTojiShadow &&
+                  !isMuzanShadow &&
                   !isAstralTitanShadow &&
                   !isSasukeShadow &&
                   !isDarknessKingShadow &&
@@ -456,6 +465,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isAnyBossShadow =
                   isRagnaShadow ||
                   isTojiShadow ||
+                  isMuzanShadow ||
                   isAstralTitanShadow ||
                   isSasukeShadow ||
                   isFoundingShadow ||
@@ -482,7 +492,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   <div
                     key={shadow.id}
                     className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors ${
-                      isRagnaShadow
+                      isRagnaShadow || isMuzanShadow
                         ? 'bg-gradient-to-bl from-[#380714] via-[#1c0811] to-[#11131a] border-[#f43f5e] shadow-[0_0_20px_rgba(244,63,94,0.35)]'
                         : isAstralTitanShadow
                           ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
@@ -507,7 +517,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
                           className={`w-11 h-11 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden ${
-                            isRagnaShadow
+                            isRagnaShadow || isMuzanShadow
                               ? 'bg-[#2c0713] border-[#f43f5e] text-[#ffe4e6]'
                               : isAstralTitanShadow
                                 ? 'bg-[#1d052b] border-[#f43f5e] text-[#f5d0fe]'
@@ -526,7 +536,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                                             : 'bg-[#141f3f] border-[#3b82f6]/55 text-[#93c5fd]'
                           }`}
                         >
-                          {isRagnaShadow ? (
+                          {isRagnaShadow || isMuzanShadow ? (
                             <Skull className="w-5 h-5 text-[#fb7185]" />
                           ) : isAstralTitanShadow ? (
                             <img
@@ -544,10 +554,10 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                         </div>
                         <div className="flex flex-col min-w-0">
                           <div className="flex items-center gap-1.5">
-                            {(isAnyBossShadow || isSRankCombat || isRankK || isRankMPlus) && (
+                            {(isAnyBossShadow || isSRankCombat || isRankK || isRankKPlus || isRankMPlus) && (
                               <Crown
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                  isRagnaShadow || isRankMPlus
+                                  isRagnaShadow || isMuzanShadow || isRankMPlus || isRankKPlus
                                     ? 'text-[#fb7185]'
                                     : isRankK
                                       ? 'text-[#facc15]'
@@ -601,6 +611,12 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     {isTojiShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#2b0814] border border-[#f43f5e]/65 text-[11px] text-[#ffe4e6] font-bold">
                         TOJI SHADOW · ظل حدث TOJI INVASION · ضرر أساسي 350,000 (+90,000 كل مستوى) وقابل للتطوير
+                      </div>
+                    )}
+
+                    {isMuzanShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#2d0715] border border-[#fb7185]/65 text-[11px] text-[#ffe4e6] font-bold">
+                        MUZAN SHADOW K+ · مضمون 100% · ضرر أساسي {MUZAN_SHADOW_BASE_ATTACK.toLocaleString('en-US')} · قدرة DEMONIC EXPANSION
                       </div>
                     )}
 

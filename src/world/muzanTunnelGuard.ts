@@ -7,7 +7,7 @@ export const MUZAN_ARENA_CENTER = { x: 0, y: -304, z: -1258 } as const;
 export const MUZAN_ARENA_RADIUS = 6.2;
 export const MUZAN_ARENA_FLOOR_Y = -304;
 export const MUZAN_BOSS_MAX_HP = 320_000;
-export const MUZAN_XP_REWARD = 740;
+export const MUZAN_XP_REWARD = 5000;
 export const MUZAN_SHADOW_SHARDS_REWARD = 20;
 export const MUZAN_BOOST_DURATION_SEC = 600;
 export const MUZAN_RESPAWN_DELAY_SEC = 20.0;
@@ -28,6 +28,11 @@ type MuzanMoveState =
   | 'chase'
   | 'whip_windup'
   | 'whip_flurry'
+  | 'melee_combo_windup'
+  | 'melee_combo'
+  | 'coiled_rush_windup'
+  | 'coiled_rush'
+  | 'body_whip_cyclone'
   | 'tendril_windup'
   | 'tendril_surge'
   | 'flash_windup'
@@ -172,8 +177,15 @@ export class MuzanTunnelGuardBoss {
   private tendrilCooldown = 4.2;
   private flashCooldown = 5.4;
   private shockwaveCooldown = 8.0;
+  private rushCooldown = 3.8;
+  private cycloneCooldown = 6.2;
   private whipStep = 0;
+  private meleeStep = 0;
+  private meleePatternToggle = 0;
   private whipHitApplied = false;
+  private meleeHitApplied = false;
+  private rushHitApplied = false;
+  private cycloneHitApplied = false;
   private tendrilHitApplied = false;
   private flashHitApplied = false;
   private shockwaveHitApplied = false;
@@ -543,6 +555,9 @@ export class MuzanTunnelGuardBoss {
     this.tendrilCooldown = 4.0;
     this.flashCooldown = 5.2;
     this.shockwaveCooldown = 7.5;
+    this.rushCooldown = 3.8;
+    this.cycloneCooldown = 6.2;
+    this.meleeStep = 0;
     this.spikeFadeTimer = 0;
     this.warningAr = null;
     this.warningTimer = 0;
@@ -554,7 +569,7 @@ export class MuzanTunnelGuardBoss {
     this.shockwaveMesh.visible = false;
     this.dashLineMesh.visible = false;
     this.rig.setFlash(0);
-    this.rig.setTendrilAttack(0.15, 0, 0);
+    this.rig.setTendrilAttack(0.15, 0, 0, 0.08, 0.08);
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = this.yaw;
     this.bossGroup.visible = this.arenaGroup.visible;
@@ -574,6 +589,9 @@ export class MuzanTunnelGuardBoss {
     this.tendrilCooldown = 4.0;
     this.flashCooldown = 5.2;
     this.shockwaveCooldown = 7.5;
+    this.rushCooldown = 3.8;
+    this.cycloneCooldown = 6.2;
+    this.meleeStep = 0;
     this.spikeFadeTimer = 0;
     this.warningAr = null;
     this.phaseBannerAr = null;
@@ -583,7 +601,7 @@ export class MuzanTunnelGuardBoss {
     this.shockwaveMesh.visible = false;
     this.dashLineMesh.visible = false;
     this.rig.setFlash(0);
-    this.rig.setTendrilAttack(0.15, 0, 0);
+    this.rig.setTendrilAttack(0.15, 0, 0, 0.08, 0.08);
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = this.yaw;
     this.bossGroup.visible = this.arenaGroup.visible;
@@ -711,6 +729,8 @@ export class MuzanTunnelGuardBoss {
     this.tendrilCooldown = Math.max(0, this.tendrilCooldown - dt);
     this.flashCooldown = Math.max(0, this.flashCooldown - dt);
     this.shockwaveCooldown = Math.max(0, this.shockwaveCooldown - dt);
+    this.rushCooldown = Math.max(0, this.rushCooldown - dt);
+    this.cycloneCooldown = Math.max(0, this.cycloneCooldown - dt);
 
     const activeTarget =
       shadowTargetPos &&
@@ -832,9 +852,243 @@ export class MuzanTunnelGuardBoss {
           callbacks.onWhipSlash?.(this.pos.clone(), this.yaw);
         } else {
           this.state = 'chase';
-          this.attackCooldown = this.phase >= 2 ? 0.85 : 1.25;
+          this.attackCooldown = this.phase >= 2 ? 0.72 : 1.05;
           this.rig.torso.rotation.set(0, 0, 0);
+          this.rig.setTendrilAttack(0.28, this.animTime * 4, 0.1, 0.1, 0.1);
         }
+      }
+      return;
+    }
+
+    // 1B. CLOSE-COMBAT HAND CLAW, KICK, SHOULDER & BODY/ARM-WHIP 4-HIT COMBO
+    if (this.state === 'melee_combo_windup') {
+      this.stateTimer -= dt;
+      faceSmooth(18);
+      const p = 1 - Math.max(0, this.stateTimer) / 0.22;
+      this.rig.hips.position.y = 0.98 - p * 0.12;
+      this.rig.torso.rotation.set(0.24 * p, -0.45 * p, 0);
+      this.rig.rightShoulder.rotation.set(-0.65 * p, 0, -0.52);
+      this.rig.leftShoulder.rotation.set(0.35 * p, 0, 0.42);
+      this.rig.setTendrilAttack(0.45, this.animTime * 9, p * 0.5, 0.65 + p * 0.4, 0.5 + p * 0.3);
+      if (this.stateTimer <= 0) {
+        this.state = 'melee_combo';
+        this.meleeStep = 1;
+        this.stateTimer = 0.23;
+        this.meleeHitApplied = false;
+        callbacks.onAudioEvent?.('whip');
+        callbacks.onWhipSlash?.(this.pos.clone(), this.yaw);
+      }
+      return;
+    }
+
+    if (this.state === 'melee_combo') {
+      this.stateTimer -= dt;
+      faceSmooth(16);
+      const stepDurs = [0.23, 0.23, 0.27, 0.32];
+      const dur = stepDurs[Math.max(0, Math.min(3, this.meleeStep - 1))];
+      const p = 1 - Math.max(0, this.stateTimer) / dur;
+      const swing = Math.sin(p * Math.PI);
+
+      // Advance slightly into target on each chained blow
+      const lungeSpeed = this.meleeStep === 4 ? 7.2 : 4.6;
+      if (dist > 1.35) {
+        this.pos.x += Math.sin(this.yaw) * lungeSpeed * dt;
+        this.pos.z += Math.cos(this.yaw) * lungeSpeed * dt;
+      }
+
+      if (this.meleeStep === 1) {
+        // Step 1: Right fierce claw + forearm whip cross-slash
+        this.rig.hips.position.y = 0.92;
+        this.rig.torso.rotation.set(0.22, -0.62 + p * 1.35, 0.08 * swing);
+        this.rig.rightShoulder.rotation.set(-1.45 * swing, 0.35, -0.85 + p * 1.25);
+        this.rig.rightElbow.rotation.set(-0.35, 0, 0);
+        this.rig.leftShoulder.rotation.set(-0.35, 0, 0.38);
+        this.rig.setTendrilAttack(0.45, this.animTime * 14, 0.4, 1.15, 0.4);
+      } else if (this.meleeStep === 2) {
+        // Step 2: Left palm strike + shoulder check + body whips lashing out
+        this.rig.hips.position.y = 0.94;
+        this.rig.torso.rotation.set(0.26, 0.65 - p * 1.4, -0.1 * swing);
+        this.rig.leftShoulder.rotation.set(-1.55 * swing, -0.35, 0.85 - p * 1.25);
+        this.rig.leftElbow.rotation.set(-0.22, 0, 0);
+        this.rig.rightShoulder.rotation.set(0.25, 0, -0.45);
+        this.rig.setTendrilAttack(0.65, this.animTime * 16, 0.6, 1.15, 1.15);
+      } else if (this.meleeStep === 3) {
+        // Step 3: Spinning roundhouse body-kick + coat flare
+        this.rig.hips.position.y = 1.02 + swing * 0.08;
+        this.rig.torso.rotation.set(-0.14 * swing, p * Math.PI * 2, -0.22 * swing);
+        this.rig.rightHip.rotation.x = -1.45 * swing;
+        this.rig.rightKnee.rotation.x = 0.28;
+        this.rig.leftHip.rotation.x = 0.25;
+        this.rig.coatCape.rotation.x = 0.55 * swing;
+        this.rig.setTendrilAttack(0.95, this.animTime * 18, 0.85, 0.85, 1.25);
+      } else {
+        // Step 4: Dual downward claw + dorsal & arm whip impact slam
+        this.rig.hips.position.y = 1.04 - p * 0.14;
+        this.rig.torso.rotation.set(-0.2 + p * 0.62, 0, 0);
+        this.rig.rightHip.rotation.x = 0;
+        this.rig.leftHip.rotation.x = 0;
+        this.rig.leftShoulder.rotation.set(-1.75 + p * 1.55, 0, 0.45);
+        this.rig.rightShoulder.rotation.set(-1.75 + p * 1.55, 0, -0.45);
+        this.rig.coatCape.rotation.x = 0.48;
+        this.rig.setTendrilAttack(1.28, this.animTime * 22, 1.0, 1.35, 1.25);
+      }
+
+      if (!this.meleeHitApplied && p >= 0.36) {
+        this.meleeHitApplied = true;
+        const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
+        if (playerAlive && dPlayer <= (this.meleeStep === 4 ? 3.85 : 3.25)) {
+          this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
+          const baseDmg =
+            this.meleeStep === 4 ? (this.phase >= 2 ? 335 : 265)
+            : this.meleeStep === 3 ? (this.phase >= 2 ? 235 : 190)
+            : (this.phase >= 2 ? 195 : 155);
+          const labels = [
+            'مخلب موزان الخاطف',
+            'اندفاعة الجسد والسياط!',
+            'ركلة الشيطان الدوارة!',
+            'تمزيق السياط والمخالب المزدوج!',
+          ];
+          callbacks.onPlayerDamaged(baseDmg, labels[this.meleeStep - 1], this._scratchKnock);
+          callbacks.onAudioEvent?.('impact');
+          if (this.meleeStep === 4) {
+            this._scratchVec.copy(this.pos).setY(this.pos.y + 1.0);
+            callbacks.onCrimsonBurst?.(this._scratchVec, 3.8);
+          }
+        }
+      }
+
+      if (this.stateTimer <= 0) {
+        if (this.meleeStep < 4) {
+          this.meleeStep += 1;
+          this.stateTimer = stepDurs[this.meleeStep - 1];
+          this.meleeHitApplied = false;
+          callbacks.onAudioEvent?.(this.meleeStep === 4 ? 'surge' : 'whip');
+          callbacks.onWhipSlash?.(this.pos.clone(), this.yaw + (this.meleeStep % 2 === 0 ? 0.35 : -0.35));
+        } else {
+          this.state = 'chase';
+          this.attackCooldown = this.phase >= 2 ? 0.72 : 1.05;
+          this.rig.torso.rotation.set(0, 0, 0);
+          this.rig.rightHip.rotation.x = 0;
+          this.rig.leftHip.rotation.x = 0;
+          this.rig.setTendrilAttack(0.28, this.animTime * 4, 0.1, 0.1, 0.1);
+        }
+      }
+      return;
+    }
+
+    // 1C. LOW COILED RUSH LUNGE (inspired by video timing & crouched sprint burst)
+    if (this.state === 'coiled_rush_windup') {
+      this.stateTimer -= dt;
+      faceSmooth(20);
+      const p = 1 - Math.max(0, this.stateTimer) / 0.3;
+      this.rig.hips.position.y = 0.74;
+      this.rig.torso.rotation.set(0.42, -0.32, 0);
+      this.rig.leftHip.rotation.x = -0.65;
+      this.rig.leftKnee.rotation.x = 1.05;
+      this.rig.rightHip.rotation.x = 0.45;
+      this.rig.rightKnee.rotation.x = 0.65;
+      this.rig.leftShoulder.rotation.set(0.35, 0, 0.65);
+      this.rig.rightShoulder.rotation.set(-0.85, 0, -0.75);
+      this.rig.setTendrilAttack(0.7, this.animTime * 15, p, 1.2, 0.9);
+
+      this.dashLineMesh.visible = true;
+      this.dashLineMat.opacity = 0.45 + p * 0.4;
+      this.dashLineMesh.position.set(
+        this.pos.x + Math.sin(this.yaw) * 2.7,
+        MUZAN_ARENA_FLOOR_Y + 0.05,
+        this.pos.z + Math.cos(this.yaw) * 2.7,
+      );
+      this.dashLineMesh.rotation.y = this.yaw;
+
+      if (this.stateTimer <= 0) {
+        this.dashLineMesh.visible = false;
+        this.state = 'coiled_rush';
+        this.stateTimer = 0.34;
+        this.rushHitApplied = false;
+        callbacks.onAudioEvent?.('dash');
+        callbacks.onWhipSlash?.(this.pos.clone(), this.yaw);
+      }
+      return;
+    }
+
+    if (this.state === 'coiled_rush') {
+      this.stateTimer -= dt;
+      const p = 1 - Math.max(0, this.stateTimer) / 0.34;
+      const rushSpeed = this.phase >= 2 ? 22.0 : 18.0;
+      this.pos.x += Math.sin(this.yaw) * rushSpeed * dt;
+      this.pos.z += Math.cos(this.yaw) * rushSpeed * dt;
+
+      // Cross-lashing arms & flaring body whips during explosive dash
+      const spinCross = Math.sin(p * Math.PI * 2);
+      this.rig.hips.position.y = 0.84;
+      this.rig.torso.rotation.set(0.36, spinCross * 0.65, 0);
+      this.rig.leftShoulder.rotation.set(-1.35, 0, 0.55 - spinCross * 0.7);
+      this.rig.rightShoulder.rotation.set(-1.35, 0, -0.55 - spinCross * 0.7);
+      this.rig.coatCape.rotation.x = 0.65;
+      this.rig.setTendrilAttack(1.15, this.animTime * 22, 0.95, 1.35, 1.25);
+
+      if (!this.rushHitApplied && p >= 0.25) {
+        const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
+        if (playerAlive && dPlayer <= 3.15) {
+          this.rushHitApplied = true;
+          this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
+          callbacks.onPlayerDamaged(
+            this.phase >= 2 ? 325 : 255,
+            'اندفاعة المخالب والسياط المتقاطعة!',
+            this._scratchKnock,
+          );
+          callbacks.onWhipSlash?.(this.pos.clone(), this.yaw);
+          callbacks.onAudioEvent?.('impact');
+        }
+      }
+
+      if (this.stateTimer <= 0) {
+        this.state = 'chase';
+        this.rushCooldown = this.phase >= 2 ? 3.5 : 5.0;
+        this.attackCooldown = 0.55;
+        this.rig.torso.rotation.set(0, 0, 0);
+        this.rig.leftHip.rotation.x = 0;
+        this.rig.rightHip.rotation.x = 0;
+        this.rig.leftKnee.rotation.x = 0;
+        this.rig.rightKnee.rotation.x = 0;
+      }
+      return;
+    }
+
+    // 1D. FULL-BODY WHIP CYCLONE (Back + Arms + Body Whips erupt 360°)
+    if (this.state === 'body_whip_cyclone') {
+      this.stateTimer -= dt;
+      const dur = 0.72;
+      const p = 1 - Math.max(0, this.stateTimer) / dur;
+      this.rig.hips.position.y = 1.0 + Math.sin(p * Math.PI) * 0.12;
+      this.rig.torso.rotation.set(-0.08 * Math.sin(p * Math.PI), p * Math.PI * 4, 0);
+      this.rig.leftShoulder.rotation.set(-1.15, 0, 0.95);
+      this.rig.rightShoulder.rotation.set(-1.15, 0, -0.95);
+      this.rig.coatCape.rotation.x = 0.55;
+      this.rig.setTendrilAttack(1.32, this.animTime * 24, 1.0, 1.4, 1.4);
+
+      if (!this.cycloneHitApplied && p >= 0.42) {
+        this.cycloneHitApplied = true;
+        callbacks.onAudioEvent?.('surge');
+        this._scratchVec.copy(this.pos).setY(this.pos.y + 1.1);
+        callbacks.onCrimsonBurst?.(this._scratchVec, 4.4);
+        const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
+        if (playerAlive && dPlayer <= 4.35) {
+          this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
+          callbacks.onPlayerDamaged(
+            this.phase >= 2 ? 360 : 285,
+            'عاصفة سياط الجسد الكامل!',
+            this._scratchKnock,
+          );
+          callbacks.onAudioEvent?.('impact');
+        }
+      }
+
+      if (this.stateTimer <= 0) {
+        this.state = 'chase';
+        this.cycloneCooldown = this.phase >= 2 ? 5.2 : 7.0;
+        this.attackCooldown = 0.75;
+        this.rig.torso.rotation.set(0, 0, 0);
       }
       return;
     }
@@ -1041,7 +1295,13 @@ export class MuzanTunnelGuardBoss {
     this.rig.coatCape.rotation.x = 0.2 + Math.abs(legSwing) * 0.35;
     this.rig.coatTailL.rotation.z = -0.12 - Math.abs(legSwing) * 0.14;
     this.rig.coatTailR.rotation.z = 0.12 + Math.abs(legSwing) * 0.14;
-    this.rig.setTendrilAttack(this.phase >= 2 ? 0.42 : 0.26, this.animTime * 4.2, 0.2);
+    this.rig.setTendrilAttack(
+      this.phase >= 2 ? 0.42 : 0.26,
+      this.animTime * 4.2,
+      0.2,
+      this.phase >= 2 ? 0.14 : 0.08,
+      this.phase >= 2 ? 0.14 : 0.08,
+    );
 
     if (this.phase >= 2 && this.shockwaveCooldown <= 0 && dist <= 5.2) {
       this.state = 'shockwave_cast';
@@ -1050,6 +1310,16 @@ export class MuzanTunnelGuardBoss {
       this.warningAr = 'تحذير: موزان يطلق موجة قمر الدم!';
       this.warningTimer = 1.0;
       callbacks.onAudioEvent?.('phase');
+      return;
+    }
+
+    if (this.cycloneCooldown <= 0 && dist <= 4.1) {
+      this.state = 'body_whip_cyclone';
+      this.stateTimer = 0.72;
+      this.cycloneHitApplied = false;
+      this.warningAr = 'تحذير: موزان يطلق سياط الجسد والذراعين!';
+      this.warningTimer = 0.85;
+      callbacks.onAudioEvent?.('whip');
       return;
     }
 
@@ -1064,7 +1334,16 @@ export class MuzanTunnelGuardBoss {
       return;
     }
 
-    if (this.flashCooldown <= 0 && dist >= 3.2 && dist <= 13.5) {
+    if (this.rushCooldown <= 0 && dist >= 3.2 && dist <= 10.5) {
+      this.state = 'coiled_rush_windup';
+      this.stateTimer = 0.3;
+      this.warningAr = 'تحذير: اندفاعة مخالب موزان الخاطفة!';
+      this.warningTimer = 0.75;
+      callbacks.onAudioEvent?.('dash');
+      return;
+    }
+
+    if (this.flashCooldown <= 0 && dist >= 3.8 && dist <= 13.5) {
       this.state = 'flash_windup';
       this.stateTimer = 0.42;
       this.warningAr = 'تحذير: خطوة الدم الخاطفة!';
@@ -1074,9 +1353,16 @@ export class MuzanTunnelGuardBoss {
     }
 
     if (this.attackCooldown <= 0 && dist <= 3.55) {
-      this.state = 'whip_windup';
-      this.stateTimer = 0.26;
-      this.whipStep = 0;
+      this.meleePatternToggle = (this.meleePatternToggle + 1) % 2;
+      if (this.meleePatternToggle === 0) {
+        this.state = 'melee_combo_windup';
+        this.stateTimer = 0.22;
+        this.meleeStep = 0;
+      } else {
+        this.state = 'whip_windup';
+        this.stateTimer = 0.26;
+        this.whipStep = 0;
+      }
     }
   }
 

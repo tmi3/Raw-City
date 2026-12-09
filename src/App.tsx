@@ -104,6 +104,7 @@ import {
   NpcDialogueData,
   SaveData,
   ShopType,
+  TEMPORARY_ALL_PLAYERS_LEVEL_35,
 } from './types/game';
 import { BuildingMapMarker } from './world/buildings';
 import { LANDMARKS } from './world/cityData';
@@ -138,8 +139,8 @@ const INITIAL_HUD: HudSnapshot = {
   coins: 120,
   shadowShards: 0,
   xp: 0,
-  level: 1,
-  xpToNextLevel: 250,
+  level: TEMPORARY_ALL_PLAYERS_LEVEL_35 ? 35 : 1,
+  xpToNextLevel: TEMPORARY_ALL_PLAYERS_LEVEL_35 ? 35 * 250 : 250,
   playerX: 0,
   playerY: 0.1,
   playerZ: 16,
@@ -378,6 +379,8 @@ export default function App() {
   );
   const isVerifiedOwnerRef = useRef(isVerifiedOwner);
   isVerifiedOwnerRef.current = isVerifiedOwner;
+  const collabSessionRef = useRef(collabSession);
+  collabSessionRef.current = collabSession;
   const syncedCatalogCount = useMemo(() => getAllCatalogItems().length, []);
 
   const handleGoogleOwnerCollabLogin = useCallback(async (): Promise<CollabSessionInfo | null> => {
@@ -653,8 +656,10 @@ export default function App() {
               engineRef.current
             ) {
               const baseFresh = createFreshSave();
+              const grantLevel35 = TEMPORARY_ALL_PLAYERS_LEVEL_35 || liveOwner;
               const freshForUid: SaveData = {
                 ...baseFresh,
+                level: grantLevel35 ? Math.max(35, baseFresh.level ?? 1) : baseFresh.level,
                 inventory: liveOwner
                   ? syncOwnerCatalogInventory(baseFresh.inventory).inventory
                   : syncShopCatalogInventory(baseFresh.inventory).inventory,
@@ -667,6 +672,10 @@ export default function App() {
 
         if (screenRef.current === 'playing' && engineRef.current) {
           engineRef.current.setOwnerPrivileges(liveOwner);
+          engineRef.current.setDeveloperPrivileges(
+            Boolean(collabSessionRef.current) ||
+              activeWorldSessionRef.current.kind === 'dev_test',
+          );
         }
         if (result.messageAr) {
           showSaveToast(result.messageAr);
@@ -683,8 +692,12 @@ export default function App() {
             const syncRes = liveOwner
               ? syncOwnerCatalogInventory(localCandidate.inventory)
               : syncShopCatalogInventory(localCandidate.inventory);
-            return syncRes.changed
-              ? { ...localCandidate, inventory: syncRes.inventory }
+            const nextLevel =
+              TEMPORARY_ALL_PLAYERS_LEVEL_35 || liveOwner
+                ? Math.max(35, localCandidate.level ?? 1)
+                : localCandidate.level;
+            return syncRes.changed || nextLevel !== localCandidate.level
+              ? { ...localCandidate, level: nextLevel, inventory: syncRes.inventory }
               : localCandidate;
           })();
           setExistingSave(syncedLocalCandidate);
@@ -1284,7 +1297,7 @@ export default function App() {
         }
       },
       onProgressChanged: (immediateCloud = false) => {
-        if (engineRef.current) {
+        if (engineRef.current && screenRef.current === 'playing') {
           persistActiveWorldData(engineRef.current.exportSaveData(), {
             immediateCloud: Boolean(immediateCloud),
             writeKind: 'autosave',
@@ -1685,8 +1698,11 @@ export default function App() {
       ...createFreshSave(),
       playerId: user?.uid ?? stableLocalPlayerId,
     };
+    engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+    engineRef.current.setDeveloperPrivileges(Boolean(collabSessionRef.current));
     engineRef.current.loadSave(save);
     engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+    engineRef.current.setDeveloperPrivileges(Boolean(collabSessionRef.current));
     engineRef.current.setMode('playing');
     setIsPaused(false);
     setShowMap(false);
@@ -1726,11 +1742,15 @@ export default function App() {
         ? loadSaveDataForUid(user.uid)
         : rawPrevious;
     const baseFresh = createFreshSave();
+    const isDevOrOwner =
+      isVerifiedOwnerRef.current || Boolean(collabSessionRef.current);
+    const grantLevel35 = TEMPORARY_ALL_PLAYERS_LEVEL_35 || isDevOrOwner;
     const initialInventory = isVerifiedOwnerRef.current
       ? syncOwnerCatalogInventory(baseFresh.inventory).inventory
       : syncShopCatalogInventory(baseFresh.inventory).inventory;
     const fresh: SaveData = {
       ...baseFresh,
+      level: grantLevel35 ? Math.max(35, baseFresh.level ?? 1) : baseFresh.level,
       inventory: initialInventory,
       playerId: user?.uid ?? stableLocalPlayerId,
       explicitResetAt: Date.now(),
@@ -1776,8 +1796,11 @@ export default function App() {
       setExistingSave(fresh);
     }
 
+    engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+    engineRef.current.setDeveloperPrivileges(Boolean(collabSessionRef.current));
     engineRef.current.loadSave(fresh);
     engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+    engineRef.current.setDeveloperPrivileges(Boolean(collabSessionRef.current));
     engineRef.current.setMode('playing');
     setIsPaused(false);
     setShowMap(false);
@@ -1839,6 +1862,9 @@ export default function App() {
 
       if (!isolatedSave) {
         isolatedSave = createFreshSave();
+        if (TEMPORARY_ALL_PLAYERS_LEVEL_35 || isVerifiedOwnerRef.current || collabSessionRef.current) {
+          isolatedSave.level = Math.max(35, isolatedSave.level ?? 1);
+        }
         if (entry.mapData.environment.spawnPoint) {
           isolatedSave.playerPosition = { ...entry.mapData.environment.spawnPoint };
         }
@@ -1846,6 +1872,9 @@ export default function App() {
           allowOverwriteWithDefault: true,
         });
       } else {
+        if (TEMPORARY_ALL_PLAYERS_LEVEL_35 || isVerifiedOwnerRef.current || collabSessionRef.current) {
+          isolatedSave = { ...isolatedSave, level: Math.max(35, isolatedSave.level ?? 1) };
+        }
         persistPrivateSaveData(entry.mapData.mapId, entry.playerKey, isolatedSave);
       }
 
@@ -1854,8 +1883,11 @@ export default function App() {
       setActiveWorldSession(nextWorld);
 
       engineRef.current.applyCustomMapData(entry.mapData);
+      engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+      engineRef.current.setDeveloperPrivileges(Boolean(collabSessionRef.current));
       engineRef.current.loadSave(isolatedSave);
       engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+      engineRef.current.setDeveloperPrivileges(Boolean(collabSessionRef.current));
       engineRef.current.setMode('playing');
 
       setIsPaused(false);
@@ -1898,14 +1930,18 @@ export default function App() {
       setActiveWorldSession(nextWorld);
 
       engineRef.current.applyCustomMapData(draft);
+      engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+      engineRef.current.setDeveloperPrivileges(true);
       if (!alreadyTesting) {
         const testSave = createFreshSave();
+        testSave.level = 35;
         if (draft.environment.spawnPoint) {
           testSave.playerPosition = { ...draft.environment.spawnPoint };
         }
         engineRef.current.loadSave(testSave);
       }
       engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
+      engineRef.current.setDeveloperPrivileges(true);
       engineRef.current.setMode('playing');
 
       setIsPaused(false);
@@ -2624,6 +2660,12 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setMilitaryBaseDashboardOpen(showMilitaryBase);
   }, [showMilitaryBase]);
+
+  useEffect(() => {
+    engineRef.current?.setDeveloperPrivileges(
+      Boolean(collabSession) || activeWorldSession.kind === 'dev_test',
+    );
+  }, [collabSession, activeWorldSession.kind]);
 
   const worldModeLabel = useMemo(() => {
     if (activeWorldSession.kind === 'private_map') {

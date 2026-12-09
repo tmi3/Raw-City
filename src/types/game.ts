@@ -58,7 +58,8 @@ export interface SwordAbilitySpec {
     | 'sasuke-amaterasu-chidori'
     | 'ragna-heaven-inversion'
     | 'toji-inverted-spear'
-    | 'elemental-lightning-thunder';
+    | 'elemental-lightning-thunder'
+    | 'muzan-crimson-twin-storm';
   nameAr: string;
   descriptionAr: string;
   cooldownSec: number;
@@ -100,6 +101,11 @@ export interface GameItem {
   upgradeLevel?: number;
   maxUpgradeLevel?: number;
   powerMultiplier?: number;
+  requiredTokens?: {
+    itemId: string;
+    count: number;
+    labelAr?: string;
+  };
 }
 
 export interface EquippedGear {
@@ -131,7 +137,7 @@ export interface Vec3Tuple {
   z: number;
 }
 
-export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K' | 'M+';
+export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K' | 'K+' | 'M+';
 
 export type ShadowKind = 's-combat' | 'rescue-support' | 'extracted';
 
@@ -153,6 +159,7 @@ export interface ShadowCompanion {
   level: number;
   extractedAt: number;
   evolvedToKAt?: number;
+  specialEntrancePlayed?: boolean;
   accentHex: number;
   abilities?: string[];
 }
@@ -1848,3 +1855,5 @@ export interface HudSnapshot {
   militaryBaseBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
   tojiInvasion?: TojiInvasionHudSnapshot | null;
 }
+
+export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = true;

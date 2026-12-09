@@ -60,6 +60,7 @@ interface ShadowEvolutionModalProps {
 
 const RANK_STYLE: Record<ShadowRank, string> = {
   'M+': 'bg-gradient-to-l from-[#3b0764] via-[#4c0519] to-[#78350f] border-[#e879f9] text-[#fae8ff] shadow-[0_0_14px_rgba(232,121,249,0.35)]',
+  'K+': 'bg-gradient-to-l from-[#4c0519] via-[#9f1239] to-[#1e1b4b] border-[#fb7185] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.42)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.3)]',
   SSS: 'bg-gradient-to-l from-[#3a0d2e] via-[#2c124f] to-[#4a2b09] border-[#fbbf24] text-[#fef08a]',
   SS: 'bg-[#3b0d2c] border-[#f43f5e] text-[#ffe4e6]',
@@ -661,8 +662,10 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   ) : !mergeNextRank ? (
                     <div className="p-4 rounded-xl bg-[#291722] border border-[#fbbf24]/45 text-xs text-[#fef08a] leading-relaxed flex flex-col gap-2">
                       <span>
-                        {selectedPrimary.rank === 'K'
-                          ? 'هذا الظل بلغ أقصى رتبة سيادية (K) ولا يمكن دمجه مجدداً.'
+                        {selectedPrimary.rank === 'K' ||
+                        selectedPrimary.rank === 'K+' ||
+                        selectedPrimary.rank === 'M+'
+                          ? `هذا الظل بلغ رتبة سيادية عليا (${selectedPrimary.rank}) ولا يمكن دمجه مجدداً.`
                           : selectedPrimary.sourceEnemyId === DARKNESS_KING_SOURCE_ID
                             ? 'ملك الظلام في رتبة SSS جاهز للارتقاء إلى الرتبة السيادية K من تبويب (تطوير رتبة K)!'
                             : 'هذا الظل يحمل أقصى رتبة للدمج العادي (SSS) ولا يمكن دمجه مجدداً.'}

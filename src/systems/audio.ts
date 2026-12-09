@@ -871,6 +871,7 @@ export class AudioEngine {
       | 'ragna-heaven-inversion'
       | 'sasuke-amaterasu-chidori'
       | 'toji-inverted-spear'
+      | 'muzan-crimson-twin-storm'
       | 'elemental-lightning-thunder',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
@@ -986,10 +987,14 @@ export class AudioEngine {
       });
       return;
     }
-    if (kind === 'toji-inverted-spear') {
+    if (kind === 'toji-inverted-spear' || kind === 'muzan-crimson-twin-storm') {
       this.playComboFinisher();
       const nowToji = this.ctx.currentTime;
-      [110, 310, 620, 980].forEach((freq, idx) => {
+      const freqs =
+        kind === 'muzan-crimson-twin-storm'
+          ? [135, 290, 560, 880, 1240]
+          : [110, 310, 620, 980];
+      freqs.forEach((freq, idx) => {
         if (!this.ctx || !this.masterGain) return;
         const t = nowToji + idx * 0.04;
         const osc = this.ctx.createOscillator();

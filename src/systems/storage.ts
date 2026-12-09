@@ -49,6 +49,9 @@ import {
   getAllShopItems,
   getLevelGatedSwordSpec,
   ITEM_CATALOG,
+  MUZAN_TOKEN_ID,
+  MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL,
+  MUZAN_TWIN_BLADES_ID,
   normalizeSavedItem,
   ODO_SWORD_DAMAGE_BY_LEVEL,
   ODO_SWORD_ID,
@@ -696,6 +699,34 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
     };
   }
+  if (raw.id === MUZAN_TWIN_BLADES_ID && catalogMatch) {
+    const maxLvl = MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLvl, Math.floor(upgradeLevel)));
+    const dmg =
+      MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[clampedLevel] ??
+      MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[0];
+    return {
+      ...catalogMatch,
+      stats: {
+        ...catalogMatch.stats,
+        damage: dmg,
+      },
+      specialAbility: catalogMatch.specialAbility ? { ...catalogMatch.specialAbility } : null,
+      requiredTokens: catalogMatch.requiredTokens ? { ...catalogMatch.requiredTokens } : undefined,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLvl,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
+    };
+  }
+  if (raw.id === MUZAN_TOKEN_ID && catalogMatch) {
+    return {
+      ...catalogMatch,
+      stats: { ...catalogMatch.stats },
+      specialAbility: null,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
+    };
+  }
   const gatedSpec = raw.id ? getLevelGatedSwordSpec(raw.id) : undefined;
   if (gatedSpec && catalogMatch) {
     const maxLvl = gatedSpec.damageByLevel.length - 1;
@@ -960,6 +991,9 @@ export function deduplicateShadows(shadows: ShadowCompanion[]): ShadowCompanion[
       Math.max(existing.hp ?? existing.maxHp, sh.hp ?? sh.maxHp),
     );
     existing.isBossShadow = Boolean(existing.isBossShadow || sh.isBossShadow);
+    if (existing.specialEntrancePlayed || sh.specialEntrancePlayed) {
+      existing.specialEntrancePlayed = true;
+    }
     if (sh.evolvedToKAt && (!existing.evolvedToKAt || sh.evolvedToKAt < existing.evolvedToKAt)) {
       existing.evolvedToKAt = sh.evolvedToKAt;
     }
@@ -1021,6 +1055,9 @@ function mergeStarterShadows(
               typeof s.accentHex === 'number' && Number.isFinite(s.accentHex)
                 ? Math.floor(s.accentHex)
                 : 0x60a5fa,
+            ...(typeof s.specialEntrancePlayed === 'boolean'
+              ? { specialEntrancePlayed: s.specialEntrancePlayed }
+              : {}),
             ...(typeof s.powerMultiplier === 'number' && Number.isFinite(s.powerMultiplier) && s.powerMultiplier > 1
               ? { powerMultiplier: Math.max(1, Math.round(s.powerMultiplier)) }
               : {}),
@@ -1127,7 +1164,7 @@ const VALID_WAR_PHASES = new Set<KingdomWarPhase>([
   'victory',
   'liberated',
 ]);
-const VALID_RANKS = new Set<ShadowRank>(['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'K', 'M+']);
+const VALID_RANKS = new Set<ShadowRank>(['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'K', 'K+', 'M+']);
 
 function normalizeClaimedBossShardRewardIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -1721,6 +1758,7 @@ const SHADOW_RANK_WEIGHT: Record<ShadowRank, number> = {
   SS: 64,
   SSS: 128,
   K: 260,
+  'K+': 360,
   'M+': 500,
 };
 
@@ -2043,7 +2081,9 @@ function isShopSyncBaselineOnlyInventory(inventory: GameItem[] | null | undefine
         (t) =>
           (t.requiredLevel ?? 0) <= 0 &&
           t.id !== RINNEGAN_EYE_ID &&
-          t.id !== RAGNA_TOKEN_ID,
+          t.id !== RAGNA_TOKEN_ID &&
+          t.id !== MUZAN_TOKEN_ID &&
+          t.id !== MUZAN_TWIN_BLADES_ID,
       )
       .map((t) => t.id),
   );

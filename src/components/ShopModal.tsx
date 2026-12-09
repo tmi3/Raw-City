@@ -44,6 +44,7 @@ import {
   IRON_CHAIN_SWORD_ID,
   ITEM_CATALOG,
   JASMINE_TEA_ID,
+  MUZAN_TWIN_BLADES_ID,
   QAMAR_DRINK_ID,
   SHOP_INVENTORIES,
   VOID_DESTROYER_SWORD_ID,
@@ -399,12 +400,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       ? filteredItems.find((i) => i.id === selectedId) ?? filteredItems[0] ?? null
       : null;
 
-  const ownedById = useMemo(() => {
+  const { ownedById, quantityById } = useMemo(() => {
     const map = new Map<string, GameItem>();
+    const qtyMap = new Map<string, number>();
     for (const item of inventory) {
       if (!map.has(item.id)) map.set(item.id, item);
+      qtyMap.set(item.id, (qtyMap.get(item.id) ?? 0) + Math.max(1, item.quantity ?? 1));
     }
-    return map;
+    return { ownedById: map, quantityById: qtyMap };
   }, [inventory]);
 
   const isEquipped = (item: GameItem) =>
@@ -436,10 +439,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const selectedRequiredLevel = selectedItem?.requiredLevel ?? 0;
   const isSelectedLevelGated = activeShopType !== 'upgrade' && selectedRequiredLevel > 0;
   const isSelectedLevelLocked = isSelectedLevelGated && playerLevel < selectedRequiredLevel;
-  const canBypassSelectedCoins = isSelectedLevelGated ? isOwner : hasUnlimitedCoins;
+  const selectedTokenReq = activeShopType !== 'upgrade' ? selectedItem?.requiredTokens : undefined;
+  const selectedOwnedTokens = selectedTokenReq ? (quantityById.get(selectedTokenReq.itemId) ?? 0) : 0;
+  const selectedRequiredTokens = selectedTokenReq
+    ? selectedTokenReq.count * (isSelectedStackable ? buyQuantity : 1)
+    : 0;
+  const canAffordSelectedTokens = !selectedTokenReq || selectedOwnedTokens >= selectedRequiredTokens;
+  const canBypassSelectedCoins =
+    isSelectedLevelGated || Boolean(selectedTokenReq) ? isOwner : hasUnlimitedCoins;
   const canAffordSelectedCoins = canBypassSelectedCoins || coins >= selectedTotalPrice;
   const showNumericCoinBalance =
-    !isOwner && (activeShopType === 'hoodie' || baseShopItems.some((i) => (i.requiredLevel ?? 0) > 0));
+    !isOwner &&
+    (activeShopType === 'hoodie' ||
+      baseShopItems.some((i) => (i.requiredLevel ?? 0) > 0 || Boolean(i.requiredTokens)));
 
   return (
     <div
@@ -884,10 +896,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         const requiredLevel = item.requiredLevel ?? 0;
                         const isLevelGated = activeShopType !== 'upgrade' && requiredLevel > 0;
                         const isLevelLocked = isLevelGated && playerLevel < requiredLevel;
-                        const canBypassCoins = isLevelGated ? isOwner : hasUnlimitedCoins;
+                        const tokenReq = activeShopType !== 'upgrade' ? item.requiredTokens : undefined;
+                        const ownedTokenQty = tokenReq ? (quantityById.get(tokenReq.itemId) ?? 0) : 0;
+                        const hasEnoughTokens = !tokenReq || ownedTokenQty >= tokenReq.count;
+                        const canBypassCoins =
+                          isLevelGated || Boolean(tokenReq) ? isOwner : hasUnlimitedCoins;
+                        const canAffordCoins = canBypassCoins || coins >= price;
                         const canAfford = preview
                           ? (hasUnlimitedCoins || coins >= preview.cost) && shadowShards >= reqShards
-                          : canBypassCoins || coins >= price;
+                          : canAffordCoins && hasEnoughTokens;
                         const wearable = isWearableOrSword(item.category);
 
                         const cardActionLabel =
@@ -901,9 +918,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                 : 'تجهيز'
                               : isLevelLocked
                                 ? `مستوى ${requiredLevel}`
-                                : !canAfford
-                                  ? 'عملات ناقصة'
-                                  : 'شراء';
+                                : !hasEnoughTokens && tokenReq
+                                  ? `${ownedTokenQty}/${tokenReq.count} توكن`
+                                  : !canAffordCoins
+                                    ? 'عملات ناقصة'
+                                    : 'شراء';
 
                         const cardActionDisabled =
                           activeShopType === 'upgrade'
@@ -997,6 +1016,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                   المستوى المطلوب: {requiredLevel}
                                 </span>
                               )}
+                              {tokenReq && (
+                                <span
+                                  className={`text-[10px] font-mono-tabular font-extrabold truncate ${
+                                    hasEnoughTokens ? 'text-[#fda4af]' : 'text-[#fb7185]'
+                                  }`}
+                                >
+                                  {tokenReq.count} {tokenReq.labelAr ?? 'MUZAN TOKEN'} ({ownedTokenQty}/{tokenReq.count})
+                                </span>
+                              )}
                             </div>
 
                             {/* Price & Action Button Row */}
@@ -1004,6 +1032,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
                                 <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
                                 <span>{displayPrice.toLocaleString('en-US')}</span>
+                                {tokenReq && (
+                                  <span className="text-[#fda4af]">+{tokenReq.count}T</span>
+                                )}
                               </div>
 
                               <button
@@ -1223,10 +1254,32 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               <span className="font-semibold text-[#e9d5ff]">2 كومبو فريد</span>
                             </div>
                           )}
+                          {selectedTokenReq && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">
+                                {selectedTokenReq.labelAr ?? 'MUZAN TOKEN'} المطلوب
+                              </span>
+                              <span
+                                className={`font-mono-tabular font-bold ${
+                                  canAffordSelectedTokens ? 'text-[#6ee7b7]' : 'text-[#fda4af]'
+                                }`}
+                              >
+                                {selectedOwnedTokens} / {selectedRequiredTokens}
+                              </span>
+                            </div>
+                          )}
                           {selectedItem.id === INFINITY_SWORD_ID && (
                             <div className="flex justify-between items-center">
                               <span className="text-[#9c90b8]">سلسلة الهجوم</span>
                               <span className="font-semibold text-[#7dd3fc]">10 ضربات متتالية</span>
+                            </div>
+                          )}
+                          {selectedItem.id === MUZAN_TWIN_BLADES_ID && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">سلسلة الهجوم</span>
+                              <span className="font-semibold text-[#fda4af]">
+                                10 ضربات مترابطة (نصلان معاً)
+                              </span>
                             </div>
                           )}
                           {selectedItem.id === IRON_CHAIN_SWORD_ID && (
@@ -1362,9 +1415,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                 isSelectedStackable ? buyQuantity : 1,
                               )
                             }
-                            disabled={isSelectedLevelLocked || !canAffordSelectedCoins}
+                            disabled={
+                              isSelectedLevelLocked ||
+                              !canAffordSelectedTokens ||
+                              !canAffordSelectedCoins
+                            }
                             className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2.5 transition-all ${
-                              !isSelectedLevelLocked && canAffordSelectedCoins
+                              !isSelectedLevelLocked &&
+                              canAffordSelectedTokens &&
+                              canAffordSelectedCoins
                                 ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
                                 : 'bg-[#1a1526] text-[#8b7fa8] border border-[#fb7185]/25 cursor-not-allowed'
                             }`}
@@ -1373,6 +1432,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               <>
                                 <Lock className="w-4 h-4 text-[#fda4af] shrink-0" />
                                 <span>مقفل — يتطلب المستوى {selectedRequiredLevel}</span>
+                              </>
+                            ) : !canAffordSelectedTokens && selectedTokenReq ? (
+                              <>
+                                <Lock className="w-4 h-4 text-[#fda4af] shrink-0" />
+                                <span>
+                                  تحتاج {selectedRequiredTokens} {selectedTokenReq.labelAr ?? 'MUZAN TOKEN'} ({selectedOwnedTokens}/{selectedRequiredTokens})
+                                </span>
                               </>
                             ) : !canAffordSelectedCoins ? (
                               <>
@@ -1383,6 +1449,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               <>
                                 <span>شراء</span>
                                 <span className="flex items-center gap-1 font-mono-tabular text-[#fde68a]">
+                                  {selectedTokenReq && (
+                                    <span className="text-[#fda4af]">
+                                      {selectedRequiredTokens} توكن +
+                                    </span>
+                                  )}
                                   <Coins className="w-4 h-4 text-[#facc15]" />
                                   {selectedTotalPrice.toLocaleString('en-US')}
                                 </span>

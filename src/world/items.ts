@@ -310,6 +310,27 @@ export const ELEMENTAL_SWORD_UPGRADE_COSTS = [
   2_200_000,
 ] as const;
 
+// MUZAN Boss Guaranteed Token & Shop Dual Blades (3 Tokens + 1,000,000 Coins)
+export const MUZAN_TOKEN_ID = 'muzan-token';
+export const MUZAN_TWIN_BLADES_ID = 'muzan-twin-blades';
+export const MUZAN_TWIN_BLADES_PRICE = 1_000_000;
+export const MUZAN_TWIN_BLADES_TOKEN_COST = 3;
+export const MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL = [
+  2_000_000,
+  2_500_000,
+  3_100_000,
+  3_800_000,
+  4_600_000,
+  5_600_000,
+] as const;
+export const MUZAN_TWIN_BLADES_UPGRADE_COSTS = [
+  600_000,
+  950_000,
+  1_400_000,
+  2_000_000,
+  2_800_000,
+] as const;
+
 export function getEffectiveSwordDamage(item: GameItem | null | undefined): number {
   if (!item) return 0;
   const base = Math.max(0, item.stats?.damage ?? 0);
@@ -757,6 +778,50 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLevel,
       powerMultiplier: mult,
+    };
+  }
+  if (item.id === MUZAN_TWIN_BLADES_ID) {
+    const maxLevel = MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...MUZAN_TWIN_BLADES_ITEM,
+      ...item,
+      name: MUZAN_TWIN_BLADES_ITEM.name,
+      nameAr: MUZAN_TWIN_BLADES_ITEM.nameAr,
+      rarity: MUZAN_TWIN_BLADES_ITEM.rarity,
+      rarityAr: MUZAN_TWIN_BLADES_ITEM.rarityAr,
+      description: MUZAN_TWIN_BLADES_ITEM.description,
+      descriptionAr: MUZAN_TWIN_BLADES_ITEM.descriptionAr,
+      stats: {
+        ...MUZAN_TWIN_BLADES_ITEM.stats,
+        damage: MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[clampedLevel] ?? MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: MUZAN_TWIN_BLADES_ITEM.specialAbility
+        ? { ...MUZAN_TWIN_BLADES_ITEM.specialAbility }
+        : null,
+      buyPrice: MUZAN_TWIN_BLADES_ITEM.buyPrice,
+      requiredTokens: MUZAN_TWIN_BLADES_ITEM.requiredTokens
+        ? { ...MUZAN_TWIN_BLADES_ITEM.requiredTokens }
+        : undefined,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === MUZAN_TOKEN_ID) {
+    return {
+      ...MUZAN_TOKEN_ITEM,
+      ...item,
+      name: MUZAN_TOKEN_ITEM.name,
+      nameAr: MUZAN_TOKEN_ITEM.nameAr,
+      rarity: MUZAN_TOKEN_ITEM.rarity,
+      rarityAr: MUZAN_TOKEN_ITEM.rarityAr,
+      description: MUZAN_TOKEN_ITEM.description,
+      descriptionAr: MUZAN_TOKEN_ITEM.descriptionAr,
+      stats: { ...MUZAN_TOKEN_ITEM.stats },
+      specialAbility: null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
     };
   }
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
@@ -2322,6 +2387,62 @@ export const S_RANK_CHEST_RARE_ITEM: GameItem = {
   quantity: 1,
 };
 
+export const MUZAN_TOKEN_ITEM: GameItem = {
+  id: MUZAN_TOKEN_ID,
+  name: 'MUZAN TOKEN',
+  nameAr: 'MUZAN TOKEN',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · توكن موزان',
+  category: 'other',
+  description:
+    'A guaranteed crimson token dropped every time Muzan is defeated. Collect 3 tokens alongside 1,000,000 Coins to unlock MUZAN TWIN BLADES in the Sword Shop.',
+  descriptionAr:
+    'توكن قرمزي مضمون يسقط في كل هزيمة لموزان. اجمع 3 MUZAN TOKENS مع 1,000,000 Coins لشراء سلاح MUZAN TWIN BLADES من متجر السيوف.',
+  stats: {
+    weightKg: 0.1,
+  },
+  specialAbility: null,
+  sellPrice: 0,
+  quantity: 1,
+};
+
+export const MUZAN_TWIN_BLADES_ITEM: GameItem = {
+  id: MUZAN_TWIN_BLADES_ID,
+  name: 'MUZAN TWIN BLADES',
+  nameAr: 'MUZAN TWIN BLADES',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · نصلان مزدوجان',
+  category: 'sword',
+  description:
+    'Paired obsidian-crimson twin blades wielding a seamless 10-hit chained dual-slash combo with 2,000,000 base damage.',
+  descriptionAr:
+    'نصلان شيطانيان مزدوجان بيدين معاً؛ ضرر الضربة الأساسي 2,000,000 دون تطوير، وكومبو من 10 ضربات متتالية بأنيميشنات مترابطة، وقابل للتطوير في نظام السيوف.',
+  stats: {
+    damage: MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[0],
+    attackSpeed: 1.85,
+    speedBonusPct: 26,
+    swordDamagePct: 25,
+    weightKg: 1.5,
+  },
+  specialAbility: {
+    id: 'muzan-crimson-twin-storm',
+    nameAr: 'عاصفة النصلين القرمزية',
+    descriptionAr: 'انقضاضة قرمزية مزدوجة تقطع الساحة بسلسلة ضربات متقاطعة حاسمة.',
+    cooldownSec: 7.5,
+    damageMultiplier: 2.65,
+  },
+  buyPrice: MUZAN_TWIN_BLADES_PRICE,
+  requiredTokens: {
+    itemId: MUZAN_TOKEN_ID,
+    count: MUZAN_TWIN_BLADES_TOKEN_COST,
+    labelAr: 'MUZAN TOKEN',
+  },
+  sellPrice: 500_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL.length - 1,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
@@ -2382,6 +2503,8 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [TOJI_CURSED_SWORD_ID]: TOJI_CURSED_SWORD_ITEM,
   [TOJI_HOODIE_ID]: TOJI_HOODIE_ITEM,
   [ELEMENTAL_SWORD_ID]: ELEMENTAL_SWORD_ITEM,
+  [MUZAN_TOKEN_ID]: MUZAN_TOKEN_ITEM,
+  [MUZAN_TWIN_BLADES_ID]: MUZAN_TWIN_BLADES_ITEM,
   [COINS_BOOST_2X_10M_ID]: COINS_BOOST_2X_10M_ITEM,
   [XP_BOOST_2X_10M_ID]: XP_BOOST_2X_10M_ITEM,
   [S_RANK_CHEST_RARE_ID]: S_RANK_CHEST_RARE_ITEM,
@@ -2411,6 +2534,7 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
     INFINITY_SWORD_ID,
     IRON_CHAIN_SWORD_ID,
     DIMENSION_CUTTER_SWORD_ID,
+    MUZAN_TWIN_BLADES_ID,
     BASIC_HOODIE_ID,
     ALEPPO_HOODIE_ID,
     DAMASCUS_ROYAL_HOODIE_ID,
@@ -2517,6 +2641,8 @@ export function getAllCatalogItems(): GameItem[] {
       item.id === TOJI_CURSED_SWORD_ID ||
       item.id === TOJI_HOODIE_ID ||
       item.id === ELEMENTAL_SWORD_ID ||
+      item.id === MUZAN_TOKEN_ID ||
+      item.id === MUZAN_TWIN_BLADES_ID ||
       item.id === COINS_BOOST_2X_10M_ID ||
       item.id === XP_BOOST_2X_10M_ID ||
       item.id === S_RANK_CHEST_RARE_ID
@@ -2681,7 +2807,9 @@ export function syncShopCatalogInventory(existingInventory: GameItem[]): {
     if (
       (template.requiredLevel ?? 0) > 0 ||
       template.id === RINNEGAN_EYE_ID ||
-      template.id === RAGNA_TOKEN_ID
+      template.id === RAGNA_TOKEN_ID ||
+      template.id === MUZAN_TOKEN_ID ||
+      template.id === MUZAN_TWIN_BLADES_ID
     ) {
       continue;
     }
@@ -3005,6 +3133,26 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  if (item.id === MUZAN_TWIN_BLADES_ID) {
+    const maxLevel = MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[level] ?? MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? MUZAN_TWIN_BLADES_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
   if (gatedSpec) {
     const maxLevel = gatedSpec.damageByLevel.length - 1;
@@ -3146,6 +3294,8 @@ export interface EquipmentMaterialSet {
   elementalBladeSteel: THREE.MeshStandardMaterial;
   elementalWaterGlow: THREE.MeshStandardMaterial;
   elementalThunderGlow: THREE.MeshStandardMaterial;
+  muzanObsidianSteel: THREE.MeshStandardMaterial;
+  muzanCrimsonBladeGlow: THREE.MeshStandardMaterial;
   guardSteel: THREE.MeshStandardMaterial;
   guardBrass: THREE.MeshStandardMaterial;
   gripLeather: THREE.MeshStandardMaterial;
@@ -3817,6 +3967,24 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
+  const muzanObsidianSteel = new THREE.MeshStandardMaterial({
+    color: 0x160a10,
+    roughness: 0.2,
+    metalness: 0.92,
+    emissive: new THREE.Color(0x3b0714),
+    emissiveIntensity: 0.45,
+    envMapIntensity: 1.85,
+  });
+
+  const muzanCrimsonBladeGlow = new THREE.MeshStandardMaterial({
+    color: 0xfb7185,
+    emissive: new THREE.Color(0xe11d48),
+    emissiveIntensity: 2.3,
+    roughness: 0.14,
+    metalness: 0.15,
+    toneMapped: false,
+  });
+
   return {
     hoodieFabric,
     hoodieRib,
@@ -3886,6 +4054,8 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     elementalBladeSteel,
     elementalWaterGlow,
     elementalThunderGlow,
+    muzanObsidianSteel,
+    muzanCrimsonBladeGlow,
     guardSteel,
     guardBrass,
     gripLeather,
@@ -3960,6 +4130,8 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       elementalBladeSteel.dispose();
       elementalWaterGlow.dispose();
       elementalThunderGlow.dispose();
+      muzanObsidianSteel.dispose();
+      muzanCrimsonBladeGlow.dispose();
       guardSteel.dispose();
       guardBrass.dispose();
       gripLeather.dispose();
@@ -5047,6 +5219,91 @@ export function createSwordModelById(
     dimSword.userData.brooksFireLight = cyanLight;
     dimSword.userData.darknessRedLight = magentaLight;
     return dimSword;
+  }
+
+  if (swordId === MUZAN_TWIN_BLADES_ID) {
+    const muzanBlade = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.017, 0.015, 0.24, 12)),
+      mats.gripLeather,
+    );
+    grip.castShadow = true;
+    muzanBlade.add(grip);
+
+    const wrapGeo = reg(new THREE.TorusGeometry(0.019, 0.0036, 6, 12));
+    wrapGeo.rotateX(Math.PI / 2);
+    for (const ry of [-0.075, -0.02, 0.035, 0.088]) {
+      const wrap = new THREE.Mesh(wrapGeo, mats.muzanCrimsonBladeGlow);
+      wrap.position.y = ry;
+      muzanBlade.add(wrap);
+    }
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.028, 0)),
+      mats.muzanCrimsonBladeGlow,
+    );
+    pommel.position.y = -0.135;
+    muzanBlade.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.24, 0.03, 0.04)),
+      mats.muzanObsidianSteel,
+    );
+    guard.position.y = 0.125;
+    muzanBlade.add(guard);
+
+    for (const side of [-1, 1] as const) {
+      const horn = new THREE.Mesh(
+        reg(new THREE.ConeGeometry(0.018, 0.11, 4)),
+        mats.muzanCrimsonBladeGlow,
+      );
+      horn.position.set(side * 0.13, 0.165, 0);
+      horn.rotation.z = -side * 0.72;
+      muzanBlade.add(horn);
+    }
+
+    // Demonic blood-blade silhouette
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.028, 0);
+    bladeShape.lineTo(-0.024, 0.76);
+    bladeShape.lineTo(0.008, 1.02);
+    bladeShape.lineTo(0.034, 0.74);
+    bladeShape.lineTo(0.03, 0);
+    bladeShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.011,
+        bevelEnabled: true,
+        bevelThickness: 0.004,
+        bevelSize: 0.0045,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.14, -0.0055);
+    const bladeCore = new THREE.Mesh(bladeGeo, mats.muzanObsidianSteel);
+    bladeCore.castShadow = true;
+    muzanBlade.add(bladeCore);
+
+    const crimsonEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.009, 0.82, 0.017)),
+      mats.muzanCrimsonBladeGlow,
+    );
+    crimsonEdge.position.set(0.026, 0.56, 0);
+    crimsonEdge.rotation.z = -0.025;
+    muzanBlade.add(crimsonEdge);
+
+    const crimsonVein = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.008, 0.78, 0.021)),
+      mats.muzanCrimsonBladeGlow,
+    );
+    crimsonVein.position.set(-0.004, 0.55, 0);
+    muzanBlade.add(crimsonVein);
+
+    const bladeLight = new THREE.PointLight(0xe11d48, 1.9, 4.4, 1.8);
+    bladeLight.position.set(0, 0.58, 0.05);
+    muzanBlade.add(bladeLight);
+    return muzanBlade;
   }
 
   if (swordId === ASTRAL_TITAN_SWORD_ID) {

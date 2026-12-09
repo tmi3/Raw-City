@@ -27,10 +27,18 @@ export interface MuzanGuardRig {
   coatTailL: THREE.Group;
   coatTailR: THREE.Group;
   tendrils: MuzanTendrilRig[];
+  armWhips: MuzanTendrilRig[];
+  bodyWhips: MuzanTendrilRig[];
   auraRing: THREE.Mesh;
   auraRingMat: THREE.MeshBasicMaterial;
   auraLight: THREE.PointLight;
-  setTendrilAttack: (extension: number, whipPhase: number, flare?: number) => void;
+  setTendrilAttack: (
+    extension: number,
+    whipPhase: number,
+    flare?: number,
+    armExtension?: number,
+    bodyExtension?: number,
+  ) => void;
   setAuraIntensity: (intensity: number, timeSec: number) => void;
   setFlash: (amount: number) => void;
   dispose: () => void;
@@ -187,7 +195,8 @@ function createMuzanAuraTexture(size = 256): THREE.CanvasTexture {
  * - Extendable dorsal crimson biokinesis blood-whip tendrils
  * - Swirling black-crimson ground aura & floating embers
  */
-export function createMuzanGuardRig(): MuzanGuardRig {
+export function createMuzanGuardRig(options?: { isShadow?: boolean }): MuzanGuardRig {
+  const isShadow = Boolean(options?.isShadow);
   const disposablesGeo: THREE.BufferGeometry[] = [];
   const disposablesMat: THREE.Material[] = [];
   const disposablesTex: THREE.Texture[] = [];
@@ -786,6 +795,77 @@ export function createMuzanGuardRig(): MuzanGuardRig {
   }
 
   // =========================================================================
+  // ARM & BODY BIOKINESIS DEMONIC WHIPS (emerging from sleeves, ribs & waist)
+  // =========================================================================
+  const armWhips: MuzanTendrilRig[] = [];
+  const bodyWhips: MuzanTendrilRig[] = [];
+
+  const limbSeg1Geo = regG(new THREE.CylinderGeometry(0.017, 0.03, 0.46, 7));
+  const limbSeg2Geo = regG(new THREE.CylinderGeometry(0.011, 0.017, 0.52, 7));
+  const limbSeg3Geo = regG(new THREE.ConeGeometry(0.017, 0.56, 6));
+
+  const buildLimbWhip = (
+    parent: THREE.Object3D,
+    px: number,
+    py: number,
+    pz: number,
+    baseYaw: number,
+    basePitch: number,
+    sideSign: number,
+    targetArr: MuzanTendrilRig[],
+  ) => {
+    const base = new THREE.Group();
+    base.position.set(px, py, pz);
+    parent.add(base);
+
+    const seg1 = new THREE.Mesh(limbSeg1Geo, tendrilFleshMat);
+    seg1.rotation.x = Math.PI / 2;
+    seg1.position.z = -0.23;
+    base.add(seg1);
+
+    const mid = new THREE.Group();
+    mid.position.set(0, 0, -0.46);
+    base.add(mid);
+
+    const seg2 = new THREE.Mesh(limbSeg2Geo, tendrilFleshMat);
+    seg2.rotation.x = Math.PI / 2;
+    seg2.position.z = -0.26;
+    mid.add(seg2);
+
+    const tip = new THREE.Group();
+    tip.position.set(0, 0, -0.52);
+    mid.add(tip);
+
+    const blade = new THREE.Mesh(limbSeg3Geo, tendrilEdgeMat);
+    blade.rotation.x = -Math.PI / 2;
+    blade.position.z = -0.28;
+    tip.add(blade);
+
+    targetArr.push({
+      base,
+      mid,
+      tip,
+      baseYaw,
+      basePitch,
+      sideSign,
+    });
+  };
+
+  // 4 Arm Whips (2 per forearm/cuff emerging during slashes & lunges)
+  buildLimbWhip(leftArm.elbow, -0.02, -0.22, 0.02, Math.PI - 0.35, -0.18, -1, armWhips);
+  buildLimbWhip(leftArm.elbow, 0.02, -0.16, -0.03, Math.PI + 0.28, 0.14, -1, armWhips);
+  buildLimbWhip(rightArm.elbow, 0.02, -0.22, 0.02, Math.PI + 0.35, -0.18, 1, armWhips);
+  buildLimbWhip(rightArm.elbow, -0.02, -0.16, -0.03, Math.PI - 0.28, 0.14, 1, armWhips);
+
+  // 6 Body Whips (ribs, mid-torso flanks, and waist/coat-flaps)
+  buildLimbWhip(torso, -0.24, 0.34, 0.02, -1.28, 0.18, -1, bodyWhips);
+  buildLimbWhip(torso, 0.24, 0.34, 0.02, 1.28, 0.18, 1, bodyWhips);
+  buildLimbWhip(torso, -0.23, 0.16, -0.02, -1.45, -0.05, -1, bodyWhips);
+  buildLimbWhip(torso, 0.23, 0.16, -0.02, 1.45, -0.05, 1, bodyWhips);
+  buildLimbWhip(hips, -0.22, 0.04, 0.04, -1.72, -0.12, -1, bodyWhips);
+  buildLimbWhip(hips, 0.22, 0.04, 0.04, 1.72, -0.12, 1, bodyWhips);
+
+  // =========================================================================
   // SWIRLING CRIMSON-BLACK RITUAL AURA & FLOATING EMBERS
   // =========================================================================
   const auraRingMat = regM(
@@ -827,21 +907,26 @@ export function createMuzanGuardRig(): MuzanGuardRig {
     moteRadii.push(0.55 + (i % 4) * 0.18);
   }
 
-  const auraLight = new THREE.PointLight(0xe11d48, 1.4, 7.5);
+  const auraLight = new THREE.PointLight(isShadow ? 0xbe123c : 0xe11d48, isShadow ? 1.55 : 1.4, 7.5);
   auraLight.position.set(0, 1.35, 0.25);
   root.add(auraLight);
 
   const _flashTint = new THREE.Color(0xffffff);
 
-  const setTendrilAttack = (extension: number, whipPhase: number, flare = 0): void => {
-    const ext = THREE.MathUtils.clamp(extension, 0, 1.35);
+  const setTendrilAttack = (
+    extension: number,
+    whipPhase: number,
+    flare = 0,
+    armExtension = extension,
+    bodyExtension = extension,
+  ): void => {
+    const ext = THREE.MathUtils.clamp(extension, 0, 1.4);
     const scaleZ = 0.42 + ext * 1.18;
     for (let i = 0; i < tendrils.length; i++) {
       const tr = tendrils[i];
       const wave = Math.sin(whipPhase + i * 1.35);
       const wave2 = Math.cos(whipPhase * 1.25 + i * 0.9);
       tr.base.scale.set(1 + ext * 0.25, 1 + ext * 0.25, scaleZ);
-      // Sweep from tucked behind back (-z) forward toward targets when ext rises
       const forwardSweep = ext * 2.15;
       tr.base.rotation.set(
         tr.basePitch * (1 - ext * 0.55) + wave * (0.14 + ext * 0.42),
@@ -856,6 +941,63 @@ export function createMuzanGuardRig(): MuzanGuardRig {
       tr.tip.rotation.set(
         wave * (0.28 + ext * 0.55),
         tr.sideSign * -0.2 + wave2 * 0.4,
+        0,
+      );
+    }
+
+    // Arm whips tuck smoothly inside sleeves when dormant, lash violently in attacks
+    const aExt = THREE.MathUtils.clamp(armExtension, 0, 1.45);
+    const armVisible = aExt > 0.16;
+    const armScaleZ = armVisible ? 0.12 + (aExt - 0.12) * 1.28 : 0.04;
+    for (let i = 0; i < armWhips.length; i++) {
+      const aw = armWhips[i];
+      aw.base.visible = armVisible;
+      if (!armVisible) continue;
+      const w1 = Math.sin(whipPhase * 1.35 + i * 1.65);
+      const w2 = Math.cos(whipPhase * 1.15 + i * 1.1);
+      aw.base.scale.set(0.85 + aExt * 0.28, 0.85 + aExt * 0.28, armScaleZ);
+      aw.base.rotation.set(
+        aw.basePitch + w1 * (0.24 + aExt * 0.45),
+        aw.baseYaw + aw.sideSign * flare * 0.35 + w2 * 0.38,
+        aw.sideSign * 0.22,
+      );
+      aw.mid.rotation.set(
+        w2 * (0.28 + aExt * 0.5),
+        aw.sideSign * (0.25 + w1 * 0.45),
+        0,
+      );
+      aw.tip.rotation.set(
+        w1 * (0.35 + aExt * 0.55),
+        w2 * 0.45,
+        0,
+      );
+    }
+
+    // Body whips emerge from ribs/torso/waist flanks
+    const bExt = THREE.MathUtils.clamp(bodyExtension, 0, 1.45);
+    const bodyVisible = bExt > 0.18;
+    const bodyScaleZ = bodyVisible ? 0.14 + (bExt - 0.14) * 1.22 : 0.04;
+    for (let i = 0; i < bodyWhips.length; i++) {
+      const bw = bodyWhips[i];
+      bw.base.visible = bodyVisible;
+      if (!bodyVisible) continue;
+      const w1 = Math.sin(whipPhase * 1.2 + i * 1.15);
+      const w2 = Math.cos(whipPhase * 1.45 + i * 0.85);
+      bw.base.scale.set(0.85 + bExt * 0.25, 0.85 + bExt * 0.25, bodyScaleZ);
+      const sweep = bExt * 1.15;
+      bw.base.rotation.set(
+        bw.basePitch + w1 * (0.2 + bExt * 0.38),
+        bw.baseYaw + bw.sideSign * sweep + w2 * (0.18 + bExt * 0.36),
+        bw.sideSign * flare * 0.32,
+      );
+      bw.mid.rotation.set(
+        -0.18 + w2 * (0.22 + bExt * 0.48),
+        bw.sideSign * (0.3 - bExt * 0.55) + w1 * 0.4,
+        0,
+      );
+      bw.tip.rotation.set(
+        w1 * (0.3 + bExt * 0.5),
+        bw.sideSign * -0.15 + w2 * 0.42,
         0,
       );
     }
@@ -893,7 +1035,7 @@ export function createMuzanGuardRig(): MuzanGuardRig {
     }
   };
 
-  setTendrilAttack(0.15, 0, 0);
+  setTendrilAttack(0.15, 0, 0, 0.08, 0.08);
 
   return {
     root,
@@ -913,6 +1055,8 @@ export function createMuzanGuardRig(): MuzanGuardRig {
     coatTailL,
     coatTailR,
     tendrils,
+    armWhips,
+    bodyWhips,
     auraRing,
     auraRingMat,
     auraLight,

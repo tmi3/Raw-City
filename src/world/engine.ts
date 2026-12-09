@@ -54,6 +54,7 @@ import {
   SpeechBubbleSnapshot,
   SurfaceMaterial,
   SwordAbilitySpec,
+  TEMPORARY_ALL_PLAYERS_LEVEL_35,
   WarBossId,
 } from '../types/game';
 import { KingdomDefenseSystem } from './kingdomDefense';
@@ -155,6 +156,9 @@ import {
   ITEM_CATALOG,
   JASMINE_TONIC_ID,
   KATANA_SWORD_ID,
+  MUZAN_TOKEN_ID,
+  MUZAN_TOKEN_ITEM,
+  MUZAN_TWIN_BLADES_ID,
   ODO_SWORD_ID,
   ODO_SWORD_ITEM,
   JASMINE_TONIC_ITEM,
@@ -270,6 +274,8 @@ import {
   GIANT_MAIN_SOURCE_ID,
   GIANT_SMALL_SOURCE_ID,
   isNebulaWingShadow,
+  MUZAN_SHADOW_BASE_ATTACK,
+  MUZAN_SHADOW_ID,
   RAGNA_BOSS_SOURCE_ID,
   RAGNA_SHADOW_ID,
   SASUKE_SHADOW_EYE_REQ,
@@ -539,6 +545,7 @@ export class RawCityEngine {
   private voidSwordBannerTimer = 0;
   private readonly infiniteCoins = true;
   private isOwnerAccount = false;
+  private isDeveloperAccount = false;
   private ownerGodMode = false;
   private ownedHouses = new Set<HouseId>();
   private activeHomeId: ActiveHomeId = 'default';
@@ -614,7 +621,7 @@ export class RawCityEngine {
   private coins = 120;
   private shadowShards = 0;
   private xp = 0;
-  private level = 1;
+  private level = TEMPORARY_ALL_PLAYERS_LEVEL_35 ? 35 : 1;
   private firstGuardianDefeated = false;
   private guardianClearCount = 0;
   private secondBossDefeated = false;
@@ -1177,6 +1184,7 @@ export class RawCityEngine {
     this.scene.add(this.giantInvasion.root);
 
     this.shadows = new ShadowSystem();
+    this.shadows.setOnShadowStateMutated(() => this.callbacks.onProgressChanged(false));
     this.scene.add(this.shadows.root);
 
     this.customMap = new CustomMapRuntime(this.materials, this.physics);
@@ -2432,6 +2440,9 @@ export class RawCityEngine {
         : 0;
     this.xp = typeof save.xp === 'number' && Number.isFinite(save.xp) ? save.xp : 0;
     this.level = typeof save.level === 'number' && save.level >= 1 ? save.level : 1;
+    if ((TEMPORARY_ALL_PLAYERS_LEVEL_35 || this.isOwnerAccount || this.isDeveloperAccount) && this.level < 35) {
+      this.level = 35;
+    }
     this.firstGuardianDefeated = Boolean(save.firstGuardianDefeated);
     this.guardianClearCount = typeof save.guardianClearCount === 'number' ? save.guardianClearCount : 0;
     this.secondBossDefeated = Boolean(save.secondBossDefeated);
@@ -4629,7 +4640,47 @@ export class RawCityEngine {
     const addedChest = this.addItemToInventory(S_RANK_CHEST_RARE_ITEM, 1);
     this.callbacks.onItemCollected(addedChest, 1);
 
+    // 1x Guaranteed MUZAN TOKEN every defeat
+    const addedMuzanToken = this.addItemToInventory(MUZAN_TOKEN_ITEM, 1);
+    this.callbacks.onItemCollected(addedMuzanToken, 1);
+
+    // 100% Guaranteed MUZAN SHADOW (K+ rank, non-duplicating, special entrance on first summon)
+    const hadMuzanShadow = this.shadows.hasMuzanShadow();
+    const muzanShadowOutcome = this.shadows.grantMuzanShadowFree();
+    const muzanShadowPreviewItem: GameItem = {
+      id: MUZAN_SHADOW_ID,
+      name: 'MUZAN SHADOW (K+)',
+      nameAr: 'ظل موزان (MUZAN · رتبة K+)',
+      rarity: 'Legendary',
+      rarityAr: 'رتبة K+ · DEMONIC EXPANSION',
+      category: 'other',
+      description:
+        'Guaranteed K+ Rank Muzan Shadow with DEMONIC EXPANSION ability and 1,500,000 base damage (upgradable).',
+      descriptionAr:
+        'ظل موزان المضمون برتبة K+ وبشكله البشري، قابل للتطوير بضرر أساسي 1,500,000 وقدرة DEMONIC EXPANSION.',
+      buyPrice: 0,
+      sellPrice: 0,
+      quantity: 1,
+      stats: {
+        damage: MUZAN_SHADOW_BASE_ATTACK,
+        weightKg: 0,
+      },
+      specialAbility: null,
+    };
+
     const dropEntries: BossRewardDropEntry[] = [
+      {
+        item: { ...MUZAN_TOKEN_ITEM },
+        obtained: true,
+        chanceLabelAr: '100% مضمون عند كل هزيمة · 3 منه + 1,000,000 د.س لـ MUZAN TWIN BLADES',
+      },
+      {
+        item: muzanShadowPreviewItem,
+        obtained: !hadMuzanShadow || muzanShadowOutcome.granted,
+        chanceLabelAr: hadMuzanShadow
+          ? '100% مضمون · مملوك مسبقاً (رتبة K+ · قابل للتطوير)'
+          : '100% مضمون · رتبة K+ · DEMONIC EXPANSION · دخول خاص بأول استدعاء',
+      },
       {
         item: { ...COINS_BOOST_2X_10M_ITEM },
         obtained: true,
@@ -4652,8 +4703,9 @@ export class RawCityEngine {
       isFirstClear,
       titleAr: 'هزيمة الحارس موزان (S-RANK) — انفتح الطريق نحو بوابة K+!',
       accentTheme: 'crimson',
+      shadowRewardNameAr: 'MUZAN SHADOW (رتبة K+ · DEMONIC EXPANSION)',
       footerSummaryAr:
-        'انفتح الباب الضخم المؤدي إلى بوابة K+! تمت إضافة تعزيز ×2 عملات وتعزيز ×2 XP إلى المخزون لتفعلهما يدوياً وقت ما تريد، وسيعود موزان للظهور تلقائياً لاحقاً.',
+        'انفتح الباب الضخم المؤدي إلى بوابة K+! حصلت على 5,000 XP، وMUZAN TOKEN، وظل موزان (K+)، وتعزيزات ×2، وصندوق S-RANK النادر، وسيعود موزان للظهور تلقائياً لاحقاً.',
       guaranteedCoins: 0,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
@@ -4669,7 +4721,7 @@ export class RawCityEngine {
 
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
-      `هزمت موزان (S-RANK)! +${xpEarned} XP · +${shadowShardsEarned} شظايا ظلال · تعزيزات ×2 + صندوق S-RANK في المخزون، وانفتح باب بوابة K+!`,
+      `هزمت موزان! +${xpEarned.toLocaleString('en-US')} XP · +1 MUZAN TOKEN · ظل موزان K+ · +${shadowShardsEarned} شظايا · تعزيزات ×2 وصندوق S-RANK!`,
     );
     this.callbacks.onProgressChanged(true);
     this.emitHud();
@@ -7569,11 +7621,48 @@ export class RawCityEngine {
       return false;
     }
 
-    const bypassCoins = requiredLevel > 0 ? this.isOwnerAccount : this.hasInfiniteCoins();
+    const tokenReq = template.requiredTokens;
+    if (tokenReq) {
+      const totalReqTokens = tokenReq.count * effectiveQty;
+      const ownedTokens = this.inventory.reduce(
+        (sum, entry) => (entry.id === tokenReq.itemId ? sum + entry.quantity : sum),
+        0,
+      );
+      if (ownedTokens < totalReqTokens) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(
+          `تحتاج ${totalReqTokens} ${tokenReq.labelAr ?? 'MUZAN TOKEN'} مع ${totalPrice.toLocaleString('en-US')} د.س لشراء ${template.nameAr}`,
+        );
+        return false;
+      }
+    }
+
+    const bypassCoins =
+      requiredLevel > 0 || Boolean(tokenReq) ? this.isOwnerAccount : this.hasInfiniteCoins();
     if (!bypassCoins && this.coins < totalPrice) {
       this.audio.playPenaltyWarning();
-      this.callbacks.onToast(`رصيدك غير كافٍ · تحتاج ${totalPrice.toLocaleString('en-US')} د.س`);
+      this.callbacks.onToast(
+        tokenReq
+          ? `تحتاج ${tokenReq.count} ${tokenReq.labelAr ?? 'MUZAN TOKEN'} + ${totalPrice.toLocaleString('en-US')} د.س معاً لشراء ${template.nameAr}`
+          : `رصيدك غير كافٍ · تحتاج ${totalPrice.toLocaleString('en-US')} د.س`,
+      );
       return false;
+    }
+
+    if (tokenReq) {
+      let remainingToConsume = tokenReq.count * effectiveQty;
+      for (let i = this.inventory.length - 1; i >= 0 && remainingToConsume > 0; i--) {
+        const entry = this.inventory[i];
+        if (entry.id !== tokenReq.itemId) continue;
+        if (entry.quantity > remainingToConsume) {
+          entry.quantity -= remainingToConsume;
+          remainingToConsume = 0;
+        } else {
+          remainingToConsume -= entry.quantity;
+          this.inventory.splice(i, 1);
+        }
+      }
+      this.hudInventoryDirty = true;
     }
 
     if (!bypassCoins) {
@@ -8343,6 +8432,13 @@ export class RawCityEngine {
       );
       this.emitHud();
       this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (item.id === MUZAN_TOKEN_ID) {
+      this.callbacks.onToast(
+        'MUZAN TOKEN: اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف',
+      );
     }
   }
 
@@ -8350,6 +8446,14 @@ export class RawCityEngine {
     const idx = this.inventory.findIndex((i) => i.id === itemId);
     if (idx === -1) return;
     const item = this.inventory[idx];
+
+    if (item.id === MUZAN_TOKEN_ID) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(
+        'لا يمكن بيع MUZAN TOKEN — يُستخدم لفتح MUZAN TWIN BLADES في متجر السيوف',
+      );
+      return;
+    }
 
     this.audio.resume();
     this.coins += item.sellPrice;
@@ -8417,7 +8521,8 @@ export class RawCityEngine {
     const res = this.character.triggerAttack();
     if (res.started) {
       const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
-      const assistTarget = this.findCombatTarget(isIronChainSword ? 5.2 : 3.9);
+      const isMuzanTwinSword = sword.id === MUZAN_TWIN_BLADES_ID;
+      const assistTarget = this.findCombatTarget(isIronChainSword ? 5.2 : isMuzanTwinSword ? 4.4 : 3.9);
       if (assistTarget) {
         const dx = assistTarget.pos.x - this.playerPos.x;
         const dz = assistTarget.pos.z - this.playerPos.z;
@@ -8440,10 +8545,11 @@ export class RawCityEngine {
       const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
       const isFinisherStep =
         (isVoidSword && res.comboStep === 2) ||
-        (isInfinitySword && res.comboStep === 10) ||
+        ((isInfinitySword || isMuzanTwinSword) && res.comboStep === 10) ||
         ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID || isTojiSword || isElementalSword) && res.comboStep === 4) ||
         (!isVoidSword &&
           !isInfinitySword &&
+          !isMuzanTwinSword &&
           !isIronChainSword &&
           !isDimensionCutterSword &&
           sword.id !== RAGNA_SWORD_ID &&
@@ -8463,15 +8569,17 @@ export class RawCityEngine {
           : 'void-combo-1'
         : isInfinitySword
           ? 'infinity-combo-hit'
-          : isIronChainSword
-            ? 'iron-chain-swing'
-            : isDimensionCutterSword
-              ? 'dimension-combo-hit'
-              : isTojiSword
-                ? 'toji-inverted-spear'
-                : isElementalSword
-                  ? 'elemental-water-combo'
-                  : null;
+          : isMuzanTwinSword
+            ? 'muzan-twin-slash'
+            : isIronChainSword
+              ? 'iron-chain-swing'
+              : isDimensionCutterSword
+                ? 'dimension-combo-hit'
+                : isTojiSword
+                  ? 'toji-inverted-spear'
+                  : isElementalSword
+                    ? 'elemental-water-combo'
+                    : null;
       this.combatVfx.spawnSlashTrail(
         this.playerPos,
         this.playerRotY,
@@ -8917,6 +9025,7 @@ export class RawCityEngine {
         ability.id === 'dimension-cutter-rift' ||
         ability.id === 'ragna-heaven-inversion' ||
         ability.id === 'toji-inverted-spear' ||
+        ability.id === 'muzan-crimson-twin-storm' ||
         ability.id === 'elemental-lightning-thunder'
       ) {
         const bestTarget = this.findCombatTarget(16.0);
@@ -9078,7 +9187,8 @@ export class RawCityEngine {
       equippedSwordId === VOID_DESTROYER_SWORD_ID ||
       equippedSwordId === ASTRAL_TITAN_SWORD_ID ||
       equippedSwordId === RAGNA_SWORD_ID ||
-      equippedSwordId === TOJI_CURSED_SWORD_ID;
+      equippedSwordId === TOJI_CURSED_SWORD_ID ||
+      equippedSwordId === MUZAN_TWIN_BLADES_ID;
     if (this.thunderTarget?.kind === 'boss' && this.inBossArena && this.firstGuardian.status === 'fighting') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -9401,7 +9511,8 @@ export class RawCityEngine {
       eqSwordId === VOID_DESTROYER_SWORD_ID ||
       eqSwordId === ASTRAL_TITAN_SWORD_ID ||
       eqSwordId === RAGNA_SWORD_ID ||
-      eqSwordId === TOJI_CURSED_SWORD_ID;
+      eqSwordId === TOJI_CURSED_SWORD_ID ||
+      eqSwordId === MUZAN_TWIN_BLADES_ID;
     if (this.animeComboTarget?.kind === 'boss') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -9837,40 +9948,68 @@ export class RawCityEngine {
     return { ok: res.ok, messageAr: res.messageAr };
   }
 
+  private applyDeveloperLevelIfActive(saveOnChange = false): boolean {
+    if (!(TEMPORARY_ALL_PLAYERS_LEVEL_35 || this.isOwnerAccount || this.isDeveloperAccount)) return false;
+    if (this.level >= 35) return false;
+    this.level = 35;
+    this.syncDerivedAchievements();
+    this.syncPlayerDerivedStats(false);
+    if (saveOnChange && this.mode !== 'menu' && this.mode !== 'intro') {
+      this.callbacks.onProgressChanged(true);
+    }
+    return true;
+  }
+
+  public setDeveloperPrivileges(isDeveloper: boolean): boolean {
+    this.isDeveloperAccount = Boolean(isDeveloper);
+    const levelChanged = this.applyDeveloperLevelIfActive(true);
+    if (levelChanged) {
+      this.emitHud();
+    }
+    return levelChanged;
+  }
+
   public setOwnerPrivileges(isOwner: boolean): {
     changed: boolean;
     addedCount: number;
     syncedIds: string[];
   } {
     this.isOwnerAccount = Boolean(isOwner);
+    const inActiveGame = this.mode !== 'menu' && this.mode !== 'intro';
     if (!this.isOwnerAccount) {
       this.ownerGodMode = false;
       const shopSync = syncShopCatalogInventory(this.inventory);
-      if (shopSync.changed) {
+      const levelChanged = this.applyDeveloperLevelIfActive(false);
+      if (shopSync.changed || levelChanged) {
         this.inventory = shopSync.inventory;
         this.hudInventoryDirty = true;
         this.syncCharacterEquipment();
         this.syncPlayerDerivedStats(false);
-        this.callbacks.onProgressChanged(true);
+        if (inActiveGame) {
+          this.callbacks.onProgressChanged(true);
+        }
       }
       this.emitHud();
       return {
-        changed: shopSync.changed,
+        changed: shopSync.changed || levelChanged,
         addedCount: shopSync.addedItems.length,
         syncedIds: shopSync.syncedIds,
       };
     }
     const syncRes = syncOwnerCatalogInventory(this.inventory);
-    if (syncRes.changed) {
+    const levelChanged = this.applyDeveloperLevelIfActive(false);
+    if (syncRes.changed || levelChanged) {
       this.inventory = syncRes.inventory;
       this.hudInventoryDirty = true;
       this.syncCharacterEquipment();
       this.syncPlayerDerivedStats(false);
-      this.callbacks.onProgressChanged(true);
+      if (inActiveGame) {
+        this.callbacks.onProgressChanged(true);
+      }
     }
     this.emitHud();
     return {
-      changed: syncRes.changed,
+      changed: syncRes.changed || levelChanged,
       addedCount: syncRes.addedItems.length,
       syncedIds: syncRes.syncedIds,
     };
@@ -10703,6 +10842,7 @@ export class RawCityEngine {
     const isRagnaSword = sword.id === RAGNA_SWORD_ID;
     const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
     const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
+    const isMuzanTwinSword = sword.id === MUZAN_TWIN_BLADES_ID;
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
@@ -10710,6 +10850,7 @@ export class RawCityEngine {
       isRagnaSword ||
       isTojiSword ||
       isElementalSword ||
+      isMuzanTwinSword ||
       isVoidSword ||
       isDimensionCutterSword;
 
@@ -10720,7 +10861,7 @@ export class RawCityEngine {
           ? 5.9
           : specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
         ? 5.8
-        : specialId === 'void-destroyer-cataclysm' || specialId === 'elemental-lightning-thunder'
+        : specialId === 'void-destroyer-cataclysm' || specialId === 'elemental-lightning-thunder' || specialId === 'muzan-crimson-twin-storm'
           ? 5.6
           : specialId === 'odo-sovereign-slash'
             ? 5.2
@@ -10752,17 +10893,19 @@ export class RawCityEngine {
                                       ? 4.8
                                       : isTojiSword || isIronChainSword
                                         ? 4.6
-                                        : isElementalSword
-                                          ? 3.95
-                                          : isDimensionCutterSword
-                                            ? 3.8
-                                            : isInfinitySword
-                                              ? 3.6
-                                              : isVoidSword
-                                                ? comboStep === 2
-                                                  ? 3.55
-                                                  : 3.25
-                                                : 2.9;
+                                        : isMuzanTwinSword
+                                          ? 4.4
+                                          : isElementalSword
+                                            ? 3.95
+                                            : isDimensionCutterSword
+                                              ? 3.8
+                                              : isInfinitySword
+                                                ? 3.6
+                                                : isVoidSword
+                                                  ? comboStep === 2
+                                                    ? 3.55
+                                                    : 3.25
+                                                  : 2.9;
     const fwdX = Math.sin(this.playerRotY);
     const fwdZ = Math.cos(this.playerRotY);
 
@@ -10774,6 +10917,13 @@ export class RawCityEngine {
         const hitNum = Math.max(1, Math.min(10, comboStep));
         multiplier = (hitNum === 10 ? 0.85 : 0.42 + hitNum * 0.02) * this.getSpecialEnergyMultiplier();
         labelAr = hitNum === 10 ? 'ضربة اللانهاية الختامية (10/10)!' : `ضربة اللانهاية ${hitNum}/10`;
+      } else if (specialId === 'muzan-crimson-twin-storm') {
+        const hitNum = Math.max(1, Math.min(10, comboStep));
+        multiplier = (hitNum === 10 ? 1.15 : 0.45 + hitNum * 0.04) * this.getSpecialEnergyMultiplier();
+        labelAr =
+          hitNum === 10
+            ? 'عاصفة النصلين القرمزية (10/10)!'
+            : `إعصار موزان المزدوج ${hitNum}/10`;
       } else if (specialId === 'elemental-lightning-thunder') {
         const hitNum = Math.max(1, Math.min(3, comboStep));
         const strikeMults = [0, 1.05, 1.32, 2.25];
@@ -10787,6 +10937,17 @@ export class RawCityEngine {
       } else {
         multiplier = sword.specialAbility.damageMultiplier * this.getSpecialEnergyMultiplier();
         labelAr = sword.specialAbility.nameAr;
+      }
+    } else if (isMuzanTwinSword) {
+      if (comboStep === 10) {
+        multiplier = 1.75;
+        labelAr = 'انفجار النصلين القرمزي (10/10)!';
+      } else if (comboStep === 5) {
+        multiplier = 1.32;
+        labelAr = 'قاطعة النصلين المتقاطعة (5/10)!';
+      } else {
+        multiplier = 1.0 + Math.max(0, comboStep - 1) * 0.06;
+        labelAr = `كومبو النصلين ${comboStep}/10`;
       }
     } else if (isElementalSword) {
       if (comboStep === 4) {
@@ -10852,10 +11013,12 @@ export class RawCityEngine {
       comboStep === 3 ||
       (isVoidSword && comboStep === 2) ||
       (isInfinitySword && comboStep === 10) ||
+      (isMuzanTwinSword && (comboStep === 5 || comboStep === 10)) ||
       ((isIronChainSword || isDimensionCutterSword || isRagnaSword || isTojiSword || isElementalSword) && comboStep === 4);
     const isAoe =
       specialId === 'ragna-heaven-inversion' ||
       specialId === 'toji-inverted-spear' ||
+      specialId === 'muzan-crimson-twin-storm' ||
       specialId === 'void-destroyer-cataclysm' ||
       specialId === 'odo-sovereign-slash' ||
       specialId === 'darkness-king-combo' ||
@@ -10870,7 +11033,8 @@ export class RawCityEngine {
       (isVoidSword && comboStep === 2) ||
       ((isIronChainSword || isRagnaSword || isTojiSword || isElementalSword) && (comboStep === 3 || comboStep === 4)) ||
       (isDimensionCutterSword && comboStep === 4) ||
-      (isInfinitySword && comboStep === 10);
+      (isInfinitySword && comboStep === 10) ||
+      (isMuzanTwinSword && (comboStep === 5 || comboStep === 10));
     const isExecution = specialId === 'guardian-execution';
     const isBrooksCombo = specialId === 'brooks-fire-combo';
     const minDotRequired = isExecution || isBrooksCombo ? 0.12 : 0.08;
@@ -10879,8 +11043,13 @@ export class RawCityEngine {
         ? 0xfacc15
         : isElementalSword
           ? 0x22d3ee
-          : specialId === 'ragna-heaven-inversion' || isRagnaSword || specialId === 'toji-inverted-spear' || isTojiSword
-        ? 0xf43f5e
+          : specialId === 'ragna-heaven-inversion' ||
+              isRagnaSword ||
+              specialId === 'toji-inverted-spear' ||
+              isTojiSword ||
+              specialId === 'muzan-crimson-twin-storm' ||
+              isMuzanTwinSword
+            ? 0xf43f5e
         : specialId === 'dimension-cutter-rift' || isDimensionCutterSword
         ? 0x22d3ee
         : specialId === 'infinity-ten-slash' || isInfinitySword
@@ -11515,6 +11684,17 @@ export class RawCityEngine {
           this.audio.playSwordHit('combo');
           this.cameraShake = Math.max(this.cameraShake, 0.11);
         }
+      } else if (specialId === 'muzan-crimson-twin-storm') {
+        if (comboStep === 10) {
+          this.combatVfx.spawnDemonicExpansion(executionHitPos ?? this.playerPos, 5.4);
+          this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xe11d48, 10.8);
+          this.triggerImpactFrame('execution', 'عاصفة النصلين القرمزية!', 0.22);
+          this.cameraShake = Math.max(this.cameraShake, 0.58);
+          this.audio.playSwordHit('special');
+        } else {
+          this.audio.playSwordHit('combo');
+          this.cameraShake = Math.max(this.cameraShake, 0.14);
+        }
       } else if (
         specialId === 'katana-iaido-slash' ||
         specialId === 'shadow-phantom-strike' ||
@@ -11557,7 +11737,10 @@ export class RawCityEngine {
         this.cameraShake = Math.max(this.cameraShake, 0.48);
       } else {
         this.audio.playSwordHit(attackKind);
-        if (isElementalSword && comboStep === 4) {
+        if (isMuzanTwinSword && comboStep === 10) {
+          this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xe11d48, 4.8);
+          this.cameraShake = Math.max(this.cameraShake, 0.36);
+        } else if (isElementalSword && comboStep === 4) {
           this.combatVfx.spawnWaterTidalBurst(executionHitPos ?? this.playerPos, 3.8);
           this.audio.playWaterBurst();
           this.cameraShake = Math.max(this.cameraShake, 0.34);
@@ -13103,6 +13286,16 @@ export class RawCityEngine {
       }
       this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, strikeIdx, 'infinity-ten-slash');
       this.resolveMeleeHit('special', strikeIdx, 'infinity-ten-slash');
+    }
+    if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'muzan-crimson-twin-storm') {
+      const strikeIdx = animRes.specialMultiStrikeIndex;
+      if (strikeIdx === 10) {
+        this.audio.playComboFinisher();
+      } else {
+        this.audio.playSwordSwing(((strikeIdx - 1) % 3) + 1);
+      }
+      this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, strikeIdx, 'muzan-crimson-twin-storm');
+      this.resolveMeleeHit('special', strikeIdx, 'muzan-crimson-twin-storm');
     }
     if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'elemental-lightning-thunder') {
       const strikeIdx = animRes.specialMultiStrikeIndex;

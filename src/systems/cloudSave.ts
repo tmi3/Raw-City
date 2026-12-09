@@ -24,6 +24,7 @@ import type {
   SaveData,
   TojiInvasionSaveState,
 } from '../types/game';
+import { TEMPORARY_ALL_PLAYERS_LEVEL_35 } from '../types/game';
 import {
   auth,
   db,
@@ -1735,6 +1736,7 @@ export async function reconcileMainSaveOnSignIn(
         const ownerSettings = mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings;
         const ownerSaveWithArsenal: SaveData = {
           ...freshOwnerSave,
+          level: Math.max(35, freshOwnerSave.level ?? 1),
           inventory: catalogSync.inventory,
           settings: ownerSettings,
           playerId: identity.uid,
@@ -1783,6 +1785,7 @@ export async function reconcileMainSaveOnSignIn(
     let resolvedChosen = decision.chosen;
     let ownerCatalogChanged = false;
     let ownerCatalogAddedCount = 0;
+    let ownerLevelChanged = false;
     if (isOwnerSession) {
       const catalogSync = syncOwnerCatalogInventory(resolvedChosen.inventory);
       if (catalogSync.changed) {
@@ -1794,8 +1797,15 @@ export async function reconcileMainSaveOnSignIn(
         ownerCatalogAddedCount = catalogSync.addedItems.length;
       }
     }
+    if ((TEMPORARY_ALL_PLAYERS_LEVEL_35 || isOwnerSession) && (resolvedChosen.level ?? 1) < 35) {
+      resolvedChosen = {
+        ...resolvedChosen,
+        level: 35,
+      };
+      ownerLevelChanged = true;
+    }
 
-    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged || (decision.source === 'remote' && recoveredFromCloudBackup)) {
+    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged || ownerLevelChanged || (decision.source === 'remote' && recoveredFromCloudBackup)) {
       const mergedSettings = normalizeSettings(
         decision.source === 'local'
           ? (resolvedChosen.settings ?? fallbackSettings)

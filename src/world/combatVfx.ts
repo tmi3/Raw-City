@@ -507,6 +507,8 @@ export class CombatVfxSystem {
       | 'toji-inverted-spear'
       | 'elemental-water-combo'
       | 'elemental-lightning-thunder'
+      | 'muzan-crimson-twin-storm'
+      | 'muzan-twin-slash'
       | null,
   ): void {
     const slot = this.allocArc();
@@ -860,6 +862,42 @@ export class CombatVfxSystem {
         slot2.life = slot2.maxLife;
         slot2.spinSpeed = -13.5;
         slot2.expandSpeed = 3.8;
+        slot2.baseOpacity = 0.94;
+        slot2.mesh.visible = true;
+        mat2.opacity = 0.94;
+      }
+    } else if (abilityId === 'muzan-crimson-twin-storm' || abilityId === 'muzan-twin-slash') {
+      const isSpecial = abilityId === 'muzan-crimson-twin-storm';
+      const isFinisher = comboStep === 10 || comboStep === 5;
+      const dir = comboStep % 2 === 0 ? -1 : 1;
+      mat.color.setHex(isSpecial || isFinisher ? 0xfb7185 : 0xe11d48);
+      slot.mesh.position.set(origin.x, origin.y + (isSpecial ? 1.32 : 1.15), origin.z);
+      slot.mesh.rotation.set(
+        isSpecial ? Math.PI * 0.34 : 0.34 * dir,
+        yaw + (isSpecial ? 0.15 : -0.28 * dir),
+        isSpecial ? 0.38 : 0.42 * dir,
+      );
+      slot.mesh.scale.set(
+        isSpecial ? 2.35 : isFinisher ? 1.98 : 1.56,
+        isSpecial ? 2.35 : isFinisher ? 1.98 : 1.56,
+        isSpecial ? 2.65 : isFinisher ? 2.22 : 1.82,
+      );
+      slot.maxLife = isSpecial ? 0.48 : 0.28;
+      slot.spinSpeed = 14.5 * dir;
+      slot.expandSpeed = isSpecial ? 4.2 : 3.1;
+      slot.baseOpacity = 0.98;
+
+      const slot2 = this.arcs.find((a) => a !== slot && a.life <= 0);
+      if (slot2) {
+        const mat2 = slot2.mesh.material as THREE.MeshBasicMaterial;
+        mat2.color.setHex(0x881337);
+        slot2.mesh.position.set(origin.x, origin.y + (isSpecial ? 1.24 : 1.06), origin.z);
+        slot2.mesh.rotation.set(-0.34 * dir, yaw + 0.32 * dir, -0.45 * dir);
+        slot2.mesh.scale.setScalar(isSpecial ? 2.15 : 1.48);
+        slot2.maxLife = isSpecial ? 0.44 : 0.26;
+        slot2.life = slot2.maxLife;
+        slot2.spinSpeed = -15.2 * dir;
+        slot2.expandSpeed = isSpecial ? 4.4 : 3.3;
         slot2.baseOpacity = 0.94;
         slot2.mesh.visible = true;
         mat2.opacity = 0.94;
@@ -2076,6 +2114,64 @@ export class CombatVfxSystem {
       gMat.opacity = 0.95;
       goldRing.mesh.visible = true;
     }
+  }
+
+  /**
+   * Muzan K+ Shadow Ability: DEMONIC EXPANSION — expanding blood-crimson shockwaves,
+   * rising helical crimson slash arcs, and obsidian-crimson spark burst.
+   */
+  public spawnDemonicExpansion(pos: THREE.Vector3, radius = 4.8): void {
+    this.hasActivePoolFx = true;
+    this.spawnBossShockwave(pos, 0xe11d48, Math.max(6.5, radius * 2.15));
+
+    const outerRing = this.allocRing();
+    const outerMat = outerRing.mesh.material as THREE.MeshBasicMaterial;
+    outerMat.color.setHex(0xf43f5e);
+    outerRing.mesh.position.set(pos.x, pos.y + 0.28, pos.z);
+    outerRing.mesh.rotation.set(-Math.PI / 2, 0, 0);
+    outerRing.mesh.scale.setScalar(1.1);
+    outerRing.maxLife = 0.56;
+    outerRing.life = 0.56;
+    outerRing.expandSpeed = Math.max(10.5, radius * 2.8);
+    outerRing.baseOpacity = 0.95;
+    outerMat.opacity = 0.95;
+    outerRing.mesh.visible = true;
+
+    const innerRing = this.allocRing();
+    const innerMat = innerRing.mesh.material as THREE.MeshBasicMaterial;
+    innerMat.color.setHex(0x881337);
+    innerRing.mesh.position.set(pos.x, pos.y + 0.72, pos.z);
+    innerRing.mesh.rotation.set(-Math.PI / 2, 0, 0);
+    innerRing.mesh.scale.setScalar(0.8);
+    innerRing.maxLife = 0.44;
+    innerRing.life = 0.44;
+    innerRing.expandSpeed = Math.max(8.5, radius * 2.2);
+    innerRing.baseOpacity = 0.9;
+    innerMat.opacity = 0.9;
+    innerRing.mesh.visible = true;
+
+    const arcColors = [0xe11d48, 0xfb7185, 0x9f1239, 0xf43f5e];
+    for (let k = 0; k < 4; k++) {
+      const arc = this.allocArc();
+      const mat = arc.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(arcColors[k % arcColors.length]);
+      arc.mesh.position.set(pos.x, pos.y + 0.95 + k * 0.34, pos.z);
+      arc.mesh.rotation.set(
+        (k % 2 === 0 ? 0.32 : -0.32),
+        (k * Math.PI) / 2,
+        (k % 2 === 0 ? 0.48 : -0.48),
+      );
+      arc.mesh.scale.setScalar(1.85 + k * 0.24);
+      arc.maxLife = 0.46;
+      arc.life = 0.46;
+      arc.spinSpeed = k % 2 === 0 ? 15.0 : -14.5;
+      arc.expandSpeed = 3.6;
+      arc.baseOpacity = 0.96;
+      mat.opacity = 0.96;
+      arc.mesh.visible = true;
+    }
+
+    this.spawnHitSparks(pos, 'special', 0xf43f5e);
   }
 
   public spawnFootstepDust(
