@@ -394,6 +394,17 @@ export class SasukeBoss {
     return out.copy(this.pos);
   }
 
+  public getYaw(): number {
+    return this.yaw;
+  }
+
+  public setCombatPoseForDomain(pos: THREE.Vector3, yaw: number): void {
+    this.pos.copy(pos);
+    this.yaw = yaw;
+    this.bossGroup.position.copy(this.pos);
+    this.bossGroup.rotation.y = this.yaw;
+  }
+
   public getCombatRadius(): number {
     return 1.05;
   }
@@ -641,7 +652,7 @@ export class SasukeBoss {
       this.rig.leftHip.rotation.set(0, 0, 0);
       this.rig.rightHip.rotation.set(0, 0, 0);
       this.bossGroup.position.copy(this.pos);
-      if (playerAlive && this.isPlayerInsideArena(playerPos)) {
+      if (playerAlive && (this.domainOverride || this.isPlayerInsideArena(playerPos))) {
         this.beginAwakening(playerPos, callbacks);
       }
       return;

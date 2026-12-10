@@ -297,8 +297,27 @@ export class RagnaBoss {
     return this.status;
   }
 
+  public getHp(): number {
+    return this.hp;
+  }
+
+  public getMaxHp(): number {
+    return this.maxHp;
+  }
+
   public getCombatPosition(out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.pos);
+  }
+
+  public getYaw(): number {
+    return this.yaw;
+  }
+
+  public setCombatPoseForDomain(pos: THREE.Vector3, yaw: number): void {
+    this.pos.copy(pos);
+    this.yaw = yaw;
+    this.group.position.copy(this.pos);
+    this.group.rotation.y = this.yaw;
   }
 
   public getCombatRadius(): number {

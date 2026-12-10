@@ -440,6 +440,17 @@ export class MuzanTunnelGuardBoss {
     return out.copy(this.pos);
   }
 
+  public getYaw(): number {
+    return this.yaw;
+  }
+
+  public setCombatPoseForDomain(pos: THREE.Vector3, yaw: number): void {
+    this.pos.copy(pos);
+    this.yaw = yaw;
+    this.bossGroup.position.copy(this.pos);
+    this.bossGroup.rotation.y = this.yaw;
+  }
+
   public getCombatRadius(): number {
     return 1.1;
   }
@@ -675,7 +686,7 @@ export class MuzanTunnelGuardBoss {
       return;
     }
 
-    const playerInside = playerAlive && this.isPlayerInsideArena(playerPos);
+    const playerInside = playerAlive && (Boolean(this.domainOverride) || this.isPlayerInsideArena(playerPos));
 
     if (this.status === 'dormant') {
       this.rig.setAuraIntensity(0.45 + Math.sin(this.animTime * 2) * 0.08, this.animTime);

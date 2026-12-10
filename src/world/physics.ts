@@ -38,6 +38,18 @@ export class CollisionWorld {
     return this.playBounds;
   }
 
+  public getBoundsState(): {
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+    minCameraY: number;
+    floorDefaultY: number;
+  } {
+    return {
+      bounds: { ...this.playBounds },
+      minCameraY: this.minCameraY,
+      floorDefaultY: this.floorDefaultY,
+    };
+  }
+
   public setBounds(
     bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
     minCameraY = 0.45,

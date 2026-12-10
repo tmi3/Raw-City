@@ -286,6 +286,14 @@ import {
   AstralTitanBoss,
   AstralTitanHitCallbacks,
 } from './astralTitanBoss';
+import {
+  GOJO_VOID_BOUNDS,
+  GOJO_VOID_CENTER,
+  GOJO_VOID_FLOOR_Y,
+  GOJO_VOID_RADIUS,
+  GojoDomainOverride,
+  GojoVoidArenaSystem,
+} from './gojoVoidArena';
 import { createAstralEyeTexture } from './astralTitanModel';
 import {
   ASTRAL_TITAN_SHADOW_ID,
@@ -436,6 +444,61 @@ const _tojiShadowsScratch: Array<{
 const _astralBgColor = new THREE.Color(0x090414);
 const _ragnaBgColor = new THREE.Color(0x0b040a);
 const _muzanBgColor = new THREE.Color(0x090307);
+
+type GojoVoidDomainTargetKind =
+  | 'boss'
+  | 'giant'
+  | 'darkness_boss'
+  | 'darkness_minion'
+  | 'sasuke_boss'
+  | 'elemental_boss'
+  | 'gojo_boss'
+  | 'astral_boss'
+  | 'ragna_boss'
+  | 'muzan_boss'
+  | 'kplus_boss'
+  | 'toji_boss'
+  | 'enemy'
+  | 'war_mob'
+  | 'war_boss'
+  | 'war_commander'
+  | 'random_gate_monster'
+  | 'city_conquest_king'
+  | 'city_conquest_unit';
+
+interface GojoVoidDomainTargetCandidate {
+  kind: GojoVoidDomainTargetKind;
+  id?: string;
+  pos: THREE.Vector3;
+  yaw: number;
+  nameAr: string;
+  hp: number;
+  maxHp: number;
+  combatRadius: number;
+  dist: number;
+  rootObject: THREE.Object3D | null;
+  reparentToArena: boolean;
+}
+
+interface GojoVoidDomainState {
+  targetKind: GojoVoidDomainTargetKind;
+  targetId?: string;
+  targetNameAr: string;
+  combatRadius: number;
+  playerReturnPos: THREE.Vector3;
+  playerReturnRotY: number;
+  cameraReturnYaw: number;
+  cameraReturnPitch: number;
+  targetReturnPos: THREE.Vector3;
+  targetReturnYaw: number;
+  reparentedRoot: THREE.Object3D | null;
+  originalParent: THREE.Object3D | null;
+  priorBounds: {
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+    minCameraY: number;
+    floorDefaultY: number;
+  };
+}
 const _npcPlayerCtx: NpcPlayerContext = {
   pos: new THREE.Vector3(),
   vel: new THREE.Vector3(),
@@ -544,6 +607,7 @@ export class RawCityEngine {
   private muzanTunnelArena: MuzanTunnelArena;
   private muzanGuard: MuzanTunnelGuardBoss;
   private kPlusGateArena: KPlusGateArena;
+  private gojoVoidArena!: GojoVoidArenaSystem;
   private tojiInvasion: TojiInvasionSystem;
   private tojiLastSavedHp = TOJI_INVASION_MAX_HP;
   private giantInvasion: GiantInvasionManager;
@@ -727,6 +791,13 @@ export class RawCityEngine {
   private playerInfinityPulseAccum = 0;
   private unlimitedVoidOverlayTimer = 0;
   private unlimitedVoidOverlayState: HudSnapshot['unlimitedVoidOverlay'] = null;
+  private inGojoVoidDomain = false;
+  private gojoVoidDomainState: GojoVoidDomainState | null = null;
+  private readonly gojoDomainOverride: GojoDomainOverride = {
+    center: GOJO_VOID_CENTER.clone(),
+    floorY: GOJO_VOID_FLOOR_Y,
+    radius: GOJO_VOID_RADIUS,
+  };
   private dodgeCooldown = 0;
   private dodgeTimer = 0;
   private dodgeDir = new THREE.Vector3(0, 0, 1);
@@ -1086,6 +1157,8 @@ export class RawCityEngine {
     this.elementalBoss = new ElementalMonsterBoss(this.scene, this.physics);
     this.gojoBoss = new GojoBoss(this.scene, this.physics);
     this.audio.preloadGojoUnlimitedVoidAudio();
+    this.gojoVoidArena = new GojoVoidArenaSystem();
+    this.scene.add(this.gojoVoidArena.root);
 
     this.astralEyeTex = createAstralEyeTexture(512);
     this.astralPortalArena = new AstralPortalArenaSystem(this.physics, this.astralEyeTex);
@@ -1748,11 +1821,15 @@ export class RawCityEngine {
           this.callbacks.onProgressChanged(true);
         }
 
-        // Spawn extractable Shadow Remnant right where this wall giant fell!
+        // Spawn extractable Shadow Remnant right where this wall giant belongs in the arena!
         if (this.inBossArena) {
           const sourceId =
             giant.variant === 'main' ? GIANT_MAIN_SOURCE_ID : GIANT_SMALL_SOURCE_ID;
-          const remnantPos = giant.position.clone();
+          const remnantPos = (
+            this.inGojoVoidDomain && this.gojoVoidDomainState
+              ? this.gojoVoidDomainState.targetReturnPos
+              : giant.position
+          ).clone();
           remnantPos.y = ARENA_CENTER.y;
           this.bossArena.resolveArenaConstraints(remnantPos, 0.9, false);
           if (this.shadows.spawnMonsterRemnant(sourceId, remnantPos, true, false, giant.id)) {
@@ -1934,6 +2011,9 @@ export class RawCityEngine {
         this.emitHud();
       },
       onGateExpired: (difficulty, locationNameAr) => {
+        if (this.inGojoVoidDomain) {
+          this.exitGojoVoidDomain('teleport');
+        }
         if (this.inRandomGateWorld) {
           this.exitRandomGateWorld(false, 'expired');
         } else {
@@ -2044,6 +2124,7 @@ export class RawCityEngine {
 
   private syncZoneVisibility(force = false): void {
     const onSurface =
+      !this.inGojoVoidDomain &&
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inRandomGateWorld &&
@@ -2065,12 +2146,14 @@ export class RawCityEngine {
           Math.hypot(this.camera.position.x - 42, this.camera.position.z - 93),
         ) <= 84);
     const hasRandomGate = this.randomGates?.isGateActive?.() ?? false;
-    const visKey = `${onSurface ? 1 : 0}|${this.inCityConquest ? 1 : 0}|${ccDetailVisible ? 1 : 0}|${mbVisible ? 1 : 0}|${this.inBossArena ? 1 : 0}|${this.inSecondBossWorld ? 1 : 0}|${this.darknessKing?.status ?? ''}|${this.inRandomGateWorld ? 1 : 0}|${hasRandomGate ? 1 : 0}|${this.inAstralDimension ? 1 : 0}|${this.inRagnaArena ? 1 : 0}|${this.inMuzanTunnel ? 1 : 0}|${this.inKPlusGateArena ? 1 : 0}`;
+    const voidKind = this.inGojoVoidDomain ? (this.gojoVoidDomainState?.targetKind ?? '') : '';
+    const visKey = `${onSurface ? 1 : 0}|${this.inGojoVoidDomain ? 1 : 0}|${voidKind}|${this.inCityConquest ? 1 : 0}|${ccDetailVisible ? 1 : 0}|${mbVisible ? 1 : 0}|${this.inBossArena ? 1 : 0}|${this.inSecondBossWorld ? 1 : 0}|${this.darknessKing?.status ?? ''}|${this.inRandomGateWorld ? 1 : 0}|${hasRandomGate ? 1 : 0}|${this.inAstralDimension ? 1 : 0}|${this.inRagnaArena ? 1 : 0}|${this.inMuzanTunnel ? 1 : 0}|${this.inKPlusGateArena ? 1 : 0}`;
     if (!force && visKey === this.lastZoneVisKey) {
       return;
     }
     this.lastZoneVisKey = visKey;
 
+    this.gojoVoidArena?.setZoneVisibility(this.inGojoVoidDomain);
     if (this.city?.root) this.city.root.visible = onSurface;
     if (this.buildings?.root) this.buildings.root.visible = onSurface;
     if (this.playerHouses?.root) this.playerHouses.root.visible = onSurface;
@@ -2083,35 +2166,53 @@ export class RawCityEngine {
     if (this.customMap?.root) this.customMap.root.visible = onSurface;
     if (this.war?.root) this.war.root.visible = onSurface;
     if (this.defense?.root) this.defense.root.visible = onSurface;
-    if (this.firstGuardian?.root) this.firstGuardian.root.visible = this.inBossArena;
-    if (this.darknessKing?.group) {
-      this.darknessKing.group.visible = this.inSecondBossWorld && this.darknessKing.status !== 'dormant';
+    if (this.firstGuardian?.root) {
+      this.firstGuardian.root.visible =
+        (this.inBossArena && !this.inGojoVoidDomain) ||
+        (this.inGojoVoidDomain && voidKind === 'boss');
     }
-    if (this.giantInvasion?.root) this.giantInvasion.root.visible = this.inBossArena;
+    if (this.darknessKing?.group) {
+      this.darknessKing.group.visible =
+        (this.inSecondBossWorld && !this.inGojoVoidDomain && this.darknessKing.status !== 'dormant') ||
+        (this.inGojoVoidDomain && (voidKind === 'darkness_boss' || voidKind === 'darkness_minion'));
+    }
+    if (this.giantInvasion?.root) {
+      this.giantInvasion.root.visible = this.inBossArena && !this.inGojoVoidDomain;
+    }
     this.bossArena?.setZoneVisibility(
-      this.inBossArena,
-      this.inSecondBossWorld ||
+      this.inBossArena && !this.inGojoVoidDomain,
+      this.inGojoVoidDomain ||
+        this.inSecondBossWorld ||
         this.inAstralDimension ||
         this.inRagnaArena ||
         this.inMuzanTunnel ||
         this.inKPlusGateArena,
     );
-    this.secondBossGate?.setArenaVisible(this.inSecondBossWorld, onSurface);
+    this.secondBossGate?.setArenaVisible(this.inSecondBossWorld && !this.inGojoVoidDomain, onSurface);
     this.sasukeBoss?.setVisible(onSurface);
     this.elementalBoss?.setVisible(onSurface);
     this.gojoBoss?.setVisible(onSurface);
-    this.astralPortalArena?.setZoneVisibility(this.inAstralDimension, onSurface);
-    this.astralTitan?.setZoneVisibility(this.inAstralDimension, onSurface);
-    this.ragnaArena?.setZoneVisibility(this.inRagnaArena, onSurface);
-    this.ragnaBoss?.setArenaActive(this.inRagnaArena);
-    this.muzanTunnelArena?.setZoneVisibility(this.inMuzanTunnel, onSurface);
-    this.muzanGuard?.setVisible(this.inMuzanTunnel);
-    this.kPlusGateArena?.setZoneVisibility(this.inKPlusGateArena);
-    this.randomGates?.setZoneVisibility(onSurface && !this.inCityConquest, this.inRandomGateWorld);
-    this.cityConquest?.setZoneVisibility(this.inCityConquest, onSurface, ccDetailVisible);
+    this.astralPortalArena?.setZoneVisibility(this.inAstralDimension && !this.inGojoVoidDomain, onSurface);
+    this.astralTitan?.setZoneVisibility(this.inAstralDimension && !this.inGojoVoidDomain, onSurface);
+    this.ragnaArena?.setZoneVisibility(this.inRagnaArena && !this.inGojoVoidDomain, onSurface);
+    this.ragnaBoss?.setArenaActive(this.inRagnaArena && !this.inGojoVoidDomain);
+    this.muzanTunnelArena?.setZoneVisibility(this.inMuzanTunnel && !this.inGojoVoidDomain, onSurface);
+    this.muzanGuard?.setVisible(this.inMuzanTunnel && !this.inGojoVoidDomain);
+    this.kPlusGateArena?.setZoneVisibility(this.inKPlusGateArena && !this.inGojoVoidDomain);
+    this.randomGates?.setZoneVisibility(
+      onSurface && !this.inCityConquest,
+      this.inRandomGateWorld && !this.inGojoVoidDomain,
+    );
+    this.cityConquest?.setZoneVisibility(
+      this.inCityConquest && !this.inGojoVoidDomain,
+      onSurface,
+      ccDetailVisible,
+    );
     if (this.militaryBase?.root) this.militaryBase.root.visible = mbVisible;
-    if (this.militaryBase?.companionRoot) this.militaryBase.companionRoot.visible = true;
-    if (this.tojiInvasion?.root) this.tojiInvasion.root.visible = onSurface && !this.inCityConquest;
+    if (this.militaryBase?.companionRoot) this.militaryBase.companionRoot.visible = !this.inGojoVoidDomain;
+    if (this.tojiInvasion?.root) {
+      this.tojiInvasion.root.visible = onSurface && !this.inCityConquest;
+    }
   }
 
   public subscribePerfTelemetry(listener: (snap: PerfTelemetrySnapshot) => void): () => void {
@@ -2187,9 +2288,19 @@ export class RawCityEngine {
         next.shadowsEnabled,
         this.isSoftwareGl,
       );
+    } else if (this.inGojoVoidDomain) {
+      this.atmosphere.setGojoVoidDomainMode(
+        true,
+        derivedTod,
+        this.scene,
+        this.renderer,
+        this.materials,
+        next.shadowsEnabled,
+        this.isSoftwareGl,
+      );
     } else if (this.inAstralDimension) {
       this.applyAstralDimensionAtmosphere(next.shadowsEnabled);
-    } else if (this.inRagnaArena || this.inSecondBossWorld) {
+    } else if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inSecondBossWorld) {
       this.atmosphere.setSecondBossWorldMode(
         true,
         derivedTod,
@@ -2199,6 +2310,13 @@ export class RawCityEngine {
         next.shadowsEnabled,
         this.isSoftwareGl,
       );
+      if (this.inRagnaArena || this.inKPlusGateArena) {
+        this.scene.background = _ragnaBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(this.inKPlusGateArena ? 0x18040c : 0x16050c, this.inKPlusGateArena ? 0.0044 : 0.004);
+      } else if (this.inMuzanTunnel) {
+        this.scene.background = _muzanBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+      }
     } else if (this.inBossArena) {
       this.atmosphere.setUndergroundArenaMode(
         true,
@@ -2235,7 +2353,7 @@ export class RawCityEngine {
 
   public applyCustomMapData(data: CustomMapData | null): void {
     this.customMap.applyMapData(data);
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena) {
+    if (!this.inGojoVoidDomain && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena) {
       this.atmosphere.applyContinuousDayNight(
         this.rawCityLife.getClockHour(),
         this.scene,
@@ -2269,6 +2387,9 @@ export class RawCityEngine {
       this.applyQualityAndSize();
     }
     if (mode === 'menu') {
+      if (this.inGojoVoidDomain) {
+        this.exitGojoVoidDomain('teleport');
+      }
       if (this.renderer.shadowMap.enabled) {
         this.renderer.shadowMap.autoUpdate = false;
         this.renderer.shadowMap.needsUpdate = true;
@@ -2280,13 +2401,18 @@ export class RawCityEngine {
       this.audio.stopAllDarknessVoices(0.2);
       this.audio.stopSecondBossMusic(true);
       this.audio.stopAstralTitanMusic(true);
+      this.audio.stopGojoUnlimitedVoidSound();
     } else if (mode === 'intro') {
+      if (this.inGojoVoidDomain) {
+        this.exitGojoVoidDomain('teleport');
+      }
       this.shadows.cancelFoundingSummonCinematic();
       this.audio.stopFoundingSummonAudio();
       this.audio.stopFoundingBattleMusic();
       this.audio.stopBossTransformationAudio();
       this.audio.stopSecondBossMusic(true);
       this.audio.stopAstralTitanMusic(true);
+      this.audio.stopGojoUnlimitedVoidSound();
     } else {
       this.audio.setFoundingBattleMusicPaused(mode !== 'playing');
       this.audio.setSecondBossMusicPaused(mode !== 'playing');
@@ -2313,6 +2439,9 @@ export class RawCityEngine {
     this.camera.updateProjectionMatrix();
     this.audio.stopIntroCinematicAudio();
     if (forMenu) {
+      if (this.inGojoVoidDomain) {
+        this.exitGojoVoidDomain('teleport');
+      }
       if (this.inBossArena) {
         this.inBossArena = false;
         this.bossArena.setGateLocked(false);
@@ -2371,8 +2500,38 @@ export class RawCityEngine {
 
   private restoreCurrentAtmosphere(): void {
     const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
-    if (this.inAstralDimension) {
+    if (this.inGojoVoidDomain) {
+      this.atmosphere.setGojoVoidDomainMode(
+        true,
+        derivedTod,
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+      );
+    } else if (this.inAstralDimension) {
       this.applyAstralDimensionAtmosphere(this.settings.shadowsEnabled);
+    } else if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) {
+      this.atmosphere.setSecondBossWorldMode(
+        true,
+        derivedTod,
+        this.scene,
+        this.renderer,
+        this.materials,
+        this.settings.shadowsEnabled,
+        this.isSoftwareGl,
+      );
+      if (this.inKPlusGateArena) {
+        this.scene.background = _ragnaBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(0x18040c, 0.0044);
+      } else if (this.inMuzanTunnel) {
+        this.scene.background = _muzanBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+      } else {
+        this.scene.background = _ragnaBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(0x16050c, 0.004);
+      }
     } else if (this.inSecondBossWorld) {
       this.atmosphere.setSecondBossWorldMode(
         true,
@@ -2485,6 +2644,16 @@ export class RawCityEngine {
   }
 
   public loadSave(save: SaveData): void {
+    if (this.inGojoVoidDomain) {
+      this.exitGojoVoidDomain('teleport');
+    }
+    this.playerInfinityActiveTimer = 0;
+    this.playerInfinityCooldownTimer = 0;
+    this.playerInfinityPulseAccum = 0;
+    this.unlimitedVoidOverlayTimer = 0;
+    this.unlimitedVoidOverlayState = null;
+    this.character.setPlayerInfinityActive(false);
+    this.audio.stopGojoUnlimitedVoidSound();
     this.audio.stopFoundingBattleMusic();
     this.audio.stopBossTransformationAudio();
     this.audio.stopSecondBossMusic(true);
@@ -2999,19 +3168,22 @@ export class RawCityEngine {
 
   public exportSaveData(): SaveData {
     this.syncDerivedAchievements();
-    const savePos = this.inBossArena
-      ? SURFACE_RETURN_SPAWN
-      : this.inSecondBossWorld
-        ? SECOND_GATE_CITY_RETURN_SPAWN
-        : this.inAstralDimension
-          ? ASTRAL_CITY_RETURN_SPAWN
-          : this.inRagnaArena
-            ? RAGNA_SURFACE_RETURN_POS
-            : this.inMuzanTunnel || this.inKPlusGateArena
-              ? MUZAN_TUNNEL_SURFACE_RETURN
-              : this.inRandomGateWorld
-                ? this.randomGateReturnPos
-                : this.playerPos;
+    const savePos =
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.playerReturnPos
+        : this.inBossArena
+          ? SURFACE_RETURN_SPAWN
+          : this.inSecondBossWorld
+            ? SECOND_GATE_CITY_RETURN_SPAWN
+            : this.inAstralDimension
+              ? ASTRAL_CITY_RETURN_SPAWN
+              : this.inRagnaArena
+                ? RAGNA_SURFACE_RETURN_POS
+                : this.inMuzanTunnel || this.inKPlusGateArena
+                  ? MUZAN_TUNNEL_SURFACE_RETURN
+                  : this.inRandomGateWorld
+                    ? this.randomGateReturnPos
+                    : this.playerPos;
     const district = findDistrictAt(savePos.x, savePos.z);
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();
@@ -3219,6 +3391,7 @@ export class RawCityEngine {
   }
 
   private canTriggerAutomaticRescueNow(): boolean {
+    if (this.inGojoVoidDomain) return false;
     const inFirst = this.inBossArena && this.firstGuardian.status === 'fighting';
     const inSecond = this.inSecondBossWorld && this.darknessKing.status === 'fighting';
     return (
@@ -4024,6 +4197,9 @@ export class RawCityEngine {
   }
 
   private getActivePrompt(): ActivePromptInfo | null {
+    if (this.inGojoVoidDomain) {
+      return null;
+    }
     if (this.inBossArena) {
       return this.bossArena.getArenaPrompt(
         this.playerPos,
@@ -5341,7 +5517,11 @@ export class RawCityEngine {
     // Spawn guaranteed 100% Shadow Extraction remnant whenever the player does not currently own it (NEVER auto-adds!)
     const canExtract = !this.shadows.hasAstralTitanShadow();
     if (canExtract) {
-      const remnantPos = defeatPos.clone();
+      const remnantPos = (
+        this.inGojoVoidDomain && this.gojoVoidDomainState
+          ? this.gojoVoidDomainState.targetReturnPos
+          : defeatPos
+      ).clone();
       remnantPos.y = inDimension ? ASTRAL_ARENA_CENTER.y : 0.12;
       this.shadows.spawnAstralTitanRemnant(remnantPos, inDimension);
       this.audio.playShadowRemnantAppear();
@@ -8189,6 +8369,7 @@ export class RawCityEngine {
     this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
     this.playerHouses.syncFridgeInventory(this.inventory);
 
+    if (this.inGojoVoidDomain) this.exitGojoVoidDomain('teleport');
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
@@ -8226,6 +8407,7 @@ export class RawCityEngine {
   }
 
   public teleportToHouse(houseId: HouseId): void {
+    if (this.inGojoVoidDomain) this.exitGojoVoidDomain('teleport');
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
@@ -9042,6 +9224,14 @@ export class RawCityEngine {
       dist: number;
     } | null = null;
 
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      const domainTarget = this.getGojoVoidDomainCombatTarget();
+      if (domainTarget && domainTarget.dist <= maxRange + this.gojoVoidDomainState.combatRadius) {
+        return domainTarget;
+      }
+      return null;
+    }
+
     if (this.inBossArena) {
       if (this.firstGuardian.status === 'fighting') {
         const dBoss = Math.hypot(
@@ -9277,6 +9467,9 @@ export class RawCityEngine {
     target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      return this.getGojoVoidTargetWorldPos();
+    }
     const inSeparateWorld =
       this.inBossArena ||
       this.inSecondBossWorld ||
@@ -9399,6 +9592,7 @@ export class RawCityEngine {
     if (
       this.mode !== 'playing' ||
       this.hp <= 0 ||
+      this.inGojoVoidDomain ||
       this.bossDefeatCinematicTimer > 0 ||
       this.rescuePhase !== 'idle' ||
       this.bossGateEntryPhase !== 'idle' ||
@@ -9421,6 +9615,15 @@ export class RawCityEngine {
       return;
     }
 
+    // Strictly isolate a SINGLE fightable enemy or boss inside Gojo's Unlimited Void domain
+    const candidate = this.findGojoVoidCandidate(22);
+    if (!candidate) {
+      this.callbacks.onToast(
+        'اقترب من عدو أو زعيم واحد لتفعيل UNLIMITED VOID وسحبه إلى مجال غوجو!',
+      );
+      return;
+    }
+
     this.markActiveGameplayInput();
     this.audio.resume();
     this.playerInfinityActiveTimer = 30;
@@ -9431,55 +9634,1518 @@ export class RawCityEngine {
     this.character.triggerPlayerInfinityCast();
     this.audio.playGojoUnlimitedVoidSound();
     this.audio.playGojoInfinityActivate();
-    this.combatVfx.spawnPlayerInfinityPulse(this.playerPos);
-    this.cameraShake = Math.max(this.cameraShake, 0.38);
-    this.triggerImpactFrame('execution', 'INFINITY · اللانهائية المطلقة (ضرر ×2 لمدة 30ث)!', 0.28);
+    this.cameraShake = Math.max(this.cameraShake, 0.44);
+    this.triggerImpactFrame(
+      'execution',
+      'DOMAIN EXPANSION · UNLIMITED VOID (ضرر ×2 لمدة 30ث)!',
+      0.34,
+    );
 
-    const overlayDur = 3.2;
+    const overlayDur = 3.6;
     this.unlimitedVoidOverlayTimer = overlayDur;
     this.unlimitedVoidOverlayState = {
       active: true,
       source: 'player',
-      titleAr: 'INFINITY · اللانهائية المطلقة',
-      subtitleAr: 'دخول الخصوم إلى مجال القدرة · ضرر اللاعب مضاعف ×2 لمدة 30 ثانية',
+      titleAr: 'DOMAIN EXPANSION · UNLIMITED VOID',
+      subtitleAr: `تم عزل ${candidate.nameAr} داخل مجال غوجو · ضرر اللاعب مضاعف ×2 لمدة 30 ثانية`,
       startedAtMs: Date.now(),
       durationSec: overlayDur,
     };
 
-    // Draw nearby surface opponents gently into the Infinity domain ring with domain VFX
-    if (
-      !this.inBossArena &&
-      !this.inSecondBossWorld &&
-      !this.inRandomGateWorld &&
-      !this.inAstralDimension &&
-      !this.inRagnaArena &&
-      !this.inMuzanTunnel &&
-      !this.inKPlusGateArena &&
-      !this.inCityConquest
-    ) {
-      for (let i = 0; i < this.npcs.enemies.length; i++) {
-        const enemy = this.npcs.enemies[i];
-        if (enemy.state === 'defeated') continue;
-        const dx = enemy.position.x - this.playerPos.x;
-        const dz = enemy.position.z - this.playerPos.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist <= 11.5 && dist > 1.8) {
-          const pullStep = Math.min(2.6, (dist - 1.8) * 0.45);
-          enemy.position.x -= (dx / dist) * pullStep;
-          enemy.position.z -= (dz / dist) * pullStep;
-          this.combatVfx.spawnPlayerInfinityPulse(enemy.position);
+    this.enterGojoVoidDomain(candidate);
+    this.combatVfx.spawnPlayerInfinityPulse(this.playerPos);
+    const voidTargetPos = this.getGojoVoidTargetWorldPos();
+    if (voidTargetPos) {
+      this.combatVfx.spawnPlayerInfinityPulse(voidTargetPos);
+    }
+
+    this.callbacks.onToast(
+      `تم سحب ${candidate.nameAr} إلى UNLIMITED VOID! ضررك مضاعف ×2 لمدة 30 ثانية`,
+    );
+    this.emitHud();
+  }
+
+  private findGojoVoidCandidate(maxRange: number): GojoVoidDomainTargetCandidate | null {
+    let best: GojoVoidDomainTargetCandidate | null = null;
+    const consider = (cand: GojoVoidDomainTargetCandidate) => {
+      if (!best || cand.dist < best.dist) {
+        best = cand;
+      }
+    };
+
+    if (this.inBossArena) {
+      if (this.firstGuardian.status === 'fighting') {
+        const dist = Math.hypot(
+          this.firstGuardian.position.x - this.playerPos.x,
+          this.firstGuardian.position.z - this.playerPos.z,
+        );
+        if (dist <= maxRange + this.firstGuardian.getCombatRadius()) {
+          consider({
+            kind: 'boss',
+            pos: this.firstGuardian.position,
+            yaw: this.firstGuardian.rotationY,
+            nameAr: this.firstGuardian.phase === 2 ? 'العملاق المؤسس' : 'العملاق المهاجم',
+            hp: this.firstGuardian.hp,
+            maxHp: this.firstGuardian.maxHp,
+            combatRadius: this.firstGuardian.getCombatRadius(),
+            dist,
+            rootObject: null,
+            reparentToArena: false,
+          });
+        }
+      } else if (this.giantInvasion.isCombatActive()) {
+        for (let i = 0; i < this.giantInvasion.allGiants.length; i++) {
+          const g = this.giantInvasion.allGiants[i];
+          if (g.status === 'defeated' || g.status === 'hidden' || g.status === 'emerging') continue;
+          const dist = Math.hypot(g.position.x - this.playerPos.x, g.position.z - this.playerPos.z);
+          if (dist <= maxRange + g.radius) {
+            consider({
+              kind: 'giant',
+              id: g.id,
+              pos: g.position,
+              yaw: g.yaw,
+              nameAr: g.nameAr,
+              hp: g.hp,
+              maxHp: g.maxHp,
+              combatRadius: g.radius + 0.4,
+              dist,
+              rootObject: g.rig.root,
+              reparentToArena: true,
+            });
+          }
         }
       }
-      if (this.gojoBoss.isFightable()) {
-        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
-        if (gPos.distanceTo(this.playerPos) <= 12) {
-          this.combatVfx.spawnPlayerInfinityPulse(gPos);
+      return best;
+    }
+
+    if (this.inSecondBossWorld) {
+      const minions = this.darknessKing.getAliveMinions();
+      for (const m of minions) {
+        const dist = Math.hypot(m.position.x - this.playerPos.x, m.position.z - this.playerPos.z);
+        if (dist <= maxRange + 0.8) {
+          consider({
+            kind: 'darkness_minion',
+            id: m.id,
+            pos: m.position,
+            yaw: m.yaw,
+            nameAr: m.nameAr,
+            hp: m.hp,
+            maxHp: m.maxHp,
+            combatRadius: 1.05,
+            dist,
+            rootObject: null,
+            reparentToArena: false,
+          });
         }
+      }
+      if (this.darknessKing.status === 'fighting') {
+        const dist = Math.hypot(
+          this.darknessKing.position.x - this.playerPos.x,
+          this.darknessKing.position.z - this.playerPos.z,
+        );
+        const currentBest = best as GojoVoidDomainTargetCandidate | null;
+        if (
+          dist <= maxRange + this.darknessKing.getCombatRadius() &&
+          (!currentBest || dist < currentBest.dist + 2.5)
+        ) {
+          best = {
+            kind: 'darkness_boss',
+            pos: this.darknessKing.position,
+            yaw: this.darknessKing.yaw,
+            nameAr: 'ملك الظلام · DARKNESS KING',
+            hp: this.darknessKing.hp,
+            maxHp: this.darknessKing.maxHp,
+            combatRadius: this.darknessKing.getCombatRadius(),
+            dist,
+            rootObject: null,
+            reparentToArena: false,
+          };
+        }
+      }
+      return best;
+    }
+
+    if (this.inAstralDimension) {
+      if (this.astralTitan.isFightable(true)) {
+        const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
+        const dist = Math.hypot(aPos.x - this.playerPos.x, aPos.z - this.playerPos.z);
+        if (dist <= maxRange + this.astralTitan.getCombatRadius()) {
+          consider({
+            kind: 'astral_boss',
+            pos: aPos.clone(),
+            yaw: this.astralTitan.yaw,
+            nameAr: 'ASTRAL TITAN · العملاق النجمي',
+            hp: this.astralTitan.hp,
+            maxHp: this.astralTitan.maxHp,
+            combatRadius: this.astralTitan.getCombatRadius(),
+            dist,
+            rootObject: null,
+            reparentToArena: false,
+          });
+        }
+      }
+      return best;
+    }
+
+    if (this.inRagnaArena) {
+      if (this.ragnaBoss.isFightable(true)) {
+        const rPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp);
+        const dist = Math.hypot(rPos.x - this.playerPos.x, rPos.z - this.playerPos.z);
+        if (dist <= maxRange + this.ragnaBoss.getCombatRadius()) {
+          consider({
+            kind: 'ragna_boss',
+            pos: rPos.clone(),
+            yaw: this.ragnaBoss.getYaw(),
+            nameAr: 'RAGNA · راغنا الجحيمي',
+            hp: this.ragnaBoss.getHp(),
+            maxHp: this.ragnaBoss.getMaxHp(),
+            combatRadius: this.ragnaBoss.getCombatRadius(),
+            dist,
+            rootObject: null,
+            reparentToArena: false,
+          });
+        }
+      }
+      return best;
+    }
+
+    if (this.inMuzanTunnel) {
+      if (this.muzanGuard.isFightable()) {
+        const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
+        const dist = Math.hypot(mPos.x - this.playerPos.x, mPos.z - this.playerPos.z);
+        if (dist <= maxRange + this.muzanGuard.getCombatRadius()) {
+          consider({
+            kind: 'muzan_boss',
+            pos: mPos.clone(),
+            yaw: this.muzanGuard.getYaw(),
+            nameAr: 'موزان كيبوتسوجي (S-RANK)',
+            hp: this.muzanGuard.getHp(),
+            maxHp: this.muzanGuard.getMaxHp(),
+            combatRadius: this.muzanGuard.getCombatRadius(),
+            dist,
+            rootObject: null,
+            reparentToArena: false,
+          });
+        }
+      }
+      return best;
+    }
+
+    if (this.inKPlusGateArena) {
+      if (this.kPlusGateArena.isFightable()) {
+        const kPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+        const dist = Math.hypot(kPos.x - this.playerPos.x, kPos.z - this.playerPos.z);
+        if (dist <= maxRange + this.kPlusGateArena.getCombatRadius()) {
+          consider({
+            kind: 'kplus_boss',
+            pos: kPos.clone(),
+            yaw: this.kPlusGateArena.getYaw(),
+            nameAr: 'سيد بوابة K+ · الإمبراطور القرمزي',
+            hp: this.kPlusGateArena.getHp(),
+            maxHp: this.kPlusGateArena.getMaxHp(),
+            combatRadius: this.kPlusGateArena.getCombatRadius(),
+            dist,
+            rootObject: this.kPlusGateArena.getBossRootObject(),
+            reparentToArena: true,
+          });
+        }
+      }
+      return best;
+    }
+
+    if (this.inRandomGateWorld) {
+      const gateTarget = this.randomGates.getNearestTarget(this.playerPos, Math.max(maxRange, 28));
+      if (gateTarget) {
+        const m = this.randomGates.getMonsterById(gateTarget.id);
+        if (m && m.alive) {
+          consider({
+            kind: 'random_gate_monster',
+            id: m.id,
+            pos: m.pos,
+            yaw: m.rotY,
+            nameAr: m.nameAr,
+            hp: m.hp,
+            maxHp: m.maxHp,
+            combatRadius: m.isChampion ? 1.85 : 1.15,
+            dist: gateTarget.dist,
+            rootObject: m.rootObject,
+            reparentToArena: true,
+          });
+        }
+      }
+      return best;
+    }
+
+    if (this.inCityConquest) {
+      const cc = this.cityConquest.findDomainCandidate(this.playerPos, maxRange + 2);
+      if (cc) {
+        consider({
+          kind: cc.kind,
+          id: cc.id,
+          pos: cc.pos,
+          yaw: cc.yaw,
+          nameAr: cc.nameAr,
+          hp: cc.hp,
+          maxHp: cc.maxHp,
+          combatRadius: cc.kind === 'city_conquest_king' ? 1.75 : 1.1,
+          dist: cc.dist,
+          rootObject: cc.rootObject,
+          reparentToArena: true,
+        });
+      }
+      return best;
+    }
+
+    // Surface RAW CITY candidates
+    const enemyTarget = this.npcs.getNearestCombatTarget(this.playerPos, maxRange);
+    if (enemyTarget) {
+      const dist = Math.hypot(
+        enemyTarget.position.x - this.playerPos.x,
+        enemyTarget.position.z - this.playerPos.z,
+      );
+      consider({
+        kind: 'enemy',
+        id: enemyTarget.id,
+        pos: enemyTarget.position,
+        yaw: enemyTarget.yaw,
+        nameAr: enemyTarget.nameAr,
+        hp: enemyTarget.hp,
+        maxHp: enemyTarget.maxHp,
+        combatRadius: 1.05,
+        dist,
+        rootObject: enemyTarget.root,
+        reparentToArena: true,
+      });
+    }
+
+    const warCand = this.war.findClosestHostileWithId(this.playerPos, maxRange);
+    if (warCand) {
+      consider({
+        kind: warCand.kind,
+        id: warCand.id,
+        pos: warCand.pos,
+        yaw: warCand.yaw,
+        nameAr: warCand.nameAr,
+        hp: warCand.hp,
+        maxHp: warCand.maxHp,
+        combatRadius: warCand.kind === 'war_mob' ? 1.15 : 1.85,
+        dist: warCand.dist,
+        rootObject: warCand.rootObject,
+        reparentToArena: true,
+      });
+    }
+
+    if (this.sasukeBoss.isFightable()) {
+      const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
+      const dist = Math.hypot(sPos.x - this.playerPos.x, sPos.z - this.playerPos.z);
+      if (dist <= maxRange + this.sasukeBoss.getCombatRadius()) {
+        consider({
+          kind: 'sasuke_boss',
+          pos: sPos.clone(),
+          yaw: this.sasukeBoss.getYaw(),
+          nameAr: 'ساسكي أوتشيها · SASUKE UCHIHA',
+          hp: this.sasukeBoss.getHp(),
+          maxHp: this.sasukeBoss.getMaxHp(),
+          combatRadius: this.sasukeBoss.getCombatRadius(),
+          dist,
+          rootObject: null,
+          reparentToArena: false,
+        });
       }
     }
 
-    this.callbacks.onToast('تم تفعيل INFINITY! الخصوم داخل المجال والضرر مضاعف ×2 لمدة 30 ثانية');
+    if (this.elementalBoss.isFightable()) {
+      const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
+      const dist = Math.hypot(ePos.x - this.playerPos.x, ePos.z - this.playerPos.z);
+      if (dist <= maxRange + this.elementalBoss.getCombatRadius()) {
+        consider({
+          kind: 'elemental_boss',
+          pos: ePos.clone(),
+          yaw: this.elementalBoss.getYaw(),
+          nameAr: 'وحش العناصر · ELEMENTAL BEAST',
+          hp: this.elementalBoss.getHp(),
+          maxHp: this.elementalBoss.getMaxHp(),
+          combatRadius: this.elementalBoss.getCombatRadius(),
+          dist,
+          rootObject: null,
+          reparentToArena: false,
+        });
+      }
+    }
+
+    if (this.gojoBoss.isFightable()) {
+      const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+      const dist = Math.hypot(gPos.x - this.playerPos.x, gPos.z - this.playerPos.z);
+      if (dist <= maxRange + this.gojoBoss.getCombatRadius()) {
+        consider({
+          kind: 'gojo_boss',
+          pos: gPos.clone(),
+          yaw: this.gojoBoss.getYaw(),
+          nameAr: 'M-RANK GOJO · غوجو ساتورو',
+          hp: this.gojoBoss.getHp(),
+          maxHp: this.gojoBoss.getMaxHp(),
+          combatRadius: this.gojoBoss.getCombatRadius(),
+          dist,
+          rootObject: null,
+          reparentToArena: false,
+        });
+      }
+    }
+
+    if (this.astralTitan.isFightable(false)) {
+      const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
+      const dist = Math.hypot(aPos.x - this.playerPos.x, aPos.z - this.playerPos.z);
+      if (dist <= maxRange + this.astralTitan.getCombatRadius()) {
+        consider({
+          kind: 'astral_boss',
+          pos: aPos.clone(),
+          yaw: this.astralTitan.yaw,
+          nameAr: 'ASTRAL TITAN · العملاق النجمي',
+          hp: this.astralTitan.hp,
+          maxHp: this.astralTitan.maxHp,
+          combatRadius: this.astralTitan.getCombatRadius(),
+          dist,
+          rootObject: null,
+          reparentToArena: false,
+        });
+      }
+    }
+
+    if (this.tojiInvasion.isFightable()) {
+      const tPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp);
+      const dist = Math.hypot(tPos.x - this.playerPos.x, tPos.z - this.playerPos.z);
+      if (dist <= maxRange + this.tojiInvasion.getCombatRadius()) {
+        consider({
+          kind: 'toji_boss',
+          pos: tPos.clone(),
+          yaw: this.tojiInvasion.yaw,
+          nameAr: 'TOJI FUSHIGURO · توجي',
+          hp: this.tojiInvasion.hp,
+          maxHp: this.tojiInvasion.maxHp,
+          combatRadius: this.tojiInvasion.getCombatRadius(),
+          dist,
+          rootObject: this.tojiInvasion.getBossRootObject(),
+          reparentToArena: true,
+        });
+      }
+    }
+
+    return best;
+  }
+
+  private enterGojoVoidDomain(candidate: GojoVoidDomainTargetCandidate): void {
+    const priorBounds = this.physics.getBoundsState();
+    const originalParent =
+      candidate.reparentToArena && candidate.rootObject ? candidate.rootObject.parent : null;
+
+    this.gojoVoidDomainState = {
+      targetKind: candidate.kind,
+      targetId: candidate.id,
+      targetNameAr: candidate.nameAr,
+      combatRadius: candidate.combatRadius,
+      playerReturnPos: this.playerPos.clone(),
+      playerReturnRotY: this.playerRotY,
+      cameraReturnYaw: this.cameraYaw,
+      cameraReturnPitch: this.cameraPitch,
+      targetReturnPos: candidate.pos.clone(),
+      targetReturnYaw: candidate.yaw,
+      reparentedRoot: candidate.reparentToArena ? candidate.rootObject : null,
+      originalParent,
+      priorBounds,
+    };
+    this.inGojoVoidDomain = true;
+
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.comboTargetPos = null;
+    this.comboJumpTriggered = false;
+    this.comboCamBlend = 0;
+    this.animeComboTarget = null;
+    this.animeCamBlend = 0;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+
+    if (candidate.reparentToArena && candidate.rootObject) {
+      this.gojoVoidArena.root.add(candidate.rootObject);
+    }
+
+    const playerArenaPos = new THREE.Vector3(
+      GOJO_VOID_CENTER.x,
+      GOJO_VOID_FLOOR_Y,
+      GOJO_VOID_CENTER.z + 5.8,
+    );
+    const enemyArenaPos = new THREE.Vector3(
+      GOJO_VOID_CENTER.x,
+      GOJO_VOID_FLOOR_Y,
+      GOJO_VOID_CENTER.z - 5.8,
+    );
+
+    this.physics.setBounds(
+      GOJO_VOID_BOUNDS,
+      GOJO_VOID_FLOOR_Y - 12,
+      GOJO_VOID_FLOOR_Y,
+    );
+    this.atmosphere.setGojoVoidDomainMode(
+      true,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+
+    this.playerPos.copy(playerArenaPos);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.2;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    // Move strictly the single chosen entity into Gojo's separate world, keeping HP intact
+    switch (candidate.kind) {
+      case 'boss':
+        this.firstGuardian.setDomainOverride(this.gojoDomainOverride);
+        this.firstGuardian.position.copy(enemyArenaPos);
+        this.firstGuardian.rotationY = 0;
+        this.firstGuardian.root.position.copy(enemyArenaPos);
+        this.firstGuardian.root.rotation.y = 0;
+        break;
+      case 'giant': {
+        if (candidate.id) {
+          this.giantInvasion.setDomainLockedGiantId(candidate.id, this.gojoDomainOverride);
+          const g = this.giantInvasion.getGiantById(candidate.id);
+          if (g) {
+            g.position.copy(enemyArenaPos);
+            g.yaw = 0;
+            g.rig.root.position.copy(enemyArenaPos);
+            g.rig.root.rotation.y = 0;
+          }
+        }
+        break;
+      }
+      case 'darkness_boss':
+        this.darknessKing.setDomainOverride(this.gojoDomainOverride);
+        this.darknessKing.position.copy(enemyArenaPos);
+        this.darknessKing.yaw = 0;
+        this.darknessKing.group.position.copy(enemyArenaPos);
+        this.darknessKing.group.rotation.y = 0;
+        break;
+      case 'darkness_minion': {
+        if (candidate.id) {
+          this.darknessKing.setDomainLockedMinionId(candidate.id);
+          const m = this.darknessKing.getMinionById(candidate.id);
+          if (m) {
+            m.position.copy(enemyArenaPos);
+            m.yaw = 0;
+            m.rig.root.position.copy(enemyArenaPos);
+            m.rig.root.rotation.y = 0;
+          }
+        }
+        break;
+      }
+      case 'sasuke_boss':
+        this.sasukeBoss.setDomainOverride(this.gojoDomainOverride);
+        this.sasukeBoss.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
+      case 'elemental_boss':
+        this.elementalBoss.setDomainOverride(this.gojoDomainOverride);
+        this.elementalBoss.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
+      case 'gojo_boss':
+        this.gojoBoss.setDomainOverride(this.gojoDomainOverride);
+        this.gojoBoss.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
+      case 'astral_boss':
+        this.astralTitan.setDomainOverride(this.gojoDomainOverride);
+        this.astralTitan.position.copy(enemyArenaPos);
+        this.astralTitan.yaw = 0;
+        this.astralTitan.root.position.copy(enemyArenaPos);
+        this.astralTitan.root.rotation.y = 0;
+        break;
+      case 'ragna_boss':
+        this.ragnaBoss.setDomainOverride(this.gojoDomainOverride);
+        this.ragnaBoss.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
+      case 'muzan_boss':
+        this.muzanGuard.setDomainOverride(this.gojoDomainOverride);
+        this.muzanGuard.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
+      case 'kplus_boss':
+        this.kPlusGateArena.setDomainOverride(this.gojoDomainOverride);
+        this.kPlusGateArena.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
+      case 'toji_boss':
+        this.tojiInvasion.setDomainOverride(this.gojoDomainOverride);
+        this.tojiInvasion.position.copy(enemyArenaPos);
+        this.tojiInvasion.yaw = 0;
+        this.tojiInvasion.getBossRootObject().position.copy(enemyArenaPos);
+        this.tojiInvasion.getBossRootObject().rotation.y = 0;
+        break;
+      case 'enemy': {
+        if (candidate.id) {
+          this.npcs.setDomainLockedEnemyId(candidate.id);
+          const e = this.npcs.enemies.find((u) => u.id === candidate.id);
+          if (e) {
+            e.position.copy(enemyArenaPos);
+            e.yaw = 0;
+            e.root.position.copy(enemyArenaPos);
+            e.root.rotation.y = 0;
+            e.root.visible = true;
+            if (e.state === 'patrol') e.state = 'chase';
+          }
+        }
+        break;
+      }
+      case 'war_mob':
+      case 'war_boss':
+      case 'war_commander': {
+        if (candidate.id) {
+          this.war.setDomainLockedTarget({ kind: candidate.kind, id: candidate.id }, this.gojoDomainOverride);
+          const snap = this.war.getDomainTargetSnapshot(candidate.kind, candidate.id);
+          if (snap) {
+            snap.pos.copy(enemyArenaPos);
+            snap.rootObject.position.copy(enemyArenaPos);
+            snap.rootObject.rotation.y = 0;
+          }
+        }
+        break;
+      }
+      case 'random_gate_monster': {
+        if (candidate.id) {
+          this.randomGates.setDomainLockedMonsterId(candidate.id, this.gojoDomainOverride);
+          const m = this.randomGates.getMonsterById(candidate.id);
+          if (m) {
+            m.pos.copy(enemyArenaPos);
+            m.rootObject.position.copy(enemyArenaPos);
+            m.rootObject.rotation.y = 0;
+          }
+        }
+        break;
+      }
+      case 'city_conquest_king':
+      case 'city_conquest_unit': {
+        this.cityConquest.setDomainLockedTarget({ kind: candidate.kind, id: candidate.id });
+        const snap = this.cityConquest.getDomainTargetSnapshot(candidate.kind, candidate.id);
+        if (snap) {
+          snap.pos.copy(enemyArenaPos);
+          snap.rootObject.position.copy(enemyArenaPos);
+          snap.rootObject.rotation.y = 0;
+        }
+        break;
+      }
+    }
+
+    this.gojoVoidArena.triggerCastPulse();
+    this.gojoVoidArena.update(0.016, this.clock.elapsedTime, this.playerPos);
+    this.syncZoneVisibility(true);
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, true);
+
+    const dist = Math.max(4.4, this.cameraDistance);
+    this.effectiveCamDistance = dist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.85 + Math.sin(this.cameraPitch) * dist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * dist,
+    );
+    this.currentLookAt.set(
+      enemyArenaPos.x,
+      enemyArenaPos.y + 1.65,
+      enemyArenaPos.z,
+    );
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+  }
+
+  public exitGojoVoidDomain(
+    reason: 'expired' | 'target_defeated' | 'player_defeated' | 'teleport',
+  ): void {
+    if (!this.inGojoVoidDomain || !this.gojoVoidDomainState) return;
+    const state = this.gojoVoidDomainState;
+    this.inGojoVoidDomain = false;
+    this.gojoVoidDomainState = null;
+
+    this.playerInfinityActiveTimer = 0;
+    this.playerInfinityPulseAccum = 0;
+    this.character.setPlayerInfinityActive(false);
+
+    if (reason === 'expired' || reason === 'target_defeated') {
+      this.audio.playGojoInfinityEnd();
+    }
+    if (reason === 'player_defeated' || reason === 'teleport') {
+      this.audio.stopGojoUnlimitedVoidSound();
+      this.unlimitedVoidOverlayTimer = 0;
+      this.unlimitedVoidOverlayState = null;
+    }
+
+    // Reparent mesh back to its original parent BEFORE clearing overrides
+    if (state.reparentedRoot && state.originalParent) {
+      state.originalParent.add(state.reparentedRoot);
+    }
+
+    // Restore target position, orientation, and clear domain lock while keeping exact HP & combat state
+    switch (state.targetKind) {
+      case 'boss':
+        this.firstGuardian.setDomainOverride(null);
+        this.firstGuardian.position.copy(state.targetReturnPos);
+        this.firstGuardian.rotationY = state.targetReturnYaw;
+        this.firstGuardian.root.position.copy(state.targetReturnPos);
+        this.firstGuardian.root.rotation.y = state.targetReturnYaw;
+        break;
+      case 'giant': {
+        if (state.targetId) {
+          const g = this.giantInvasion.getGiantById(state.targetId);
+          if (g) {
+            g.position.copy(state.targetReturnPos);
+            g.yaw = state.targetReturnYaw;
+            g.rig.root.position.copy(state.targetReturnPos);
+            g.rig.root.rotation.y = state.targetReturnYaw;
+          }
+        }
+        this.giantInvasion.setDomainLockedGiantId(null, null);
+        break;
+      }
+      case 'darkness_boss':
+        this.darknessKing.setDomainOverride(null);
+        this.darknessKing.position.copy(state.targetReturnPos);
+        this.darknessKing.yaw = state.targetReturnYaw;
+        this.darknessKing.group.position.copy(state.targetReturnPos);
+        this.darknessKing.group.rotation.y = state.targetReturnYaw;
+        break;
+      case 'darkness_minion': {
+        if (state.targetId) {
+          const m = this.darknessKing.getMinionById(state.targetId);
+          if (m) {
+            m.position.copy(state.targetReturnPos);
+            m.yaw = state.targetReturnYaw;
+            m.rig.root.position.copy(state.targetReturnPos);
+            m.rig.root.rotation.y = state.targetReturnYaw;
+          }
+        }
+        this.darknessKing.setDomainLockedMinionId(null);
+        break;
+      }
+      case 'sasuke_boss':
+        this.sasukeBoss.setDomainOverride(null);
+        this.sasukeBoss.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
+      case 'elemental_boss':
+        this.elementalBoss.setDomainOverride(null);
+        this.elementalBoss.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
+      case 'gojo_boss':
+        this.gojoBoss.setDomainOverride(null);
+        this.gojoBoss.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
+      case 'astral_boss':
+        this.astralTitan.setDomainOverride(null);
+        this.astralTitan.position.copy(state.targetReturnPos);
+        this.astralTitan.yaw = state.targetReturnYaw;
+        this.astralTitan.root.position.copy(state.targetReturnPos);
+        this.astralTitan.root.rotation.y = state.targetReturnYaw;
+        break;
+      case 'ragna_boss':
+        this.ragnaBoss.setDomainOverride(null);
+        this.ragnaBoss.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
+      case 'muzan_boss':
+        this.muzanGuard.setDomainOverride(null);
+        this.muzanGuard.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
+      case 'kplus_boss':
+        this.kPlusGateArena.setDomainOverride(null);
+        this.kPlusGateArena.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
+      case 'toji_boss':
+        this.tojiInvasion.setDomainOverride(null);
+        this.tojiInvasion.position.copy(state.targetReturnPos);
+        this.tojiInvasion.yaw = state.targetReturnYaw;
+        this.tojiInvasion.getBossRootObject().position.copy(state.targetReturnPos);
+        this.tojiInvasion.getBossRootObject().rotation.y = state.targetReturnYaw;
+        break;
+      case 'enemy': {
+        if (state.targetId) {
+          const e = this.npcs.enemies.find((u) => u.id === state.targetId);
+          if (e) {
+            e.position.copy(state.targetReturnPos);
+            e.yaw = state.targetReturnYaw;
+            e.root.position.copy(state.targetReturnPos);
+            e.root.rotation.y = state.targetReturnYaw;
+          }
+        }
+        this.npcs.setDomainLockedEnemyId(null);
+        break;
+      }
+      case 'war_mob':
+      case 'war_boss':
+      case 'war_commander': {
+        if (state.targetId) {
+          const snap = this.war.getDomainTargetSnapshot(state.targetKind, state.targetId);
+          if (snap) {
+            snap.pos.copy(state.targetReturnPos);
+            snap.rootObject.position.copy(state.targetReturnPos);
+            snap.rootObject.rotation.y = state.targetReturnYaw;
+          }
+        }
+        this.war.setDomainLockedTarget(null, null);
+        break;
+      }
+      case 'random_gate_monster': {
+        if (state.targetId) {
+          const m = this.randomGates.getMonsterById(state.targetId);
+          if (m) {
+            m.pos.copy(state.targetReturnPos);
+            m.rootObject.position.copy(state.targetReturnPos);
+            m.rootObject.rotation.y = state.targetReturnYaw;
+          }
+        }
+        this.randomGates.setDomainLockedMonsterId(null, null);
+        break;
+      }
+      case 'city_conquest_king':
+      case 'city_conquest_unit': {
+        const snap = this.cityConquest.getDomainTargetSnapshot(state.targetKind, state.targetId);
+        if (snap) {
+          snap.pos.copy(state.targetReturnPos);
+          snap.rootObject.position.copy(state.targetReturnPos);
+          snap.rootObject.rotation.y = state.targetReturnYaw;
+        }
+        this.cityConquest.setDomainLockedTarget(null);
+        break;
+      }
+    }
+
+    this.physics.setBounds(
+      state.priorBounds.bounds,
+      state.priorBounds.minCameraY,
+      state.priorBounds.floorDefaultY,
+    );
+    this.atmosphere.setGojoVoidDomainMode(
+      false,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.restoreCurrentAtmosphere();
+
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.comboTargetPos = null;
+    this.comboJumpTriggered = false;
+    this.comboCamBlend = 0;
+    this.animeComboTarget = null;
+    this.animeCamBlend = 0;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+
+    if (reason !== 'teleport') {
+      this.playerPos.copy(state.playerReturnPos);
+      this.playerVel.set(0, 0, 0);
+      this.playerRotY = state.playerReturnRotY;
+      this.cameraYaw = state.cameraReturnYaw;
+      this.cameraPitch = state.cameraReturnPitch;
+      this.isGrounded = true;
+      this.character.root.position.copy(this.playerPos);
+      this.character.root.rotation.y = this.playerRotY;
+
+      const returnDist = Math.max(3.8, this.cameraDistance);
+      this.effectiveCamDistance = returnDist;
+      const cosP = Math.cos(this.cameraPitch);
+      this.currentCamPos.set(
+        this.playerPos.x + Math.sin(this.cameraYaw) * cosP * returnDist,
+        this.playerPos.y + 1.74 + Math.sin(this.cameraPitch) * returnDist,
+        this.playerPos.z + Math.cos(this.cameraYaw) * cosP * returnDist,
+      );
+      this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.5, this.playerPos.z);
+      this.camera.position.copy(this.currentCamPos);
+      this.camera.lookAt(this.currentLookAt);
+
+      const inArenaNow =
+        this.inBossArena ||
+        this.inSecondBossWorld ||
+        this.inAstralDimension ||
+        this.inRagnaArena ||
+        this.inMuzanTunnel ||
+        this.inKPlusGateArena;
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, inArenaNow);
+    }
+
+    this.syncZoneVisibility(true);
+
+    if (reason === 'expired') {
+      this.callbacks.onToast(
+        'انتهت مدة UNLIMITED VOID (30ث) · عاد القتال إلى العالم الأصلي',
+      );
+    } else if (reason === 'target_defeated') {
+      this.callbacks.onToast(
+        `تم القضاء على ${state.targetNameAr} داخل UNLIMITED VOID · تمت عودتك إلى العالم الأصلي`,
+      );
+    }
     this.emitHud();
+  }
+
+  private getGojoVoidTargetWorldPos(): THREE.Vector3 | null {
+    const state = this.gojoVoidDomainState;
+    if (!state) return null;
+    switch (state.targetKind) {
+      case 'boss':
+        return this.firstGuardian.status !== 'defeated' ? this.firstGuardian.position : null;
+      case 'giant': {
+        if (!state.targetId) return null;
+        const g = this.giantInvasion.getGiantById(state.targetId);
+        return g && g.status !== 'defeated' && g.status !== 'hidden' ? g.position : null;
+      }
+      case 'darkness_boss':
+        return this.darknessKing.status === 'fighting' ? this.darknessKing.position : null;
+      case 'darkness_minion': {
+        if (!state.targetId) return null;
+        const m = this.darknessKing.getMinionById(state.targetId);
+        return m && m.alive ? m.position : null;
+      }
+      case 'sasuke_boss':
+        return this.sasukeBoss.isFightable() ? this.sasukeBoss.getCombatPosition(_sasukePosTmp) : null;
+      case 'elemental_boss':
+        return this.elementalBoss.isFightable() ? this.elementalBoss.getCombatPosition(_elementalPosTmp) : null;
+      case 'gojo_boss':
+        return this.gojoBoss.isFightable() ? this.gojoBoss.getCombatPosition(_gojoPosTmp) : null;
+      case 'astral_boss':
+        return this.astralTitan.isFightable(this.inAstralDimension)
+          ? this.astralTitan.getCombatPosition(_astralPosTmp)
+          : null;
+      case 'ragna_boss':
+        return this.ragnaBoss.isFightable(true) ? this.ragnaBoss.getCombatPosition(_ragnaPosTmp) : null;
+      case 'muzan_boss':
+        return this.muzanGuard.isFightable() ? this.muzanGuard.getCombatPosition(_muzanPosTmp) : null;
+      case 'kplus_boss':
+        return this.kPlusGateArena.isFightable() ? this.kPlusGateArena.getCombatPosition(_kPlusPosTmp) : null;
+      case 'toji_boss':
+        return this.tojiInvasion.isFightable() ? this.tojiInvasion.getCombatPosition(_tojiPosTmp) : null;
+      case 'enemy': {
+        if (!state.targetId) return null;
+        const e = this.npcs.enemies.find((u) => u.id === state.targetId && u.state !== 'defeated');
+        return e ? e.position : null;
+      }
+      case 'war_mob':
+      case 'war_boss':
+      case 'war_commander': {
+        if (!state.targetId) return null;
+        const snap = this.war.getDomainTargetSnapshot(state.targetKind, state.targetId);
+        return snap && snap.alive ? snap.pos : null;
+      }
+      case 'random_gate_monster': {
+        if (!state.targetId) return null;
+        const m = this.randomGates.getMonsterById(state.targetId);
+        return m && m.alive ? m.pos : null;
+      }
+      case 'city_conquest_king':
+      case 'city_conquest_unit': {
+        const snap = this.cityConquest.getDomainTargetSnapshot(state.targetKind, state.targetId);
+        return snap && snap.alive ? snap.pos : null;
+      }
+    }
+  }
+
+  private isGojoVoidDomainTargetAlive(): boolean {
+    const state = this.gojoVoidDomainState;
+    if (!state) return false;
+    switch (state.targetKind) {
+      case 'boss':
+        return this.firstGuardian.status !== 'defeated' && this.firstGuardian.hp > 0;
+      case 'giant': {
+        if (!state.targetId) return false;
+        const g = this.giantInvasion.getGiantById(state.targetId);
+        return Boolean(g && g.status !== 'defeated' && g.status !== 'hidden' && g.hp > 0);
+      }
+      case 'darkness_boss':
+        return this.darknessKing.status !== 'defeated' && this.darknessKing.hp > 0;
+      case 'darkness_minion': {
+        if (!state.targetId) return false;
+        const m = this.darknessKing.getMinionById(state.targetId);
+        return Boolean(m && m.alive && m.hp > 0);
+      }
+      case 'sasuke_boss':
+        return this.sasukeBoss.isFightable();
+      case 'elemental_boss':
+        return this.elementalBoss.isFightable();
+      case 'gojo_boss':
+        return this.gojoBoss.isFightable();
+      case 'astral_boss':
+        return this.astralTitan.isFightable(this.inAstralDimension);
+      case 'ragna_boss':
+        return this.ragnaBoss.isFightable(true);
+      case 'muzan_boss':
+        return this.muzanGuard.isFightable();
+      case 'kplus_boss':
+        return this.kPlusGateArena.isFightable();
+      case 'toji_boss':
+        return this.tojiInvasion.isFightable();
+      case 'enemy': {
+        if (!state.targetId) return false;
+        const e = this.npcs.enemies.find((u) => u.id === state.targetId);
+        return Boolean(e && e.state !== 'defeated' && e.hp > 0);
+      }
+      case 'war_mob':
+      case 'war_boss':
+      case 'war_commander': {
+        if (!state.targetId) return false;
+        const snap = this.war.getDomainTargetSnapshot(state.targetKind, state.targetId);
+        return Boolean(snap && snap.alive && snap.hp > 0);
+      }
+      case 'random_gate_monster': {
+        if (!state.targetId) return false;
+        const m = this.randomGates.getMonsterById(state.targetId);
+        return Boolean(m && m.alive && m.hp > 0);
+      }
+      case 'city_conquest_king':
+      case 'city_conquest_unit': {
+        const snap = this.cityConquest.getDomainTargetSnapshot(state.targetKind, state.targetId);
+        return Boolean(snap && snap.alive && snap.hp > 0);
+      }
+    }
+  }
+
+  private getGojoVoidDomainCombatTarget(): {
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    id?: string;
+    pos: THREE.Vector3;
+    dist: number;
+  } | null {
+    const state = this.gojoVoidDomainState;
+    const pos = this.getGojoVoidTargetWorldPos();
+    if (!state || !pos) return null;
+    const dist = Math.hypot(pos.x - this.playerPos.x, pos.z - this.playerPos.z);
+    const mappedKind =
+      state.targetKind === 'war_mob' ||
+      state.targetKind === 'war_boss' ||
+      state.targetKind === 'war_commander'
+        ? 'war_enemy'
+        : state.targetKind;
+    return {
+      kind: mappedKind,
+      id: state.targetId,
+      pos: pos.clone(),
+      dist,
+    };
+  }
+
+  private updateGojoVoidDomainTarget(delta: number, elapsed: number, rescueActive: boolean): void {
+    const state = this.gojoVoidDomainState;
+    if (!state) return;
+    const playerAlive = this.mode === 'playing' && this.hp > 0 && !rescueActive;
+    const activeShadowTargets = this.shadows.getActiveShadowTargetPositions();
+    const firstShadowPos = activeShadowTargets.length > 0 ? activeShadowTargets[0].pos : null;
+    const sRankTarget = this.shadows.getSRankCombatTarget();
+
+    switch (state.targetKind) {
+      case 'boss':
+        this.firstGuardian.update(delta, elapsed, this.playerPos, this.bossArena, this.bossCallbacks, {
+          sRankTarget,
+          playerProtectedByRescue: rescueActive,
+        });
+        break;
+      case 'giant':
+        if (state.targetId) {
+          this.giantInvasion.updateSingleDomainGiant(
+            state.targetId,
+            delta,
+            elapsed,
+            this.playerPos,
+            this.bossArena,
+            this.giantCallbacks,
+            this.gojoDomainOverride,
+          );
+        }
+        break;
+      case 'darkness_boss':
+        this.darknessKing.update(
+          delta,
+          elapsed,
+          this.playerPos,
+          this.secondBossGate,
+          this.darknessCallbacks,
+          {
+            sRankTarget: sRankTarget ? { position: sRankTarget.pos, alive: true } : null,
+            playerProtectedByRescue: rescueActive,
+          },
+        );
+        break;
+      case 'darkness_minion':
+        if (state.targetId) {
+          this.darknessKing.updateSingleDomainMinion(
+            state.targetId,
+            delta,
+            elapsed,
+            this.playerPos,
+            this.darknessCallbacks,
+            rescueActive,
+            this.gojoDomainOverride,
+          );
+        }
+        break;
+      case 'sasuke_boss':
+        this.sasukeBoss.update(delta, this.playerPos, playerAlive, firstShadowPos, this.sasukeCallbacks);
+        break;
+      case 'elemental_boss':
+        this.elementalBoss.update(delta, this.playerPos, playerAlive, firstShadowPos, this.elementalCallbacks);
+        break;
+      case 'gojo_boss':
+        this.gojoBoss.update(delta, this.playerPos, playerAlive, firstShadowPos, this.gojoCallbacks);
+        break;
+      case 'astral_boss':
+        this.astralTitan.update(
+          delta,
+          this.playerPos,
+          playerAlive,
+          firstShadowPos,
+          this.inAstralDimension,
+          {
+            onDamagePlayer: (amount, knockDir, knockForce, labelAr) => {
+              if (this.dodgeTimer > 0) return;
+              this.playerVel.x += knockDir.x * knockForce;
+              this.playerVel.z += knockDir.z * knockForce;
+              this.applyPlayerDamage(amount, labelAr);
+            },
+            onScreenShake: (intensity) => {
+              this.cameraShake = Math.max(this.cameraShake, intensity * 0.42);
+            },
+            onImpactFrame: (labelAr) => {
+              this.triggerImpactFrame('astral-eye', labelAr, 0.24);
+            },
+            onPortalPullComplete: () => {},
+            onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
+            onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
+            onBossSlamSfx: () => this.audio.playBossSlam(),
+            onBossBurstSfx: () => this.audio.playBossParry(),
+          },
+        );
+        break;
+      case 'ragna_boss':
+        this.ragnaBoss.update(delta, this.playerPos, playerAlive, firstShadowPos, this.ragnaCallbacks);
+        break;
+      case 'muzan_boss':
+        this.muzanGuard.update(delta, this.playerPos, playerAlive, firstShadowPos, this.muzanCallbacks);
+        break;
+      case 'kplus_boss':
+        this.kPlusGateArena.update(delta, this.playerPos, playerAlive, firstShadowPos, this.kPlusCallbacks);
+        break;
+      case 'toji_boss': {
+        _tojiShadowsScratch.length = 0;
+        const activeList = this.shadows.getActiveShadowTargetPositions();
+        for (let i = 0; i < activeList.length; i++) {
+          const st = activeList[i];
+          _tojiShadowsScratch.push({
+            id: st.id,
+            x: st.pos.x,
+            y: st.pos.y,
+            z: st.pos.z,
+            isBasePost: false,
+          });
+        }
+        this.tojiInvasion.update({
+          dt: this.mode === 'playing' ? delta : 0,
+          elapsed,
+          inSurfaceCity: false,
+          playerPos: this.playerPos,
+          playerAlive,
+          physics: this.physics,
+          combatVfx: this.combatVfx,
+          soldiers: [],
+          shadows: _tojiShadowsScratch,
+          buildings: [],
+          onDamagePlayer: (amount, knockPos) => {
+            if (this.dodgeTimer > 0) return;
+            const kdx = this.playerPos.x - knockPos.x;
+            const kdz = this.playerPos.z - knockPos.z;
+            const kLen = Math.max(0.1, Math.hypot(kdx, kdz));
+            this.playerVel.x += (kdx / kLen) * 6.5;
+            this.playerVel.z += (kdz / kLen) * 6.5;
+            this.applyPlayerDamage(amount, 'ضربة TOJI الخاطفة!');
+          },
+          onDamageSoldier: () => {},
+          onDamageShadow: (shadowId, amount) => {
+            this.shadows.applyDamageToActiveShadow(shadowId, amount, this.combatVfx);
+          },
+          onDamageBuilding: () => {},
+          onSpecialCue: (phase) => {
+            if (phase === 'windup') {
+              this.audio.playBossParry();
+              this.cameraShake = Math.max(this.cameraShake, 0.25);
+            } else if (phase === 'slash') {
+              this.audio.playSwordSwing(3);
+              this.cameraShake = Math.max(this.cameraShake, 0.22);
+            } else {
+              this.audio.playMissileExplosion(true);
+              this.audio.playBossSlam();
+              this.cameraShake = Math.max(this.cameraShake, 0.72);
+            }
+          },
+          onWallBreached: () => {},
+          onEscalated: () => {},
+          onDefeated: () => this.handleTojiInvasionDefeated(),
+        });
+        break;
+      }
+      case 'enemy':
+        if (state.targetId) {
+          this.npcs.updateSingleDomainEnemy(
+            state.targetId,
+            delta,
+            elapsed,
+            this.playerPos,
+            this.gojoDomainOverride,
+            (dmg, reasonAr) => this.applyPlayerDamage(dmg, reasonAr),
+          );
+        }
+        break;
+      case 'war_mob':
+      case 'war_boss':
+      case 'war_commander':
+        if (state.targetId) {
+          this.war.updateSingleDomainTarget(
+            state.targetKind,
+            state.targetId,
+            delta,
+            this.playerPos,
+            this.getWarCallbacks(),
+            this.gojoDomainOverride,
+          );
+        }
+        break;
+      case 'random_gate_monster':
+        if (state.targetId) {
+          this.randomGates.updateSingleDomainMonster(
+            state.targetId,
+            delta,
+            this.playerPos,
+            this.getRandomGateCallbacks(),
+            this.gojoDomainOverride,
+          );
+        }
+        break;
+      case 'city_conquest_king':
+      case 'city_conquest_unit':
+        this.cityConquest.updateSingleDomainTarget(
+          state.targetKind,
+          state.targetId,
+          delta,
+          elapsed,
+          this.cityConquestCallbacks,
+          this.gojoDomainOverride,
+        );
+        break;
+    }
+  }
+
+  private applyGojoVoidDomainTargetHit(
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    isHeavy: boolean,
+    labelAr: string,
+    bypassReductions: boolean,
+    fxKind: 'normal' | 'combo' | 'special',
+    sparkHex = 0x38bdf8,
+    spawnSparks = true,
+  ): { hitApplied: boolean; hitPos: THREE.Vector3 | null } {
+    const state = this.gojoVoidDomainState;
+    if (!state) return { hitApplied: false, hitPos: null };
+
+    let hitApplied = false;
+    let hitPos: THREE.Vector3 | null = null;
+
+    switch (state.targetKind) {
+      case 'boss': {
+        if (this.firstGuardian.status === 'fighting') {
+          const res = this.firstGuardian.applyHit(
+            rawDamage,
+            attackerPos,
+            isHeavy,
+            this.bossArena,
+            this.bossCallbacks,
+            () => this.startBossDefeatCinematic(),
+            fxKind === 'combo' ? 'other' : 'other',
+            bypassReductions,
+          );
+          if (res.hitApplied) {
+            hitApplied = true;
+            hitPos = this.firstGuardian.position;
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, sparkHex);
+            this.emitProjectedDamage(
+              hitPos,
+              res.finalDamage,
+              res.blocked ? 'صدّ الحارس!' : labelAr,
+              fxKind,
+            );
+          }
+        }
+        break;
+      }
+      case 'giant': {
+        if (state.targetId) {
+          const g = this.giantInvasion.getGiantById(state.targetId);
+          if (g && g.status !== 'defeated' && g.status !== 'hidden') {
+            const res = this.giantInvasion.applyHit(
+              g.id,
+              rawDamage,
+              attackerPos,
+              isHeavy,
+              this.bossArena,
+              this.giantCallbacks,
+            );
+            if (res.appliedDamage > 0) {
+              hitApplied = true;
+              hitPos = g.position;
+              if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, sparkHex);
+              this.emitProjectedDamage(hitPos, res.appliedDamage, labelAr, fxKind);
+            }
+          }
+        }
+        break;
+      }
+      case 'darkness_boss': {
+        if (this.darknessKing.status === 'fighting') {
+          const res = this.darknessKing.applyHit(
+            rawDamage,
+            attackerPos,
+            isHeavy,
+            this.darknessCallbacks,
+            fxKind === 'combo' ? 's-rank-shadow' : 'player',
+            bypassReductions,
+          );
+          if (res.hitApplied) {
+            hitApplied = true;
+            hitPos = this.darknessKing.position;
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xd946ef);
+            this.emitProjectedDamage(hitPos, res.finalDamage, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'darkness_minion': {
+        if (state.targetId) {
+          const m = this.darknessKing.getMinionById(state.targetId);
+          if (m && m.alive) {
+            const res = this.darknessKing.applyMinionHit(
+              m.id,
+              rawDamage,
+              attackerPos,
+              isHeavy && bypassReductions,
+            );
+            if (res.hitApplied) {
+              hitApplied = true;
+              hitPos = m.position;
+              if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xd946ef);
+              this.emitProjectedDamage(hitPos, res.finalDamage, labelAr, fxKind);
+            }
+          }
+        }
+        break;
+      }
+      case 'sasuke_boss': {
+        if (this.sasukeBoss.isFightable()) {
+          const applied = this.sasukeBoss.applyHit(rawDamage, attackerPos, this.sasukeCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xdc2626);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'elemental_boss': {
+        if (this.elementalBoss.isFightable()) {
+          const applied = this.elementalBoss.applyHit(rawDamage, attackerPos, this.elementalCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.elementalBoss.getCombatPosition(_elementalPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0x22d3ee);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'gojo_boss': {
+        if (this.gojoBoss.isFightable()) {
+          const applied = this.gojoBoss.applyHit(rawDamage, attackerPos, this.gojoCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.gojoBoss.getCombatPosition(_gojoPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0x38bdf8);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'astral_boss': {
+        if (this.astralTitan.isFightable(this.inAstralDimension)) {
+          const res = this.astralTitan.applyHit(rawDamage, attackerPos, this.astralHitCallbacks);
+          if (res.appliedDamage > 0) {
+            hitApplied = true;
+            hitPos = this.astralTitan.getCombatPosition(_astralPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xa855f7);
+            this.emitProjectedDamage(hitPos, res.appliedDamage, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'ragna_boss': {
+        if (this.ragnaBoss.isFightable(true)) {
+          const applied = this.ragnaBoss.applyHit(rawDamage, attackerPos, this.ragnaCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.ragnaBoss.getCombatPosition(_ragnaPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xf43f5e);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'muzan_boss': {
+        if (this.muzanGuard.isFightable()) {
+          const applied = this.muzanGuard.applyHit(rawDamage, attackerPos, this.muzanCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.muzanGuard.getCombatPosition(_muzanPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xe11d48);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'kplus_boss': {
+        if (this.kPlusGateArena.isFightable()) {
+          const applied = this.kPlusGateArena.applyHit(rawDamage, attackerPos, this.kPlusCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.kPlusGateArena.getCombatPosition(_kPlusPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xf43f5e);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'toji_boss': {
+        if (this.tojiInvasion.isFightable()) {
+          const res = this.tojiInvasion.applyHit(
+            rawDamage,
+            attackerPos,
+            this.combatVfx,
+            () => this.handleTojiInvasionDefeated(),
+          );
+          if (res.hitApplied) {
+            hitApplied = true;
+            hitPos = this.tojiInvasion.getCombatPosition(_tojiPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xe11d48);
+            this.emitProjectedDamage(hitPos, res.finalDamage, labelAr, fxKind);
+          }
+        }
+        break;
+      }
+      case 'enemy': {
+        if (state.targetId) {
+          const enemy = this.npcs.enemies.find(
+            (u) => u.id === state.targetId && u.state !== 'defeated',
+          );
+          if (enemy) {
+            const res = this.npcs.applyEnemyHit(
+              enemy,
+              rawDamage,
+              attackerPos,
+              isHeavy,
+              (defeatedEnemy) => this.handleEnemyDefeatedReward(defeatedEnemy),
+              (pos) => this.combatVfx.spawnDefeatPuff(pos),
+            );
+            if (res.hitApplied) {
+              hitApplied = true;
+              hitPos = enemy.position;
+              if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, sparkHex);
+              this.emitProjectedDamage(
+                hitPos,
+                res.finalDamage,
+                res.blocked ? 'صدّ!' : labelAr,
+                fxKind,
+              );
+            }
+          }
+        }
+        break;
+      }
+      case 'war_mob':
+      case 'war_boss':
+      case 'war_commander': {
+        if (state.targetId) {
+          const res = this.war.applyDomainTargetHit(
+            state.targetKind,
+            state.targetId,
+            rawDamage,
+            attackerPos,
+            isHeavy,
+            labelAr,
+            this.getWarCallbacks(),
+            this.gojoDomainOverride,
+          );
+          if (res.hitApplied) {
+            hitApplied = true;
+            hitPos = res.hitPos;
+          }
+        }
+        break;
+      }
+      case 'random_gate_monster': {
+        if (state.targetId) {
+          const res = this.randomGates.applyDomainMonsterHit(
+            state.targetId,
+            rawDamage,
+            attackerPos,
+            isHeavy,
+            labelAr,
+            this.getRandomGateCallbacks(),
+            this.gojoDomainOverride,
+          );
+          if (res.appliedDamage > 0) {
+            hitApplied = true;
+            const m = this.randomGates.getMonsterById(state.targetId);
+            hitPos = m ? m.pos : this.playerPos;
+          }
+        }
+        break;
+      }
+      case 'city_conquest_king':
+      case 'city_conquest_unit': {
+        const res = this.cityConquest.applyDomainTargetHit(
+          state.targetKind,
+          state.targetId,
+          rawDamage,
+          labelAr,
+          this.cityConquestCallbacks,
+        );
+        if (res.hitApplied) {
+          hitApplied = true;
+          hitPos = res.hitPos;
+          if (hitPos && spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xfbbf24);
+        }
+        break;
+      }
+    }
+
+    if (this.inGojoVoidDomain && !this.isGojoVoidDomainTargetAlive()) {
+      this.exitGojoVoidDomain('target_defeated');
+    }
+
+    return { hitApplied, hitPos };
   }
 
   public triggerSpecialAbility(): void {
@@ -9725,6 +11391,23 @@ export class RawCityEngine {
       equippedSwordId === RAGNA_SWORD_ID ||
       equippedSwordId === TOJI_CURSED_SWORD_ID ||
       equippedSwordId === MUZAN_TWIN_BLADES_ID;
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      const hitRes = this.applyGojoVoidDomainTargetHit(
+        finalDamage,
+        this.playerPos,
+        true,
+        labelAr,
+        bypassReductions,
+        'special',
+        0x38bdf8,
+        true,
+      );
+      if (hitRes.hitApplied) {
+        this.recordDailyMetric('combo_hits', 1);
+      }
+      this.emitHud();
+      return;
+    }
     if (this.thunderTarget?.kind === 'boss' && this.inBossArena && this.firstGuardian.status === 'fighting') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -10086,6 +11769,27 @@ export class RawCityEngine {
       eqSwordId === TOJI_CURSED_SWORD_ID ||
       eqSwordId === MUZAN_TWIN_BLADES_ID;
     let animeHitSomething = false;
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      const hitRes = this.applyGojoVoidDomainTargetHit(
+        finalDamage,
+        this.playerPos,
+        strikeIndex >= 3,
+        labelAr,
+        bypassReductions,
+        'special',
+        0x3be3ff,
+        true,
+      );
+      if (hitRes.hitApplied) {
+        animeHitSomething = true;
+        this.audio.playSwordHit('special');
+      }
+      if (animeHitSomething) {
+        this.recordDailyMetric('combo_hits', 1);
+      }
+      this.emitHud();
+      return;
+    }
     if (this.animeComboTarget?.kind === 'boss') {
       const res = this.firstGuardian.applyHit(
         finalDamage,
@@ -10677,6 +12381,7 @@ export class RawCityEngine {
     if (!this.isOwnerAccount) return false;
     this.abilityCooldownRemaining = 0;
     this.hoodieAbilityCooldownRemaining = 0;
+    this.playerInfinityCooldownTimer = 0;
     this.audio.playUpgradeSuccess();
     this.callbacks.onToast('تم تصفير وقت انتظار جميع المهارات (وضع المالك)');
     this.emitHud();
@@ -10921,7 +12626,11 @@ export class RawCityEngine {
     this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري · سقوط ملك الظلام!', 0.34);
     this.cameraShake = Math.max(this.cameraShake, 0.72);
 
-    const remnantPos = defeatPos.clone();
+    const remnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
     remnantPos.y = SECOND_ARENA_CENTER.y;
     const spawnedRemnant = this.shadows.spawnDarknessBossRemnant(remnantPos);
     if (spawnedRemnant) {
@@ -11232,6 +12941,12 @@ export class RawCityEngine {
     }
     this.activeElementalRunId = null;
 
+    const worldDefeatPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+
     this.audio.playBossDefeatCollapse();
     this.audio.playVictoryFanfare();
     this.combatVfx.spawnWaterTidalBurst(defeatPos, 7.2);
@@ -11245,7 +12960,7 @@ export class RawCityEngine {
     if (dropRoll.swordDropped) {
       this.addItemToInventory(ELEMENTAL_SWORD_ITEM, 1);
       this.callbacks.onItemCollected(ELEMENTAL_SWORD_ITEM, 1);
-      this.elementalBoss.spawnGroundDrops([{ ...ELEMENTAL_SWORD_ITEM }], defeatPos, () => {
+      this.elementalBoss.spawnGroundDrops([{ ...ELEMENTAL_SWORD_ITEM }], worldDefeatPos, () => {
         this.audio.playCoin();
       });
     }
@@ -11432,6 +13147,9 @@ export class RawCityEngine {
     this.audio.playHurt();
 
     if (this.hp <= 0) {
+      if (this.inGojoVoidDomain) {
+        this.exitGojoVoidDomain('player_defeated');
+      }
       this.hp = this.maxHp;
       this.energy = this.maxEnergy;
       this.resetRescueSequenceState();
@@ -11509,7 +13227,25 @@ export class RawCityEngine {
     kind: 'normal' | 'combo' | 'special',
   ): void {
     let yOffset = 1.85;
-    if (this.inBossArena) {
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      const k = this.gojoVoidDomainState.targetKind;
+      yOffset =
+        k === 'boss'
+          ? this.firstGuardian.getLabelHeight() * 0.65
+          : k === 'darkness_boss'
+            ? 5.4
+            : k === 'astral_boss'
+              ? 4.6
+              : k === 'ragna_boss'
+                ? 3.85
+                : k === 'kplus_boss'
+                  ? 3.2
+                  : k === 'elemental_boss'
+                    ? 3.3
+                    : k === 'sasuke_boss' || k === 'gojo_boss' || k === 'muzan_boss' || k === 'toji_boss' || k === 'city_conquest_king'
+                      ? 2.45
+                      : 1.95;
+    } else if (this.inBossArena) {
       if (worldPos === this.firstGuardian.position) {
         yOffset = this.firstGuardian.getLabelHeight() * 0.65;
       } else {
@@ -11842,6 +13578,53 @@ export class RawCityEngine {
 
     let hitSomething = false;
     let executionHitPos: THREE.Vector3 | null = null;
+
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      const targetPos = this.getGojoVoidTargetWorldPos();
+      if (targetPos) {
+        const dx = targetPos.x - this.playerPos.x;
+        const dz = targetPos.z - this.playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        const reach = maxRange + this.gojoVoidDomainState.combatRadius * 0.9 + 0.6;
+        const dot = (dx / Math.max(0.01, dist)) * fwdX + (dz / Math.max(0.01, dist)) * fwdZ;
+        if (dist <= reach && (isAoe || dist <= this.gojoVoidDomainState.combatRadius + 1.5 || dot >= (isExecution ? 0.14 : -0.08))) {
+          const hitRes = this.applyGojoVoidDomainTargetHit(
+            finalDamage,
+            this.playerPos,
+            isHeavy,
+            labelAr,
+            bypassReductions,
+            attackKind,
+            sparkHex,
+            !isExecution,
+          );
+          if (hitRes.hitApplied) {
+            hitSomething = true;
+            executionHitPos = hitRes.hitPos ?? targetPos.clone();
+          }
+        }
+      }
+      if (hitSomething) {
+        if (isExecution && executionHitPos) {
+          this.combatVfx.spawnGuardianExecutionThrust(this.playerPos, this.playerRotY, executionHitPos);
+          this.audio.playGuardianExecutionThrust();
+          this.cameraShake = Math.max(this.cameraShake, 0.45);
+          this.triggerImpactFrame('execution', 'إعدام الحارس!', 0.22);
+        } else if (isBrooksCombo && executionHitPos) {
+          this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
+          this.combatVfx.spawnBrooksFireImpact(executionHitPos);
+          this.audio.playBrooksFireImpact();
+          this.cameraShake = Math.max(this.cameraShake, 0.5);
+          this.triggerImpactFrame('execution', 'ضربة بروكس النارية!', 0.24);
+        } else {
+          this.audio.playSwordHit(attackKind);
+          if (attackKind === 'special' || comboStep === 3) {
+            this.cameraShake = Math.max(this.cameraShake, 0.28);
+          }
+        }
+      }
+      return;
+    }
 
     // 0. Titan Boss & Giant Invasion checks when inside Boss Arena
     if (this.inBossArena && this.firstGuardian.status === 'fighting') {
@@ -12535,6 +14318,7 @@ export class RawCityEngine {
   }
 
   public teleportToLandmark(landmark: LandmarkInfo): void {
+    if (this.inGojoVoidDomain) this.exitGojoVoidDomain('teleport');
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
@@ -12643,6 +14427,7 @@ export class RawCityEngine {
   }
 
   public teleportToBuilding(buildingId: string): void {
+    if (this.inGojoVoidDomain) this.exitGojoVoidDomain('teleport');
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
     if (this.inAstralDimension) this.exitAstralDimension();
@@ -13362,33 +15147,22 @@ export class RawCityEngine {
       if (this.playerInfinityPulseAccum <= 0) {
         this.playerInfinityPulseAccum = 0.85;
         this.combatVfx.spawnPlayerInfinityPulse(this.playerPos);
-        if (
-          !this.inBossArena &&
-          !this.inSecondBossWorld &&
-          !this.inRandomGateWorld &&
-          !this.inAstralDimension &&
-          !this.inRagnaArena &&
-          !this.inMuzanTunnel &&
-          !this.inKPlusGateArena &&
-          !this.inCityConquest
-        ) {
-          for (let i = 0; i < this.npcs.enemies.length; i++) {
-            const enemy = this.npcs.enemies[i];
-            if (enemy.state === 'defeated') continue;
-            const dSq =
-              (enemy.position.x - this.playerPos.x) * (enemy.position.x - this.playerPos.x) +
-              (enemy.position.z - this.playerPos.z) * (enemy.position.z - this.playerPos.z);
-            if (dSq <= 8.5 * 8.5) {
-              this.combatVfx.spawnPlayerInfinityPulse(enemy.position);
-            }
+        if (this.inGojoVoidDomain) {
+          const tPos = this.getGojoVoidTargetWorldPos();
+          if (tPos) {
+            this.combatVfx.spawnPlayerInfinityPulse(tPos);
           }
         }
       }
       if (this.playerInfinityActiveTimer <= 0) {
-        this.character.setPlayerInfinityActive(false);
-        this.audio.playGojoInfinityEnd();
-        this.callbacks.onToast('انتهت مدة INFINITY · عاد القتال إلى وضعه الطبيعي');
-        this.emitHud();
+        if (this.inGojoVoidDomain) {
+          this.exitGojoVoidDomain('expired');
+        } else {
+          this.character.setPlayerInfinityActive(false);
+          this.audio.playGojoInfinityEnd();
+          this.callbacks.onToast('انتهت مدة INFINITY · عاد القتال إلى وضعه الطبيعي');
+          this.emitHud();
+        }
       }
     }
     if (this.dodgeCooldown > 0) {
@@ -14017,7 +15791,9 @@ export class RawCityEngine {
       this.playerPos.x += this.playerVel.x * delta;
       this.playerPos.z += this.playerVel.z * delta;
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
-      if (this.inBossArena) {
+      if (this.inGojoVoidDomain) {
+        this.gojoVoidArena.resolveArenaConstraints(this.playerPos, 0.42);
+      } else if (this.inBossArena) {
         this.bossArena.resolveArenaConstraints(this.playerPos, 0.38, true);
       } else if (this.inSecondBossWorld) {
         this.secondBossGate.resolveArenaConstraints(this.playerPos, 0.38);
@@ -14260,7 +16036,27 @@ export class RawCityEngine {
     // Autonomous RAW CITY life & economy runs continuously even when the player is far away or in another zone
     this.stepRawCityLife(delta);
 
-    if (this.inBossArena) {
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      this.gojoVoidArena.update(delta, elapsed, this.playerPos);
+      this.updateGojoVoidDomainTarget(delta, elapsed, rescueActive);
+      const tPos = this.getGojoVoidTargetWorldPos();
+      if (!skipPlayerPush && tPos) {
+        const dxT = this.playerPos.x - tPos.x;
+        const dzT = this.playerPos.z - tPos.z;
+        const distT = Math.hypot(dxT, dzT);
+        const minDistT = Math.max(1.05, this.gojoVoidDomainState.combatRadius);
+        if (distT < minDistT && distT > 0.001) {
+          const overlap = minDistT - distT;
+          this.playerPos.x += (dxT / distT) * overlap;
+          this.playerPos.z += (dzT / distT) * overlap;
+        }
+      }
+      this.gojoVoidArena.resolveArenaConstraints(this.playerPos, 0.42);
+      this.character.root.position.copy(this.playerPos);
+      if (this.inGojoVoidDomain && !this.isGojoVoidDomainTargetAlive()) {
+        this.exitGojoVoidDomain('target_defeated');
+      }
+    } else if (this.inBossArena) {
       if (this.firstGuardian.status === 'dormant' && this.bossArena.hasEnteredCombatZone(this.playerPos)) {
         this.rescueUsedForCurrentBoss = false;
         this.pendingRescueTrigger = false;
@@ -14862,7 +16658,7 @@ export class RawCityEngine {
       }
     }
 
-    if (!this.inMuzanTunnel) {
+    if (!this.inMuzanTunnel && !this.inGojoVoidDomain) {
       this.muzanGuard.tickRespawnWhileAway(delta, this.muzanCallbacks);
     }
 
@@ -14913,7 +16709,7 @@ export class RawCityEngine {
       this.triggerVoidSwordShopNotificationOnce();
     }
 
-    if (!this.inCityConquest) {
+    if (!this.inCityConquest && !this.inGojoVoidDomain) {
       this.war.step(delta, this.getWarCallbacks());
     }
 
@@ -14931,7 +16727,7 @@ export class RawCityEngine {
       this.syncZoneVisibility();
     }
 
-    if (this.mode === 'playing') {
+    if (this.mode === 'playing' && !this.inGojoVoidDomain) {
       if (!this.inCityConquest) {
         this.randomGates.step(delta, Date.now(), this.getRandomGateCallbacks());
       }
@@ -14943,6 +16739,7 @@ export class RawCityEngine {
     }
     this.defense.update(delta, elapsed, {
       inBossArena:
+        this.inGojoVoidDomain ||
         this.inBossArena ||
         this.inSecondBossWorld ||
         this.inAstralDimension ||
@@ -14987,6 +16784,7 @@ export class RawCityEngine {
     });
 
     const inSurfaceCity =
+      !this.inGojoVoidDomain &&
       !this.inBossArena &&
       !this.inSecondBossWorld &&
       !this.inAstralDimension &&
@@ -15020,7 +16818,7 @@ export class RawCityEngine {
       this.tryAutoTriggerTojiInvasion();
     }
 
-    if (this.tojiInvasion.isFightable()) {
+    if (!this.inGojoVoidDomain && this.tojiInvasion.isFightable()) {
       _tojiShadowsScratch.length = 0;
       if (inSurfaceCity) {
         const activeList = this.shadows.getActiveShadowTargetPositions();
@@ -15273,12 +17071,30 @@ export class RawCityEngine {
       giantCallbacks: this.giantCallbacks,
       combatVfx: this.combatVfx,
       inBossArena:
+        this.inGojoVoidDomain ||
         this.inBossArena ||
         this.inSecondBossWorld ||
         this.inAstralDimension ||
         this.inRagnaArena ||
         this.inMuzanTunnel ||
         this.inKPlusGateArena,
+      inGojoVoidDomain: this.inGojoVoidDomain,
+      gojoVoidCenter: GOJO_VOID_CENTER,
+      gojoVoidRadius: GOJO_VOID_RADIUS,
+      getGojoVoidTargetPos: () => (this.inGojoVoidDomain ? this.getGojoVoidTargetWorldPos() : null),
+      onGojoVoidTargetHit: (rawDamage, attackerPos, isHeavy, labelAr) => {
+        if (!this.inGojoVoidDomain) return;
+        this.applyGojoVoidDomainTargetHit(
+          rawDamage,
+          attackerPos,
+          isHeavy,
+          labelAr,
+          false,
+          'combo',
+          0xa855f7,
+          true,
+        );
+      },
       playerPos: this.playerPos,
       playerRotY: this.playerRotY,
       rescueActive,
@@ -15917,21 +17733,23 @@ export class RawCityEngine {
         _camOrigin.y = this.firstGuardian.position.y + 2.6;
       }
       const cosPitch = Math.cos(cinePitch);
-      const minCamFloorY = this.inAstralDimension
-        ? ASTRAL_ARENA_CENTER.y
-        : this.inKPlusGateArena
-          ? K_PLUS_ARENA_FLOOR_Y
-          : this.inMuzanTunnel
-            ? MUZAN_TUNNEL_FLOOR_Y
-            : this.inRagnaArena
-              ? RAGNA_ARENA_FLOOR_Y
-              : this.inRandomGateWorld
-                ? RANDOM_GATE_ARENA_CENTER.y
-                : this.inSecondBossWorld
-                  ? SECOND_ARENA_CENTER.y
-                  : this.inBossArena
-                    ? ARENA_CENTER.y
-                    : -10;
+      const minCamFloorY = this.inGojoVoidDomain
+        ? GOJO_VOID_FLOOR_Y
+        : this.inAstralDimension
+          ? ASTRAL_ARENA_CENTER.y
+          : this.inKPlusGateArena
+            ? K_PLUS_ARENA_FLOOR_Y
+            : this.inMuzanTunnel
+              ? MUZAN_TUNNEL_FLOOR_Y
+              : this.inRagnaArena
+                ? RAGNA_ARENA_FLOOR_Y
+                : this.inRandomGateWorld
+                  ? RANDOM_GATE_ARENA_CENTER.y
+                  : this.inSecondBossWorld
+                    ? SECOND_ARENA_CENTER.y
+                    : this.inBossArena
+                      ? ARENA_CENTER.y
+                      : -10;
       _camDesired.set(
         _camOrigin.x + Math.sin(cineYaw) * cosPitch * cineDist,
         Math.max(minCamFloorY + 1.6, _camOrigin.y + Math.sin(cinePitch) * cineDist),
@@ -16054,6 +17872,7 @@ export class RawCityEngine {
 
   private emitHud(): void {
     const inAnyBossArena =
+      this.inGojoVoidDomain ||
       this.inBossArena ||
       this.inSecondBossWorld ||
       this.inAstralDimension ||
@@ -16061,7 +17880,12 @@ export class RawCityEngine {
       this.inMuzanTunnel ||
       this.inKPlusGateArena;
     const inAnyArena = inAnyBossArena || this.inRandomGateWorld || this.inCityConquest;
-    const district = this.inCityConquest
+    const district = this.inGojoVoidDomain
+      ? {
+          arabicName: 'UNLIMITED VOID · الفراغ اللانهائي',
+          subtitle: `عالم غوجو المنعزل · ${this.gojoVoidDomainState?.targetNameAr ?? ''} (ضرر ×2)`,
+        }
+      : this.inCityConquest
       ? {
           arabicName: 'مدينة الغزو الملكية — CITY CONQUEST',
           subtitle: this.cityConquest.getCurrentRoomNameAr(this.playerPos) ?? 'المملكة الملكية',
@@ -16122,14 +17946,54 @@ export class RawCityEngine {
     const speechBubbles: SpeechBubbleSnapshot[] = [];
     const npcHealthBars: NpcHealthBarSnapshot[] = [];
 
-    if (this.inCityConquest) {
+    if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+      const targetPos = this.getGojoVoidTargetWorldPos();
+      const st = this.gojoVoidDomainState;
+      let curHp = 0;
+      let curMaxHp = 1;
+      if (st.targetKind === 'giant' && st.targetId) {
+        const g = this.giantInvasion.getGiantById(st.targetId);
+        if (g) { curHp = g.hp; curMaxHp = g.maxHp; }
+      } else if (st.targetKind === 'darkness_minion' && st.targetId) {
+        const m = this.darknessKing.getMinionById(st.targetId);
+        if (m) { curHp = m.hp; curMaxHp = m.maxHp; }
+      } else if (st.targetKind === 'enemy' && st.targetId) {
+        const e = this.npcs.enemies.find((u) => u.id === st.targetId);
+        if (e) { curHp = e.hp; curMaxHp = e.maxHp; }
+      } else if ((st.targetKind === 'war_mob' || st.targetKind === 'war_boss' || st.targetKind === 'war_commander') && st.targetId) {
+        const snap = this.war.getDomainTargetSnapshot(st.targetKind, st.targetId);
+        if (snap) { curHp = snap.hp; curMaxHp = snap.maxHp; }
+      } else if (st.targetKind === 'random_gate_monster' && st.targetId) {
+        const m = this.randomGates.getMonsterById(st.targetId);
+        if (m) { curHp = m.hp; curMaxHp = m.maxHp; }
+      } else if (st.targetKind === 'city_conquest_king' || st.targetKind === 'city_conquest_unit') {
+        const snap = this.cityConquest.getDomainTargetSnapshot(st.targetKind, st.targetId);
+        if (snap) { curHp = snap.hp; curMaxHp = snap.maxHp; }
+      }
+      if (targetPos && curHp > 0) {
+        _projVec.set(targetPos.x, targetPos.y + 2.25, targetPos.z).project(this.camera);
+        if (_projVec.z > 0 && _projVec.z < 1) {
+          npcHealthBars.push({
+            id: st.targetId ?? st.targetKind,
+            nameAr: st.targetNameAr,
+            hp: Math.round(curHp),
+            maxHp: curMaxHp,
+            screenX: ((_projVec.x + 1) * 0.5) * w,
+            screenY: ((-_projVec.y + 1) * 0.5) * h,
+            isEnemy: true,
+          });
+        }
+      }
+    }
+
+    if (!this.inGojoVoidDomain && this.inCityConquest) {
       const ccBars = this.cityConquest.getProjectedHealthBars(this.camera, w, h, this.playerPos);
       for (let i = 0; i < ccBars.length; i++) {
         npcHealthBars.push(ccBars[i]);
       }
     }
 
-    if (this.inRandomGateWorld) {
+    if (!this.inGojoVoidDomain && this.inRandomGateWorld) {
       const gateAnchors = this.randomGates.getHealthBarAnchors(this.playerPos, 36);
       for (let i = 0; i < gateAnchors.length && npcHealthBars.length < 10; i++) {
         const ga = gateAnchors[i];
@@ -16148,7 +18012,7 @@ export class RawCityEngine {
       }
     }
 
-    if (this.inSecondBossWorld) {
+    if (!this.inGojoVoidDomain && this.inSecondBossWorld) {
       const minions = this.darknessKing.getAliveMinions();
       for (const m of minions) {
         _projVec.set(m.position.x, m.position.y + 2.45, m.position.z).project(this.camera);
@@ -16166,7 +18030,7 @@ export class RawCityEngine {
       }
     }
 
-    if (this.inBossArena && this.giantInvasion.isCombatActive()) {
+    if (!this.inGojoVoidDomain && this.inBossArena && this.giantInvasion.isCombatActive()) {
       for (let i = 0; i < this.giantInvasion.smallGiants.length; i++) {
         const sg = this.giantInvasion.smallGiants[i];
         if (sg.status === 'defeated' || sg.status === 'hidden') continue;
@@ -16343,7 +18207,37 @@ export class RawCityEngine {
         this.astralTitan.isPortalTransitionActive() ||
         awaitingAstralExtraction);
 
-    const bossSnapshot = this.inKPlusGateArena
+    const voidBossKind = this.inGojoVoidDomain ? this.gojoVoidDomainState?.targetKind : null;
+    const bossSnapshot = voidBossKind
+      ? voidBossKind === 'boss'
+        ? {
+            ...this.firstGuardian.getHudSnapshot(false),
+            exitUnlocked: false,
+            awaitingFoundingExtraction: false,
+            invasionPhase: 'idle' as const,
+            invasionBannerAr: null,
+            mainGiant: null,
+            smallGiantsAlive: 0,
+            smallGiantsTotal: 0,
+          }
+        : voidBossKind === 'darkness_boss'
+          ? this.darknessKing.getHudSnapshot(false)
+          : voidBossKind === 'astral_boss'
+            ? this.astralTitan.getHudSnapshot(false)
+            : voidBossKind === 'ragna_boss'
+              ? this.ragnaBoss.getHudSnapshot()
+              : voidBossKind === 'muzan_boss'
+                ? this.muzanGuard.getHudSnapshot(false)
+                : voidBossKind === 'kplus_boss'
+                  ? this.kPlusGateArena.getHudSnapshot()
+                  : voidBossKind === 'sasuke_boss'
+                    ? this.sasukeBoss.getHudSnapshot()
+                    : voidBossKind === 'elemental_boss'
+                      ? this.elementalBoss.getHudSnapshot()
+                      : voidBossKind === 'gojo_boss'
+                        ? this.gojoBoss.getHudSnapshot()
+                        : null
+      : this.inKPlusGateArena
       ? this.kPlusGateArena.getHudSnapshot()
       : this.inMuzanTunnel
         ? this.muzanGuard.getHudSnapshot(this.muzanTunnelArena.isDoorUnlocked())
@@ -16853,6 +18747,7 @@ export class RawCityEngine {
       !feedCanvas ||
       !feedCanvas.isConnected ||
       (this.mode !== 'playing' && this.mode !== 'paused') ||
+      this.inGojoVoidDomain ||
       this.inBossArena ||
       this.inSecondBossWorld ||
       this.inAstralDimension ||
@@ -16920,6 +18815,7 @@ export class RawCityEngine {
       !monCanvas ||
       !monCanvas.isConnected ||
       (this.mode !== 'playing' && this.mode !== 'paused') ||
+      this.inGojoVoidDomain ||
       this.inBossArena ||
       this.inSecondBossWorld ||
       this.inAstralDimension ||
@@ -17049,6 +18945,7 @@ export class RawCityEngine {
     this.muzanGuard.dispose();
     this.muzanTunnelArena.dispose();
     this.kPlusGateArena.dispose();
+    this.gojoVoidArena.dispose();
     this.tojiInvasion.dispose();
     this.giantInvasion.dispose();
     this.shadows.dispose();

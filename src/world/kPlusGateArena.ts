@@ -508,12 +508,27 @@ export class KPlusGateArena {
     return this.hp;
   }
 
+  public getMaxHp(): number {
+    return this.maxHp;
+  }
+
   public isFightable(): boolean {
     return this.status === 'fighting' || this.status === 'dormant';
   }
 
   public getCombatPosition(out = new THREE.Vector3()): THREE.Vector3 {
     return out.copy(this.pos);
+  }
+
+  public getYaw(): number {
+    return this.yaw;
+  }
+
+  public setCombatPoseForDomain(pos: THREE.Vector3, yaw: number): void {
+    this.pos.copy(pos);
+    this.yaw = yaw;
+    this.rig.root.position.copy(this.pos);
+    this.rig.root.rotation.y = this.yaw;
   }
 
   public getCombatRadius(): number {
@@ -638,7 +653,7 @@ export class KPlusGateArena {
 
     if (this.status === 'dormant') {
       this.rig.hips.position.y = 1.48 + Math.sin(this.animTime * 2) * 0.04;
-      if (playerAlive && playerPos.z < K_PLUS_ARENA_EXIT_POS.z - 5.5) {
+      if (playerAlive && (this.domainOverride || playerPos.z < K_PLUS_ARENA_EXIT_POS.z - 5.5)) {
         this.status = 'awakening';
         this.awakeningTimer = 1.05;
         this.entranceBannerActive = true;
