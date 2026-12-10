@@ -24,6 +24,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import {
   ActiveHomeId,
@@ -247,7 +248,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onClaimMission,
   onClose,
 }) => {
-  const hasUnlimitedCoins = isOwner || infiniteCoins;
+  const hasUnlimitedCoins = isOwner || infiniteCoins || IS_DEVELOPER_TEST_MODE;
   const isUnifiedGrandStore =
     buildingNameAr === 'المتجر' ||
     shopType === 'hoodie' ||
@@ -438,18 +439,22 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   const selectedRequiredLevel = selectedItem?.requiredLevel ?? 0;
   const isSelectedLevelGated = activeShopType !== 'upgrade' && selectedRequiredLevel > 0;
-  const isSelectedLevelLocked = isSelectedLevelGated && playerLevel < selectedRequiredLevel;
+  const isSelectedLevelLocked =
+    !IS_DEVELOPER_TEST_MODE && isSelectedLevelGated && playerLevel < selectedRequiredLevel;
   const selectedTokenReq = activeShopType !== 'upgrade' ? selectedItem?.requiredTokens : undefined;
   const selectedOwnedTokens = selectedTokenReq ? (quantityById.get(selectedTokenReq.itemId) ?? 0) : 0;
   const selectedRequiredTokens = selectedTokenReq
     ? selectedTokenReq.count * (isSelectedStackable ? buyQuantity : 1)
     : 0;
-  const canAffordSelectedTokens = !selectedTokenReq || selectedOwnedTokens >= selectedRequiredTokens;
+  const canAffordSelectedTokens =
+    IS_DEVELOPER_TEST_MODE || !selectedTokenReq || selectedOwnedTokens >= selectedRequiredTokens;
   const canBypassSelectedCoins =
-    isSelectedLevelGated || Boolean(selectedTokenReq) ? isOwner : hasUnlimitedCoins;
+    IS_DEVELOPER_TEST_MODE ||
+    (isSelectedLevelGated || Boolean(selectedTokenReq) ? isOwner : hasUnlimitedCoins);
   const canAffordSelectedCoins = canBypassSelectedCoins || coins >= selectedTotalPrice;
   const showNumericCoinBalance =
     !isOwner &&
+    !IS_DEVELOPER_TEST_MODE &&
     (activeShopType === 'hoodie' ||
       baseShopItems.some((i) => (i.requiredLevel ?? 0) > 0 || Boolean(i.requiredTokens)));
 
@@ -895,15 +900,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         const displayPrice = preview ? preview.cost : price;
                         const requiredLevel = item.requiredLevel ?? 0;
                         const isLevelGated = activeShopType !== 'upgrade' && requiredLevel > 0;
-                        const isLevelLocked = isLevelGated && playerLevel < requiredLevel;
+                        const isLevelLocked =
+                          !IS_DEVELOPER_TEST_MODE && isLevelGated && playerLevel < requiredLevel;
                         const tokenReq = activeShopType !== 'upgrade' ? item.requiredTokens : undefined;
                         const ownedTokenQty = tokenReq ? (quantityById.get(tokenReq.itemId) ?? 0) : 0;
-                        const hasEnoughTokens = !tokenReq || ownedTokenQty >= tokenReq.count;
+                        const hasEnoughTokens =
+                          IS_DEVELOPER_TEST_MODE || !tokenReq || ownedTokenQty >= tokenReq.count;
                         const canBypassCoins =
-                          isLevelGated || Boolean(tokenReq) ? isOwner : hasUnlimitedCoins;
+                          IS_DEVELOPER_TEST_MODE ||
+                          (isLevelGated || Boolean(tokenReq) ? isOwner : hasUnlimitedCoins);
                         const canAffordCoins = canBypassCoins || coins >= price;
                         const canAfford = preview
-                          ? (hasUnlimitedCoins || coins >= preview.cost) && shadowShards >= reqShards
+                          ? (hasUnlimitedCoins || coins >= preview.cost) &&
+                            (IS_DEVELOPER_TEST_MODE || shadowShards >= reqShards)
                           : canAffordCoins && hasEnoughTokens;
                         const wearable = isWearableOrSword(item.category);
 
@@ -1359,12 +1368,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           disabled={
                             !selectedUpgradePreview.canUpgrade ||
                             (!hasUnlimitedCoins && coins < selectedUpgradePreview.cost) ||
-                            shadowShards < (selectedUpgradePreview.requiredShards ?? 0)
+                            (!IS_DEVELOPER_TEST_MODE &&
+                              shadowShards < (selectedUpgradePreview.requiredShards ?? 0))
                           }
                           className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
                             !selectedUpgradePreview.canUpgrade ||
                             (!hasUnlimitedCoins && coins < selectedUpgradePreview.cost) ||
-                            shadowShards < (selectedUpgradePreview.requiredShards ?? 0)
+                            (!IS_DEVELOPER_TEST_MODE &&
+                              shadowShards < (selectedUpgradePreview.requiredShards ?? 0))
                               ? 'bg-[#1a1526] text-[#73698c] border border-[#7c3aed]/15 cursor-not-allowed'
                               : 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
                           }`}
@@ -1376,7 +1387,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             <span>
                               عملات غير كافية ({selectedUpgradePreview.cost.toLocaleString('en-US')})
                             </span>
-                          ) : shadowShards < (selectedUpgradePreview.requiredShards ?? 0) ? (
+                          ) : !IS_DEVELOPER_TEST_MODE &&
+                            shadowShards < (selectedUpgradePreview.requiredShards ?? 0) ? (
                             <span>
                               تحتاج {selectedUpgradePreview.requiredShards} شظية ظل
                             </span>

@@ -23,6 +23,7 @@ import {
   ccWorldZ,
   worldToLocalCc,
 } from './cityConquestData';
+import { GojoDomainOverride } from './gojoVoidArena';
 import { CollisionWorld } from './physics';
 import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 
@@ -283,6 +284,7 @@ export class CityConquestActors {
   private stepFrameTick = 0;
   public tacticalStanceAr: string | null = null;
   private kingRallyCooldown = 7.0;
+  private domainLockedTarget: { kind: 'king' | 'soldier'; id?: string } | null = null;
 
   private cachedShopSpots: Array<{ x: number; z: number }> = [];
   private cachedHouseSpots: Array<{ x: number; z: number }> = [
@@ -1797,7 +1799,12 @@ export class CityConquestActors {
     this.stepFrameTick = (this.stepFrameTick + 1) & 1023;
 
     // 1. Update Sovereign King Boss (pre-conquest only)
-    if (!conquered && !this.king.defeated) {
+    const kingInDomain = Boolean(
+      this.domainLockedTarget && this.domainLockedTarget.kind === 'king',
+    );
+    if (kingInDomain) {
+      this.king.telegraphMesh.visible = false;
+    } else if (!conquered && !this.king.defeated) {
       const k = this.king;
       const distPlayer = Math.hypot(playerPos.x - k.position.x, playerPos.z - k.position.z);
       if (distPlayer <= 34) {
@@ -1913,6 +1920,13 @@ export class CityConquestActors {
     aliveSoldiers.length = 0;
     for (let i = 0; i < this.soldiers.length; i++) {
       const sol = this.soldiers[i];
+      if (
+        this.domainLockedTarget?.kind === 'soldier' &&
+        this.domainLockedTarget.id === sol.state.id
+      ) {
+        if (sol.telegraphMesh) sol.telegraphMesh.visible = false;
+        continue;
+      }
       if (sol.state.hp > 0) aliveSoldiers.push(sol);
     }
     const totalAlive = aliveSoldiers.length;
@@ -2288,6 +2302,7 @@ export class CityConquestActors {
         const nearbySoldier = this.soldiers.find(
           (u) =>
             u.state.hp > 0 &&
+            !(this.domainLockedTarget?.kind === 'soldier' && this.domainLockedTarget.id === u.state.id) &&
             Math.hypot(u.position.x - sh.position.x, u.position.z - sh.position.z) < 22,
         );
         if (nearbySoldier) {
@@ -2296,6 +2311,7 @@ export class CityConquestActors {
           hostileUnitId = nearbySoldier.state.id;
         } else if (
           !this.king.defeated &&
+          this.domainLockedTarget?.kind !== 'king' &&
           (sh.assignment.station === 'follow_player' ||
             sh.assignment.station === 'attack_mission' ||
             sh.assignment.station === 'palace' ||
@@ -2513,19 +2529,267 @@ export class CityConquestActors {
     }
   }
 
+  public setDomainLockedTarget(target: { kind: 'king' | 'soldier'; id?: string } | null): void {
+    this.domainLockedTarget = target;
+    this.king.telegraphMesh.visible = false;
+    if (!target) {
+      this.king.telegraphTimer = 0;
+      this.king.telegraphKind = 'none';
+      this.king.warningAr = null;
+      for (const s of this.soldiers) {
+        s.telegraphTimer = 0;
+        s.telegraphKind = 'none';
+        if (s.telegraphMesh) s.telegraphMesh.visible = false;
+      }
+    }
+  }
+
+  public getDomainTargetSnapshot(
+    kind: 'king' | 'soldier',
+    id?: string,
+  ): {
+    pos: THREE.Vector3;
+    yaw: number;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    nameAr: string;
+    rootObject: THREE.Object3D;
+  } | null {
+    if (kind === 'king') {
+      return {
+        pos: this.king.position,
+        yaw: this.king.yaw,
+        hp: this.king.hp,
+        maxHp: this.king.maxHp,
+        alive: !this.king.defeated && this.king.hp > 0,
+        nameAr: 'الملك أوريليوس',
+        rootObject: this.king.rig.root,
+      };
+    }
+    const s = this.soldiers.find((u) => u.state.id === id);
+    if (!s) return null;
+    return {
+      pos: s.position,
+      yaw: s.yaw,
+      hp: s.state.hp,
+      maxHp: s.state.maxHp,
+      alive: s.state.hp > 0,
+      nameAr: `${s.state.nameAr} [${s.rank}]`,
+      rootObject: s.rig.root,
+    };
+  }
+
+  public updateSingleDomainTarget(
+    kind: 'king' | 'soldier',
+    id: string | undefined,
+    delta: number,
+    elapsed: number,
+    playerPos: THREE.Vector3,
+    cb: ActorsStepCallbacks,
+    override: GojoDomainOverride,
+  ): void {
+    const clampDomainPos = (pos: THREE.Vector3, margin: number) => {
+      const dx = pos.x - override.center.x;
+      const dz = pos.z - override.center.z;
+      const dist = Math.hypot(dx, dz);
+      const maxR = Math.max(2, override.radius - margin);
+      if (dist > maxR && dist > 0.0001) {
+        pos.x = override.center.x + (dx / dist) * maxR;
+        pos.z = override.center.z + (dz / dist) * maxR;
+      }
+      pos.y = override.floorY;
+    };
+
+    if (kind === 'king') {
+      const k = this.king;
+      if (k.defeated) return;
+      k.telegraphMesh.visible = false;
+      k.engaged = true;
+      if (k.swingTimer > 0) k.swingTimer = Math.max(0, k.swingTimer - delta);
+      if (k.hitFlashTimer > 0) k.hitFlashTimer = Math.max(0, k.hitFlashTimer - delta);
+      k.attackCooldown = Math.max(0, k.attackCooldown - delta * (k.phase === 3 ? 1.35 : 1.0));
+      k.skillCooldown = Math.max(0, k.skillCooldown - delta * (k.phase >= 2 ? 1.25 : 1.0));
+
+      const distPlayer = Math.hypot(playerPos.x - k.position.x, playerPos.z - k.position.z);
+      let kingMoving = false;
+      if (k.telegraphTimer > 0) {
+        k.telegraphTimer = Math.max(0, k.telegraphTimer - delta);
+        if (k.telegraphTimer <= 0) {
+          k.warningAr = null;
+          k.swingTimer = 0.48;
+          if (distPlayer <= 6.2) {
+            _tmpDelta.subVectors(playerPos, k.position).setY(0);
+            if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
+            _tmpDelta.normalize();
+            cb.onPlayerDamaged(k.phase === 3 ? 210 : 145, 'موجة السيف الملكي!', _tmpDelta);
+          }
+          k.telegraphKind = 'none';
+        }
+      } else {
+        const dx = playerPos.x - k.position.x;
+        const dz = playerPos.z - k.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.1) {
+          const targetYaw = Math.atan2(dx, dz);
+          k.yaw += wrapAngleDiff(targetYaw, k.yaw) * Math.min(1, delta * 9);
+          k.rig.root.rotation.y = k.yaw;
+        }
+        if (dist > 3.2) {
+          const spd = k.phase === 3 ? 7.2 : 5.4;
+          k.position.x += (dx / dist) * spd * delta;
+          k.position.z += (dz / dist) * spd * delta;
+          kingMoving = true;
+        } else if (dist <= 3.6 && k.attackCooldown <= 0) {
+          k.attackCooldown = 1.55;
+          k.swingTimer = 0.36;
+          _tmpDelta.set(dx, 0, dz);
+          if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
+          _tmpDelta.normalize();
+          cb.onPlayerDamaged(k.phase >= 2 ? 120 : 85, 'ضربة سيف الملك أوريليوس', _tmpDelta);
+        }
+        if (k.skillCooldown <= 0 && dist <= 12) {
+          k.skillCooldown = k.phase === 3 ? 5.2 : 7.5;
+          k.telegraphTimer = 1.25;
+          k.telegraphKind = 'royal_slam';
+          k.warningAr = 'تحذير: الملك يشحن ضربة السيادة الذهبية!';
+        }
+      }
+      clampDomainPos(k.position, 1.4);
+      k.rig.root.rotation.y = k.yaw;
+      this.animateHumanoid(k.rig, kingMoving, k.swingTimer, elapsed, 0);
+      return;
+    }
+
+    const s = this.soldiers.find((u) => u.state.id === id);
+    if (!s || s.state.hp <= 0) return;
+    if (s.telegraphMesh) s.telegraphMesh.visible = false;
+    if (s.swingTimer > 0) s.swingTimer = Math.max(0, s.swingTimer - delta);
+    if (s.hitFlashTimer > 0) s.hitFlashTimer = Math.max(0, s.hitFlashTimer - delta);
+    if (s.shieldStanceTimer > 0) s.shieldStanceTimer = Math.max(0, s.shieldStanceTimer - delta);
+    if (s.buffTimer > 0) s.buffTimer = Math.max(0, s.buffTimer - delta);
+    if (s.attackCooldown > 0) s.attackCooldown = Math.max(0, s.attackCooldown - delta);
+    if (s.skillCooldown > 0) s.skillCooldown = Math.max(0, s.skillCooldown - delta);
+
+    const rankDmgMult = s.rank === 'SSS' ? 2.15 : s.rank === 'SS' ? 1.55 : 1.15;
+    const rankSpeedBonus = s.rank === 'SSS' ? 1.4 : s.rank === 'SS' ? 0.75 : 0.25;
+    const dx = playerPos.x - s.position.x;
+    const dz = playerPos.z - s.position.z;
+    const d = Math.hypot(dx, dz);
+    const isRanged = s.state.role === 'archer';
+    const stopDist = isRanged ? (s.rank === 'SSS' ? 11.5 : 9.5) : s.unitKind === 'colossus' ? 3.2 : 2.4;
+
+    if (s.telegraphTimer > 0) {
+      s.telegraphTimer = Math.max(0, s.telegraphTimer - delta);
+      if (s.telegraphTimer <= 0) {
+        s.swingTimer = 0.44;
+        const radius = s.rank === 'SSS' ? 5.8 : 4.5;
+        if (d <= radius) {
+          _tmpDelta.subVectors(playerPos, s.position).setY(0);
+          if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
+          _tmpDelta.normalize();
+          const dmgMult = s.telegraphKind === 'judgment' ? 92 : s.telegraphKind === 'slam' ? 78 : 68;
+          cb.onPlayerDamaged(Math.round(dmgMult * rankDmgMult), `${s.state.nameAr} · ضربة ملكية!`, _tmpDelta);
+        }
+        s.telegraphKind = 'none';
+      }
+    } else {
+      const targetYaw = Math.atan2(dx, dz);
+      s.yaw += wrapAngleDiff(targetYaw, s.yaw) * Math.min(1, delta * 9);
+      s.rig.root.rotation.y = s.yaw;
+      let moveSpd = 0;
+      if (isRanged && d < 5.5) {
+        moveSpd = 4.6 + rankSpeedBonus;
+        s.position.x -= (dx / Math.max(0.01, d)) * moveSpd * delta;
+        s.position.z -= (dz / Math.max(0.01, d)) * moveSpd * delta;
+      } else if (d > stopDist) {
+        const baseSpd = s.unitKind === 'beast' ? 6.6 : s.unitKind === 'knight' ? 5.3 : 4.9;
+        moveSpd = baseSpd + rankSpeedBonus;
+        s.position.x += (dx / Math.max(0.01, d)) * moveSpd * delta;
+        s.position.z += (dz / Math.max(0.01, d)) * moveSpd * delta;
+      }
+
+      if (s.skillCooldown <= 0 && d <= 6.2 && !isRanged) {
+        s.skillCooldown = 8.0;
+        s.telegraphTimer = 0.8;
+        s.telegraphKind = s.rank === 'SSS' ? 'judgment' : 'slam';
+      } else if (d <= stopDist + 1.0 && s.attackCooldown <= 0) {
+        s.attackCooldown = isRanged ? 1.8 : 1.45;
+        s.swingTimer = 0.34;
+        _tmpDelta.set(dx, 0, dz);
+        if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
+        _tmpDelta.normalize();
+        const baseHit = isRanged ? 28 : s.unitKind === 'colossus' ? 56 : s.unitKind === 'golem' ? 48 : 38;
+        cb.onPlayerDamaged(Math.round(baseHit * rankDmgMult), `${s.state.nameAr} [${s.rank}]`, _tmpDelta);
+      }
+      clampDomainPos(s.position, 1.0);
+      s.rig.root.rotation.y = s.yaw;
+      if (s.isMonsterRig) {
+        const swingP = s.swingTimer > 0 ? Math.min(1, 1 - s.swingTimer / 0.36) : 0;
+        this.monsterPool.animateRig(s.rig as WarArticulatedRig, moveSpd, swingP, elapsed, s.patrolPhase, delta);
+      } else {
+        this.animateHumanoid(s.rig as ArticulatedHumanoidRig, moveSpd > 0.2, s.swingTimer, elapsed, s.patrolPhase);
+      }
+      return;
+    }
+
+    clampDomainPos(s.position, 1.0);
+    if (s.isMonsterRig) {
+      const swingP = s.swingTimer > 0 ? Math.min(1, 1 - s.swingTimer / 0.36) : 0;
+      this.monsterPool.animateRig(s.rig as WarArticulatedRig, 0, swingP, elapsed, s.patrolPhase, delta);
+    } else {
+      this.animateHumanoid(s.rig as ArticulatedHumanoidRig, false, s.swingTimer, elapsed, s.patrolPhase);
+    }
+  }
+
+  public applyDomainTargetHit(
+    kind: 'king' | 'soldier',
+    id: string | undefined,
+    rawDamage: number,
+    labelAr: string,
+    cb: ActorsStepCallbacks,
+  ): { hitApplied: boolean; finalDamage: number; hitPos: THREE.Vector3 | null; defeated: boolean } {
+    if (kind === 'king') {
+      const applied = this.applyDamageToKing(rawDamage, cb);
+      if (applied <= 0) return { hitApplied: false, finalDamage: 0, hitPos: null, defeated: false };
+      cb.onFloatingDamage(this.king.position, applied, labelAr, 'special');
+      return {
+        hitApplied: true,
+        finalDamage: applied,
+        hitPos: this.king.position.clone(),
+        defeated: this.king.defeated || this.king.hp <= 0,
+      };
+    }
+    if (!id) return { hitApplied: false, finalDamage: 0, hitPos: null, defeated: false };
+    const hit = this.applyDamageToSoldier(id, rawDamage);
+    if (!hit) return { hitApplied: false, finalDamage: 0, hitPos: null, defeated: false };
+    cb.onFloatingDamage(hit.unit.position, hit.dmg, labelAr, 'normal');
+    return {
+      hitApplied: true,
+      finalDamage: hit.dmg,
+      hitPos: hit.unit.position.clone(),
+      defeated: hit.unit.state.hp <= 0,
+    };
+  }
+
   public findNearestHostileTarget(
     origin: THREE.Vector3,
     maxRange: number,
   ): { kind: 'king' | 'soldier'; id?: string; pos: THREE.Vector3; dist: number } | null {
     let best: { kind: 'king' | 'soldier'; id?: string; pos: THREE.Vector3; dist: number } | null = null;
-    if (!this.king.defeated) {
+    if (!this.king.defeated && this.domainLockedTarget?.kind !== 'king') {
       const d = Math.hypot(this.king.position.x - origin.x, this.king.position.z - origin.z);
       if (d <= maxRange + 1.4) {
         best = { kind: 'king', pos: this.king.position, dist: d };
       }
     }
     for (const s of this.soldiers) {
-      if (s.state.hp <= 0) continue;
+      if (
+        s.state.hp <= 0 ||
+        (this.domainLockedTarget?.kind === 'soldier' && this.domainLockedTarget.id === s.state.id)
+      ) {
+        continue;
+      }
       const d = Math.hypot(s.position.x - origin.x, s.position.z - origin.z);
       if (d <= maxRange + 0.6 && (!best || d < best.dist)) {
         best = { kind: 'soldier', id: s.state.id, pos: s.position, dist: d };

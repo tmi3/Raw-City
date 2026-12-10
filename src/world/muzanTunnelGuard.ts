@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BossHudSnapshot, BossPhase, BossStatus } from '../types/game';
 import { createMuzanGuardRig, MuzanGuardRig } from './muzanGuardModel';
 import { CollisionWorld } from './physics';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 export const MUZAN_ARENA_CENTER = { x: 0, y: -304, z: -1258 } as const;
 export const MUZAN_ARENA_RADIUS = 6.2;
@@ -198,6 +199,7 @@ export class MuzanTunnelGuardBoss {
   private phase2Triggered = false;
 
   private warningAr: string | null = null;
+  private domainOverride: GojoDomainOverride | null = null;
   private warningTimer = 0;
   private phaseBannerAr: string | null = null;
   private phaseBannerTimer = 0;
@@ -398,10 +400,23 @@ export class MuzanTunnelGuardBoss {
     this.scene.add(this.dashLineMesh);
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.telegraphMesh.visible = false;
+    this.spikeGroup.visible = false;
+    this.shockwaveMesh.visible = false;
+    this.dashLineMesh.visible = false;
+    if (override) {
+      this.bossGroup.visible = this.isAlive();
+    } else {
+      this.bossGroup.visible = this.arenaGroup.visible && this.status !== 'defeated';
+    }
+  }
+
   public setVisible(visible: boolean): void {
     this.arenaGroup.visible = visible;
-    this.bossGroup.visible = visible && this.status !== 'defeated';
-    if (!visible) {
+    this.bossGroup.visible = (visible || Boolean(this.domainOverride)) && this.status !== 'defeated';
+    if (!visible && !this.domainOverride) {
       this.telegraphMesh.visible = false;
       this.spikeGroup.visible = false;
       this.shockwaveMesh.visible = false;
@@ -438,12 +453,14 @@ export class MuzanTunnelGuardBoss {
   }
 
   public isPlayerNearArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - MUZAN_ARENA_CENTER.x;
     const dz = playerPos.z - MUZAN_ARENA_CENTER.z;
     return Math.abs(playerPos.y - MUZAN_ARENA_FLOOR_Y) < 8 && dx * dx + dz * dz <= (MUZAN_ARENA_RADIUS + 26) ** 2;
   }
 
   public isPlayerInsideArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - MUZAN_ARENA_CENTER.x;
     const dz = playerPos.z - MUZAN_ARENA_CENTER.z;
     return Math.abs(playerPos.y - MUZAN_ARENA_FLOOR_Y) < 6 && dx * dx + dz * dz <= (MUZAN_ARENA_RADIUS + 14.0) ** 2;
@@ -572,7 +589,7 @@ export class MuzanTunnelGuardBoss {
     this.rig.setTendrilAttack(0.15, 0, 0, 0.08, 0.08);
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = this.yaw;
-    this.bossGroup.visible = this.arenaGroup.visible;
+    this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
     callbacks.onRespawned?.();
   }
 
@@ -604,7 +621,7 @@ export class MuzanTunnelGuardBoss {
     this.rig.setTendrilAttack(0.15, 0, 0, 0.08, 0.08);
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = this.yaw;
-    this.bossGroup.visible = this.arenaGroup.visible;
+    this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
   }
 
   public update(
@@ -614,7 +631,7 @@ export class MuzanTunnelGuardBoss {
     shadowTargetPos: THREE.Vector3 | null,
     callbacks: MuzanTunnelGuardCallbacks,
   ): void {
-    if (!this.arenaGroup.visible) return;
+    if (!this.arenaGroup.visible && !this.domainOverride) return;
     this.animTime += dt;
 
     if (this.hitFlashTimer > 0) {
@@ -649,9 +666,11 @@ export class MuzanTunnelGuardBoss {
     this.sealMesh.rotation.z = this.animTime * 0.26;
 
     if (this.status === 'defeated') {
-      this.defeatedTimer += dt;
-      if (this.defeatedTimer >= MUZAN_RESPAWN_DELAY_SEC) {
-        this.resetForRematch(callbacks);
+      if (!this.domainOverride) {
+        this.defeatedTimer += dt;
+        if (this.defeatedTimer >= MUZAN_RESPAWN_DELAY_SEC) {
+          this.resetForRematch(callbacks);
+        }
       }
       return;
     }
@@ -699,30 +718,32 @@ export class MuzanTunnelGuardBoss {
     }
 
     // Disengage cleanly if player retreats to south tunnel exit
-    const distFromCenter = Math.hypot(
-      playerPos.x - MUZAN_ARENA_CENTER.x,
-      playerPos.z - MUZAN_ARENA_CENTER.z,
-    );
-    if (!playerAlive || distFromCenter > 42.0) {
-      if (this.pos.distanceToSquared(this._scratchVec.set(MUZAN_ARENA_CENTER.x, MUZAN_ARENA_FLOOR_Y, MUZAN_ARENA_CENTER.z)) > 0.25) {
-        const rx = MUZAN_ARENA_CENTER.x - this.pos.x;
-        const rz = MUZAN_ARENA_CENTER.z - this.pos.z;
-        const d = Math.max(0.01, Math.hypot(rx, rz));
-        this.pos.x += (rx / d) * 4.8 * dt;
-        this.pos.z += (rz / d) * 4.8 * dt;
-        this.yaw = Math.atan2(rx, rz);
-      }
-      this.hp = Math.min(this.maxHp, this.hp + dt * 4000);
-      if (distFromCenter > 46.0) {
-        this.resetToDormant();
+    if (!this.domainOverride) {
+      const distFromCenter = Math.hypot(
+        playerPos.x - MUZAN_ARENA_CENTER.x,
+        playerPos.z - MUZAN_ARENA_CENTER.z,
+      );
+      if (!playerAlive || distFromCenter > 42.0) {
+        if (this.pos.distanceToSquared(this._scratchVec.set(MUZAN_ARENA_CENTER.x, MUZAN_ARENA_FLOOR_Y, MUZAN_ARENA_CENTER.z)) > 0.25) {
+          const rx = MUZAN_ARENA_CENTER.x - this.pos.x;
+          const rz = MUZAN_ARENA_CENTER.z - this.pos.z;
+          const d = Math.max(0.01, Math.hypot(rx, rz));
+          this.pos.x += (rx / d) * 4.8 * dt;
+          this.pos.z += (rz / d) * 4.8 * dt;
+          this.yaw = Math.atan2(rx, rz);
+        }
+        this.hp = Math.min(this.maxHp, this.hp + dt * 4000);
+        if (distFromCenter > 46.0) {
+          this.resetToDormant();
+          return;
+        }
+        this.rig.setAuraIntensity(0.45, this.animTime);
+        this.rig.setTendrilAttack(0.14, this.animTime * 1.4, 0);
+        this.updateDormantStance(dt);
+        this.bossGroup.position.copy(this.pos);
+        this.bossGroup.rotation.y = this.yaw;
         return;
       }
-      this.rig.setAuraIntensity(0.45, this.animTime);
-      this.rig.setTendrilAttack(0.14, this.animTime * 1.4, 0);
-      this.updateDormantStance(dt);
-      this.bossGroup.position.copy(this.pos);
-      this.bossGroup.rotation.y = this.yaw;
-      return;
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
@@ -991,11 +1012,12 @@ export class MuzanTunnelGuardBoss {
       this.rig.rightShoulder.rotation.set(-0.85, 0, -0.75);
       this.rig.setTendrilAttack(0.7, this.animTime * 15, p, 1.2, 0.9);
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : MUZAN_ARENA_FLOOR_Y;
       this.dashLineMesh.visible = true;
       this.dashLineMat.opacity = 0.45 + p * 0.4;
       this.dashLineMesh.position.set(
         this.pos.x + Math.sin(this.yaw) * 2.7,
-        MUZAN_ARENA_FLOOR_Y + 0.05,
+        floorY + 0.05,
         this.pos.z + Math.cos(this.yaw) * 2.7,
       );
       this.dashLineMesh.rotation.y = this.yaw;
@@ -1113,7 +1135,8 @@ export class MuzanTunnelGuardBoss {
         this.state = 'tendril_surge';
         this.stateTimer = 0.55;
         this.tendrilHitApplied = false;
-        this.spikeGroup.position.set(this.surgeTarget.x, MUZAN_ARENA_FLOOR_Y, this.surgeTarget.z);
+        const floorY = this.domainOverride ? this.domainOverride.floorY : MUZAN_ARENA_FLOOR_Y;
+        this.spikeGroup.position.set(this.surgeTarget.x, floorY, this.surgeTarget.z);
         this.spikeGroup.visible = true;
         this.spikeFadeTimer = 0.85;
         callbacks.onAudioEvent?.('surge');
@@ -1163,11 +1186,12 @@ export class MuzanTunnelGuardBoss {
       this.rig.torso.rotation.x = 0.34;
       this.rig.setTendrilAttack(0.45, this.animTime * 10, 0.3);
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : MUZAN_ARENA_FLOOR_Y;
       this.dashLineMesh.visible = true;
       this.dashLineMat.opacity = 0.38 + Math.sin(this.animTime * 28) * 0.22;
       this.dashLineMesh.position.set(
         this.pos.x + Math.sin(this.yaw) * 2.6,
-        MUZAN_ARENA_FLOOR_Y + 0.05,
+        floorY + 0.05,
         this.pos.z + Math.cos(this.yaw) * 2.6,
       );
       this.dashLineMesh.rotation.y = this.yaw;
@@ -1180,7 +1204,7 @@ export class MuzanTunnelGuardBoss {
         // Step rapidly past/beside player inside arena
         this.flashDest.set(
           targetPos.x - fx * 1.45,
-          MUZAN_ARENA_FLOOR_Y,
+          floorY,
           targetPos.z - fz * 1.45,
         );
         this.pos.copy(this.flashDest);
@@ -1240,8 +1264,9 @@ export class MuzanTunnelGuardBoss {
       this.rig.coatCape.rotation.x = 0.48 * Math.sin(p * Math.PI);
       this.rig.setTendrilAttack(1.25, this.animTime * 20, 1.0);
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : MUZAN_ARENA_FLOOR_Y;
       this.shockwaveMesh.visible = true;
-      this.shockwaveMesh.position.set(this.pos.x, MUZAN_ARENA_FLOOR_Y + 0.06, this.pos.z);
+      this.shockwaveMesh.position.set(this.pos.x, floorY + 0.06, this.pos.z);
       this.shockwaveMesh.scale.setScalar(0.8 + p * 4.4);
       this.shockwaveMat.opacity = (1 - p) * 0.92;
 
@@ -1324,10 +1349,11 @@ export class MuzanTunnelGuardBoss {
     }
 
     if (this.tendrilCooldown <= 0 && dist >= 2.2) {
+      const floorY = this.domainOverride ? this.domainOverride.floorY : MUZAN_ARENA_FLOOR_Y;
       this.state = 'tendril_windup';
       this.stateTimer = 0.88;
-      this.surgeTarget.set(playerPos.x, MUZAN_ARENA_FLOOR_Y, playerPos.z);
-      this.telegraphMesh.position.set(this.surgeTarget.x, MUZAN_ARENA_FLOOR_Y + 0.05, this.surgeTarget.z);
+      this.surgeTarget.set(playerPos.x, floorY, playerPos.z);
+      this.telegraphMesh.position.set(this.surgeTarget.x, floorY + 0.05, this.surgeTarget.z);
       this.warningAr = 'تحذير: أشواك الدم الحيوية — ابتعد عن الدائرة القرمزية!';
       this.warningTimer = 1.1;
       callbacks.onAudioEvent?.('whip');
@@ -1367,6 +1393,18 @@ export class MuzanTunnelGuardBoss {
   }
 
   private clampToArena(): void {
+    if (this.domainOverride) {
+      const dx = this.pos.x - this.domainOverride.center.x;
+      const dz = this.pos.z - this.domainOverride.center.z;
+      const maxR = Math.max(2, this.domainOverride.radius - 0.9);
+      const d = Math.hypot(dx, dz);
+      if (d > maxR && d > 0.001) {
+        this.pos.x = this.domainOverride.center.x + (dx / d) * maxR;
+        this.pos.z = this.domainOverride.center.z + (dz / d) * maxR;
+      }
+      this.pos.y = this.domainOverride.floorY;
+      return;
+    }
     // Keep Muzan strictly inside the secret underground tunnel combat zone in front of the Giant K+ Door
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -7.8, 7.8);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -1267.8, -1220.0);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BossHudSnapshot, BossPhase, BossStatus } from '../types/game';
 import { CollisionWorld } from './physics';
 import { createGojoRig, GojoRig } from './gojoModel';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 export const GOJO_ARENA_CENTER = { x: 19.5, y: 0, z: -66.5 } as const;
 export const GOJO_ARENA_RADIUS = 8.6;
@@ -111,6 +112,7 @@ export class GojoBoss {
   private readonly scratchDir = new THREE.Vector3();
   private readonly scratchPull = new THREE.Vector3();
   private readonly scratchBurstPos = new THREE.Vector3();
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor(private readonly scene: THREE.Scene, physics: CollisionWorld) {
     this.rig = createGojoRig();
@@ -325,10 +327,22 @@ export class GojoBoss {
     this.scene.add(this.arenaGroup);
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.clearProjectiles();
+    this.telegraphMesh.visible = false;
+    this.voidDomeMesh.visible = false;
+    if (override) {
+      this.bossGroup.visible = this.isAlive();
+    } else {
+      this.bossGroup.visible = this.arenaGroup.visible && this.status !== 'defeated';
+    }
+  }
+
   public setVisible(visible: boolean): void {
     this.arenaGroup.visible = visible;
-    this.bossGroup.visible = visible && this.status !== 'defeated';
-    if (!visible) {
+    this.bossGroup.visible = (visible || Boolean(this.domainOverride)) && this.status !== 'defeated';
+    if (!visible && !this.domainOverride) {
       this.telegraphMesh.visible = false;
       this.voidDomeMesh.visible = false;
       this.clearProjectiles();
@@ -368,12 +382,14 @@ export class GojoBoss {
   }
 
   public isPlayerNearArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - GOJO_ARENA_CENTER.x;
     const dz = playerPos.z - GOJO_ARENA_CENTER.z;
     return dx * dx + dz * dz <= (GOJO_ARENA_RADIUS + 4.5) ** 2;
   }
 
   public isPlayerInsideArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - GOJO_ARENA_CENTER.x;
     const dz = playerPos.z - GOJO_ARENA_CENTER.z;
     return dx * dx + dz * dz <= (GOJO_ARENA_RADIUS + 0.4) ** 2;
@@ -514,7 +530,7 @@ export class GojoBoss {
     this.rig.setTechniqueVisuals({});
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = 0;
-    this.bossGroup.visible = this.arenaGroup.visible;
+    this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
     this.beaconMesh.visible = this.arenaGroup.visible;
     callbacks?.onRespawned?.();
   }
@@ -563,12 +579,14 @@ export class GojoBoss {
 
     this.updateProjectiles(dt, playerPos, playerAlive, callbacks);
 
-    if (!this.arenaGroup.visible) return;
+    if (!this.arenaGroup.visible && !this.domainOverride) return;
 
     if (this.status === 'defeated') {
-      this.defeatedTimer -= dt;
-      if (this.defeatedTimer <= 0) {
-        this.resetForRematch(callbacks);
+      if (!this.domainOverride) {
+        this.defeatedTimer -= dt;
+        if (this.defeatedTimer <= 0) {
+          this.resetForRematch(callbacks);
+        }
       }
       return;
     }
@@ -636,11 +654,13 @@ export class GojoBoss {
     }
 
     // If player exits far beyond open arena, reset cleanly to full HP rematch state
-    const pDx = playerPos.x - GOJO_ARENA_CENTER.x;
-    const pDz = playerPos.z - GOJO_ARENA_CENTER.z;
-    if (pDx * pDx + pDz * pDz > 18.5 * 18.5 || !playerAlive) {
-      this.resetForRematch(callbacks);
-      return;
+    if (!this.domainOverride) {
+      const pDx = playerPos.x - GOJO_ARENA_CENTER.x;
+      const pDz = playerPos.z - GOJO_ARENA_CENTER.z;
+      if (pDx * pDx + pDz * pDz > 18.5 * 18.5 || !playerAlive) {
+        this.resetForRematch(callbacks);
+        return;
+      }
     }
 
     this.targetSpot.copy(playerPos);
@@ -752,12 +772,13 @@ export class GojoBoss {
         timeSec: this.animTime,
       });
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
       this.telegraphMesh.visible = true;
       this.telegraphMat.color.setHex(0x38bdf8);
       this.telegraphMat.opacity = 0.32 + Math.sin(this.animTime * 16) * 0.18;
       this.telegraphMesh.position.set(
         this.pos.x + Math.sin(this.yaw) * 2.2,
-        GOJO_ARENA_FLOOR_Y + 0.04,
+        floorY + 0.04,
         this.pos.z + Math.cos(this.yaw) * 2.2,
       );
       this.telegraphMesh.scale.setScalar(0.85 - p * 0.35);
@@ -778,7 +799,7 @@ export class GojoBoss {
 
       if (!this.stepHitApplied && p >= 0.88) {
         this.stepHitApplied = true;
-        this.scratchBurstPos.copy(this.telegraphMesh.position).setY(1.1);
+        this.scratchBurstPos.copy(this.telegraphMesh.position).setY(floorY + 1.1);
         callbacks.onBlueBurst?.(this.scratchBurstPos);
         if (playerAlive && this.scratchBurstPos.distanceTo(playerPos) <= 4.4) {
           callbacks.onPlayerDamaged(this.phase >= 2 ? 360 : 285, 'تقنية BLUE · الجذب الأزرق');
@@ -832,10 +853,11 @@ export class GojoBoss {
         timeSec: this.animTime,
       });
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
       this.telegraphMesh.visible = true;
       this.telegraphMat.color.setHex(0xa855f7);
       this.telegraphMat.opacity = 0.35 + p * 0.45;
-      this.telegraphMesh.position.set(playerPos.x, GOJO_ARENA_FLOOR_Y + 0.04, playerPos.z);
+      this.telegraphMesh.position.set(playerPos.x, floorY + 0.04, playerPos.z);
       this.telegraphMesh.scale.setScalar(0.55 + p * 0.5);
 
       if (this.stateTimer <= 0) {
@@ -845,7 +867,7 @@ export class GojoBoss {
         this.spawnLimitlessProjectile('purple', playerPos, callbacks);
         this.scratchBurstPos.set(
           this.pos.x + Math.sin(this.yaw) * 1.1,
-          1.45,
+          this.pos.y + 1.45,
           this.pos.z + Math.cos(this.yaw) * 1.1,
         );
         callbacks.onPurpleBurst?.(this.scratchBurstPos);
@@ -919,14 +941,18 @@ export class GojoBoss {
         timeSec: this.animTime,
       });
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
+      const cx = this.domainOverride ? this.domainOverride.center.x : GOJO_ARENA_CENTER.x;
+      const cz = this.domainOverride ? this.domainOverride.center.z : GOJO_ARENA_CENTER.z;
       this.voidDomeMesh.visible = true;
+      this.voidDomeMesh.position.set(cx, floorY + 1.5, cz);
       this.voidDomeMat.opacity = Math.sin(p * Math.PI) * 0.42;
       this.voidDomeMesh.rotation.y = this.animTime * 0.9;
 
       this.telegraphMesh.visible = true;
       this.telegraphMat.color.setHex(0xc4b5fd);
       this.telegraphMat.opacity = 0.35 + Math.sin(this.animTime * 18) * 0.2;
-      this.telegraphMesh.position.set(GOJO_ARENA_CENTER.x, GOJO_ARENA_FLOOR_Y + 0.04, GOJO_ARENA_CENTER.z);
+      this.telegraphMesh.position.set(cx, floorY + 0.04, cz);
       this.telegraphMesh.scale.setScalar(1.55);
 
       if (!this.stepHitApplied && p >= 0.72) {
@@ -1049,14 +1075,14 @@ export class GojoBoss {
 
     const spawnPos = new THREE.Vector3(
       this.pos.x + Math.sin(this.yaw) * 0.95,
-      1.35,
+      this.pos.y + 1.35,
       this.pos.z + Math.cos(this.yaw) * 0.95,
     );
     mesh.position.copy(spawnPos);
 
     const dir = new THREE.Vector3(
       playerPos.x - spawnPos.x,
-      Math.max(0.95, playerPos.y + 1.0) - spawnPos.y,
+      playerPos.y + 1.0 - spawnPos.y,
       playerPos.z - spawnPos.z,
     );
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
@@ -1122,16 +1148,19 @@ export class GojoBoss {
   }
 
   private clampToArena(): void {
-    const dx = this.pos.x - GOJO_ARENA_CENTER.x;
-    const dz = this.pos.z - GOJO_ARENA_CENTER.z;
-    const maxR = GOJO_ARENA_RADIUS - 0.85;
+    const cx = this.domainOverride ? this.domainOverride.center.x : GOJO_ARENA_CENTER.x;
+    const cz = this.domainOverride ? this.domainOverride.center.z : GOJO_ARENA_CENTER.z;
+    const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
+    const maxR = (this.domainOverride ? this.domainOverride.radius : GOJO_ARENA_RADIUS) - 0.85;
+    const dx = this.pos.x - cx;
+    const dz = this.pos.z - cz;
     const dSq = dx * dx + dz * dz;
     if (dSq > maxR * maxR) {
       const d = Math.sqrt(dSq);
-      this.pos.x = GOJO_ARENA_CENTER.x + (dx / d) * maxR;
-      this.pos.z = GOJO_ARENA_CENTER.z + (dz / d) * maxR;
+      this.pos.x = cx + (dx / d) * maxR;
+      this.pos.z = cz + (dz / d) * maxR;
     }
-    this.pos.y = GOJO_ARENA_FLOOR_Y;
+    this.pos.y = floorY;
   }
 
   public dispose(): void {

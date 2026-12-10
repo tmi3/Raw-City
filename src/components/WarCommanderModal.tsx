@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { KingdomWarHudSnapshot, ShadowRank } from '../types/game';
 
 interface WarCommanderModalProps {
@@ -175,16 +176,24 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
                   <button
                     type="button"
                     onClick={handleSummon}
-                    disabled={!isOwner && !infiniteCoins && coins < upgradeInfo.summonCost}
+                    disabled={
+                      !isOwner &&
+                      !infiniteCoins &&
+                      !IS_DEVELOPER_TEST_MODE &&
+                      coins < upgradeInfo.summonCost
+                    }
                     className={`w-full py-2.5 px-4 rounded-lg text-xs font-extrabold transition-colors whitespace-nowrap ${
-                      isOwner || infiniteCoins || coins >= upgradeInfo.summonCost
+                      isOwner ||
+                      infiniteCoins ||
+                      IS_DEVELOPER_TEST_MODE ||
+                      coins >= upgradeInfo.summonCost
                         ? 'bg-[#d4a359] hover:bg-[#e5b56d] text-[#14110d] cursor-pointer'
                         : 'bg-[#26222e] text-[#7c748a] cursor-not-allowed'
                     }`}
                   >
                     {isOwner
                       ? 'استدعاء قائد الجيش (مجاني للمالك)'
-                      : infiniteCoins
+                      : infiniteCoins || IS_DEVELOPER_TEST_MODE
                         ? 'استدعاء قائد الجيش (∞ مجاني)'
                         : `استدعاء قائد الجيش (${upgradeInfo.summonCost.toLocaleString('en-US')} د.س)`}
                   </button>
@@ -195,11 +204,17 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
                       onClick={() => handleUpgrade('level')}
                       disabled={
                         war.commanderLevel >= 10 ||
-                        (!isOwner && !infiniteCoins && coins < upgradeInfo.levelCoinCost)
+                        (!isOwner &&
+                          !infiniteCoins &&
+                          !IS_DEVELOPER_TEST_MODE &&
+                          coins < upgradeInfo.levelCoinCost)
                       }
                       className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
                         war.commanderLevel < 10 &&
-                        (isOwner || infiniteCoins || coins >= upgradeInfo.levelCoinCost)
+                        (isOwner ||
+                          infiniteCoins ||
+                          IS_DEVELOPER_TEST_MODE ||
+                          coins >= upgradeInfo.levelCoinCost)
                           ? 'bg-[#2a2112] hover:bg-[#3b2e19] border border-[#d4a359]/60 text-[#fde68a] cursor-pointer'
                           : 'bg-[#1f1c26] border border-[#f5f0e8]/10 text-[#726a7e] cursor-not-allowed'
                       }`}
@@ -210,7 +225,7 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
                       </span>
                       {war.commanderLevel < 10 && (
                         <span className="font-mono-tabular">
-                          {isOwner || infiniteCoins
+                          {isOwner || infiniteCoins || IS_DEVELOPER_TEST_MODE
                             ? '∞'
                             : `${upgradeInfo.levelCoinCost.toLocaleString('en-US')} د.س`}
                         </span>
@@ -220,9 +235,13 @@ export const WarCommanderModal: React.FC<WarCommanderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleUpgrade('rank')}
-                      disabled={!upgradeInfo.nextRank || shadowShards < upgradeInfo.nextRankShardCost}
+                      disabled={
+                        !upgradeInfo.nextRank ||
+                        (!IS_DEVELOPER_TEST_MODE && shadowShards < upgradeInfo.nextRankShardCost)
+                      }
                       className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
-                        upgradeInfo.nextRank && shadowShards >= upgradeInfo.nextRankShardCost
+                        upgradeInfo.nextRank &&
+                        (IS_DEVELOPER_TEST_MODE || shadowShards >= upgradeInfo.nextRankShardCost)
                           ? 'bg-[#26143d] hover:bg-[#351c57] border border-[#c084fc]/60 text-[#f3e8ff] cursor-pointer'
                           : 'bg-[#1f1c26] border border-[#f5f0e8]/10 text-[#726a7e] cursor-not-allowed'
                       }`}

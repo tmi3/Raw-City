@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AudioEngine } from '../systems/audio';
+import { DEV_TEST_EFFECTIVE_LEVEL, IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
   AdaptiveGraphicsController,
   PerfTelemetrySnapshot,
@@ -189,6 +190,7 @@ import {
   SHADOW_SWORD_ID,
   SHARINGAN_EYE_ID,
   SHARINGAN_EYE_ITEM,
+  syncDeveloperTestCatalogInventory,
   syncOwnerCatalogInventory,
   syncShopCatalogInventory,
   TOJI_CURSED_SWORD_ID,
@@ -287,6 +289,7 @@ import {
 import { createAstralEyeTexture } from './astralTitanModel';
 import {
   ASTRAL_TITAN_SHADOW_ID,
+  buildDeveloperTestShadows,
   DARKNESS_KING_SHARD_REWARD,
   FOUNDER_GIANT_SHARD_REWARD,
   getNebulaWingHealStats,
@@ -587,7 +590,7 @@ export class RawCityEngine {
   private activeTvCameraId: CityCameraChannelId = 'master-gate';
 
   private hasInfiniteCoins(): boolean {
-    return this.infiniteCoins || this.isOwnerAccount;
+    return this.infiniteCoins || this.isOwnerAccount || IS_DEVELOPER_TEST_MODE;
   }
   private watcherCamera = new THREE.PerspectiveCamera(56, 16 / 9, 0.3, 440);
   private watcherFeedCanvas: HTMLCanvasElement | null = null;
@@ -1812,14 +1815,18 @@ export class RawCityEngine {
               Math.max(0, this.coins),
               Math.round(Math.max(0, this.coins) * (wave === 2 ? 0.3 : 0.22)),
             );
-        const shardsLost = Math.min(
-          this.shadowShards,
-          Math.round(this.shadowShards * (wave === 2 ? 0.25 : 0.18)),
-        );
+        const shardsLost = IS_DEVELOPER_TEST_MODE
+          ? 0
+          : Math.min(
+              this.shadowShards,
+              Math.round(this.shadowShards * (wave === 2 ? 0.25 : 0.18)),
+            );
         if (!this.hasInfiniteCoins()) {
           this.coins = Math.max(0, this.coins - coinsLost);
         }
-        this.shadowShards = Math.max(0, this.shadowShards - shardsLost);
+        if (!IS_DEVELOPER_TEST_MODE) {
+          this.shadowShards = Math.max(0, this.shadowShards - shardsLost);
+        }
         this.audio.playPenaltyWarning();
         this.callbacks.onProgressChanged(true);
         this.emitHud();
@@ -2615,9 +2622,21 @@ export class RawCityEngine {
       typeof save.shadowShards === 'number' && Number.isFinite(save.shadowShards)
         ? Math.max(0, Math.floor(save.shadowShards))
         : 0;
-    this.xp = typeof save.xp === 'number' && Number.isFinite(save.xp) ? save.xp : 0;
-    this.level = typeof save.level === 'number' && save.level >= 1 ? save.level : 1;
-    if ((TEMPORARY_ALL_PLAYERS_LEVEL_35 || this.isOwnerAccount || this.isDeveloperAccount) && this.level < 35) {
+    this.xp = IS_DEVELOPER_TEST_MODE
+      ? 0
+      : typeof save.xp === 'number' && Number.isFinite(save.xp)
+        ? save.xp
+        : 0;
+    this.level = IS_DEVELOPER_TEST_MODE
+      ? DEV_TEST_EFFECTIVE_LEVEL
+      : typeof save.level === 'number' && save.level >= 1
+        ? save.level
+        : 1;
+    if (
+      !IS_DEVELOPER_TEST_MODE &&
+      (TEMPORARY_ALL_PLAYERS_LEVEL_35 || this.isOwnerAccount || this.isDeveloperAccount) &&
+      this.level < 35
+    ) {
       this.level = 35;
     }
     this.firstGuardianDefeated = Boolean(save.firstGuardianDefeated);
@@ -2638,7 +2657,9 @@ export class RawCityEngine {
       typeof save.gojoClearCount === 'number' && Number.isFinite(save.gojoClearCount)
         ? Math.max(0, Math.floor(save.gojoClearCount))
         : 0;
-    this.infinityAbilityUnlocked = Boolean(save.infinityAbilityUnlocked || this.gojoClearCount > 0);
+    this.infinityAbilityUnlocked = Boolean(
+      save.infinityAbilityUnlocked || this.gojoClearCount > 0 || IS_DEVELOPER_TEST_MODE,
+    );
     const wasAstralDefeated = Boolean(save.astralTitanDefeated);
     this.astralTitanDefeated = wasAstralDefeated;
     this.astralTitanClearCount =
@@ -2656,7 +2677,14 @@ export class RawCityEngine {
       this.astralTitan.respawnInCity();
       this.astralTitanDefeated = false;
       this.astralLastSavedHp = ASTRAL_TITAN_MAX_HP;
-      this.astralPortalArena.setCityPortalOpen(false, true);
+      if (IS_DEVELOPER_TEST_MODE) {
+        this.astralTitan.applySavedBattleState({
+          defeated: false,
+          savedHp: ASTRAL_TITAN_MAX_HP,
+          portalUnlocked: true,
+        });
+      }
+      this.astralPortalArena.setCityPortalOpen(IS_DEVELOPER_TEST_MODE, true);
       this.astralPortalArena.setDangerIntensity(0);
     } else {
       const savedAstralHp =
@@ -2664,7 +2692,7 @@ export class RawCityEngine {
           ? Math.max(1, Math.min(ASTRAL_TITAN_MAX_HP, Math.floor(save.astralTitanSavedHp)))
           : ASTRAL_TITAN_MAX_HP;
       const savedAstralPortal = Boolean(
-        save.astralTitanPortalUnlocked || savedAstralHp <= 5_000_000,
+        IS_DEVELOPER_TEST_MODE || save.astralTitanPortalUnlocked || savedAstralHp <= 5_000_000,
       );
       this.astralTitan.applySavedBattleState({
         defeated: false,
@@ -2786,9 +2814,11 @@ export class RawCityEngine {
     this.inventory = Array.isArray(save.inventory)
       ? save.inventory.map((i) => normalizeSavedItem(i))
       : [];
-    this.inventory = this.isOwnerAccount
-      ? syncOwnerCatalogInventory(this.inventory).inventory
-      : syncShopCatalogInventory(this.inventory).inventory;
+    this.inventory = IS_DEVELOPER_TEST_MODE
+      ? syncDeveloperTestCatalogInventory(this.inventory).inventory
+      : this.isOwnerAccount
+        ? syncOwnerCatalogInventory(this.inventory).inventory
+        : syncShopCatalogInventory(this.inventory).inventory;
     this.hudInventoryDirty = true;
     this.equipped = {
       hoodieId: save.equipped?.hoodieId ?? null,
@@ -2816,8 +2846,12 @@ export class RawCityEngine {
       this.maxEnergy,
     );
 
+    const savedShadows = Array.isArray(save.shadows) ? save.shadows : [];
+    const effectiveShadows = IS_DEVELOPER_TEST_MODE
+      ? buildDeveloperTestShadows(savedShadows)
+      : savedShadows;
     this.shadows.loadFromSave(
-      Array.isArray(save.shadows) ? save.shadows : [],
+      effectiveShadows,
       Array.isArray(save.summonedShadowIds) ? save.summonedShadowIds : [],
       save.equippedShadowId ?? null,
       Boolean(save.varkonShadowFirstClearAttemptUsed),
@@ -2848,6 +2882,10 @@ export class RawCityEngine {
       ? save.ownedHouses.filter((id): id is HouseId => id === 'medium-house' || id === 'master-house')
       : [];
     this.ownedHouses = new Set<HouseId>(validOwnedHouses);
+    if (IS_DEVELOPER_TEST_MODE) {
+      this.ownedHouses.add('medium-house');
+      this.ownedHouses.add('master-house');
+    }
     this.activeHomeId =
       save.activeHomeId === 'master-house' && this.ownedHouses.has('master-house')
         ? 'master-house'
@@ -4031,7 +4069,7 @@ export class RawCityEngine {
 
     const astralPortalPrompt = this.astralPortalArena.getCityPortalPrompt(
       this.playerPos,
-      this.astralTitan.portalUnlocked && !this.astralTitan.isPortalTransitionActive(),
+      (IS_DEVELOPER_TEST_MODE || this.astralTitan.portalUnlocked) && !this.astralTitan.isPortalTransitionActive(),
     );
     if (astralPortalPrompt) return astralPortalPrompt;
 
@@ -4403,7 +4441,7 @@ export class RawCityEngine {
     this.astralRunRewardClaimed = false;
     this.bossRewardRunSeq += 1;
     this.activeAstralRunRewardId = `astral-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
-    this.astralPortalArena.setCityPortalOpen(false, true);
+    this.astralPortalArena.setCityPortalOpen(IS_DEVELOPER_TEST_MODE, true);
     this.astralPortalArena.setDangerIntensity(0);
     this.syncZoneVisibility();
     if (!silent) {
@@ -4479,7 +4517,10 @@ export class RawCityEngine {
     if (this.astralTitanDefeated) {
       this.respawnAstralTitanInCity(false);
     } else {
-      this.astralPortalArena.setCityPortalOpen(this.astralTitan.portalUnlocked, true);
+      this.astralPortalArena.setCityPortalOpen(
+        this.astralTitan.portalUnlocked || IS_DEVELOPER_TEST_MODE,
+        true,
+      );
       this.syncZoneVisibility();
       this.astralLastSavedHp = Math.round(this.astralTitan.hp);
     }
@@ -4686,7 +4727,7 @@ export class RawCityEngine {
     this.impactFrameTimer = 0;
 
     if (this.muzanGuard.isAlive()) {
-      this.muzanTunnelArena.setDoorUnlocked(false, true);
+      this.muzanTunnelArena.setDoorUnlocked(IS_DEVELOPER_TEST_MODE, true);
       if (!this.activeMuzanRunId) {
         this.bossRewardRunSeq += 1;
         this.activeMuzanRunId = `muzan-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
@@ -4942,7 +4983,7 @@ export class RawCityEngine {
 
   public enterKPlusGateArena(): void {
     if (this.inKPlusGateArena) return;
-    if (!this.muzanTunnelArena.isDoorUnlocked()) {
+    if (!IS_DEVELOPER_TEST_MODE && !this.muzanTunnelArena.isDoorUnlocked()) {
       this.callbacks.onToast('الباب الضخم مختوم! اهزم حارس النفق موزان (S-RANK) أولاً.');
       return;
     }
@@ -5951,11 +5992,11 @@ export class RawCityEngine {
   }
 
   public buyConquestWallTier(tier: CityConquestWallTier): { ok: boolean; msgAr: string } {
-    const bypassCoins = this.isOwnerAccount;
+    const bypassCoins = this.isOwnerAccount || IS_DEVELOPER_TEST_MODE;
     const res = this.cityConquest.buyOrEquipWallTier(tier, this.coins, bypassCoins);
     if (res.ok) {
       this.defense.applyWallTier(this.cityConquest.getWallTier());
-      if (res.cost > 0) {
+      if (!IS_DEVELOPER_TEST_MODE && res.cost > 0) {
         this.coins = Math.max(0, this.coins - res.cost);
       }
       this.audio.playUpgradeSuccess();
@@ -5969,10 +6010,10 @@ export class RawCityEngine {
   }
 
   public buyConquestHouse(subtype: CityConquestHouseSubtype): { ok: boolean; msgAr: string } {
-    const bypassCoins = this.isOwnerAccount;
+    const bypassCoins = this.isOwnerAccount || IS_DEVELOPER_TEST_MODE;
     const res = this.cityConquest.buyHouseBuilding(subtype, this.coins, bypassCoins);
     if (res.ok) {
-      if (res.cost > 0) {
+      if (!IS_DEVELOPER_TEST_MODE && res.cost > 0) {
         this.coins = Math.max(0, this.coins - res.cost);
       }
       this.audio.playUpgradeSuccess();
@@ -5986,10 +6027,10 @@ export class RawCityEngine {
   }
 
   public buyConquestShop(subtype: CityConquestShopSubtype): { ok: boolean; msgAr: string } {
-    const bypassCoins = this.isOwnerAccount;
+    const bypassCoins = this.isOwnerAccount || IS_DEVELOPER_TEST_MODE;
     const res = this.cityConquest.buyShopBuilding(subtype, this.coins, bypassCoins);
     if (res.ok) {
-      if (res.cost > 0) {
+      if (!IS_DEVELOPER_TEST_MODE && res.cost > 0) {
         this.coins = Math.max(0, this.coins - res.cost);
       }
       this.audio.playUpgradeSuccess();
@@ -6003,10 +6044,10 @@ export class RawCityEngine {
   }
 
   public unlockCityConquestEditor(): { ok: boolean; msgAr: string } {
-    const bypassCoins = this.isOwnerAccount;
+    const bypassCoins = this.isOwnerAccount || IS_DEVELOPER_TEST_MODE;
     const res = this.cityConquest.unlockCityEditor(this.coins, bypassCoins);
     if (res.ok) {
-      if (res.cost > 0) {
+      if (!IS_DEVELOPER_TEST_MODE && res.cost > 0) {
         this.coins = Math.max(0, this.coins - res.cost);
       }
       this.audio.playUpgradeSuccess();
@@ -7253,9 +7294,14 @@ export class RawCityEngine {
 
   public upgradeShadowToSWithShards(shadowId: string): { ok: boolean; messageAr: string } {
     this.audio.resume();
-    const res = this.shadows.upgradeShadowToS(shadowId, this.shadowShards);
+    const res = this.shadows.upgradeShadowToS(
+      shadowId,
+      IS_DEVELOPER_TEST_MODE ? Number.MAX_SAFE_INTEGER : this.shadowShards,
+    );
     if (res.ok) {
-      this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
@@ -7269,9 +7315,14 @@ export class RawCityEngine {
 
   public upgradeNebulaWingRankWithShards(shadowId: string): { ok: boolean; messageAr: string } {
     this.audio.resume();
-    const res = this.shadows.upgradeNebulaWingRank(shadowId, this.shadowShards);
+    const res = this.shadows.upgradeNebulaWingRank(
+      shadowId,
+      IS_DEVELOPER_TEST_MODE ? Number.MAX_SAFE_INTEGER : this.shadowShards,
+    );
     if (res.ok) {
-      this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
@@ -7291,12 +7342,14 @@ export class RawCityEngine {
     const res = this.shadows.mergeShadows(
       primaryId,
       secondaryId,
-      this.shadowShards,
+      IS_DEVELOPER_TEST_MODE ? Number.MAX_SAFE_INTEGER : this.shadowShards,
       this.playerPos,
       this.inBossArena,
     );
     if (res.ok) {
-      this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playShadowExtractSuccess(true);
       this.callbacks.onProgressChanged(true);
@@ -7312,9 +7365,14 @@ export class RawCityEngine {
     shadowId: string,
   ): { ok: boolean; messageAr: string } {
     this.audio.resume();
-    const res = this.shadows.evolveDarknessKingToK(shadowId, this.shadowShards);
+    const res = this.shadows.evolveDarknessKingToK(
+      shadowId,
+      IS_DEVELOPER_TEST_MODE ? Number.MAX_SAFE_INTEGER : this.shadowShards,
+    );
     if (res.ok) {
-      this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.unlockedAchievements.add('ach-shadow-rank-k');
       this.audio.playShadowExtractSuccess(true);
@@ -7380,7 +7438,7 @@ export class RawCityEngine {
       0,
     );
 
-    if (swordCount < SASUKE_SHADOW_SWORD_REQ || eyeCount < SASUKE_SHADOW_EYE_REQ) {
+    if (!IS_DEVELOPER_TEST_MODE && (swordCount < SASUKE_SHADOW_SWORD_REQ || eyeCount < SASUKE_SHADOW_EYE_REQ)) {
       const missingMsg = `المتطلبات غير مكتملة: تحتاج سيف ساسكي (${swordCount}/${SASUKE_SHADOW_SWORD_REQ}) وعيون الشارينغان (${eyeCount}/${SASUKE_SHADOW_EYE_REQ}).`;
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(missingMsg);
@@ -7401,8 +7459,10 @@ export class RawCityEngine {
     }
 
     // Deduct required sword & Sharingan eyes ONLY AFTER confirming the shadow was granted
-    this.consumeInventoryItemCount(SASUKE_SWORD_ID, SASUKE_SHADOW_SWORD_REQ);
-    this.consumeInventoryItemCount(SHARINGAN_EYE_ID, SASUKE_SHADOW_EYE_REQ);
+    if (!IS_DEVELOPER_TEST_MODE) {
+      this.consumeInventoryItemCount(SASUKE_SWORD_ID, SASUKE_SHADOW_SWORD_REQ);
+      this.consumeInventoryItemCount(SHARINGAN_EYE_ID, SASUKE_SHADOW_EYE_REQ);
+    }
 
     this.unlockedAchievements.add('ach-sasuke-shadow');
     this.unlockedAchievements.add('ach-shadow-rank-k');
@@ -7628,6 +7688,10 @@ export class RawCityEngine {
       return;
     }
     if (prompt.kind === 'k_plus_gate_sealed') {
+      if (IS_DEVELOPER_TEST_MODE) {
+        this.enterKPlusGateArena();
+        return;
+      }
       this.audio.playPenaltyWarning();
       this.callbacks.onToast('الباب الضخم مختوم! اهزم الحارس موزان (S-RANK) لفتح الطريق نحو بوابة K+.');
       return;
@@ -7717,7 +7781,7 @@ export class RawCityEngine {
 
     if (prompt.kind === 'shop' && prompt.shopType && prompt.buildingId) {
       const shopBlock = this.war.isBlockedShop(prompt.shopType);
-      if (shopBlock.blocked) {
+      if (!IS_DEVELOPER_TEST_MODE && shopBlock.blocked) {
         this.audio.playPenaltyWarning();
         this.callbacks.onToast(
           `هذا المتجر مغلق بسبب احتلال حي ${shopBlock.districtAr}! حرّر الحي أولاً`,
@@ -7862,7 +7926,7 @@ export class RawCityEngine {
     const totalPrice = price * effectiveQty;
     this.audio.resume();
 
-    if (requiredLevel > 0 && this.level < requiredLevel) {
+    if (!IS_DEVELOPER_TEST_MODE && requiredLevel > 0 && this.level < requiredLevel) {
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(
         `مقفل! يتطلب الوصول إلى المستوى ${requiredLevel} لشراء ${template.nameAr}`,
@@ -7876,7 +7940,7 @@ export class RawCityEngine {
     }
 
     const tokenReq = template.requiredTokens;
-    if (tokenReq) {
+    if (!IS_DEVELOPER_TEST_MODE && tokenReq) {
       const totalReqTokens = tokenReq.count * effectiveQty;
       const ownedTokens = this.inventory.reduce(
         (sum, entry) => (entry.id === tokenReq.itemId ? sum + entry.quantity : sum),
@@ -7891,8 +7955,11 @@ export class RawCityEngine {
       }
     }
 
-    const bypassCoins =
-      requiredLevel > 0 || Boolean(tokenReq) ? this.isOwnerAccount : this.hasInfiniteCoins();
+    const bypassCoins = IS_DEVELOPER_TEST_MODE
+      ? true
+      : requiredLevel > 0 || Boolean(tokenReq)
+        ? this.isOwnerAccount
+        : this.hasInfiniteCoins();
     if (!bypassCoins && this.coins < totalPrice) {
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(
@@ -7903,7 +7970,7 @@ export class RawCityEngine {
       return false;
     }
 
-    if (tokenReq) {
+    if (!IS_DEVELOPER_TEST_MODE && tokenReq) {
       let remainingToConsume = tokenReq.count * effectiveQty;
       for (let i = this.inventory.length - 1; i >= 0 && remainingToConsume > 0; i--) {
         const entry = this.inventory[i];
@@ -7959,7 +8026,7 @@ export class RawCityEngine {
       return false;
     }
     const requiredShards = preview.requiredShards ?? 0;
-    if (requiredShards > 0 && this.shadowShards < requiredShards) {
+    if (!IS_DEVELOPER_TEST_MODE && requiredShards > 0 && this.shadowShards < requiredShards) {
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(
         `تحتاج ${requiredShards.toLocaleString('en-US')} شظية ظل لإتمام تطوير ${item.nameAr}`,
@@ -7970,7 +8037,7 @@ export class RawCityEngine {
     if (!this.hasInfiniteCoins()) {
       this.coins -= preview.cost;
     }
-    if (requiredShards > 0) {
+    if (!IS_DEVELOPER_TEST_MODE && requiredShards > 0) {
       this.shadowShards = Math.max(0, this.shadowShards - requiredShards);
     }
     item.upgradeLevel = Math.min(preview.maxLevel, preview.level + 1);
@@ -8001,7 +8068,7 @@ export class RawCityEngine {
     targetId: string,
   ): { ok: boolean; messageAr: string } {
     const tokenIdx = this.inventory.findIndex((i) => i.id === RAGNA_TOKEN_ID);
-    if (tokenIdx === -1) {
+    if (!IS_DEVELOPER_TEST_MODE && tokenIdx === -1) {
       const msg = 'لا تملك عملة راغنا (RAGNA TOKEN) في الحقيبة';
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(msg);
@@ -8019,7 +8086,9 @@ export class RawCityEngine {
       }
       sword.powerMultiplier = Math.max(1, sword.powerMultiplier ?? 1) * 2;
       this.recordDailyMetric('upgrade_weapons', 1);
-      this.consumeOne(tokenIdx);
+      if (!IS_DEVELOPER_TEST_MODE && tokenIdx !== -1) {
+        this.consumeOne(tokenIdx);
+      }
       this.hudInventoryDirty = true;
       this.audio.playUpgradeSuccess();
       this.triggerImpactFrame('execution', `مضاعفة قوة ${sword.nameAr} ×2!`, 0.24);
@@ -8037,7 +8106,9 @@ export class RawCityEngine {
       this.callbacks.onToast(res.messageAr);
       return res;
     }
-    this.consumeOne(tokenIdx);
+    if (!IS_DEVELOPER_TEST_MODE && tokenIdx !== -1) {
+      this.consumeOne(tokenIdx);
+    }
     this.audio.playUpgradeSuccess();
     this.triggerImpactFrame('shadow-summon', 'مضاعفة قوة الظل ×2!', 0.24);
     this.callbacks.onToast(res.messageAr);
@@ -8650,7 +8721,7 @@ export class RawCityEngine {
       this.hp = Math.min(this.maxHp, this.hp + healAmount);
       this.character.triggerHandEat(this.getFoodColorHex(item.id));
       this.audio.playEatFood();
-      this.consumeOne(idx);
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.callbacks.onToast(`تناولت ${item.nameAr} (+${healAmount} صحة)`);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
@@ -8681,7 +8752,7 @@ export class RawCityEngine {
         sword.maxUpgradeLevel = 2;
         sword.stats.damage = BROOKS_SWORD_DAMAGE_BY_LEVEL[nextLvl] ?? BROOKS_SWORD_DAMAGE_BY_LEVEL[0];
         this.audio.playUpgradeSuccess();
-        this.consumeOne(idx);
+        if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
         this.callbacks.onToast(`تم شحذ ${sword.nameAr} إلى المستوى ${nextLvl + 1} (الضرر: ${sword.stats.damage})`);
       } else if (gatedSpec) {
         const preview = getUpgradePreview(sword);
@@ -8690,7 +8761,7 @@ export class RawCityEngine {
         sword.maxUpgradeLevel = maxLvl;
         sword.stats.damage = preview.nextStat;
         this.audio.playUpgradeSuccess();
-        this.consumeOne(idx);
+        if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
         this.callbacks.onToast(
           `تم شحذ ${sword.nameAr} إلى المستوى +${nextLvl} (الضرر: ${preview.nextStat.toLocaleString('en-US')})`,
         );
@@ -8698,7 +8769,7 @@ export class RawCityEngine {
         sword.stats.damage = (sword.stats.damage ?? 8) + (item.stats.upgradeBonus ?? 2);
         sword.upgradeLevel = Math.min(maxLvl, curLvl + 1);
         this.audio.playUpgradeSuccess();
-        this.consumeOne(idx);
+        if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
         this.callbacks.onToast(`تم شحذ ${sword.nameAr} (+${item.stats.upgradeBonus ?? 2} ضرر)`);
       }
       this.unlockedAchievements.add('ach-first-upgrade');
@@ -8720,7 +8791,7 @@ export class RawCityEngine {
         this.callbacks.onToast('وصلت السترة المجهزة إلى الحد الأقصى للتطوير');
         return;
       }
-      if (hoodie.id === PRO_HOODIE_ID && curLvl >= 1) {
+      if (!IS_DEVELOPER_TEST_MODE && hoodie.id === PRO_HOODIE_ID && curLvl >= 1) {
         this.callbacks.onToast(
           `التطوير الثاني لهودي برو متاح عبر ورشة الصقل مقابل ${PRO_HOODIE_SECOND_UPGRADE_CONFIG.cost} د.س`,
         );
@@ -8731,7 +8802,7 @@ export class RawCityEngine {
       hoodie.upgradeLevel = Math.min(maxLvl, curLvl + 1);
       this.unlockedAchievements.add('ach-first-upgrade');
       this.audio.playUpgradeSuccess();
-      this.consumeOne(idx);
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.callbacks.onToast(`تم تدعيم ${hoodie.nameAr} (+${defBonus} دفاع)`);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
@@ -8740,7 +8811,7 @@ export class RawCityEngine {
 
     if (item.id === COINS_BOOST_2X_10M_ID) {
       this.coinsBoost2xRemainingSec += MUZAN_BOOST_DURATION_SEC;
-      this.consumeOne(idx);
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.audio.playUpgradeSuccess();
       const minsLeft = Math.ceil(this.coinsBoost2xRemainingSec / 60);
       this.callbacks.onToast(`تم تفعيل تعزيز ×2 عملات! المدة المتبقية: ${minsLeft} دقيقة`);
@@ -8751,7 +8822,7 @@ export class RawCityEngine {
 
     if (item.id === XP_BOOST_2X_10M_ID) {
       this.xpBoost2xRemainingSec += MUZAN_BOOST_DURATION_SEC;
-      this.consumeOne(idx);
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.audio.playUpgradeSuccess();
       const minsLeft = Math.ceil(this.xpBoost2xRemainingSec / 60);
       this.callbacks.onToast(`تم تفعيل تعزيز ×2 XP! المدة المتبقية: ${minsLeft} دقيقة`);
@@ -8761,11 +8832,13 @@ export class RawCityEngine {
     }
 
     if (item.id === S_RANK_CHEST_RARE_ID) {
-      this.consumeOne(idx);
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.recordDailyMetric('open_chests', 1);
-      const chestCoins = this.grantEarnedCoins(2_500);
-      const chestShards = 15;
-      this.shadowShards += chestShards;
+      const chestCoins = IS_DEVELOPER_TEST_MODE ? 0 : this.grantEarnedCoins(2_500);
+      const chestShards = IS_DEVELOPER_TEST_MODE ? 0 : 15;
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards += chestShards;
+      }
       const chestXp = this.xpBoost2xRemainingSec > 0 ? 250 * 2 : 250;
       this.grantXp(250, true);
       const rarePool: GameItem[] = [
@@ -9322,7 +9395,7 @@ export class RawCityEngine {
   }
 
   public triggerPlayerInfinity(): void {
-    if (!this.infinityAbilityUnlocked) return;
+    if (!IS_DEVELOPER_TEST_MODE && !this.infinityAbilityUnlocked) return;
     if (
       this.mode !== 'playing' ||
       this.hp <= 0 ||
@@ -10470,9 +10543,13 @@ export class RawCityEngine {
       }
       return { ok: res.ok, messageAr: res.messageAr };
     }
-    const res = this.war.evolveCommanderRank(this.shadowShards);
+    const res = this.war.evolveCommanderRank(
+      IS_DEVELOPER_TEST_MODE ? Number.MAX_SAFE_INTEGER : this.shadowShards,
+    );
     if (res.ok) {
-      this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
       this.audio.playCommanderWarCry();
       this.callbacks.onToast(res.messageAr);
       this.callbacks.onProgressChanged(true);
@@ -10484,6 +10561,9 @@ export class RawCityEngine {
   }
 
   private applyDeveloperLevelIfActive(saveOnChange = false): boolean {
+    if (IS_DEVELOPER_TEST_MODE) {
+      return false;
+    }
     if (!(TEMPORARY_ALL_PLAYERS_LEVEL_35 || this.isOwnerAccount || this.isDeveloperAccount)) return false;
     if (this.level >= 35) return false;
     this.level = 35;
@@ -16692,7 +16772,7 @@ export class RawCityEngine {
       hoodieAbilityCooldownRemaining: Number(this.hoodieAbilityCooldownRemaining.toFixed(1)),
       hoodieAbilityCooldownTotal: activeHoodieAbility?.cooldownSec ?? this.hoodieAbilityCooldownTotal,
       playerInfinity: {
-        unlocked: this.infinityAbilityUnlocked,
+        unlocked: this.infinityAbilityUnlocked || IS_DEVELOPER_TEST_MODE,
         activeRemainingSec: Number(this.playerInfinityActiveTimer.toFixed(1)),
         activeTotalSec: 30,
         cooldownRemainingSec: Number(this.playerInfinityCooldownTimer.toFixed(1)),

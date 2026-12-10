@@ -10,6 +10,7 @@ import {
   createElementalMonsterRig,
   ElementalMonsterRig,
 } from './elementalMonsterModel';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 export const ELEMENTAL_ARENA_CENTER = { x: -15, y: 0, z: -65.5 } as const;
 export const ELEMENTAL_ARENA_RADIUS = 8.0;
@@ -168,6 +169,7 @@ export class ElementalMonsterBoss {
   private thunderStrikeStep = 0;
   private thunderStrikeCooldown = 4.6;
   private airGaleCooldown = 5.4;
+  private domainOverride: GojoDomainOverride | null = null;
   private earthSlamCooldown = 6.2;
   private waterComboCooldown = 1.6;
   private earthSlamHitApplied = false;
@@ -367,8 +369,8 @@ export class ElementalMonsterBoss {
 
   public setVisible(visible: boolean): void {
     this.arenaGroup.visible = visible;
-    this.bossGroup.visible = visible && this.status !== 'defeated';
-    if (!visible) {
+    this.bossGroup.visible = (visible || Boolean(this.domainOverride)) && this.status !== 'defeated';
+    if (!visible && !this.domainOverride) {
       this.telegraphMesh.visible = false;
       this.clearProjectiles();
     }
@@ -402,13 +404,26 @@ export class ElementalMonsterBoss {
     return this.maxHp;
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.clearProjectiles();
+    this.telegraphMesh.visible = false;
+    if (override) {
+      this.bossGroup.visible = this.isAlive();
+    } else {
+      this.bossGroup.visible = this.arenaGroup.visible && this.status !== 'defeated';
+    }
+  }
+
   public isPlayerNearArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - ELEMENTAL_ARENA_CENTER.x;
     const dz = playerPos.z - ELEMENTAL_ARENA_CENTER.z;
     return dx * dx + dz * dz <= (ELEMENTAL_ARENA_RADIUS + 4.5) ** 2;
   }
 
   public isPlayerInsideArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - ELEMENTAL_ARENA_CENTER.x;
     const dz = playerPos.z - ELEMENTAL_ARENA_CENTER.z;
     return dx * dx + dz * dz <= (ELEMENTAL_ARENA_RADIUS + 0.4) ** 2;
@@ -530,7 +545,7 @@ export class ElementalMonsterBoss {
     this.rig.setActiveElement('idle', 1.0);
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = 0;
-    this.bossGroup.visible = this.arenaGroup.visible;
+    this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
     callbacks?.onRespawned?.();
   }
 
@@ -577,12 +592,14 @@ export class ElementalMonsterBoss {
     this.updateGroundDrops(dt, playerPos);
     this.updateProjectiles(dt, playerPos, playerAlive, callbacks);
 
-    if (!this.arenaGroup.visible) return;
+    if (!this.arenaGroup.visible && !this.domainOverride) return;
 
     if (this.status === 'defeated') {
-      this.respawnTimer -= dt;
-      if (this.respawnTimer <= 0) {
-        this.resetForRematch(callbacks);
+      if (!this.domainOverride) {
+        this.respawnTimer -= dt;
+        if (this.respawnTimer <= 0) {
+          this.resetForRematch(callbacks);
+        }
       }
       return;
     }
@@ -618,12 +635,14 @@ export class ElementalMonsterBoss {
       return;
     }
 
-    const pDx = playerPos.x - ELEMENTAL_ARENA_CENTER.x;
-    const pDz = playerPos.z - ELEMENTAL_ARENA_CENTER.z;
-    if (pDx * pDx + pDz * pDz > 18.5 * 18.5 || !playerAlive) {
-      this.telegraphMesh.visible = false;
-      this.resetForRematch(callbacks);
-      return;
+    if (!this.domainOverride) {
+      const pDx = playerPos.x - ELEMENTAL_ARENA_CENTER.x;
+      const pDz = playerPos.z - ELEMENTAL_ARENA_CENTER.z;
+      if (pDx * pDx + pDz * pDz > 18.5 * 18.5 || !playerAlive) {
+        this.telegraphMesh.visible = false;
+        this.resetForRematch(callbacks);
+        return;
+      }
     }
 
     this.targetSpot.copy(playerPos);
@@ -738,12 +757,13 @@ export class ElementalMonsterBoss {
       this.rig.leftShoulder.rotation.set(-1.75 * p, 0, 0.35);
       this.rig.rightShoulder.rotation.set(-1.75 * p, 0, -0.35);
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : ELEMENTAL_ARENA_FLOOR_Y;
       this.telegraphMesh.visible = true;
       this.telegraphMat.color.setHex(0xfacc15);
       this.telegraphMat.opacity = 0.35 + Math.sin(this.animTime * 22) * 0.24;
       this.telegraphMesh.position.set(
         this.thunderTargetPos.x,
-        ELEMENTAL_ARENA_FLOOR_Y + 0.04,
+        floorY + 0.04,
         this.thunderTargetPos.z,
       );
       this.telegraphMesh.scale.setScalar(0.8 + p * 0.2);
@@ -757,6 +777,7 @@ export class ElementalMonsterBoss {
     }
 
     if (this.state === 'thunder_combo_strikes') {
+      const floorY = this.domainOverride ? this.domainOverride.floorY : ELEMENTAL_ARENA_FLOOR_Y;
       this.stateTimer -= dt;
       this.rig.setActiveElement('lightning', 2.0);
       if (this.stateTimer <= 0) {
@@ -775,7 +796,7 @@ export class ElementalMonsterBoss {
           this.thunderTargetPos.copy(playerPos);
           this.telegraphMesh.position.set(
             this.thunderTargetPos.x,
-            ELEMENTAL_ARENA_FLOOR_Y + 0.04,
+            floorY + 0.04,
             this.thunderTargetPos.z,
           );
           this.stateTimer = 0.42;
@@ -821,12 +842,13 @@ export class ElementalMonsterBoss {
       this.rig.leftShoulder.rotation.set(-2.3 * p, 0, 0.22);
       this.rig.rightShoulder.rotation.set(-2.3 * p, 0, -0.22);
 
+      const floorY = this.domainOverride ? this.domainOverride.floorY : ELEMENTAL_ARENA_FLOOR_Y;
       this.telegraphMesh.visible = true;
       this.telegraphMat.color.setHex(0xf59e0b);
       this.telegraphMat.opacity = 0.34 + Math.sin(this.animTime * 20) * 0.22;
       this.telegraphMesh.position.set(
         this.earthSlamPos.x,
-        ELEMENTAL_ARENA_FLOOR_Y + 0.04,
+        floorY + 0.04,
         this.earthSlamPos.z,
       );
       this.telegraphMesh.scale.setScalar(1.22);
@@ -937,7 +959,7 @@ export class ElementalMonsterBoss {
     for (const spreadAngle of [-0.26, 0, 0.26]) {
       const dir = baseDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), spreadAngle);
       const mesh = new THREE.Mesh(this.airBladeGeo, this.airBladeMat);
-      const spawnPos = new THREE.Vector3(this.pos.x + dir.x * 1.4, 1.55, this.pos.z + dir.z * 1.4);
+      const spawnPos = new THREE.Vector3(this.pos.x + dir.x * 1.4, this.pos.y + 1.55, this.pos.z + dir.z * 1.4);
       mesh.position.copy(spawnPos);
       mesh.rotation.x = Math.PI * 0.5;
       this.scene.add(mesh);
@@ -981,16 +1003,19 @@ export class ElementalMonsterBoss {
   }
 
   private clampToArena(): void {
-    const dx = this.pos.x - ELEMENTAL_ARENA_CENTER.x;
-    const dz = this.pos.z - ELEMENTAL_ARENA_CENTER.z;
-    const maxR = ELEMENTAL_ARENA_RADIUS - 1.15;
+    const cx = this.domainOverride ? this.domainOverride.center.x : ELEMENTAL_ARENA_CENTER.x;
+    const cz = this.domainOverride ? this.domainOverride.center.z : ELEMENTAL_ARENA_CENTER.z;
+    const floorY = this.domainOverride ? this.domainOverride.floorY : ELEMENTAL_ARENA_FLOOR_Y;
+    const maxR = (this.domainOverride ? this.domainOverride.radius : ELEMENTAL_ARENA_RADIUS) - 1.15;
+    const dx = this.pos.x - cx;
+    const dz = this.pos.z - cz;
     const dSq = dx * dx + dz * dz;
     if (dSq > maxR * maxR) {
       const d = Math.sqrt(dSq);
-      this.pos.x = ELEMENTAL_ARENA_CENTER.x + (dx / d) * maxR;
-      this.pos.z = ELEMENTAL_ARENA_CENTER.z + (dz / d) * maxR;
+      this.pos.x = cx + (dx / d) * maxR;
+      this.pos.z = cz + (dz / d) * maxR;
     }
-    this.pos.y = ELEMENTAL_ARENA_FLOOR_Y;
+    this.pos.y = floorY;
   }
 
   public spawnGroundDrops(
@@ -1013,7 +1038,7 @@ export class ElementalMonsterBoss {
       const offsetZ = items.length === 1 ? 0 : Math.sin((idx / items.length) * Math.PI * 2) * 1.1;
       const basePos = new THREE.Vector3(
         origin.x + offsetX,
-        ELEMENTAL_ARENA_FLOOR_Y + 0.04,
+        origin.y + 0.04,
         origin.z + offsetZ,
       );
 

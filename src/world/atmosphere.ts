@@ -842,6 +842,49 @@ export class AtmosphereSystem {
     renderer.toneMappingExposure = 1.2;
   }
 
+  public setGojoVoidDomainMode(
+    enabled: boolean,
+    tod: TimeOfDay,
+    scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer,
+    materials: MaterialLibrary,
+    shadowsEnabled: boolean,
+    isSoftwareGl: boolean,
+  ): void {
+    if (!enabled) {
+      this.skyDome.visible = true;
+      this.abyssSkyDome.visible = false;
+      this.dustPoints.visible = true;
+      this.fillLight.color.setHex(0x9ab8d9);
+      this.fillLight.intensity = 0.35;
+      this.applyTimeOfDay(tod, scene, renderer, materials, shadowsEnabled, isSoftwareGl);
+      return;
+    }
+
+    this.skyDome.visible = false;
+    this.abyssSkyDome.visible = false;
+    this.dustPoints.visible = false;
+
+    this.sunLight.color.setHex(0xbae6fd);
+    this.sunLight.intensity = 1.05;
+    this.sunLight.castShadow = false;
+
+    this.hemiLight.color.setHex(0x38bdf8);
+    this.hemiLight.groundColor.setHex(0x060b1c);
+    this.hemiLight.intensity = 0.92;
+
+    this.fillLight.color.setHex(0x818cf8);
+    this.fillLight.intensity = 0.56;
+
+    this.bgColor.setHex(0x030612);
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.setHex(0x04091a);
+      scene.fog.density = 0.008;
+    }
+    scene.background = this.bgColor;
+    renderer.toneMappingExposure = 1.22;
+  }
+
   public update(playerPos: THREE.Vector3, elapsed: number): void {
     // Keep sky domes centered on camera/player
     this.skyDome.position.set(playerPos.x, 0, playerPos.z);

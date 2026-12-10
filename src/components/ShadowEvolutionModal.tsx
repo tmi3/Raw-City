@@ -15,6 +15,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import { GameItem, ShadowCompanion, ShadowRank } from '../types/game';
 import { SASUKE_SWORD_ID, SHARINGAN_EYE_ID } from '../world/items';
@@ -118,7 +119,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
     (s) => s.id === SASUKE_SHADOW_ID || s.sourceEnemyId === SASUKE_BOSS_SOURCE_ID,
   );
   const hasSasukeRequirements =
-    sasukeSwordCount >= SASUKE_SHADOW_SWORD_REQ && sharinganEyeCount >= SASUKE_SHADOW_EYE_REQ;
+    IS_DEVELOPER_TEST_MODE ||
+    (sasukeSwordCount >= SASUKE_SHADOW_SWORD_REQ && sharinganEyeCount >= SASUKE_SHADOW_EYE_REQ);
   const [primaryId, setPrimaryId] = useState<string>('');
   const [secondaryId, setSecondaryId] = useState<string>('');
   const [isProcessingAction, setIsProcessingAction] = useState<boolean>(false);
@@ -187,7 +189,7 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
       selectedPrimary.id !== selectedSecondary.id &&
       selectedPrimary.rank === selectedSecondary.rank &&
       mergeNextRank &&
-      shadowShards >= MERGE_SHADOW_SHARD_COST,
+      (IS_DEVELOPER_TEST_MODE || shadowShards >= MERGE_SHADOW_SHARD_COST),
   );
 
   const switchTab = (next: EvolutionTab) => {
@@ -402,7 +404,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
 
               {nebulaWingShadow && onUpgradeNebulaWing && (() => {
                 const plan = getNebulaWingNextRankUpgrade(nebulaWingShadow);
-                const canAfford = plan.canUpgrade && shadowShards >= plan.shardCost;
+                const canAfford =
+                  plan.canUpgrade && (IS_DEVELOPER_TEST_MODE || shadowShards >= plan.shardCost);
                 return (
                   <div className="p-4 rounded-xl bg-gradient-to-l from-[#0d2238] via-[#10203a] to-[#1a1336] border border-[#38bdf8]/60 flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -495,7 +498,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {upgradeCandidates.map((s) => {
-                    const canAfford = shadowShards >= UPGRADE_TO_S_SHARD_COST;
+                    const canAfford =
+                      IS_DEVELOPER_TEST_MODE || shadowShards >= UPGRADE_TO_S_SHARD_COST;
                     const projectedAtk = Math.max(54, Math.round(s.attackPower * 1.9));
                     return (
                       <div
@@ -837,7 +841,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                     const check = canEvolveShadowToK(dk);
                     const isAlreadyK = dk.rank === 'K' || Boolean(dk.evolvedToKAt);
                     const hasSSS = dk.rank === 'SSS';
-                    const hasShards = shadowShards >= EVOLVE_TO_K_SHARD_COST;
+                    const hasShards =
+                      IS_DEVELOPER_TEST_MODE || shadowShards >= EVOLVE_TO_K_SHARD_COST;
                     const projected = getProjectedRankKStats(dk);
                     const canConfirm = check.eligible && hasShards && !isProcessingAction;
 

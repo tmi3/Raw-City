@@ -16,6 +16,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import { GameItem, ShadowCompanion } from '../types/game';
 import { SASUKE_SWORD_ID, SHARINGAN_EYE_ID } from '../world/items';
@@ -105,7 +106,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
     (s) => s.id === SASUKE_SHADOW_ID || s.sourceEnemyId === SASUKE_BOSS_SOURCE_ID,
   );
   const hasSasukeRequirements =
-    sasukeSwordCount >= SASUKE_SHADOW_SWORD_REQ && sharinganEyeCount >= SASUKE_SHADOW_EYE_REQ;
+    IS_DEVELOPER_TEST_MODE ||
+    (sasukeSwordCount >= SASUKE_SHADOW_SWORD_REQ && sharinganEyeCount >= SASUKE_SHADOW_EYE_REQ);
 
   const ownedIds = new Set(shadows.map((s) => s.id));
   const ownedSourceIds = new Set(shadows.map((s) => s.sourceEnemyId));
@@ -482,7 +484,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const rankBadge = RANK_STYLE[shadow.rank] ?? RANK_STYLE.E;
                 const upgradeCost = getShadowUpgradeCoinCost(shadow);
                 const isMaxLevel = shadow.level >= 10;
-                const canAffordUpgrade = isOwner || infiniteCoins || coins >= upgradeCost;
+                const canAffordUpgrade =
+                  isOwner || infiniteCoins || IS_DEVELOPER_TEST_MODE || coins >= upgradeCost;
                 const nebulaHeal = isRescueSupport
                   ? getNebulaWingHealStats(shadow.rank, shadow.level, 100)
                   : null;
@@ -762,9 +765,9 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpgradeNebulaWing(shadow.id)}
-                          disabled={shadowShards < nebulaPlan.shardCost}
+                          disabled={!IS_DEVELOPER_TEST_MODE && shadowShards < nebulaPlan.shardCost}
                           className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 font-mono-tabular transition-colors ${
-                            shadowShards >= nebulaPlan.shardCost
+                            IS_DEVELOPER_TEST_MODE || shadowShards >= nebulaPlan.shardCost
                               ? 'bg-gradient-to-l from-[#0284c7] to-[#10b981] hover:brightness-110 text-white cursor-pointer'
                               : 'bg-[#161822] border border-[#f5f0e8]/10 text-[#64748b] cursor-not-allowed'
                           }`}

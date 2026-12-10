@@ -6,6 +6,7 @@ import {
   BossArenaSystem,
 } from './bossArena';
 import { ArmoredGiantRig, buildArmoredGiantRig } from './giantModels';
+import { GojoDomainOverride } from './gojoVoidArena';
 
 export type InvasionPhase =
   | 'idle'
@@ -132,6 +133,8 @@ export class GiantInvasionManager {
   private smallEmergedMask = 0;
   private victoryFired = false;
   private cameraTargetPos = new THREE.Vector3(ARENA_CENTER.x, ARENA_CENTER.y + 3.2, ARENA_CENTER.z);
+  private domainLockedGiantId: string | null = null;
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor() {
     // 1. Main Emerging Giant (greatly buffed armored colossus dropping from ceiling)
@@ -265,6 +268,67 @@ export class GiantInvasionManager {
     return outPos.copy(this.cameraTargetPos);
   }
 
+  public setDomainLockedGiantId(id: string | null, override: GojoDomainOverride | null = null): void {
+    this.domainLockedGiantId = id;
+    this.domainOverride = override;
+  }
+
+  public getGiantById(id: string): GiantUnit | null {
+    return this.allGiants.find((u) => u.id === id) ?? null;
+  }
+
+  private clampToDomain(g: GiantUnit, override: GojoDomainOverride): void {
+    const dx = g.position.x - override.center.x;
+    const dz = g.position.z - override.center.z;
+    const maxR = Math.max(4, override.radius - g.radius - 0.5);
+    const dSq = dx * dx + dz * dz;
+    if (dSq > maxR * maxR) {
+      const d = Math.sqrt(dSq);
+      g.position.x = override.center.x + (dx / d) * maxR;
+      g.position.z = override.center.z + (dz / d) * maxR;
+    }
+    g.position.y = override.floorY;
+  }
+
+  public updateSingleDomainGiant(
+    giantId: string,
+    delta: number,
+    elapsed: number,
+    playerPos: THREE.Vector3,
+    arena: BossArenaSystem,
+    callbacks: GiantInvasionCallbacks,
+    override: GojoDomainOverride,
+  ): void {
+    const g = this.getGiantById(giantId);
+    if (!g || g.status === 'hidden') return;
+
+    if (g.hitFlashTimer > 0) {
+      g.hitFlashTimer = Math.max(0, g.hitFlashTimer - delta);
+      const f = g.hitFlashTimer / 0.2;
+      g.rig.skinMat.emissive.setHex(0xff5230);
+      g.rig.skinMat.emissiveIntensity = f * 0.95;
+      g.rig.armorMat.emissive.setHex(0xff6b38);
+      g.rig.armorMat.emissiveIntensity = f * 0.75;
+    } else {
+      g.rig.skinMat.emissiveIntensity = 0;
+      g.rig.armorMat.emissiveIntensity = 0;
+    }
+
+    if (g.status === 'defeated') {
+      g.defeatAge += delta;
+      this.animateDefeat(g, delta);
+      return;
+    }
+
+    const prevOverride = this.domainOverride;
+    this.domainOverride = override;
+    this.updateUnitCombatAI(g, delta, elapsed, playerPos, arena, true, callbacks);
+    this.domainOverride = prevOverride;
+    this.clampToDomain(g, override);
+    g.rig.root.position.copy(g.position);
+    g.rig.root.rotation.y = g.yaw;
+  }
+
   public reset(arena?: BossArenaSystem): void {
     this.phase = 'idle';
     this.phaseTimer = 0;
@@ -367,7 +431,11 @@ export class GiantInvasionManager {
     const push = g.variant === 'main' ? (isHeavy ? 0.28 : 0.1) : isHeavy ? 0.56 : 0.25;
     g.position.x += (dx / d) * push;
     g.position.z += (dz / d) * push;
-    arena.resolveArenaConstraints(g.position, g.radius, false);
+    if (this.domainOverride && this.domainLockedGiantId === g.id) {
+      this.clampToDomain(g, this.domainOverride);
+    } else {
+      arena.resolveArenaConstraints(g.position, g.radius, false);
+    }
 
     if (g.hp <= 0) {
       g.status = 'defeated';
@@ -509,6 +577,10 @@ export class GiantInvasionManager {
     for (let i = 0; i < this.allGiants.length; i++) {
       const g = this.allGiants[i];
       if (g.status === 'hidden') continue;
+      if (this.domainLockedGiantId && g.id === this.domainLockedGiantId) {
+        if (g.status !== 'defeated') anyAlive = true;
+        continue;
+      }
 
       // Update hit flash decay
       if (g.hitFlashTimer > 0) {
@@ -555,6 +627,7 @@ export class GiantInvasionManager {
     for (let i = 0; i < this.allGiants.length; i++) {
       const g = this.allGiants[i];
       if (g.status === 'hidden') continue;
+      if (this.domainLockedGiantId && g.id === this.domainLockedGiantId) continue;
       g.rig.root.position.copy(g.position);
       g.rig.root.rotation.y = g.yaw;
     }
@@ -744,12 +817,20 @@ export class GiantInvasionManager {
         const rushSpd = 13.6 * (1 - t * 0.38);
         g.position.x += g.rushDirX * rushSpd * delta;
         g.position.z += g.rushDirZ * rushSpd * delta;
-        arena.resolveArenaConstraints(g.position, g.radius, false);
+        if (this.domainOverride && this.domainLockedGiantId === g.id) {
+          this.clampToDomain(g, this.domainOverride);
+        } else {
+          arena.resolveArenaConstraints(g.position, g.radius, false);
+        }
       } else if (g.activeAttack === 'lunge-slam' && t < 0.62) {
         const lungeSpd = 7.6;
         g.position.x += g.rushDirX * lungeSpd * delta;
         g.position.z += g.rushDirZ * lungeSpd * delta;
-        arena.resolveArenaConstraints(g.position, g.radius, false);
+        if (this.domainOverride && this.domainLockedGiantId === g.id) {
+          this.clampToDomain(g, this.domainOverride);
+        } else {
+          arena.resolveArenaConstraints(g.position, g.radius, false);
+        }
       }
 
       if (!g.strikeHitDone && t >= 0.44 && g.activeAttack) {
@@ -806,46 +887,50 @@ export class GiantInvasionManager {
       _steer.set(0, 0, 0);
     }
 
-    // Pillar avoidance steering (prevents getting hung up on the 6 ancient pillars)
-    for (let pIdx = 0; pIdx < ARENA_PILLARS.length; pIdx++) {
-      const p = ARENA_PILLARS[pIdx];
-      const px = g.position.x - p.x;
-      const pz = g.position.z - p.z;
-      const pDist = Math.hypot(px, pz);
-      const avoidRadius = p.radius + g.radius + 1.35;
-      if (pDist < avoidRadius && pDist > 0.001) {
-        const pushWeight = ((avoidRadius - pDist) / avoidRadius) * 2.1;
-        const nx = px / pDist;
-        const nz = pz / pDist;
-        // Blend outward push with tangential slide around the pillar
-        _steer.x += (nx - nz * g.dodgeSign * 0.85) * pushWeight;
-        _steer.z += (nz + nx * g.dodgeSign * 0.85) * pushWeight;
+    const inDomain = Boolean(this.domainOverride && this.domainLockedGiantId === g.id);
+    if (!inDomain) {
+      // Pillar avoidance steering (prevents getting hung up on the 6 ancient pillars)
+      for (let pIdx = 0; pIdx < ARENA_PILLARS.length; pIdx++) {
+        const p = ARENA_PILLARS[pIdx];
+        const px = g.position.x - p.x;
+        const pz = g.position.z - p.z;
+        const pDist = Math.hypot(px, pz);
+        const avoidRadius = p.radius + g.radius + 1.35;
+        if (pDist < avoidRadius && pDist > 0.001) {
+          const pushWeight = ((avoidRadius - pDist) / avoidRadius) * 2.1;
+          const nx = px / pDist;
+          const nz = pz / pDist;
+          // Blend outward push with tangential slide around the pillar
+          _steer.x += (nx - nz * g.dodgeSign * 0.85) * pushWeight;
+          _steer.z += (nz + nx * g.dodgeSign * 0.85) * pushWeight;
+        }
       }
-    }
 
-    // Soft wall margin avoidance so giants curve smoothly inside arena perimeter
-    const cDx = g.position.x - ARENA_CENTER.x;
-    const cDz = g.position.z - ARENA_CENTER.z;
-    const cDist = Math.hypot(cDx, cDz);
-    const softWallLimit = ARENA_RADIUS - 2.35 - g.radius;
-    if (cDist > softWallLimit && cDist > 0.01) {
-      const wallWeight = Math.min(2.2, (cDist - softWallLimit) * 0.9);
-      _steer.x -= (cDx / cDist) * wallWeight;
-      _steer.z -= (cDz / cDist) * wallWeight;
-    }
+      // Soft wall margin avoidance so giants curve smoothly inside arena perimeter
+      const cDx = g.position.x - ARENA_CENTER.x;
+      const cDz = g.position.z - ARENA_CENTER.z;
+      const cDist = Math.hypot(cDx, cDz);
+      const softWallLimit = ARENA_RADIUS - 2.35 - g.radius;
+      if (cDist > softWallLimit && cDist > 0.01) {
+        const wallWeight = Math.min(2.2, (cDist - softWallLimit) * 0.9);
+        _steer.x -= (cDx / cDist) * wallWeight;
+        _steer.z -= (cDz / cDist) * wallWeight;
+      }
 
-    // Repulsion from other alive giants (anti-cluster AI steering)
-    for (let o = 0; o < this.allGiants.length; o++) {
-      const other = this.allGiants[o];
-      if (other === g || other.status === 'defeated' || other.status === 'hidden') continue;
-      const ox = g.position.x - other.position.x;
-      const oz = g.position.z - other.position.z;
-      const oDist = Math.hypot(ox, oz);
-      const desiredSep = g.radius + other.radius + 1.45;
-      if (oDist < desiredSep && oDist > 0.001) {
-        const sepW = ((desiredSep - oDist) / desiredSep) * 2.4;
-        _steer.x += (ox / oDist) * sepW;
-        _steer.z += (oz / oDist) * sepW;
+      // Repulsion from other alive giants (anti-cluster AI steering)
+      for (let o = 0; o < this.allGiants.length; o++) {
+        const other = this.allGiants[o];
+        if (other === g || other.status === 'defeated' || other.status === 'hidden') continue;
+        if (this.domainLockedGiantId && other.id === this.domainLockedGiantId) continue;
+        const ox = g.position.x - other.position.x;
+        const oz = g.position.z - other.position.z;
+        const oDist = Math.hypot(ox, oz);
+        const desiredSep = g.radius + other.radius + 1.45;
+        if (oDist < desiredSep && oDist > 0.001) {
+          const sepW = ((desiredSep - oDist) / desiredSep) * 2.4;
+          _steer.x += (ox / oDist) * sepW;
+          _steer.z += (oz / oDist) * sepW;
+        }
       }
     }
 
@@ -855,7 +940,11 @@ export class GiantInvasionManager {
       const moveSpeed = g.variant === 'main' ? 5.1 : 6.05;
       g.position.x += _steer.x * moveSpeed * delta;
       g.position.z += _steer.z * moveSpeed * delta;
-      arena.resolveArenaConstraints(g.position, g.radius, false);
+      if (inDomain && this.domainOverride) {
+        this.clampToDomain(g, this.domainOverride);
+      } else {
+        arena.resolveArenaConstraints(g.position, g.radius, false);
+      }
 
       // Stuck detector: flip dodge tangent if movement stalls
       g.stuckCheckTimer += delta;
@@ -890,9 +979,11 @@ export class GiantInvasionManager {
       for (let i = 0; i < this.allGiants.length; i++) {
         const a = this.allGiants[i];
         if (a.status === 'defeated' || a.status === 'hidden') continue;
+        if (this.domainLockedGiantId && a.id === this.domainLockedGiantId) continue;
         for (let j = i + 1; j < this.allGiants.length; j++) {
           const b = this.allGiants[j];
           if (b.status === 'defeated' || b.status === 'hidden') continue;
+          if (this.domainLockedGiantId && b.id === this.domainLockedGiantId) continue;
           const dx = b.position.x - a.position.x;
           const dz = b.position.z - a.position.z;
           const dist = Math.hypot(dx, dz);

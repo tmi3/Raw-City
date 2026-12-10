@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
   ActivePromptInfo,
   MilitaryBaseHudSnapshot,
@@ -603,7 +604,7 @@ export class MilitaryBaseSystem {
     playerCoins: number,
     hasInfiniteCoins: boolean,
   ): { ok: boolean; fromBudget: number; fromPlayerCoins: number; messageAr?: string } {
-    if (cost <= 0 || hasInfiniteCoins) {
+    if (cost <= 0 || hasInfiniteCoins || IS_DEVELOPER_TEST_MODE) {
       return { ok: true, fromBudget: 0, fromPlayerCoins: 0 };
     }
     if (this.state.militaryBudgetCoins >= cost) {
@@ -707,33 +708,45 @@ export class MilitaryBaseSystem {
 
     if (kind === 'weapon' && id in MILITARY_WEAPONS_CATALOG) {
       const k = id as MilitaryWeaponId;
+      if (IS_DEVELOPER_TEST_MODE && this.state.depot.weapons[k] < qty) {
+        this.state.depot.weapons[k] = qty;
+      }
       available = this.state.depot.weapons[k];
       nameAr = MILITARY_WEAPONS_CATALOG[k].nameAr;
       if (available < qty) return { ok: false, messageAr: `الكمية غير متوفرة في الدرج (${nameAr}).` };
-      this.state.depot.weapons[k] -= qty;
+      if (!IS_DEVELOPER_TEST_MODE) this.state.depot.weapons[k] -= qty;
       this.state.playerHoldings.weapons[k] += qty;
       this.state.consumption.weaponsIssued += qty;
     } else if (kind === 'gear' && id in MILITARY_GEAR_CATALOG) {
       const k = id as MilitaryGearId;
+      if (IS_DEVELOPER_TEST_MODE && this.state.depot.gear[k] < qty) {
+        this.state.depot.gear[k] = qty;
+      }
       available = this.state.depot.gear[k];
       nameAr = MILITARY_GEAR_CATALOG[k].nameAr;
       if (available < qty) return { ok: false, messageAr: `الكمية غير متوفرة في الدرج (${nameAr}).` };
-      this.state.depot.gear[k] -= qty;
+      if (!IS_DEVELOPER_TEST_MODE) this.state.depot.gear[k] -= qty;
       this.state.playerHoldings.gear[k] += qty;
       this.state.consumption.gearIssued += qty;
     } else if (kind === 'missile' && id in MILITARY_MISSILES_CATALOG) {
       const k = id as MilitaryMissileId;
+      if (IS_DEVELOPER_TEST_MODE && this.state.depot.missiles[k] < qty) {
+        this.state.depot.missiles[k] = qty;
+      }
       available = this.state.depot.missiles[k];
       nameAr = MILITARY_MISSILES_CATALOG[k].nameAr;
       if (available < qty) return { ok: false, messageAr: `الكمية غير متوفرة في الدرج (${nameAr}).` };
-      this.state.depot.missiles[k] -= qty;
+      if (!IS_DEVELOPER_TEST_MODE) this.state.depot.missiles[k] -= qty;
       this.state.playerHoldings.missiles[k] += qty;
     } else if (kind === 'defense' && id in MILITARY_DEFENSE_SYSTEMS_CATALOG) {
       const k = id as MilitaryDefenseSystemId;
+      if (IS_DEVELOPER_TEST_MODE && this.state.depot.defenses[k] < qty) {
+        this.state.depot.defenses[k] = qty;
+      }
       available = this.state.depot.defenses[k];
       nameAr = MILITARY_DEFENSE_SYSTEMS_CATALOG[k].nameAr;
       if (available < qty) return { ok: false, messageAr: `الشحنات غير متوفرة في الرف (${nameAr}).` };
-      this.state.depot.defenses[k] -= qty;
+      if (!IS_DEVELOPER_TEST_MODE) this.state.depot.defenses[k] -= qty;
       this.state.playerHoldings.defenses[k] += qty;
     } else {
       return { ok: false, messageAr: 'عنصر غير صالح.' };
@@ -907,17 +920,19 @@ export class MilitaryBaseSystem {
     if (this.isCitizenRecruited(citizenId)) {
       return { ok: false, messageAr: `${nameAr} مجنّد بالفعل في الخدمة العسكرية!` };
     }
-    if ((this.state.depot.weapons[weaponId] ?? 0) < 1) {
+    if (!IS_DEVELOPER_TEST_MODE && (this.state.depot.weapons[weaponId] ?? 0) < 1) {
       const wName = MILITARY_WEAPONS_CATALOG[weaponId].nameAr;
       return { ok: false, messageAr: `نفد مخزون السلاح (${wName})! اشترِ من المستودع أولاً.` };
     }
-    if ((this.state.depot.gear[gearId] ?? 0) < 1) {
+    if (!IS_DEVELOPER_TEST_MODE && (this.state.depot.gear[gearId] ?? 0) < 1) {
       const gName = MILITARY_GEAR_CATALOG[gearId].nameAr;
       return { ok: false, messageAr: `نفد مخزون المعدات (${gName})! اشترِ من المستودع أولاً.` };
     }
 
-    this.state.depot.weapons[weaponId] -= 1;
-    this.state.depot.gear[gearId] -= 1;
+    if (!IS_DEVELOPER_TEST_MODE) {
+      this.state.depot.weapons[weaponId] -= 1;
+      this.state.depot.gear[gearId] -= 1;
+    }
     this.state.consumption.weaponsIssued += 1;
     this.state.consumption.gearIssued += 1;
     this.compound.syncArmoryVisuals(this.state.depot);
@@ -1470,7 +1485,7 @@ export class MilitaryBaseSystem {
   ): { ok: boolean; cost: number; messageAr: string } {
     const stock = this.state.depot.missiles[missileId] ?? 0;
     const spec = MILITARY_MISSILES_CATALOG[missileId];
-    if (stock < 1) {
+    if (!IS_DEVELOPER_TEST_MODE && stock < 1) {
       return {
         ok: false,
         cost: 0,
@@ -1496,7 +1511,9 @@ export class MilitaryBaseSystem {
       return { ok: false, cost: 0, messageAr: pay.messageAr ?? 'رصيد غير كافٍ لتكلفة الإطلاق.' };
     }
 
-    this.state.depot.missiles[missileId] -= 1;
+    if (!IS_DEVELOPER_TEST_MODE) {
+      this.state.depot.missiles[missileId] -= 1;
+    }
     this.state.totalMissilesFired += 1;
     this.state.consumption.missilesFired += 1;
     this.state.totalSpentCoins += spec.launchCost;
@@ -1564,7 +1581,7 @@ export class MilitaryBaseSystem {
     if (!spec) {
       return { ok: false, cost: 0, messageAr: 'نوع القذيفة غير صالح.' };
     }
-    if (stock < 1) {
+    if (!IS_DEVELOPER_TEST_MODE && stock < 1) {
       return {
         ok: false,
         cost: 0,
@@ -1587,7 +1604,9 @@ export class MilitaryBaseSystem {
     }
 
     this.setManualStrikeTarget(target);
-    this.state.depot.missiles[missileId] -= 1;
+    if (!IS_DEVELOPER_TEST_MODE) {
+      this.state.depot.missiles[missileId] -= 1;
+    }
     this.state.totalMissilesFired += 1;
     this.state.consumption.missilesFired += 1;
     this.state.totalSpentCoins += spec.launchCost;
@@ -1667,7 +1686,7 @@ export class MilitaryBaseSystem {
   ): { ok: boolean; cost: number; messageAr: string } {
     const stock = this.state.depot.missiles[missileId] ?? 0;
     const spec = MILITARY_MISSILES_CATALOG[missileId];
-    if (stock < 1) {
+    if (!IS_DEVELOPER_TEST_MODE && stock < 1) {
       return {
         ok: false,
         cost: 0,
@@ -1695,7 +1714,9 @@ export class MilitaryBaseSystem {
       return { ok: false, cost: 0, messageAr: pay.messageAr ?? 'رصيد غير كافٍ.' };
     }
 
-    this.state.depot.missiles[missileId] -= 1;
+    if (!IS_DEVELOPER_TEST_MODE) {
+      this.state.depot.missiles[missileId] -= 1;
+    }
     this.state.totalMissilesFired += 1;
     this.state.consumption.missilesFired += 1;
     this.state.totalSpentCoins += spec.launchCost;
@@ -1967,7 +1988,7 @@ export class MilitaryBaseSystem {
         missingMats.push(`${MILITARY_BUILDING_MATERIALS_CATALOG[matId].nameAr} (${have}/${req})`);
       }
     });
-    if (missingMats.length > 0) {
+    if (!IS_DEVELOPER_TEST_MODE && missingMats.length > 0) {
       return {
         ok: false,
         cost: 0,
@@ -1980,12 +2001,14 @@ export class MilitaryBaseSystem {
       return { ok: false, cost: 0, messageAr: pay.messageAr ?? `تكلفة العملية ${quote.coins.toLocaleString()} عملة.` };
     }
 
-    (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
-      this.state.buildingMaterials[matId] = Math.max(
-        0,
-        (this.state.buildingMaterials[matId] ?? 0) - quote.materials[matId],
-      );
-    });
+    if (!IS_DEVELOPER_TEST_MODE) {
+      (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
+        this.state.buildingMaterials[matId] = Math.max(
+          0,
+          (this.state.buildingMaterials[matId] ?? 0) - quote.materials[matId],
+        );
+      });
+    }
 
     const wasCollapsed = b.collapsed;
     b.hp = b.maxHp;
@@ -2039,7 +2062,7 @@ export class MilitaryBaseSystem {
         missingMats.push(`${MILITARY_BUILDING_MATERIALS_CATALOG[matId].nameAr} (${have}/${req})`);
       }
     });
-    if (missingMats.length > 0) {
+    if (!IS_DEVELOPER_TEST_MODE && missingMats.length > 0) {
       return {
         ok: false,
         cost: 0,
@@ -2052,12 +2075,14 @@ export class MilitaryBaseSystem {
       return { ok: false, cost: 0, messageAr: pay.messageAr ?? `تكلفة التطوير ${quote.coins.toLocaleString()} عملة.` };
     }
 
-    (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
-      this.state.buildingMaterials[matId] = Math.max(
-        0,
-        (this.state.buildingMaterials[matId] ?? 0) - quote.materials[matId],
-      );
-    });
+    if (!IS_DEVELOPER_TEST_MODE) {
+      (Object.keys(quote.materials) as MilitaryBuildingMaterialId[]).forEach((matId) => {
+        this.state.buildingMaterials[matId] = Math.max(
+          0,
+          (this.state.buildingMaterials[matId] ?? 0) - quote.materials[matId],
+        );
+      });
+    }
 
     const gainedHp = Math.max(0, quote.maxHpAfter - b.maxHp);
     b.level = quote.nextLevel;
@@ -2248,7 +2273,7 @@ export class MilitaryBaseSystem {
     hasInfiniteCoins: boolean,
   ): { ok: boolean; cost: number; messageAr: string } {
     const val = Math.max(100, Math.floor(amount));
-    if (!hasInfiniteCoins && playerCoins < val) {
+    if (!hasInfiniteCoins && !IS_DEVELOPER_TEST_MODE && playerCoins < val) {
       return { ok: false, cost: 0, messageAr: `رصيدك غير كافٍ لتحويل ${val.toLocaleString()} عملة.` };
     }
     this.state.militaryBudgetCoins += val;
@@ -2258,7 +2283,7 @@ export class MilitaryBaseSystem {
     this.callbacks.onStateDirty(true);
     return {
       ok: true,
-      cost: hasInfiniteCoins ? 0 : val,
+      cost: hasInfiniteCoins || IS_DEVELOPER_TEST_MODE ? 0 : val,
       messageAr: `تمت إضافة ${val.toLocaleString()} عملة إلى ميزانية القاعدة العسكرية.`,
     };
   }

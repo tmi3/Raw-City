@@ -29,6 +29,7 @@ import { SoldierControlModal } from './components/SoldierControlModal';
 import { TvCameraModal } from './components/TvCameraModal';
 import { WarCommanderModal } from './components/WarCommanderModal';
 import { AudioEngine } from './systems/audio';
+import { IS_DEVELOPER_TEST_MODE } from './systems/devTestMode';
 import {
   CloudSaveCoordinator,
   type CloudSyncStatus,
@@ -509,6 +510,10 @@ export default function App() {
         allowOverwriteWithDefault?: boolean;
       },
     ): boolean => {
+      if (IS_DEVELOPER_TEST_MODE) {
+        // Temporary Developer Test Mode never modifies or overwrites real local/cloud saves
+        return false;
+      }
       const world = activeWorldSessionRef.current;
       const user = cloudUserRef.current;
       const { pendingCloudSync: prevPending, ...cleanData } = data;
@@ -594,6 +599,7 @@ export default function App() {
 
   const resolveLocalSaveCandidateForIdentity = useCallback((identity: CloudUserIdentity): SaveData | null => {
     if (
+      !IS_DEVELOPER_TEST_MODE &&
       screenRef.current === 'playing' &&
       activeWorldSessionRef.current.kind === 'offline' &&
       engineRef.current
@@ -683,7 +689,9 @@ export default function App() {
             activeWorldSessionRef.current.kind === 'offline' &&
             engineRef.current
           ) {
-            const liveSave = engineRef.current.exportSaveData();
+            const liveSave = !IS_DEVELOPER_TEST_MODE
+              ? engineRef.current.exportSaveData()
+              : (existingSaveRef.current ?? createFreshSave());
             const liveLacksRealProgress = !hasRealProgress(liveSave);
             const resolvedIsRicher =
               hasRealProgress(result.save) &&
@@ -703,7 +711,8 @@ export default function App() {
               engineRef.current
             ) {
               const baseFresh = createFreshSave();
-              const grantLevel35 = TEMPORARY_ALL_PLAYERS_LEVEL_35 || liveOwner;
+              const grantLevel35 =
+                !IS_DEVELOPER_TEST_MODE && (TEMPORARY_ALL_PLAYERS_LEVEL_35 || liveOwner);
               const freshForUid: SaveData = {
                 ...baseFresh,
                 level: grantLevel35 ? Math.max(35, baseFresh.level ?? 1) : baseFresh.level,
@@ -740,7 +749,7 @@ export default function App() {
               ? syncOwnerCatalogInventory(localCandidate.inventory)
               : syncShopCatalogInventory(localCandidate.inventory);
             const nextLevel =
-              TEMPORARY_ALL_PLAYERS_LEVEL_35 || liveOwner
+              !IS_DEVELOPER_TEST_MODE && (TEMPORARY_ALL_PLAYERS_LEVEL_35 || liveOwner)
                 ? Math.max(35, localCandidate.level ?? 1)
                 : localCandidate.level;
             return syncRes.changed || nextLevel !== localCandidate.level
@@ -839,6 +848,7 @@ export default function App() {
           if (remoteRev <= coordinator.getRevision()) return;
 
           const currentLocal =
+            !IS_DEVELOPER_TEST_MODE &&
             screenRef.current === 'playing' &&
             activeWorldSessionRef.current.kind === 'offline' &&
             engineRef.current
@@ -885,6 +895,7 @@ export default function App() {
         setExistingSave(idbSave);
         setHasLocalBackup(Boolean(loadBackupSaveForUid(activeUid)));
         if (
+          !IS_DEVELOPER_TEST_MODE &&
           screenRef.current === 'playing' &&
           activeWorldSessionRef.current.kind === 'offline' &&
           engineRef.current &&
@@ -995,8 +1006,8 @@ export default function App() {
       });
       if (silent) return;
 
-      if (world.kind === 'dev_test') {
-        showSaveToast('وضع الاختبار لا يغيّر الحفظ الفردي');
+      if (IS_DEVELOPER_TEST_MODE || world.kind === 'dev_test') {
+        showSaveToast('وضع الاختبار لا يغيّر الحفظ الفعلي أو أرصدة اللاعبين');
         return;
       }
       if (world.kind === 'private_map') {
@@ -1679,6 +1690,9 @@ export default function App() {
           }
         }, 650);
 
+        if (IS_DEVELOPER_TEST_MODE) {
+          return;
+        }
         if (
           screenRef.current === 'playing' &&
           activeWorldSessionRef.current.kind === 'offline' &&
@@ -1804,7 +1818,8 @@ export default function App() {
     const baseFresh = createFreshSave();
     const isDevOrOwner =
       isVerifiedOwnerRef.current || Boolean(collabSessionRef.current);
-    const grantLevel35 = TEMPORARY_ALL_PLAYERS_LEVEL_35 || isDevOrOwner;
+    const grantLevel35 =
+      !IS_DEVELOPER_TEST_MODE && (TEMPORARY_ALL_PLAYERS_LEVEL_35 || isDevOrOwner);
     const initialInventory = isVerifiedOwnerRef.current
       ? syncOwnerCatalogInventory(baseFresh.inventory).inventory
       : syncShopCatalogInventory(baseFresh.inventory).inventory;
@@ -1816,44 +1831,46 @@ export default function App() {
       explicitResetAt: Date.now(),
     };
 
-    if (previousSave && hasRealProgress(previousSave)) {
-      // Always archive a backup before an explicit New Game reset
-      archiveLocalBackupSave(previousSave);
-      setHasLocalBackup(true);
-      persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
-      setExistingSave(fresh);
+    if (!IS_DEVELOPER_TEST_MODE) {
+      if (previousSave && hasRealProgress(previousSave)) {
+        // Always archive a backup before an explicit New Game reset
+        archiveLocalBackupSave(previousSave);
+        setHasLocalBackup(true);
+        persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
+        setExistingSave(fresh);
 
-      if (user && user.emailVerified && isFirebaseConfigured) {
-        setCloudStatus('syncing');
-        void resetMainCloudSaveWithBackup(
-          user,
-          previousSave,
-          fresh,
-          cloudCoordinatorRef.current?.getRevision() ?? 0,
-        )
-          .then((res) => {
-            cloudCoordinatorRef.current?.updateKnownRevision(true, res.revision, res.save);
-            setHasCloudBackup(res.hasBackup);
-            setExistingSave(res.save);
-            persistSaveData(res.save, { allowOverwriteWithDefault: true, skipBackupArchive: true });
-            setCloudStatus('synced');
-            showSaveToast('تم البدء من جديد وحفظ نسخة احتياطية سحابية من تقدمك السابق');
-          })
-          .catch((err) => {
-            if (isQuotaExceededError(err)) {
-              setCloudStatus('quota_exceeded');
-              showSaveToast('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على التقدم محلياً');
-            } else if (isOfflineError(err)) {
-              setCloudStatus('offline');
-            } else {
-              setCloudStatus('error');
-              showSaveToast('تعذر تحديث الحفظ السحابي — تم البدء محلياً مع حفظ نسخة احتياطية');
-            }
-          });
+        if (user && user.emailVerified && isFirebaseConfigured) {
+          setCloudStatus('syncing');
+          void resetMainCloudSaveWithBackup(
+            user,
+            previousSave,
+            fresh,
+            cloudCoordinatorRef.current?.getRevision() ?? 0,
+          )
+            .then((res) => {
+              cloudCoordinatorRef.current?.updateKnownRevision(true, res.revision, res.save);
+              setHasCloudBackup(res.hasBackup);
+              setExistingSave(res.save);
+              persistSaveData(res.save, { allowOverwriteWithDefault: true, skipBackupArchive: true });
+              setCloudStatus('synced');
+              showSaveToast('تم البدء من جديد وحفظ نسخة احتياطية سحابية من تقدمك السابق');
+            })
+            .catch((err) => {
+              if (isQuotaExceededError(err)) {
+                setCloudStatus('quota_exceeded');
+                showSaveToast('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على التقدم محلياً');
+              } else if (isOfflineError(err)) {
+                setCloudStatus('offline');
+              } else {
+                setCloudStatus('error');
+                showSaveToast('تعذر تحديث الحفظ السحابي — تم البدء محلياً مع حفظ نسخة احتياطية');
+              }
+            });
+        }
+      } else if (!previousSave || isUntouchedDefaultSave(previousSave)) {
+        persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
+        setExistingSave(fresh);
       }
-    } else if (!previousSave || isUntouchedDefaultSave(previousSave)) {
-      persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
-      setExistingSave(fresh);
     }
 
     engineRef.current.setOwnerPrivileges(isVerifiedOwnerRef.current);
@@ -1924,16 +1941,21 @@ export default function App() {
 
       if (!isolatedSave) {
         isolatedSave = createFreshSave();
-        if (TEMPORARY_ALL_PLAYERS_LEVEL_35 || isVerifiedOwnerRef.current || collabSessionRef.current) {
+        if (
+          !IS_DEVELOPER_TEST_MODE &&
+          (TEMPORARY_ALL_PLAYERS_LEVEL_35 || isVerifiedOwnerRef.current || collabSessionRef.current)
+        ) {
           isolatedSave.level = Math.max(35, isolatedSave.level ?? 1);
         }
         if (entry.mapData.environment.spawnPoint) {
           isolatedSave.playerPosition = { ...entry.mapData.environment.spawnPoint };
         }
-        persistPrivateSaveData(entry.mapData.mapId, entry.playerKey, isolatedSave, {
-          allowOverwriteWithDefault: true,
-        });
-      } else {
+        if (!IS_DEVELOPER_TEST_MODE) {
+          persistPrivateSaveData(entry.mapData.mapId, entry.playerKey, isolatedSave, {
+            allowOverwriteWithDefault: true,
+          });
+        }
+      } else if (!IS_DEVELOPER_TEST_MODE) {
         if (TEMPORARY_ALL_PLAYERS_LEVEL_35 || isVerifiedOwnerRef.current || collabSessionRef.current) {
           isolatedSave = { ...isolatedSave, level: Math.max(35, isolatedSave.level ?? 1) };
         }
@@ -2190,6 +2212,7 @@ export default function App() {
 
   const handleResetSave = useCallback(() => {
     const prev =
+      !IS_DEVELOPER_TEST_MODE &&
       screenRef.current === 'playing' &&
       activeWorldSessionRef.current.kind === 'offline' &&
       engineRef.current
@@ -2263,6 +2286,7 @@ export default function App() {
     setCloudAuthBusy(true);
     const uidToClear = cloudUserRef.current?.uid ?? null;
     const flushFirst: Promise<unknown> =
+      !IS_DEVELOPER_TEST_MODE &&
       screenRef.current === 'playing' &&
       activeWorldSessionRef.current.kind === 'offline' &&
       engineRef.current
@@ -2334,6 +2358,7 @@ export default function App() {
       return;
     }
     const rawSource =
+      !IS_DEVELOPER_TEST_MODE &&
       screenRef.current === 'playing' &&
       activeWorldSessionRef.current.kind === 'offline' &&
       engineRef.current
@@ -2463,6 +2488,7 @@ export default function App() {
 
   const handleExportBackup = useCallback(() => {
     const sourceSave =
+      !IS_DEVELOPER_TEST_MODE &&
       screenRef.current === 'playing' &&
       activeWorldSessionRef.current.kind === 'offline' &&
       engineRef.current
@@ -2965,7 +2991,7 @@ export default function App() {
           dialogue={activeDialogue}
           onOpenShop={(shopType, npcNameAr, buildingNameAr) => {
             const block = engineRef.current?.isShopBlocked(shopType);
-            if (block?.blocked) {
+            if (!IS_DEVELOPER_TEST_MODE && block?.blocked) {
               setActiveDialogue(null);
               showSaveToast(`هذا المتجر مغلق بسبب احتلال حي ${block.districtAr}! حرّر الحي أولاً`);
               if (screen === 'playing' && !isPaused) {
@@ -3176,7 +3202,7 @@ export default function App() {
                           <button
                             key={sword.id}
                             type="button"
-                            disabled={tokenCount <= 0}
+                            disabled={!IS_DEVELOPER_TEST_MODE && tokenCount <= 0}
                             onClick={() => {
                               const res = engineRef.current?.applyRagnaTokenToTarget('sword', sword.id);
                               if (res?.ok) {
@@ -3229,7 +3255,7 @@ export default function App() {
                           <button
                             key={shadow.id}
                             type="button"
-                            disabled={tokenCount <= 0}
+                            disabled={!IS_DEVELOPER_TEST_MODE && tokenCount <= 0}
                             onClick={() => {
                               const res = engineRef.current?.applyRagnaTokenToTarget('shadow', shadow.id);
                               if (res?.ok) {

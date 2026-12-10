@@ -8,6 +8,7 @@ import {
   RAGNA_ARENA_RADIUS,
 } from './ragnaArena';
 import { createRagnaRig, RagnaRig } from './ragnaModel';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 export const RAGNA_BOSS_MAX_HP = 50_000_000;
 export const RAGNA_TOKEN_DROP_RATE = 0.05;
@@ -106,6 +107,7 @@ export class RagnaBoss {
   private readonly leapStart = new THREE.Vector3();
   private readonly leapTarget = new THREE.Vector3();
   private readonly scratchVec = new THREE.Vector3();
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor(private readonly scene: THREE.Scene) {
     this.rig = createRagnaRig({ variant: 'boss' });
@@ -161,7 +163,20 @@ export class RagnaBoss {
     this.scene.add(this.dashLineMesh);
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.ringTelegraphMesh.visible = false;
+    this.dashLineMesh.visible = false;
+    if (override) {
+      this.group.visible = this.isAlive();
+    }
+  }
+
   public setArenaActive(active: boolean): void {
+    if (this.domainOverride) {
+      this.group.visible = this.isAlive();
+      return;
+    }
     this.group.visible = active;
     if (!active) {
       this.ringTelegraphMesh.visible = false;
@@ -490,7 +505,7 @@ export class RagnaBoss {
       this.rig.setFlash(this.hitFlashTimer / 0.12);
     }
 
-    if (!this.group.visible) return;
+    if (!this.group.visible && !this.domainOverride) return;
 
     this.rig.setOverdrive(
       this.isAmbushing()
@@ -674,11 +689,12 @@ export class RagnaBoss {
       this.group.scale.setScalar(Math.max(0.18, 1 - p * 0.82));
       this.rig.leftChainWhip.rotation.y += dt * 16;
       if (this.stateTimer <= 0) {
+        const floorY = this.domainOverride ? this.domainOverride.floorY : RAGNA_ARENA_FLOOR_Y;
         // Blink directly behind the target's facing direction or flank
         const behindAngle = Math.atan2(this.pos.x - playerPos.x, this.pos.z - playerPos.z) + Math.PI;
         const flankX = playerPos.x + Math.sin(behindAngle + 0.35) * 3.1;
         const flankZ = playerPos.z + Math.cos(behindAngle + 0.35) * 3.1;
-        this.pos.set(flankX, RAGNA_ARENA_FLOOR_Y, flankZ);
+        this.pos.set(flankX, floorY, flankZ);
         this.clampToArena();
         this.yaw = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
         this.group.scale.setScalar(1);
@@ -770,8 +786,9 @@ export class RagnaBoss {
       this.stateTimer -= dt;
       faceSmooth(14);
       const p = 1 - Math.max(0, this.stateTimer) / 0.45;
+      const floorY = this.domainOverride ? this.domainOverride.floorY : RAGNA_ARENA_FLOOR_Y;
       this.ringTelegraphMesh.visible = true;
-      this.ringTelegraphMesh.position.set(this.pos.x, RAGNA_ARENA_FLOOR_Y + 0.05, this.pos.z);
+      this.ringTelegraphMesh.position.set(this.pos.x, floorY + 0.05, this.pos.z);
       this.ringTelegraphMat.opacity = 0.28 + p * 0.65;
       this.ringTelegraphMesh.scale.setScalar(0.9 + p * 0.3);
       this.rig.leftShoulder.rotation.set(-1.45, 0, 1.15);
@@ -812,15 +829,16 @@ export class RagnaBoss {
     }
 
     if (this.state === 'breaker_leap') {
+      const floorY = this.domainOverride ? this.domainOverride.floorY : RAGNA_ARENA_FLOOR_Y;
       this.stateTimer -= dt;
       const p = 1 - Math.max(0, this.stateTimer) / 0.52;
       this.pos.x = THREE.MathUtils.lerp(this.leapStart.x, this.leapTarget.x, p);
       this.pos.z = THREE.MathUtils.lerp(this.leapStart.z, this.leapTarget.z, p);
-      this.pos.y = RAGNA_ARENA_FLOOR_Y + Math.sin(p * Math.PI) * 4.4;
+      this.pos.y = floorY + Math.sin(p * Math.PI) * 4.4;
       this.ringTelegraphMesh.visible = true;
       this.ringTelegraphMesh.position.set(
         this.leapTarget.x,
-        RAGNA_ARENA_FLOOR_Y + 0.05,
+        floorY + 0.05,
         this.leapTarget.z,
       );
       this.ringTelegraphMat.opacity = 0.35 + p * 0.55;
@@ -828,7 +846,7 @@ export class RagnaBoss {
       this.rig.rightShoulder.rotation.set(-2.15, 0, -0.2);
       this.rig.leftShoulder.rotation.set(-2.15, 0, 0.2);
       if (this.stateTimer <= 0) {
-        this.pos.y = RAGNA_ARENA_FLOOR_Y;
+        this.pos.y = floorY;
         this.ringTelegraphMesh.visible = false;
         this.state = 'breaker_slam';
         this.stateTimer = 0.28;
@@ -863,11 +881,12 @@ export class RagnaBoss {
       this.stateTimer -= dt;
       const aim = this.predictTargetPos(playerPos, 0.34);
       this.yaw = Math.atan2(aim.x - this.pos.x, aim.z - this.pos.z);
+      const floorY = this.domainOverride ? this.domainOverride.floorY : RAGNA_ARENA_FLOOR_Y;
       this.dashLineMesh.visible = true;
       this.dashLineMat.opacity = 0.35 + Math.sin(this.animTime * 26) * 0.25;
       this.dashLineMesh.position.set(
         this.pos.x + Math.sin(this.yaw) * 8.0,
-        RAGNA_ARENA_FLOOR_Y + 0.05,
+        floorY + 0.05,
         this.pos.z + Math.cos(this.yaw) * 8.0,
       );
       this.dashLineMesh.rotation.y = this.yaw;
@@ -971,7 +990,8 @@ export class RagnaBoss {
       this.stateTimer = 0.52;
       this.leapStart.copy(this.pos);
       const aim = this.predictTargetPos(playerPos, 0.42);
-      this.leapTarget.set(aim.x, RAGNA_ARENA_FLOOR_Y, aim.z);
+      const floorY = this.domainOverride ? this.domainOverride.floorY : RAGNA_ARENA_FLOOR_Y;
+      this.leapTarget.set(aim.x, floorY, aim.z);
       this.warningAr = 'راغنا يقفز لتحطيم موقعك!';
       this.warningTimer = 0.85;
       callbacks.onAudioEvent?.('magic');
@@ -995,17 +1015,20 @@ export class RagnaBoss {
   }
 
   private clampToArena(): void {
-    const dx = this.pos.x - RAGNA_ARENA_CENTER.x;
-    const dz = this.pos.z - RAGNA_ARENA_CENTER.z;
-    const maxR = RAGNA_ARENA_RADIUS - 1.9;
+    const cx = this.domainOverride ? this.domainOverride.center.x : RAGNA_ARENA_CENTER.x;
+    const cz = this.domainOverride ? this.domainOverride.center.z : RAGNA_ARENA_CENTER.z;
+    const floorY = this.domainOverride ? this.domainOverride.floorY : RAGNA_ARENA_FLOOR_Y;
+    const maxR = (this.domainOverride ? this.domainOverride.radius : RAGNA_ARENA_RADIUS) - 1.9;
+    const dx = this.pos.x - cx;
+    const dz = this.pos.z - cz;
     const dSq = dx * dx + dz * dz;
     if (dSq > maxR * maxR) {
       const d = Math.sqrt(dSq);
-      this.pos.x = RAGNA_ARENA_CENTER.x + (dx / d) * maxR;
-      this.pos.z = RAGNA_ARENA_CENTER.z + (dz / d) * maxR;
+      this.pos.x = cx + (dx / d) * maxR;
+      this.pos.z = cz + (dz / d) * maxR;
     }
     if (this.state !== 'breaker_leap') {
-      this.pos.y = RAGNA_ARENA_FLOOR_Y;
+      this.pos.y = floorY;
     }
   }
 

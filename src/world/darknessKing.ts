@@ -13,6 +13,7 @@ import {
   SECOND_ARENA_RADIUS,
   SecondBossGateSystem,
 } from './secondBossGate';
+import { GojoDomainOverride } from './gojoVoidArena';
 
 // Base 5x Founder Giant reference stats (15000 HP), tripled (x3) for final boss balance -> 45000 HP, 15x scale
 export const DARKNESS_KING_BASE_MAX_HP = 15000;
@@ -178,6 +179,8 @@ export class DarknessKingBoss {
   private attackCooldown = 1.05;
   private currentAttack: ActiveBossAttack | null = null;
   private walkPhase = 0;
+  private domainOverride: GojoDomainOverride | null = null;
+  private domainLockedMinionId: string | null = null;
   private hitFlashTimer = 0;
   private staggerTimer = 0;
   private idleGrowlTimer = 2.6;
@@ -547,6 +550,138 @@ export class DarknessKingBoss {
     callbacks.onEvadeSfx?.(this.position);
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.clearEffectsOnlyForDomain();
+    if (override) {
+      this.group.visible = this.status !== 'defeated';
+      this.effectsGroup.visible = true;
+    }
+  }
+
+  private clearEffectsOnlyForDomain(): void {
+    for (const p of this.projectiles) this.effectsGroup.remove(p.mesh);
+    this.projectiles.length = 0;
+    for (const vp of this.voidPillars) this.effectsGroup.remove(vp.mesh);
+    this.voidPillars.length = 0;
+    for (const fp of this.groundFirePatches) this.effectsGroup.remove(fp.mesh);
+    this.groundFirePatches.length = 0;
+    if (this.currentAttack) {
+      this.cleanupAttackVisuals(this.currentAttack);
+      this.currentAttack = null;
+    }
+  }
+
+  public setDomainLockedMinionId(id: string | null): void {
+    this.domainLockedMinionId = id;
+  }
+
+  public getMinionById(id: string): DarknessMinionInstance | null {
+    return this.minions.find((m) => m.id === id) ?? null;
+  }
+
+  private getFloorY(): number {
+    return this.domainOverride ? this.domainOverride.floorY : SECOND_ARENA_CENTER.y;
+  }
+
+  private clampPositionToArenaOrDomain(
+    pos: THREE.Vector3,
+    radius: number,
+    gateSystem?: SecondBossGateSystem,
+  ): void {
+    if (this.domainOverride) {
+      const { center, floorY, radius: domainRadius } = this.domainOverride;
+      const maxR = Math.max(4, domainRadius - radius - 0.5);
+      const dx = pos.x - center.x;
+      const dz = pos.z - center.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > maxR * maxR) {
+        const d = Math.sqrt(dSq);
+        pos.x = center.x + (dx / d) * maxR;
+        pos.z = center.z + (dz / d) * maxR;
+      }
+      pos.y = floorY;
+      return;
+    }
+    if (gateSystem) {
+      gateSystem.resolveArenaConstraints(pos, radius);
+    } else {
+      const cx = pos.x - SECOND_ARENA_CENTER.x;
+      const cz = pos.z - SECOND_ARENA_CENTER.z;
+      const cr = Math.hypot(cx, cz);
+      const maxR = SECOND_ARENA_RADIUS - radius;
+      if (cr > maxR && cr > 0.001) {
+        pos.x = SECOND_ARENA_CENTER.x + (cx / cr) * maxR;
+        pos.z = SECOND_ARENA_CENTER.z + (cz / cr) * maxR;
+      }
+      pos.y = SECOND_ARENA_CENTER.y;
+    }
+  }
+
+  public updateSingleDomainMinion(
+    minionId: string,
+    delta: number,
+    elapsed: number,
+    playerPos: THREE.Vector3,
+    callbacks: DarknessKingCallbacks,
+    playerProtected: boolean,
+    override: GojoDomainOverride,
+  ): void {
+    const m = this.getMinionById(minionId);
+    if (!m || !m.alive) return;
+
+    if (m.hitFlashTimer > 0) m.hitFlashTimer = Math.max(0, m.hitFlashTimer - delta);
+    if (m.swingTimer > 0) m.swingTimer = Math.max(0, m.swingTimer - delta);
+    if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - delta);
+
+    m.gruntTimer -= delta;
+    if (m.gruntTimer <= 0) {
+      m.gruntTimer = 2.8 + Math.random() * 2.4;
+      callbacks.onVoice('minion-grunt', m.position);
+    }
+
+    const dx = playerPos.x - m.position.x;
+    const dz = playerPos.z - m.position.z;
+    const dist = Math.hypot(dx, dz);
+    m.yaw = Math.atan2(dx, dz);
+
+    if (dist > 1.85) {
+      const step = Math.min(dist - 1.75, m.moveSpeed * delta);
+      m.position.x += (dx / Math.max(0.01, dist)) * step;
+      m.position.z += (dz / Math.max(0.01, dist)) * step;
+      const cx = m.position.x - override.center.x;
+      const cz = m.position.z - override.center.z;
+      const maxR = Math.max(4, override.radius - 0.9);
+      const cr = Math.hypot(cx, cz);
+      if (cr > maxR && cr > 0.001) {
+        m.position.x = override.center.x + (cx / cr) * maxR;
+        m.position.z = override.center.z + (cz / cr) * maxR;
+      }
+      m.position.y = override.floorY;
+      m.walkPhase += delta * 10.5;
+      m.rig.leftLeg.rotation.x = Math.sin(m.walkPhase) * 0.55;
+      m.rig.rightLeg.rotation.x = -Math.sin(m.walkPhase) * 0.55;
+      m.rig.leftArm.rotation.x = -Math.sin(m.walkPhase) * 0.35;
+      m.rig.rightArm.rotation.x = Math.sin(m.walkPhase) * 0.35;
+    } else if (m.attackCooldown <= 0) {
+      m.attackCooldown = 1.45;
+      m.swingTimer = 0.32;
+      callbacks.onVoice('minion-grunt', m.position);
+      if (dist <= 2.35 && !playerProtected) {
+        callbacks.onPlayerDamaged(m.damage, 'ضربة وحش الظلام');
+      }
+    }
+
+    if (m.swingTimer > 0) {
+      m.rig.rightArm.rotation.x = -1.2 * Math.sin((m.swingTimer / 0.32) * Math.PI);
+    }
+
+    m.rig.coreMesh.rotation.y = elapsed * 2.4;
+    m.rig.bodyMat.emissiveIntensity = m.hitFlashTimer > 0 ? 1.8 : 0.45;
+    m.rig.root.position.copy(m.position);
+    m.rig.root.rotation.y = m.yaw;
+  }
+
   public update(
     delta: number,
     elapsed: number,
@@ -777,7 +912,7 @@ export class DarknessKingBoss {
       const evadeSpd = this.phase === 3 ? 28 : this.phase === 2 ? 23 : 19;
       this.position.x += this.evadeState.dirX * evadeSpd * delta;
       this.position.z += this.evadeState.dirZ * evadeSpd * delta;
-      gateSystem.resolveArenaConstraints(this.position, this.getCombatRadius());
+      this.clampPositionToArenaOrDomain(this.position, this.getCombatRadius(), gateSystem);
 
       const dx = targetObjPos.x - this.position.x;
       const dz = targetObjPos.z - this.position.z;
@@ -873,7 +1008,7 @@ export class DarknessKingBoss {
       } else {
         this.applyIdlePose(elapsed);
       }
-      gateSystem.resolveArenaConstraints(this.position, this.getCombatRadius());
+      this.clampPositionToArenaOrDomain(this.position, this.getCombatRadius(), gateSystem);
     } else {
       this.applyIdlePose(elapsed);
     }
@@ -1030,7 +1165,7 @@ export class DarknessKingBoss {
         const rad = i === 0 ? 0.5 : 3.2 + Math.random() * 2.5;
         const p = new THREE.Vector3(
           playerPos.x + (i === 0 ? 0 : Math.cos(ang) * rad),
-          SECOND_ARENA_CENTER.y,
+          this.getFloorY(),
           playerPos.z + (i === 0 ? 0 : Math.sin(ang) * rad),
         );
         pillarPositions.push(p);
@@ -1102,7 +1237,7 @@ export class DarknessKingBoss {
           px += Math.cos(ang) * r;
           pz += Math.sin(ang) * r;
         }
-        const burstPos = new THREE.Vector3(px, SECOND_ARENA_CENTER.y, pz);
+        const burstPos = new THREE.Vector3(px, this.getFloorY(), pz);
         pillarPositions.push(burstPos);
         pillarRings.push(this.createGroundTelegraph(burstPos, 3.1, false, true));
       }
@@ -1149,7 +1284,7 @@ export class DarknessKingBoss {
     geo.rotateX(-Math.PI / 2);
     const mat = fire ? this.telegraphMatFire : purple ? this.telegraphMatPurple : this.telegraphMatRed;
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(pos.x, SECOND_ARENA_CENTER.y + 0.08, pos.z);
+    mesh.position.set(pos.x, this.getFloorY() + 0.08, pos.z);
     this.effectsGroup.add(mesh);
     return mesh;
   }
@@ -1163,7 +1298,7 @@ export class DarknessKingBoss {
     const geo = new THREE.CircleGeometry(length, 24, -halfAngleRad, halfAngleRad * 2);
     geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, this.telegraphMatFire);
-    mesh.position.set(origin.x, SECOND_ARENA_CENTER.y + 0.08, origin.z);
+    mesh.position.set(origin.x, this.getFloorY() + 0.08, origin.z);
     mesh.rotation.y = yaw - Math.PI * 0.5;
     this.effectsGroup.add(mesh);
     return mesh;
@@ -1179,7 +1314,7 @@ export class DarknessKingBoss {
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, length * 0.5);
     const mesh = new THREE.Mesh(geo, this.telegraphMatFire);
-    mesh.position.set(origin.x, SECOND_ARENA_CENTER.y + 0.08, origin.z);
+    mesh.position.set(origin.x, this.getFloorY() + 0.08, origin.z);
     mesh.rotation.y = yaw;
     this.effectsGroup.add(mesh);
     return mesh;
@@ -1559,7 +1694,7 @@ export class DarknessKingBoss {
         const dashSpd = this.phase === 3 ? 38 : this.phase === 2 ? 34 : 30;
         this.position.x += atk.chargeDirX * dashSpd * delta;
         this.position.z += atk.chargeDirZ * dashSpd * delta;
-        gateSystem.resolveArenaConstraints(this.position, this.getCombatRadius());
+        this.clampPositionToArenaOrDomain(this.position, this.getCombatRadius(), gateSystem);
         this.walkPhase += delta * 22;
         this.applyWalkPose(1.35);
 
@@ -1694,7 +1829,7 @@ export class DarknessKingBoss {
       isFire ? this.firePillarGeo : this.pillarGeo,
       isFire ? this.firePillarMat : this.pillarMat,
     );
-    mesh.position.set(pos.x, SECOND_ARENA_CENTER.y + (isFire ? 5.25 : 4.75), pos.z);
+    mesh.position.set(pos.x, this.getFloorY() + (isFire ? 5.25 : 4.75), pos.z);
     this.effectsGroup.add(mesh);
     this.voidPillars.push({
       mesh,
@@ -1710,7 +1845,7 @@ export class DarknessKingBoss {
 
   private spawnGroundFirePatch(pos: THREE.Vector3, damage: number): void {
     const mesh = new THREE.Mesh(this.firePatchGeo, this.firePatchMat);
-    mesh.position.set(pos.x, SECOND_ARENA_CENTER.y + 0.09, pos.z);
+    mesh.position.set(pos.x, this.getFloorY() + 0.09, pos.z);
     this.effectsGroup.add(mesh);
     this.groundFirePatches.push({
       mesh,
@@ -1741,10 +1876,10 @@ export class DarknessKingBoss {
       const rad = 5.5 + Math.random() * 4.5;
       const spawnPos = new THREE.Vector3(
         this.position.x + Math.cos(ang) * rad,
-        SECOND_ARENA_CENTER.y,
+        this.getFloorY(),
         this.position.z + Math.sin(ang) * rad,
       );
-      gateSystem.resolveArenaConstraints(spawnPos, 0.75);
+      this.clampPositionToArenaOrDomain(spawnPos, 0.75, gateSystem);
 
       const rig = buildDarknessMinionRig(this.minionSeq);
       rig.root.position.copy(spawnPos);
@@ -1782,8 +1917,8 @@ export class DarknessKingBoss {
       const p = this.projectiles[i];
       p.life -= delta;
       p.pos.addScaledVector(p.vel, delta);
-      if (p.pos.y < SECOND_ARENA_CENTER.y + 0.65) {
-        p.pos.y = SECOND_ARENA_CENTER.y + 0.65;
+      if (p.pos.y < this.getFloorY() + 0.65) {
+        p.pos.y = this.getFloorY() + 0.65;
         p.vel.y = 0;
       }
       p.mesh.position.copy(p.pos);
@@ -1795,9 +1930,11 @@ export class DarknessKingBoss {
 
       const d = Math.hypot(playerPos.x - p.pos.x, playerPos.z - p.pos.z);
       const hitPlayer = !playerProtected && d <= p.radius + 0.65 && Math.abs(playerPos.y + 1.0 - p.pos.y) <= 2.3;
+      const arenaCenter = this.domainOverride ? this.domainOverride.center : SECOND_ARENA_CENTER;
+      const arenaMaxR = this.domainOverride ? this.domainOverride.radius + 1.5 : SECOND_ARENA_RADIUS + 2;
       const outBounds =
-        Math.hypot(p.pos.x - SECOND_ARENA_CENTER.x, p.pos.z - SECOND_ARENA_CENTER.z) >
-        SECOND_ARENA_RADIUS + 2;
+        Math.hypot(p.pos.x - arenaCenter.x, p.pos.z - arenaCenter.z) >
+        arenaMaxR;
 
       if (hitPlayer) {
         callbacks.onPlayerDamaged(p.damage, p.isFire ? 'كرة لهب ملك الظلام' : 'كرة طاقة الظلام');
@@ -1840,7 +1977,7 @@ export class DarknessKingBoss {
       fp.mesh.scale.setScalar(0.85 + Math.sin(elapsed * 14 + i) * 0.08 * ratio + 0.15 * ratio);
       if (!playerProtected && fp.tickTimer <= 0) {
         const d = Math.hypot(playerPos.x - fp.pos.x, playerPos.z - fp.pos.z);
-        if (d <= fp.radius && playerPos.y <= SECOND_ARENA_CENTER.y + 1.4) {
+        if (d <= fp.radius && playerPos.y <= this.getFloorY() + 1.4) {
           fp.tickTimer = 0.45;
           callbacks.onPlayerDamaged(fp.damage, 'لهيب مسار ملك الظلام');
         }
@@ -1865,6 +2002,7 @@ export class DarknessKingBoss {
   ): void {
     for (let i = this.minions.length - 1; i >= 0; i--) {
       const m = this.minions[i];
+      if (this.domainLockedMinionId && m.id === this.domainLockedMinionId) continue;
       if (!m.alive) {
         this.effectsGroup.remove(m.rig.root);
         m.rig.dispose();
@@ -1993,14 +2131,7 @@ export class DarknessKingBoss {
       const kbDist = bypassReductions ? 2.8 : 0.45;
       this.position.x += (dx / d) * kbDist;
       this.position.z += (dz / d) * kbDist;
-      const cx = this.position.x - SECOND_ARENA_CENTER.x;
-      const cz = this.position.z - SECOND_ARENA_CENTER.z;
-      const cr = Math.hypot(cx, cz);
-      const maxR = SECOND_ARENA_RADIUS - 3.2;
-      if (cr > maxR && cr > 0.001) {
-        this.position.x = SECOND_ARENA_CENTER.x + (cx / cr) * maxR;
-        this.position.z = SECOND_ARENA_CENTER.z + (cz / cr) * maxR;
-      }
+      this.clampPositionToArenaOrDomain(this.position, 3.2);
       this.syncTransform();
     }
 
@@ -2040,13 +2171,17 @@ export class DarknessKingBoss {
       const kb = strongKnockback ? 2.8 : 0.7;
       minion.position.x += (dx / d) * kb;
       minion.position.z += (dz / d) * kb;
-      const cx = minion.position.x - SECOND_ARENA_CENTER.x;
-      const cz = minion.position.z - SECOND_ARENA_CENTER.z;
-      const cr = Math.hypot(cx, cz);
-      const maxR = SECOND_ARENA_RADIUS - 2.2;
-      if (cr > maxR && cr > 0.001) {
-        minion.position.x = SECOND_ARENA_CENTER.x + (cx / cr) * maxR;
-        minion.position.z = SECOND_ARENA_CENTER.z + (cz / cr) * maxR;
+      if (this.domainLockedMinionId === minion.id && this.domainOverride) {
+        this.clampPositionToArenaOrDomain(minion.position, 2.2);
+      } else {
+        const cx = minion.position.x - SECOND_ARENA_CENTER.x;
+        const cz = minion.position.z - SECOND_ARENA_CENTER.z;
+        const cr = Math.hypot(cx, cz);
+        const maxR = SECOND_ARENA_RADIUS - 2.2;
+        if (cr > maxR && cr > 0.001) {
+          minion.position.x = SECOND_ARENA_CENTER.x + (cx / cr) * maxR;
+          minion.position.z = SECOND_ARENA_CENTER.z + (cz / cr) * maxR;
+        }
       }
       minion.rig.root.position.copy(minion.position);
     }

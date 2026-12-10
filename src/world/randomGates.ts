@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
   ActivePromptInfo,
   RandomGateDifficulty,
@@ -23,6 +24,7 @@ import {
   WAR_HUNTER_SCYTHE_ID,
 } from './items';
 import { CombatVfxSystem } from './combatVfx';
+import { GojoDomainOverride } from './gojoVoidArena';
 import { CollisionWorld } from './physics';
 import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
 
@@ -457,6 +459,8 @@ export class RandomGatesSystem {
   private lowPowerLights = false;
   private surfaceVisible = true;
   private arenaVisible = false;
+  private domainLockedMonsterId: string | null = null;
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor(scene: THREE.Scene, nowMs = Date.now()) {
     this.parentScene = scene;
@@ -543,6 +547,156 @@ export class RandomGatesSystem {
     pos.y = RANDOM_GATE_ARENA_CENTER.y;
   }
 
+  public setDomainLockedMonsterId(
+    id: string | null,
+    override: GojoDomainOverride | null = null,
+  ): void {
+    this.domainLockedMonsterId = id;
+    this.domainOverride = override;
+  }
+
+  public getMonsterById(id: string): {
+    id: string;
+    nameAr: string;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    pos: THREE.Vector3;
+    rotY: number;
+    isChampion: boolean;
+    rootObject: THREE.Object3D;
+  } | null {
+    const m = this.activeGate?.monsters.find((x) => x.id === id);
+    if (!m) return null;
+    return {
+      id: m.id,
+      nameAr: m.nameAr,
+      hp: m.hp,
+      maxHp: m.maxHp,
+      alive: m.alive,
+      pos: m.pos,
+      rotY: m.rotY,
+      isChampion: m.isChampion,
+      rootObject: m.rig.root,
+    };
+  }
+
+  public updateSingleDomainMonster(
+    monsterId: string,
+    dt: number,
+    playerPos: THREE.Vector3,
+    cb: RandomGateCallbacks,
+    override: GojoDomainOverride,
+  ): void {
+    const g = this.activeGate;
+    if (!g) return;
+    const m = g.monsters.find((x) => x.id === monsterId);
+    if (!m || !m.alive) return;
+
+    const safeDt = Math.min(dt, 0.05);
+    this.elapsed += safeDt;
+
+    if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - safeDt);
+    if (m.swingTimer > 0) m.swingTimer = Math.max(0, m.swingTimer - safeDt);
+    if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - safeDt);
+
+    m.aggro = true;
+    const dx = playerPos.x - m.pos.x;
+    const dz = playerPos.z - m.pos.z;
+    const dist = Math.hypot(dx, dz);
+    let moveSpeed = 0;
+
+    if (dist > m.attackRange * 0.88) {
+      const inv = 1 / Math.max(0.001, dist);
+      m.pos.x += dx * inv * m.speed * safeDt;
+      m.pos.z += dz * inv * m.speed * safeDt;
+      moveSpeed = m.speed;
+    } else if (m.attackCooldown <= 0) {
+      m.attackCooldown = m.type === 'fast' ? 1.1 : m.isChampion ? 1.75 : 1.45;
+      m.swingTimer = 0.42;
+      _tmpKnock.set(dx, 0, dz);
+      if (_tmpKnock.lengthSq() > 0.0001) _tmpKnock.normalize();
+      cb.onPlayerDamaged(m.damage, `${m.nameAr} (بوابة ${g.difficulty})`, _tmpKnock);
+    }
+
+    if (dist > 0.15) {
+      m.rotY = Math.atan2(dx, dz);
+    }
+
+    const cx = m.pos.x - override.center.x;
+    const cz = m.pos.z - override.center.z;
+    const maxR = Math.max(4, override.radius - (m.isChampion ? 1.2 : 0.85));
+    const cd = Math.hypot(cx, cz);
+    if (cd > maxR && cd > 1e-4) {
+      m.pos.x = override.center.x + (cx / cd) * maxR;
+      m.pos.z = override.center.z + (cz / cd) * maxR;
+    }
+    m.pos.y = override.floorY;
+
+    m.rig.root.position.set(m.pos.x, m.pos.y, m.pos.z);
+    m.rig.root.rotation.y = m.rotY;
+    const swingProg = m.swingTimer > 0 ? 1 - m.swingTimer / 0.42 : 0;
+    this.modelPool.animateRig(m.rig, moveSpeed, swingProg, this.elapsed, m.phaseOffset, safeDt);
+  }
+
+  public applyDomainMonsterHit(
+    monsterId: string,
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    isShadowOrSpecial: boolean,
+    labelAr: string,
+    cb: RandomGateCallbacks,
+    override: GojoDomainOverride,
+    rng = Math.random,
+  ): { appliedDamage: number; defeatedNow: boolean } {
+    const g = this.activeGate;
+    if (!g || g.rewardGranted || rawDamage <= 0) {
+      return { appliedDamage: 0, defeatedNow: false };
+    }
+    const m = g.monsters.find((x) => x.id === monsterId && x.alive);
+    if (!m) return { appliedDamage: 0, defeatedNow: false };
+
+    const cfg = RANDOM_GATE_DIFFICULTY_CONFIGS[g.difficulty];
+    const dmg = Math.max(1, Math.round(rawDamage));
+    m.hp = Math.max(0, m.hp - dmg);
+    m.aggro = true;
+    m.hitFlash = 0.14;
+
+    const kdx = m.pos.x - attackerPos.x;
+    const kdz = m.pos.z - attackerPos.z;
+    const kd = Math.max(0.01, Math.hypot(kdx, kdz));
+    m.pos.x += (kdx / kd) * (isShadowOrSpecial ? 0.55 : 0.25);
+    m.pos.z += (kdz / kd) * (isShadowOrSpecial ? 0.55 : 0.25);
+    const cx = m.pos.x - override.center.x;
+    const cz = m.pos.z - override.center.z;
+    const maxR = Math.max(4, override.radius - (m.isChampion ? 1.2 : 0.85));
+    const cd = Math.hypot(cx, cz);
+    if (cd > maxR && cd > 1e-4) {
+      m.pos.x = override.center.x + (cx / cd) * maxR;
+      m.pos.z = override.center.z + (cz / cd) * maxR;
+    }
+    m.pos.y = override.floorY;
+
+    cb.combatVfx.spawnHitSparks(m.pos, isShadowOrSpecial ? 'special' : 'combo', cfg.colorHex);
+    cb.onFloatingDamage(
+      new THREE.Vector3(m.pos.x, m.pos.y + (m.isChampion ? 2.8 : 2.0), m.pos.z),
+      dmg,
+      labelAr,
+      isShadowOrSpecial ? 'special' : 'normal',
+    );
+
+    let defeatedNow = false;
+    if (m.hp <= 0) {
+      m.alive = false;
+      m.rig.root.visible = false;
+      defeatedNow = true;
+      cb.combatVfx.spawnBossShockwave(m.pos, cfg.coreColorHex, m.isChampion ? 3.8 : 2.1);
+      cb.onMonsterDefeated?.();
+      this.checkGateCleared(cb, rng);
+    }
+    return { appliedDamage: dmg, defeatedNow };
+  }
+
   public getSurfacePrompt(playerPos: THREE.Vector3): ActivePromptInfo | null {
     const g = this.activeGate;
     if (!g || g.rewardGranted) return null;
@@ -585,6 +739,8 @@ export class RandomGatesSystem {
 
     if (norm.activeGate && norm.activeGate.expiresAtMs > nowMs) {
       this.buildRuntimeFromSave(norm.activeGate);
+    } else if (IS_DEVELOPER_TEST_MODE) {
+      this.nextSpawnAtMs = nowMs;
     }
   }
 
@@ -698,8 +854,13 @@ export class RandomGatesSystem {
       return;
     }
 
+    // Pause gate expiry while one of its monsters is locked inside Gojo Unlimited Void
+    if (this.domainLockedMonsterId && this.activeGate) {
+      this.activeGate.expiresAtMs += safeDt * 1000;
+    }
+
     // 2. Check active gate 5-minute expiration FIRST (always close even if inside another dimension)
-    if (this.activeGate && nowMs >= this.activeGate.expiresAtMs) {
+    if (this.activeGate && !this.domainLockedMonsterId && nowMs >= this.activeGate.expiresAtMs) {
       const expiredDiff = this.activeGate.difficulty;
       const expiredLoc = this.activeGate.locationNameAr;
       this.clearActiveGate();
@@ -770,6 +931,7 @@ export class RandomGatesSystem {
     for (let i = 0; i < g.monsters.length; i++) {
       const m = g.monsters[i];
       if (!m.alive) continue;
+      if (this.domainLockedMonsterId && m.id === this.domainLockedMonsterId) continue;
 
       if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - safeDt);
       if (m.swingTimer > 0) m.swingTimer = Math.max(0, m.swingTimer - safeDt);
@@ -860,6 +1022,7 @@ export class RandomGatesSystem {
     let best: { id: string; pos: THREE.Vector3; dist: number; nameAr: string } | null = null;
     for (const m of g.monsters) {
       if (!m.alive) continue;
+      if (this.domainLockedMonsterId && m.id === this.domainLockedMonsterId) continue;
       const d = Math.hypot(m.pos.x - origin.x, m.pos.z - origin.z);
       if (d <= maxRange && (!best || d < best.dist)) {
         best = { id: m.id, pos: m.pos.clone(), dist: d, nameAr: m.nameAr };

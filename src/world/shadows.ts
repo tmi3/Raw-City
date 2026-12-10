@@ -11,6 +11,7 @@ import {
 } from '../types/game';
 import { ARENA_CENTER, BossArenaSystem } from './bossArena';
 import { CombatVfxSystem } from './combatVfx';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { DarknessKingBoss, DARKNESS_KING_SOURCE_ID } from './darknessKing';
 import { buildDarknessKingRig, DarknessKingRig } from './darknessKingModel';
 import { BossUpdateCallbacks, FirstGuardianBoss } from './firstGuardian';
@@ -485,6 +486,113 @@ export function createCanonicalStarterShadows(): [ShadowCompanion, ShadowCompani
   };
 
   return [sRankCombat, normalSupport];
+}
+
+export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompanion[]): ShadowCompanion[] {
+  const result = existingShadows.map((s) => ({
+    ...s,
+    ...(Array.isArray(s.abilities) ? { abilities: [...s.abilities] } : {}),
+  }));
+  const seenIds = new Set(result.map((s) => s.id));
+  const seenSources = new Set(result.map((s) => s.sourceEnemyId));
+  let seq = 1;
+
+  for (const tpl of Object.values(SHADOW_TEMPLATES)) {
+    if (seenIds.has(tpl.id) || seenSources.has(tpl.sourceEnemyId)) continue;
+    seenIds.add(tpl.id);
+    seenSources.add(tpl.sourceEnemyId);
+    result.push({
+      id: tpl.id,
+      sourceEnemyId: tpl.sourceEnemyId,
+      nameEn: tpl.nameEn,
+      nameAr: tpl.nameAr,
+      roleAr: tpl.roleAr,
+      rank: tpl.rank,
+      rankAr: tpl.rankAr,
+      kind: 'extracted',
+      isBossShadow: tpl.isBossShadow,
+      attackPower: tpl.attackPower,
+      hp: tpl.maxHp,
+      maxHp: tpl.maxHp,
+      level: 1,
+      extractedAt: seq++,
+      accentHex: tpl.accentHex,
+    });
+  }
+
+  if (!seenIds.has(SASUKE_SHADOW_ID) && !seenSources.has(SASUKE_BOSS_SOURCE_ID)) {
+    seenIds.add(SASUKE_SHADOW_ID);
+    seenSources.add(SASUKE_BOSS_SOURCE_ID);
+    result.push({
+      id: SASUKE_SHADOW_ID,
+      sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
+      nameEn: 'Sasuke Shadow K+',
+      nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
+      roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
+      rank: 'K',
+      rankAr: getRankLabelAr('K'),
+      kind: 'extracted',
+      isBossShadow: false,
+      attackPower: SASUKE_SHADOW_BASE_ATTACK,
+      hp: 65000,
+      maxHp: 65000,
+      level: 1,
+      extractedAt: seq++,
+      accentHex: 0x38bdf8,
+      abilities: [
+        'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي بدون تطوير)',
+        'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
+        'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
+      ],
+    });
+  }
+
+  // Ensure SSS rank is represented (including Darkness King SSS ready to test SSS -> K evolution)
+  const devSssId = 'dev-test-shadow-sss';
+  if (!seenIds.has(devSssId) && !result.some((s) => s.rank === 'SSS' && !s.isBossShadow)) {
+    seenIds.add(devSssId);
+    result.push({
+      id: devSssId,
+      sourceEnemyId: 'enemy-citadel-1',
+      nameEn: 'ABYSSAL VANGUARD — SSS',
+      nameAr: 'طليعة الهاوية — رتبة SSS',
+      roleAr: 'فارس ظل أسطوري من رتبة SSS',
+      rank: 'SSS',
+      rankAr: SHADOW_RANK_LABELS.SSS,
+      kind: 'extracted',
+      isBossShadow: false,
+      attackPower: 1850,
+      hp: 4200,
+      maxHp: 4200,
+      level: 1,
+      extractedAt: seq++,
+      accentHex: 0xf43f5e,
+    });
+  }
+
+  const devDarknessSssId = 'dev-test-darkness-sss';
+  if (!seenIds.has(devDarknessSssId)) {
+    seenIds.add(devDarknessSssId);
+    result.push({
+      id: devDarknessSssId,
+      sourceEnemyId: DARKNESS_KING_SOURCE_ID,
+      nameEn: 'THE DARKNESS KING — SSS',
+      nameAr: 'ملك الظلام — رتبة SSS',
+      roleAr: 'الزعيم الثاني الأسطوري · جاهز للتطور إلى رتبة K',
+      rank: 'SSS',
+      rankAr: SHADOW_RANK_LABELS.SSS,
+      kind: 'extracted',
+      isBossShadow: true,
+      attackPower: 2200,
+      hp: 6400,
+      maxHp: 6400,
+      level: 1,
+      extractedAt: seq++,
+      accentHex: 0xa855f7,
+    });
+  }
+
+  return result;
 }
 
 export interface ShadowTemplate {
@@ -1274,6 +1382,16 @@ export interface ShadowCombatHooks {
     attackerPos: THREE.Vector3,
     labelAr: string,
   ) => boolean;
+  inGojoVoidDomain?: boolean;
+  gojoVoidCenter?: THREE.Vector3;
+  gojoVoidRadius?: number;
+  getGojoVoidTargetPos?: () => THREE.Vector3 | null;
+  onGojoVoidTargetHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    isHeavy: boolean,
+    labelAr: string,
+  ) => void;
 }
 
 export interface BossSummonMeta {
@@ -2328,8 +2446,8 @@ export class ShadowSystem {
     if (owned.level >= WAR_BOSS_SHADOW_MAX_LEVEL) {
       return { ok: false, cost: 0, messageAr: `${owned.nameAr} وصل إلى الحد الأقصى للترقية` };
     }
-    const cost = this.getUpgradeCost(owned);
-    if (availableCoins < cost) {
+    const cost = IS_DEVELOPER_TEST_MODE ? 0 : this.getUpgradeCost(owned);
+    if (!IS_DEVELOPER_TEST_MODE && availableCoins < cost) {
       return {
         ok: false,
         cost: 0,
@@ -2406,7 +2524,7 @@ export class ShadowSystem {
         messageAr: `${owned.nameAr} يحمل بالفعل رتبة S أو أعلى!`,
       };
     }
-    if (availableShards < UPGRADE_TO_S_SHARD_COST) {
+    if (!IS_DEVELOPER_TEST_MODE && availableShards < UPGRADE_TO_S_SHARD_COST) {
       return {
         ok: false,
         shardsSpent: 0,
@@ -2428,7 +2546,7 @@ export class ShadowSystem {
 
     return {
       ok: true,
-      shardsSpent: UPGRADE_TO_S_SHARD_COST,
+      shardsSpent: IS_DEVELOPER_TEST_MODE ? 0 : UPGRADE_TO_S_SHARD_COST,
       updated: { ...owned },
       messageAr: `تمت ترقية ${owned.nameAr} مباشرة إلى الرتبة S!`,
     };
@@ -2456,7 +2574,7 @@ export class ShadowSystem {
         messageAr: 'وصل ظل جناح السديم بالفعل إلى أقصى رتبة (SSS)!',
       };
     }
-    if (availableShards < plan.shardCost) {
+    if (!IS_DEVELOPER_TEST_MODE && availableShards < plan.shardCost) {
       return {
         ok: false,
         shardsSpent: 0,
@@ -2475,7 +2593,7 @@ export class ShadowSystem {
 
     return {
       ok: true,
-      shardsSpent: plan.shardCost,
+      shardsSpent: IS_DEVELOPER_TEST_MODE ? 0 : plan.shardCost,
       updated: { ...owned },
       messageAr: `ارتقى ${owned.nameAr} إلى ${owned.rankAr}! الشفاء المباشر الآن ${plan.nextPctLabel}`,
     };
@@ -2561,7 +2679,7 @@ export class ShadowSystem {
       };
     }
 
-    if (availableShards < MERGE_SHADOW_SHARD_COST) {
+    if (!IS_DEVELOPER_TEST_MODE && availableShards < MERGE_SHADOW_SHARD_COST) {
       return {
         ok: false,
         shardsSpent: 0,
@@ -2606,7 +2724,7 @@ export class ShadowSystem {
 
     return {
       ok: true,
-      shardsSpent: MERGE_SHADOW_SHARD_COST,
+      shardsSpent: IS_DEVELOPER_TEST_MODE ? 0 : MERGE_SHADOW_SHARD_COST,
       merged: { ...mergedCompanion },
       messageAr: `نجح الدمج! تطور ${mergedCompanion.nameAr} إلى ${mergedCompanion.rankAr} بقوة ${mergedCompanion.attackPower.toLocaleString('en-US')}`,
     };
@@ -2629,7 +2747,7 @@ export class ShadowSystem {
     if (!check.eligible) {
       return { ok: false, shardsSpent: 0, messageAr: check.reasonAr };
     }
-    if (availableShards < EVOLVE_TO_K_SHARD_COST) {
+    if (!IS_DEVELOPER_TEST_MODE && availableShards < EVOLVE_TO_K_SHARD_COST) {
       return {
         ok: false,
         shardsSpent: 0,
@@ -2657,7 +2775,7 @@ export class ShadowSystem {
 
     return {
       ok: true,
-      shardsSpent: EVOLVE_TO_K_SHARD_COST,
+      shardsSpent: IS_DEVELOPER_TEST_MODE ? 0 : EVOLVE_TO_K_SHARD_COST,
       evolved: { ...owned },
       messageAr: `تطور أسطوري! ارتقى ${owned.nameAr} إلى الرتبة السيادية K (هجوم ${owned.attackPower})!`,
     };
@@ -5701,6 +5819,7 @@ export class ShadowSystem {
       r.group.visible =
         r.inBossArena === playerInAnyArena &&
         !hooks.inRandomGateWorld &&
+        !hooks.inGojoVoidDomain &&
         Math.abs(r.position.y - hooks.playerPos.y) <= 18;
       if (!r.group.visible) continue;
 
@@ -6078,12 +6197,19 @@ export class ShadowSystem {
           let supportElementalBoss = false;
           let supportMuzanGuard = false;
           let supportAstralBoss = false;
+          let supportGojoVoidTarget = false;
           let supportDarknessMinionId: string | null = null;
           let supportDarknessMinionRadius = 0.7;
           let supportGiant: GiantUnit | null = null;
           let supportWarTarget = false;
 
-          if (hooks.inAstralDimension && hooks.astralTitan) {
+          if (hooks.inGojoVoidDomain) {
+            const voidTarget = hooks.getGojoVoidTargetPos?.();
+            if (voidTarget) {
+              supportGojoVoidTarget = true;
+              _targetTmp.copy(voidTarget);
+            }
+          } else if (hooks.inAstralDimension && hooks.astralTitan) {
             if (hooks.astralTitan.isFightable(true) && hooks.astralTitan.status === 'fighting') {
               supportAstralBoss = true;
               hooks.astralTitan.getCombatPosition(_targetTmp);
@@ -6194,6 +6320,7 @@ export class ShadowSystem {
             supportSasukeBoss ||
             supportElementalBoss ||
             supportMuzanGuard ||
+            supportGojoVoidTarget ||
             supportDarknessMinionId ||
             supportGiant ||
             supportWarTarget ||
@@ -6202,7 +6329,9 @@ export class ShadowSystem {
             const dx = _targetTmp.x - rig.position.x;
             const dz = _targetTmp.z - rig.position.z;
             const distT = Math.hypot(dx, dz);
-            const combatReach = supportAstralBoss && hooks.astralTitan
+            const combatReach = supportGojoVoidTarget
+              ? 2.85
+              : supportAstralBoss && hooks.astralTitan
               ? hooks.astralTitan.getCombatRadius() + 2.5
               : supportDarknessBoss && hooks.darknessKing
                 ? hooks.darknessKing.getCombatRadius() + 2.35
@@ -6234,6 +6363,7 @@ export class ShadowSystem {
               const nx = rig.position.x + Math.sin(rig.yaw) * approachSpd * dt;
               const nz = rig.position.z + Math.cos(rig.yaw) * approachSpd * dt;
               if (
+                hooks.inGojoVoidDomain ||
                 hooks.inBossArena ||
                 hooks.inSecondBossWorld ||
                 hooks.inAstralDimension ||
@@ -6258,7 +6388,10 @@ export class ShadowSystem {
               hooks.onShadowAttackSound();
               const hitDmg = Math.max(10, rig.data.attackPower);
 
-              if (supportAstralBoss && hooks.astralTitan && hooks.astralTitan.isFightable(Boolean(hooks.inAstralDimension))) {
+              if (supportGojoVoidTarget && hooks.onGojoVoidTargetHit) {
+                hooks.combatVfx.spawnShadowSlash(_targetTmp, rig.yaw, false);
+                hooks.onGojoVoidTargetHit(hitDmg, rig.position, false, rig.data.nameAr);
+              } else if (supportAstralBoss && hooks.astralTitan && hooks.astralTitan.isFightable(Boolean(hooks.inAstralDimension))) {
                 hooks.combatVfx.spawnShadowSlash(_targetTmp, rig.yaw, false);
                 hooks.onAstralBossHit?.(hitDmg, rig.position, rig.data.nameAr);
               } else if (supportDarknessBoss && hooks.darknessKing && hooks.darknessKing.status === 'fighting') {
@@ -6355,7 +6488,17 @@ export class ShadowSystem {
             }
           }
 
-          if (hooks.inAstralDimension) {
+          if (hooks.inGojoVoidDomain && hooks.gojoVoidCenter) {
+            const dxV = rig.position.x - hooks.gojoVoidCenter.x;
+            const dzV = rig.position.z - hooks.gojoVoidCenter.z;
+            const dV = Math.hypot(dxV, dzV);
+            const maxR = Math.max(2, (hooks.gojoVoidRadius ?? 18.5) - 1.4);
+            if (dV > maxR && dV > 0.0001) {
+              rig.position.x = hooks.gojoVoidCenter.x + (dxV / dV) * maxR;
+              rig.position.z = hooks.gojoVoidCenter.z + (dzV / dV) * maxR;
+            }
+            rig.position.y = hooks.gojoVoidCenter.y + (rig.swingTimer > 0 ? 1.1 : 0.45);
+          } else if (hooks.inAstralDimension) {
             const dxA = rig.position.x - ASTRAL_ARENA_CENTER.x;
             const dzA = rig.position.z - ASTRAL_ARENA_CENTER.z;
             const dA = Math.hypot(dxA, dzA);
@@ -6753,7 +6896,10 @@ export class ShadowSystem {
       // Determine combat target (STRICTLY enemies, fighting boss, or active giants; NEVER civilians)
       // S-Rank keeps fighting Founding Titan uninterrupted even while rescue is active on the city gate!
       const sRankLockedInBossArena =
-        Boolean(rig.sCombatExtra) && hooks.firstGuardian.status === 'fighting' && (hooks.inBossArena || hooks.rescueActive);
+        !hooks.inGojoVoidDomain &&
+        Boolean(rig.sCombatExtra) &&
+        hooks.firstGuardian.status === 'fighting' &&
+        (hooks.inBossArena || hooks.rescueActive);
 
       let combatEnemy: EnemyActor | null = null;
       let combatBoss = false;
@@ -6766,12 +6912,19 @@ export class ShadowSystem {
       let combatElementalBoss = false;
       let combatMuzanGuard = false;
       let combatKPlusBoss = false;
+      let combatGojoVoidTarget = false;
       let combatDarknessMinionId: string | null = null;
       let combatDarknessMinionRadius = 0.7;
       let combatGiant: GiantUnit | null = null;
       let combatWarTarget = false;
 
-      if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
+      if (hooks.inGojoVoidDomain) {
+        const voidTarget = hooks.getGojoVoidTargetPos?.();
+        if (voidTarget) {
+          combatGojoVoidTarget = true;
+          _targetTmp.copy(voidTarget);
+        }
+      } else if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
         if (hooks.kPlusGateArena.isFightable()) {
           combatKPlusBoss = true;
           hooks.kPlusGateArena.getCombatPosition(_targetTmp);
@@ -6932,6 +7085,7 @@ export class ShadowSystem {
         combatElementalBoss ||
         combatMuzanGuard ||
         combatKPlusBoss ||
+        combatGojoVoidTarget ||
         combatDarknessMinionId ||
         combatGiant ||
         combatEnemy ||
@@ -6946,7 +7100,9 @@ export class ShadowSystem {
         const isRagnaShadow = Boolean(rig.ragnaRig);
         const isTojiShadow = Boolean(rig.tojiRig);
         const isMuzanShadow = Boolean(rig.muzanRig);
-        const reachBase = combatKPlusBoss && hooks.kPlusGateArena
+        const reachBase = combatGojoVoidTarget
+          ? 2.85
+          : combatKPlusBoss && hooks.kPlusGateArena
           ? hooks.kPlusGateArena.getCombatRadius() + 2.2
           : combatRagnaBoss && hooks.ragnaBoss
             ? hooks.ragnaBoss.getCombatRadius() + (isRagnaShadow ? 2.6 : 2.15)
@@ -7030,6 +7186,7 @@ export class ShadowSystem {
           const nx = rig.position.x + Math.sin(rig.yaw) * stepSpd * dt;
           const nz = rig.position.z + Math.cos(rig.yaw) * stepSpd * dt;
           if (
+            hooks.inGojoVoidDomain ||
             hooks.inBossArena ||
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
@@ -7188,7 +7345,19 @@ export class ShadowSystem {
             }
           };
 
-          if (combatTojiBoss && hooks.tojiInvasion && hooks.tojiInvasion.isFightable()) {
+          if (combatGojoVoidTarget && hooks.onGojoVoidTargetHit) {
+            const isHeavyShadowHit = Boolean(
+              rig.data.isBossShadow ||
+                isSasukeShadow ||
+                isRankKFinisher ||
+                isRagnaChainFinisher ||
+                isTojiFlashFinisher ||
+                isMuzanDemonicExpansion ||
+                isFoundingHeavySlam,
+            );
+            spawnImpactVfx(_targetTmp, isHeavyShadowHit);
+            hooks.onGojoVoidTargetHit(baseAtk, rig.position, isHeavyShadowHit, hitLabel);
+          } else if (combatTojiBoss && hooks.tojiInvasion && hooks.tojiInvasion.isFightable()) {
             spawnImpactVfx(_targetTmp, true);
             hooks.tojiInvasion.applyHit(baseAtk, rig.position, hitLabel);
           } else if (combatKPlusBoss && hooks.kPlusGateArena && hooks.kPlusGateArena.isFightable()) {
@@ -7318,6 +7487,7 @@ export class ShadowSystem {
           const nx = rig.position.x + Math.sin(rig.yaw) * followSpd * dt;
           const nz = rig.position.z + Math.cos(rig.yaw) * followSpd * dt;
           if (
+            hooks.inGojoVoidDomain ||
             hooks.inBossArena ||
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
@@ -7354,7 +7524,17 @@ export class ShadowSystem {
       }
 
       // Grounding & obstacle bounds
-      if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
+      if (hooks.inGojoVoidDomain && hooks.gojoVoidCenter) {
+        const dxV = rig.position.x - hooks.gojoVoidCenter.x;
+        const dzV = rig.position.z - hooks.gojoVoidCenter.z;
+        const dV = Math.hypot(dxV, dzV);
+        const maxR = Math.max(2, (hooks.gojoVoidRadius ?? 18.5) - 1.4);
+        if (dV > maxR && dV > 0.0001) {
+          rig.position.x = hooks.gojoVoidCenter.x + (dxV / dV) * maxR;
+          rig.position.z = hooks.gojoVoidCenter.z + (dzV / dV) * maxR;
+        }
+        rig.position.y = hooks.gojoVoidCenter.y;
+      } else if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
         hooks.kPlusGateArena.resolveArenaConstraints(rig.position, 0.45);
         rig.position.y = K_PLUS_ARENA_FLOOR_Y;
       } else if (hooks.inMuzanTunnel && hooks.muzanTunnelArena) {

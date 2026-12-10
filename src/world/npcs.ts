@@ -3,6 +3,7 @@ import { NpcDialogueData, RawCityCitizenStatus, ShopType, TimeOfDay } from '../t
 import { CollisionWorld } from './physics';
 import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import type { RawCityCitizenDirective, ShopInteractionEvent } from './rawCityLife';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 type NpcAiState = 'walk' | 'idle' | 'sit' | 'chat' | 'react' | 'defeated';
 export type EnemyAiState =
@@ -1426,6 +1427,7 @@ export class NpcManager {
   private npcFrameTick = 0;
   private enemyFrameTick = 0;
   private chatScanAccum = 0;
+  private domainLockedEnemyId: string | null = null;
   private spawnDynamicCitizen?: (opts: {
     id: string;
     nameAr: string;
@@ -2498,6 +2500,9 @@ export class NpcManager {
   public hasAnyStreetEnemyFighting(): boolean {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
+      if (this.domainLockedEnemyId && e.id === this.domainLockedEnemyId) {
+        continue;
+      }
       if (e.state === 'defeated') continue;
       if (e.state === 'chase' || e.state === 'attack' || e.state === 'windup') {
         return true;
@@ -3843,6 +3848,234 @@ export class NpcManager {
       e.root.position.copy(e.position);
       e.root.rotation.y = e.yaw;
     }
+  }
+
+  public setDomainLockedEnemyId(id: string | null): void {
+    this.domainLockedEnemyId = id;
+  }
+
+  public updateSingleDomainEnemy(
+    enemyId: string,
+    delta: number,
+    elapsed: number,
+    playerPos: THREE.Vector3,
+    override: GojoDomainOverride,
+    onAttackPlayer: (rawDamage: number, reasonAr: string) => void,
+    onShadowReady?: (enemy: EnemyActor) => void,
+  ): void {
+    const e = this.enemies.find((u) => u.id === enemyId);
+    if (!e) return;
+    const dt = Math.min(delta, 0.05);
+
+    if (e.speechTimer > 0) {
+      e.speechTimer -= dt;
+      if (e.speechTimer <= 0) e.speechText = null;
+    }
+    if (e.bumpCooldown > 0) e.bumpCooldown = Math.max(0, e.bumpCooldown - dt);
+    if (e.attackCooldown > 0) e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+
+    if (e.hitFlashTimer > 0) {
+      e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
+      e.armorMat.emissive.setHex(0xff6644);
+      e.armorMat.emissiveIntensity = (e.hitFlashTimer / 0.22) * 0.85;
+    } else if (e.armorMat.emissiveIntensity > 0) {
+      e.armorMat.emissiveIntensity = 0;
+    }
+
+    if (e.state === 'defeated') {
+      if (!e.defeatReadyEmitted) {
+        e.defeatAnimTimer = Math.max(0, e.defeatAnimTimer - dt);
+        const p = 1 - e.defeatAnimTimer / 0.68;
+        const smooth = p * p * (3 - 2 * p);
+        e.bodyPivot.position.y = -0.52 * smooth;
+        e.bodyPivot.rotation.x = 1.15 * smooth;
+        e.leftArm.rotation.x = -0.65 * smooth;
+        e.rightArm.rotation.x = -0.8 * smooth;
+        e.leftLeg.rotation.x = -0.55 * smooth;
+        e.rightLeg.rotation.x = 0.28 * smooth;
+        e.root.position.copy(e.position);
+
+        if (e.defeatAnimTimer <= 0) {
+          e.defeatReadyEmitted = true;
+          e.root.visible = false;
+          e.bodyPivot.position.y = 0;
+          e.bodyPivot.rotation.set(0, 0, 0);
+          e.leftArm.rotation.set(0, 0, 0);
+          e.rightArm.rotation.set(0, 0, 0);
+          e.leftLeg.rotation.set(0, 0, 0);
+          e.rightLeg.rotation.set(0, 0, 0);
+          onShadowReady?.(e);
+        }
+      }
+      return;
+    }
+
+    e.root.visible = true;
+    if (!e.detailVisible) {
+      e.detailVisible = true;
+      for (let k = 0; k < e.detailNodes.length; k++) {
+        e.detailNodes[k].visible = true;
+      }
+    }
+
+    if (Math.abs(e.knockVelX) > 0.01 || Math.abs(e.knockVelZ) > 0.01) {
+      e.position.x += e.knockVelX * dt;
+      e.position.z += e.knockVelZ * dt;
+      e.knockVelX = THREE.MathUtils.damp(e.knockVelX, 0, 12, dt);
+      e.knockVelZ = THREE.MathUtils.damp(e.knockVelZ, 0, 12, dt);
+    }
+    e.bumpTiltX = THREE.MathUtils.damp(e.bumpTiltX, 0, 10, dt);
+    e.bumpTiltZ = THREE.MathUtils.damp(e.bumpTiltZ, 0, 10, dt);
+
+    const dxP = playerPos.x - e.position.x;
+    const dzP = playerPos.z - e.position.z;
+    const distToPlayer = Math.hypot(dxP, dzP);
+    let moveSpeed = 0;
+    e.shieldMesh.visible = e.state === 'guard';
+
+    if (e.state === 'stagger') {
+      e.stateTimer -= dt;
+      e.bodyPivot.rotation.x = THREE.MathUtils.damp(e.bodyPivot.rotation.x, -0.24, 14, dt);
+      e.bodyPivot.rotation.z = THREE.MathUtils.damp(e.bodyPivot.rotation.z, e.bumpTiltZ, 12, dt);
+      if (e.stateTimer <= 0) {
+        e.state = 'chase';
+      }
+    } else {
+      e.bodyPivot.rotation.x = THREE.MathUtils.damp(e.bodyPivot.rotation.x, e.bumpTiltX, 12, dt);
+      e.bodyPivot.rotation.z = THREE.MathUtils.damp(e.bodyPivot.rotation.z, e.bumpTiltZ, 12, dt);
+
+      if (e.state === 'dodge') {
+        e.stateTimer -= dt;
+        const dodgeSpd = e.speed * 1.9;
+        e.position.x += e.dodgeDirX * dodgeSpd * dt;
+        e.position.z += e.dodgeDirZ * dodgeSpd * dt;
+        moveSpeed = dodgeSpd;
+        if (e.stateTimer <= 0) {
+          e.state = 'chase';
+        }
+      } else if (e.state === 'guard') {
+        e.stateTimer -= dt;
+        const targetYaw = Math.atan2(dxP, dzP);
+        e.yaw += wrapAngleDiff(targetYaw, e.yaw) * (1 - Math.exp(-9 * dt));
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -1.15, 14, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.65, 14, dt);
+        if (e.stateTimer <= 0) {
+          e.shieldMesh.visible = false;
+          e.state = 'chase';
+        }
+      } else if (e.state === 'windup') {
+        e.stateTimer -= dt;
+        const targetYaw = Math.atan2(dxP, dzP);
+        e.yaw += wrapAngleDiff(targetYaw, e.yaw) * (1 - Math.exp(-10 * dt));
+        const raiseAngle = e.attackPattern === 'heavy' ? -2.25 : -1.75;
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, raiseAngle, 16, dt);
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.5, 12, dt);
+        if (e.stateTimer <= 0) {
+          e.state = 'attack';
+          e.stateTimer = 0.28;
+          e.attackHitDone = false;
+        }
+      } else if (e.state === 'attack') {
+        e.stateTimer -= dt;
+        if (e.attackPattern === 'lunge') {
+          const lungeSpd = e.speed * 1.45;
+          e.position.x += Math.sin(e.yaw) * lungeSpd * dt;
+          e.position.z += Math.cos(e.yaw) * lungeSpd * dt;
+          moveSpeed = lungeSpd;
+        }
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0.55, 22, dt);
+        if (!e.attackHitDone && e.stateTimer <= 0.17) {
+          e.attackHitDone = true;
+          if (distToPlayer <= 2.75) {
+            const mult = e.attackPattern === 'heavy' ? 1.45 : e.attackPattern === 'lunge' ? 1.2 : 1.0;
+            const label =
+              e.attackPattern === 'heavy'
+                ? `ضربة ثقيلة من ${e.nameAr}`
+                : e.attackPattern === 'lunge'
+                  ? `اندفاعة من ${e.nameAr}`
+                  : `هجوم ${e.nameAr}`;
+            onAttackPlayer(Math.round(e.baseDamage * mult), label);
+          }
+        }
+        if (e.stateTimer <= 0) {
+          e.attackCooldown = 0.95 + Math.random() * 0.5;
+          if (Math.random() < 0.35) e.circleDir = e.circleDir === 1 ? -1 : 1;
+          e.state = 'chase';
+        }
+      } else {
+        e.state = 'chase';
+        const desiredYaw = distToPlayer > 0.01 ? Math.atan2(dxP, dzP) : e.yaw;
+        e.yaw += wrapAngleDiff(desiredYaw, e.yaw) * (1 - Math.exp(-10 * dt));
+        if (distToPlayer <= 2.25 && e.attackCooldown <= 0) {
+          const roll = Math.random();
+          if (roll < 0.42) {
+            e.attackPattern = 'quick';
+            e.stateTimer = 0.28;
+          } else if (roll < 0.74) {
+            e.attackPattern = 'lunge';
+            e.stateTimer = 0.36;
+          } else {
+            e.attackPattern = 'heavy';
+            e.stateTimer = 0.54;
+            e.speechText = 'احذر!';
+            e.speechTimer = 0.8;
+          }
+          e.state = 'windup';
+        } else if (distToPlayer <= 2.9 && e.attackCooldown > 0) {
+          const strafeYaw = desiredYaw + e.circleDir * (Math.PI * 0.5);
+          const strafeSpd = e.speed * 0.58;
+          e.position.x += Math.sin(strafeYaw) * strafeSpd * dt;
+          e.position.z += Math.cos(strafeYaw) * strafeSpd * dt;
+          moveSpeed = strafeSpd;
+        } else if (distToPlayer > 1.75) {
+          e.position.x += Math.sin(e.yaw) * e.speed * dt;
+          e.position.z += Math.cos(e.yaw) * e.speed * dt;
+          moveSpeed = e.speed;
+        }
+      }
+    }
+
+    // Clamp to Gojo Domain arena
+    const cx = e.position.x - override.center.x;
+    const cz = e.position.z - override.center.z;
+    const maxR = Math.max(2, override.radius - 0.65);
+    const cd = Math.hypot(cx, cz);
+    if (cd > maxR && cd > 0.001) {
+      e.position.x = override.center.x + (cx / cd) * maxR;
+      e.position.z = override.center.z + (cz / cd) * maxR;
+    }
+    e.position.y = override.floorY;
+
+    // Head & limb animation
+    const toPlayerYaw = distToPlayer > 0.01 ? Math.atan2(dxP, dzP) : e.yaw;
+    e.headYaw = THREE.MathUtils.damp(
+      e.headYaw,
+      THREE.MathUtils.clamp(wrapAngleDiff(toPlayerYaw, e.yaw), -0.68, 0.68),
+      10,
+      dt,
+    );
+    e.head.rotation.y = e.headYaw;
+
+    if (moveSpeed > 0.15) {
+      e.walkPhase += dt * moveSpeed * 3.8;
+      const swing = Math.sin(e.walkPhase) * 0.55;
+      e.leftLeg.rotation.x = swing;
+      e.rightLeg.rotation.x = -swing;
+      if (e.state === 'chase') {
+        e.leftArm.rotation.x = -swing * 0.55;
+        e.rightArm.rotation.x = -0.35 + swing * 0.25;
+      }
+      e.bodyPivot.position.y = Math.abs(Math.cos(e.walkPhase)) * 0.04;
+    } else if (e.state !== 'windup' && e.state !== 'attack' && e.state !== 'guard') {
+      e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, 0, 10, dt);
+      e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, 0, 10, dt);
+      e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, Math.sin(elapsed * 2) * 0.05, 8, dt);
+      e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.35, 8, dt);
+      e.bodyPivot.position.y = THREE.MathUtils.damp(e.bodyPivot.position.y, 0, 10, dt);
+    }
+
+    e.root.position.copy(e.position);
+    e.root.rotation.y = e.yaw;
   }
 
   public update(

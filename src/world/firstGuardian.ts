@@ -8,6 +8,7 @@ import {
   BossArenaSystem,
 } from './bossArena';
 import { buildTitanModels, TitanModelsBundle } from './titanModels';
+import { GojoDomainOverride } from './gojoVoidArena';
 
 export type BossAttackKind =
   // Phase 1: The Attacking Titan
@@ -158,6 +159,7 @@ export class FirstGuardianBoss {
   private fndDodgeTimer = 0;
   private fndDodgeDuration = 0.32;
   private fndDodgeCooldown = 0;
+  private domainOverride: GojoDomainOverride | null = null;
   private readonly fndDodgeDir = new THREE.Vector3(1, 0, 0);
   private fndDodgeSide: 1 | -1 = 1;
 
@@ -224,6 +226,36 @@ export class FirstGuardianBoss {
 
   public getActiveModelKind(): 'attacking' | 'founding' {
     return this.models.founding.root.visible ? 'founding' : 'attacking';
+  }
+
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.clearProjectiles();
+    if (override) {
+      this.root.visible = this.status !== 'defeated' || this.postDefeatSink < 0.99;
+    }
+  }
+
+  private getFloorY(): number {
+    return this.domainOverride ? this.domainOverride.floorY : BOSS_SPAWN_POS.y;
+  }
+
+  private resolveMovementConstraints(pos: THREE.Vector3, arena: BossArenaSystem): void {
+    if (this.domainOverride) {
+      const { center, floorY, radius } = this.domainOverride;
+      const maxR = Math.max(4, radius - this.getCombatRadius() * 0.65 - 0.6);
+      const dx = pos.x - center.x;
+      const dz = pos.z - center.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > maxR * maxR) {
+        const d = Math.sqrt(dSq);
+        pos.x = center.x + (dx / d) * maxR;
+        pos.z = center.z + (dz / d) * maxR;
+      }
+      pos.y = floorY;
+      return;
+    }
+    arena.resolveArenaConstraints(pos, this.getCombatRadius() * 0.65, false);
   }
 
   public resetToDormant(): void {
@@ -437,7 +469,7 @@ export class FirstGuardianBoss {
     if (dist > 0.01) {
       this.position.x += (dx / dist) * kbScale;
       this.position.z += (dz / dist) * kbScale;
-      arena.resolveArenaConstraints(this.position, this.getCombatRadius() * 0.65, false);
+      this.resolveMovementConstraints(this.position, arena);
     }
 
     if (this.hp <= 0 && this.phase === 2) {
@@ -448,7 +480,7 @@ export class FirstGuardianBoss {
       this.defeatTimer = 0;
       this.defeatPulseFlags = [false, false, false];
       this.clearProjectiles();
-      arena.setEnragedAtmosphere(false);
+      if (!this.domainOverride) arena.setEnragedAtmosphere(false);
       this.phaseBannerAr = 'سقوط العملاق المؤسس!';
       this.phaseBannerTimer = 4.0;
       callbacks.onCameraShake(0.6);
@@ -510,12 +542,12 @@ export class FirstGuardianBoss {
     this.recoveryTimer = 0;
     this.warningAr = null;
     this.velocity.set(0, 0, 0);
-    this.position.y = BOSS_SPAWN_POS.y;
+    this.position.y = this.getFloorY();
     this.clearProjectiles();
 
     this.phaseBannerAr = 'تحوّل أسطوري عند 50% صحة...';
     this.phaseBannerTimer = 1.4;
-    arena.triggerBluePulse(2.2);
+    if (!this.domainOverride) arena.triggerBluePulse(2.2);
     callbacks.onCameraShake(0.58);
     callbacks.onFiftyPercentElectricEvent?.(this.position);
     callbacks.onTransformBuildup?.(this.position);
@@ -709,7 +741,7 @@ export class FirstGuardianBoss {
           callbacks.onTransformSwap?.(this.position);
           callbacks.onPhaseChange(2, 'THE FOUNDING TITAN · العملاق المؤسس');
           callbacks.onCameraShake(0.85);
-          arena.triggerBluePulse(2.4);
+          if (!this.domainOverride) arena.triggerBluePulse(2.4);
         }
       } else {
         // 1.28 -> 3.2s: Reveal enormous skeletal Founding Titan rising & roaring
@@ -779,7 +811,7 @@ export class FirstGuardianBoss {
       this.position.z += this.fndDodgeDir.z * dodgeSpeed * dt;
       this.turnToward(targetYaw, dt * 16.5);
       this.applyFoundingDodgePose(dodgeProgress, this.fndDodgeSide, dt);
-      arena.resolveArenaConstraints(this.position, this.getCombatRadius() * 0.65, false);
+      this.resolveMovementConstraints(this.position, arena);
       this.root.position.copy(this.position);
       this.root.rotation.y = this.rotationY;
       if (this.fndDodgeTimer <= 0 && distToFocus <= 6.2) {
@@ -802,7 +834,7 @@ export class FirstGuardianBoss {
         sRankTarget,
         playerProtectedByRescue,
       );
-      arena.resolveArenaConstraints(this.position, this.getCombatRadius() * 0.65, false);
+      this.resolveMovementConstraints(this.position, arena);
       this.root.position.copy(this.position);
       this.root.rotation.y = this.rotationY;
       return;
@@ -900,7 +932,7 @@ export class FirstGuardianBoss {
       this.chooseNextAttack(distToFocus, focusPos, sRankTarget);
     }
 
-    arena.resolveArenaConstraints(this.position, this.getCombatRadius() * 0.65, false);
+    this.resolveMovementConstraints(this.position, arena);
     this.root.position.copy(this.position);
     this.root.rotation.y = this.rotationY;
   }
@@ -934,21 +966,23 @@ export class FirstGuardianBoss {
     let dirX = dx * inv;
     let dirZ = dz * inv;
 
-    const rCheck = this.getCombatRadius() + 0.35;
-    const aheadX = this.position.x + dirX * 1.9;
-    const aheadZ = this.position.z + dirZ * 1.9;
-    for (let i = 0; i < ARENA_PILLARS.length; i++) {
-      const p = ARENA_PILLARS[i];
-      const pd = Math.hypot(aheadX - p.x, aheadZ - p.z);
-      if (pd < p.radius + rCheck) {
-        const sideX = -dirZ * this.steerBias;
-        const sideZ = dirX * this.steerBias;
-        dirX = dirX * 0.4 + sideX * 0.9;
-        dirZ = dirZ * 0.4 + sideZ * 0.9;
-        const n = Math.hypot(dirX, dirZ) || 1;
-        dirX /= n;
-        dirZ /= n;
-        break;
+    if (!this.domainOverride) {
+      const rCheck = this.getCombatRadius() + 0.35;
+      const aheadX = this.position.x + dirX * 1.9;
+      const aheadZ = this.position.z + dirZ * 1.9;
+      for (let i = 0; i < ARENA_PILLARS.length; i++) {
+        const p = ARENA_PILLARS[i];
+        const pd = Math.hypot(aheadX - p.x, aheadZ - p.z);
+        if (pd < p.radius + rCheck) {
+          const sideX = -dirZ * this.steerBias;
+          const sideZ = dirX * this.steerBias;
+          dirX = dirX * 0.4 + sideX * 0.9;
+          dirZ = dirZ * 0.4 + sideZ * 0.9;
+          const n = Math.hypot(dirX, dirZ) || 1;
+          dirX /= n;
+          dirZ /= n;
+          break;
+        }
       }
     }
 
@@ -966,7 +1000,7 @@ export class FirstGuardianBoss {
     if (this.phase === 2 && this.pendingShadowCounter && sRankTarget) {
       this.pendingShadowCounter = false;
       this.strikeTargetPos.copy(sRankTarget.pos);
-      this.strikeTargetPos.y = BOSS_SPAWN_POS.y;
+      this.strikeTargetPos.y = this.getFloorY();
       this.secondLastAttack = this.lastAttack;
       this.lastAttack = 'fnd-shadow-counter';
       this.currentAttack = 'fnd-shadow-counter';
@@ -1066,7 +1100,7 @@ export class FirstGuardianBoss {
         break;
       case 'fnd-lightning-strike':
         this.strikeTargetPos.copy(targetPos);
-        this.strikeTargetPos.y = BOSS_SPAWN_POS.y;
+        this.strikeTargetPos.y = this.getFloorY();
         this.attackDuration = 1.28;
         this.warningAr = 'تحذير: صاعقة العملاق المؤسس المدمرة!';
         break;
@@ -1084,7 +1118,7 @@ export class FirstGuardianBoss {
         break;
       case 'fnd-shadow-counter':
         this.strikeTargetPos.copy(targetPos);
-        this.strikeTargetPos.y = BOSS_SPAWN_POS.y;
+        this.strikeTargetPos.y = this.getFloorY();
         this.attackDuration = 1.26;
         this.warningAr = 'هجوم مضاد للعملاق المؤسس ضد فارس الظل!';
         break;
@@ -1770,7 +1804,7 @@ export class FirstGuardianBoss {
           const strikeFocus =
             playerProtectedByRescue && sRankTarget ? sRankTarget.pos : playerPos;
           this.strikeTargetPos.copy(strikeFocus);
-          this.strikeTargetPos.y = BOSS_SPAWN_POS.y;
+          this.strikeTargetPos.y = this.getFloorY();
           callbacks.onLightningTelegraph?.(this.strikeTargetPos, 5.4);
           callbacks.onAreaTelegraph?.(this.strikeTargetPos, 5.4, 0x38bdf8);
         }
@@ -1783,7 +1817,7 @@ export class FirstGuardianBoss {
           callbacks.onFoundingLightningStrike?.(this.strikeTargetPos);
           callbacks.onFoundingAttackSound?.('lightning-strike');
           callbacks.onCameraShake(0.62);
-          arena.triggerBluePulse(2.1);
+          if (!this.domainOverride) arena.triggerBluePulse(2.1);
           const dmgPlayer = this.getFoundingScaledDamage(38);
           const distStrike = Math.hypot(
             playerPos.x - this.strikeTargetPos.x,
@@ -1956,7 +1990,7 @@ export class FirstGuardianBoss {
           this.attackStepHitFlags[1] = true;
           if (sRankTarget) {
             this.strikeTargetPos.copy(sRankTarget.pos);
-            this.strikeTargetPos.y = BOSS_SPAWN_POS.y;
+            this.strikeTargetPos.y = this.getFloorY();
           }
           callbacks.onAreaTelegraph?.(this.strikeTargetPos, 6.2, 0xf43f5e);
           callbacks.onLightningTelegraph?.(this.strikeTargetPos, 6.0);
@@ -1994,7 +2028,7 @@ export class FirstGuardianBoss {
     }
 
     if (p >= 1) {
-      this.position.y = BOSS_SPAWN_POS.y;
+      this.position.y = this.getFloorY();
       this.currentAttack = null;
       this.warningAr = null;
       this.attackCooldown =
@@ -2093,8 +2127,10 @@ export class FirstGuardianBoss {
         }
       }
 
-      const dCenter = Math.hypot(p.pos.x - ARENA_CENTER.x, p.pos.z - ARENA_CENTER.z);
-      if (p.life >= p.maxLife || dCenter > ARENA_RADIUS) {
+      const center = this.domainOverride ? this.domainOverride.center : ARENA_CENTER;
+      const maxR = this.domainOverride ? this.domainOverride.radius : ARENA_RADIUS;
+      const dCenter = Math.hypot(p.pos.x - center.x, p.pos.z - center.z);
+      if (p.life >= p.maxLife || dCenter > maxR) {
         p.mesh.parent?.remove(p.mesh);
         this.projectiles.splice(i, 1);
       }

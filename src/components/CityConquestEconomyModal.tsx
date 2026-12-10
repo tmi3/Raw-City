@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
   CityConquestHouseSubtype,
   CityConquestHudSnapshot,
@@ -81,12 +82,13 @@ export const CityConquestEconomyModal: React.FC<CityConquestEconomyModalProps> =
   const nextTier = nextLevel ? PALACE_UPGRADE_TIERS[nextLevel] : null;
   const canAffordUpgrade =
     nextTier !== null &&
-    conquest.conquered &&
-    conquest.treasuryGold >= nextTier.goldCost &&
-    conquest.wood >= nextTier.woodCost &&
-    conquest.stone >= nextTier.stoneCost;
+    (IS_DEVELOPER_TEST_MODE ||
+      (conquest.conquered &&
+        conquest.treasuryGold >= nextTier.goldCost &&
+        conquest.wood >= nextTier.woodCost &&
+        conquest.stone >= nextTier.stoneCost));
 
-  const canPay = (cost: number) => isOwner || playerCoins >= cost;
+  const canPay = (cost: number) => isOwner || IS_DEVELOPER_TEST_MODE || playerCoins >= cost;
   const previewSpec = WALL_TIER_SPECS[previewWallTier];
 
   return (

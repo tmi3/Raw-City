@@ -10,6 +10,7 @@ import {
   ASTRAL_CITY_RADIUS,
 } from './astralPortalArena';
 import { AstralTitanRig, buildAstralTitanRig } from './astralTitanModel';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 export const ASTRAL_TITAN_SOURCE_ID = 'astral-titan';
 export const ASTRAL_TITAN_MAX_HP = 10_000_000;
@@ -204,6 +205,7 @@ export class AstralTitanBoss {
   private hoverOffset = 0;
 
   private readonly baseAnchor = new THREE.Vector3();
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor(sharedEyeTex: THREE.CanvasTexture) {
     this.rig = buildAstralTitanRig({
@@ -624,7 +626,20 @@ export class AstralTitanBoss {
     }
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.clearAllFx();
+    if (override) {
+      this.root.visible = this.isAlive();
+      this.rig.root.visible = this.isAlive();
+    }
+  }
+
   public setZoneVisibility(inAstralDimension: boolean, onSurface: boolean): void {
+    if (this.domainOverride) {
+      this.root.visible = !this.defeated || this.deathTimer <= 2.6;
+      return;
+    }
     if (this.defeated && this.deathTimer > 2.6) {
       this.root.visible = false;
       return;
@@ -644,6 +659,7 @@ export class AstralTitanBoss {
   public isFightable(playerInAstralDimension: boolean): boolean {
     if (!this.isAlive()) return false;
     if (this.portalTransitionActive) return false;
+    if (this.domainOverride) return true;
     return playerInAstralDimension ? this.inDimension : !this.inDimension && !this.portalUnlocked;
   }
 
@@ -693,7 +709,7 @@ export class AstralTitanBoss {
     this.hitFlash = 1.0;
 
     // Crossing the 5,000,000 HP threshold in the city activates ASTRAL EYE & opens the portal!
-    if (!this.inDimension && !this.portalTransitionCompleted && this.hp - dmg <= ASTRAL_TITAN_PORTAL_HP) {
+    if (!this.domainOverride && !this.inDimension && !this.portalTransitionCompleted && this.hp - dmg <= ASTRAL_TITAN_PORTAL_HP) {
       // Preserve exact remaining HP (clamped to >= 1 so the player still fights inside the portal)
       const nextHp = Math.max(1, this.hp - dmg);
       // If a single massive hit would drop below 100k before the dimension, keep exact nextHp (battle continues from remaining HP!)
@@ -799,7 +815,7 @@ export class AstralTitanBoss {
       if (t >= 1) {
         this.rig.root.visible = false;
       }
-      if (!this.inDimension && this.deathTimer >= 8.0 && (callbacks.canAutoRespawn?.() ?? true)) {
+      if (!this.domainOverride && !this.inDimension && this.deathTimer >= 8.0 && (callbacks.canAutoRespawn?.() ?? true)) {
         this.respawnInCity();
         callbacks.onRespawned?.();
       }
@@ -807,7 +823,7 @@ export class AstralTitanBoss {
     }
 
     // Only simulate active boss logic in the zone where the boss currently resides
-    if (this.inDimension !== playerInAstralDimension) {
+    if (!this.domainOverride && this.inDimension !== playerInAstralDimension) {
       this.rig.animateAmbient(this.elapsed, safeDt, this.phase);
       return;
     }
@@ -885,7 +901,7 @@ export class AstralTitanBoss {
     }
 
     // If player died or ran very far away on surface, softly idle
-    if (!playerAlive || (!this.inDimension && distToPlayer > 28)) {
+    if (!this.domainOverride && (!playerAlive || (!this.inDimension && distToPlayer > 28))) {
       this.attackKind = 'none';
       this.warningAr = null;
       this.rig.setPhaseVisuals(this.phase, this.elapsed);
@@ -961,15 +977,25 @@ export class AstralTitanBoss {
   }
 
   private clampPositionToArena(): void {
-    const maxR = this.inDimension ? ASTRAL_ARENA_RADIUS - 4.2 : ASTRAL_CITY_RADIUS - 2.2;
-    const dx = this.position.x - this.baseAnchor.x;
-    const dz = this.position.z - this.baseAnchor.z;
+    const anchor = this.domainOverride ? this.domainOverride.center : this.baseAnchor;
+    const maxR = this.domainOverride
+      ? this.domainOverride.radius - 2.4
+      : this.inDimension
+        ? ASTRAL_ARENA_RADIUS - 4.2
+        : ASTRAL_CITY_RADIUS - 2.2;
+    const floorY = this.domainOverride
+      ? this.domainOverride.floorY
+      : this.inDimension
+        ? ASTRAL_ARENA_CENTER.y
+        : ASTRAL_CITY_FLOOR_Y;
+    const dx = this.position.x - anchor.x;
+    const dz = this.position.z - anchor.z;
     const d = Math.hypot(dx, dz);
     if (d > maxR && d > 0.001) {
-      this.position.x = this.baseAnchor.x + (dx / d) * maxR;
-      this.position.z = this.baseAnchor.z + (dz / d) * maxR;
+      this.position.x = anchor.x + (dx / d) * maxR;
+      this.position.z = anchor.z + (dz / d) * maxR;
     }
-    this.position.y = this.inDimension ? ASTRAL_ARENA_CENTER.y : ASTRAL_CITY_FLOOR_Y;
+    this.position.y = floorY;
   }
 
   private resetPoseSmooth(dt: number): void {
@@ -1212,13 +1238,18 @@ export class AstralTitanBoss {
             const len = Math.min(26, Math.max(13, targetDist + 6));
             this.dashEnd.copy(this.position).addScaledVector(_forward, len);
             // Clamp dash endpoint inside arena
-            const maxR = this.inDimension ? ASTRAL_ARENA_RADIUS - 4.5 : ASTRAL_CITY_RADIUS - 2.5;
-            const dx = this.dashEnd.x - this.baseAnchor.x;
-            const dz = this.dashEnd.z - this.baseAnchor.z;
+            const dashAnchor = this.domainOverride ? this.domainOverride.center : this.baseAnchor;
+            const maxR = this.domainOverride
+              ? this.domainOverride.radius - 2.5
+              : this.inDimension
+                ? ASTRAL_ARENA_RADIUS - 4.5
+                : ASTRAL_CITY_RADIUS - 2.5;
+            const dx = this.dashEnd.x - dashAnchor.x;
+            const dz = this.dashEnd.z - dashAnchor.z;
             const d = Math.hypot(dx, dz);
             if (d > maxR && d > 0.001) {
-              this.dashEnd.x = this.baseAnchor.x + (dx / d) * maxR;
-              this.dashEnd.z = this.baseAnchor.z + (dz / d) * maxR;
+              this.dashEnd.x = dashAnchor.x + (dx / d) * maxR;
+              this.dashEnd.z = dashAnchor.z + (dz / d) * maxR;
             }
             const realLen = Math.hypot(
               this.dashEnd.x - this.dashStart.x,

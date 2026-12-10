@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
   ActivePromptInfo,
   CityConquestArmyOrder,
@@ -24,6 +25,7 @@ import {
 } from '../systems/storage';
 import { CityConquestActors } from './cityConquestActors';
 import { CityConquestBuilder } from './cityConquestBuilder';
+import { GojoDomainOverride } from './gojoVoidArena';
 import {
   CITY_ADMIN_BUILDING_SPOT,
   CITY_CONQUEST_BASE_POPULATION,
@@ -428,6 +430,141 @@ export class CityConquestSystem {
     cb.onStateDirty();
   }
 
+  public setDomainLockedTarget(
+    target: { kind: 'city_conquest_king' | 'city_conquest_unit'; id?: string } | null,
+  ): void {
+    if (!target) {
+      this.actors.setDomainLockedTarget(null);
+      return;
+    }
+    this.actors.setDomainLockedTarget({
+      kind: target.kind === 'city_conquest_king' ? 'king' : 'soldier',
+      id: target.id,
+    });
+  }
+
+  public findDomainCandidate(
+    origin: THREE.Vector3,
+    maxRange: number,
+  ): {
+    kind: 'city_conquest_king' | 'city_conquest_unit';
+    id?: string;
+    pos: THREE.Vector3;
+    dist: number;
+    nameAr: string;
+    rootObject: THREE.Object3D;
+    hp: number;
+    maxHp: number;
+    yaw: number;
+  } | null {
+    if (!this.inCity || this.state.conquered || this.editorState.active) return null;
+    const hit = this.actors.findNearestHostileTarget(origin, maxRange);
+    if (!hit) return null;
+    const actorKind = hit.kind === 'king' ? 'king' : 'soldier';
+    const snap = this.actors.getDomainTargetSnapshot(actorKind, hit.id);
+    if (!snap || !snap.alive) return null;
+    return {
+      kind: hit.kind === 'king' ? 'city_conquest_king' : 'city_conquest_unit',
+      id: hit.id,
+      pos: snap.pos,
+      dist: hit.dist,
+      nameAr: snap.nameAr,
+      rootObject: snap.rootObject,
+      hp: snap.hp,
+      maxHp: snap.maxHp,
+      yaw: snap.yaw,
+    };
+  }
+
+  public getDomainTargetSnapshot(
+    kind: 'city_conquest_king' | 'city_conquest_unit',
+    id?: string,
+  ): {
+    pos: THREE.Vector3;
+    yaw: number;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    nameAr: string;
+    rootObject: THREE.Object3D;
+  } | null {
+    return this.actors.getDomainTargetSnapshot(
+      kind === 'city_conquest_king' ? 'king' : 'soldier',
+      id,
+    );
+  }
+
+  public updateSingleDomainTarget(
+    kind: 'city_conquest_king' | 'city_conquest_unit',
+    id: string | undefined,
+    delta: number,
+    elapsed: number,
+    cb: CityConquestSystemCallbacks,
+    override: GojoDomainOverride,
+  ): void {
+    this.actors.updateSingleDomainTarget(
+      kind === 'city_conquest_king' ? 'king' : 'soldier',
+      id,
+      delta,
+      elapsed,
+      cb.playerPos,
+      {
+        physics: cb.physics,
+        playerPos: cb.playerPos,
+        conquered: this.state.conquered,
+        palaceLevel: this.state.palaceLevel,
+        wallTier: this.state.wallTier,
+        armyFormation: this.state.armyFormation,
+        armyOrder: this.state.armyOrder,
+        customTarget: this.state.customTarget,
+        purchasedBuildings: this.state.purchasedBuildings,
+        bombardmentActive: false,
+        onPlayerDamaged: cb.onPlayerDamaged,
+        onFloatingDamage: cb.onFloatingDamage,
+        onKingPhaseChanged: (_phase, msgAr) => {
+          cb.onToast(msgAr);
+          cb.onStateDirty();
+        },
+        onKingDefeated: () => {
+          this.handleKingConquered(cb);
+        },
+      },
+      override,
+    );
+  }
+
+  public applyDomainTargetHit(
+    kind: 'city_conquest_king' | 'city_conquest_unit',
+    id: string | undefined,
+    rawDamage: number,
+    labelAr: string,
+    cb: CityConquestSystemCallbacks,
+  ): { hitApplied: boolean; finalDamage: number; hitPos: THREE.Vector3 | null; defeated: boolean } {
+    return this.actors.applyDomainTargetHit(
+      kind === 'city_conquest_king' ? 'king' : 'soldier',
+      id,
+      rawDamage,
+      labelAr,
+      {
+        physics: cb.physics,
+        playerPos: cb.playerPos,
+        conquered: this.state.conquered,
+        palaceLevel: this.state.palaceLevel,
+        armyFormation: this.state.armyFormation,
+        armyOrder: this.state.armyOrder,
+        customTarget: this.state.customTarget,
+        purchasedBuildings: this.state.purchasedBuildings,
+        onPlayerDamaged: cb.onPlayerDamaged,
+        onFloatingDamage: cb.onFloatingDamage,
+        onKingPhaseChanged: (_p, msgAr) => {
+          cb.onToast(msgAr);
+          cb.onStateDirty();
+        },
+        onKingDefeated: () => this.handleKingConquered(cb),
+      },
+    );
+  }
+
   public findCombatTarget(
     origin: THREE.Vector3,
     maxRange: number,
@@ -616,7 +753,7 @@ export class CityConquestSystem {
   }
 
   public upgradePalace(): { ok: boolean; msgAr: string } {
-    if (!this.state.conquered) {
+    if (!IS_DEVELOPER_TEST_MODE && !this.state.conquered) {
       return { ok: false, msgAr: 'يجب احتلال المدينة وهزيمة الملك أولاً لتطوير القصر!' };
     }
     if (this.state.palaceLevel >= 3) {
@@ -625,9 +762,10 @@ export class CityConquestSystem {
     const nextLevel = (this.state.palaceLevel + 1) as 2 | 3;
     const spec = PALACE_UPGRADE_TIERS[nextLevel];
     if (
-      this.state.treasuryGold < spec.goldCost ||
-      this.state.wood < spec.woodCost ||
-      this.state.stone < spec.stoneCost
+      !IS_DEVELOPER_TEST_MODE &&
+      (this.state.treasuryGold < spec.goldCost ||
+        this.state.wood < spec.woodCost ||
+        this.state.stone < spec.stoneCost)
     ) {
       return {
         ok: false,
@@ -635,9 +773,11 @@ export class CityConquestSystem {
       };
     }
 
-    this.state.treasuryGold -= spec.goldCost;
-    this.state.wood -= spec.woodCost;
-    this.state.stone -= spec.stoneCost;
+    if (!IS_DEVELOPER_TEST_MODE) {
+      this.state.treasuryGold -= spec.goldCost;
+      this.state.wood -= spec.woodCost;
+      this.state.stone -= spec.stoneCost;
+    }
     this.state.palaceLevel = nextLevel;
     this.builder.setPalaceLevel(nextLevel);
 
@@ -871,6 +1011,9 @@ export class CityConquestSystem {
   }
 
   public startCityEditor(buildingId?: string): { ok: boolean; msgAr: string } {
+    if (IS_DEVELOPER_TEST_MODE && !this.state.cityEditorUnlocked) {
+      this.state.cityEditorUnlocked = true;
+    }
     if (!this.state.cityEditorUnlocked) {
       return { ok: false, msgAr: 'يجب فتح CITY EDITOR من مجلس المدينة أولاً (1,000,000 عملة).' };
     }

@@ -2826,6 +2826,55 @@ export function syncOwnerCatalogInventory(existingInventory: GameItem[]): {
 }
 
 /**
+ * Unlocks EVERY item in ITEM_CATALOG (all swords, hoodies, crowns, outfits, tokens, boosts, and consumables)
+ * strictly in memory during Developer Test Mode without modifying saved player inventory on disk/cloud.
+ */
+export function syncDeveloperTestCatalogInventory(existingInventory: GameItem[]): {
+  inventory: GameItem[];
+  addedItems: GameItem[];
+  syncedIds: string[];
+  changed: boolean;
+} {
+  const coalesced = coalesceInventoryDuplicates(existingInventory);
+  const next = coalesced.items;
+  const ownedById = new Map<string, GameItem>();
+  for (const item of next) {
+    ownedById.set(item.id, item);
+  }
+
+  const allItems = Object.values(ITEM_CATALOG);
+  const addedItems: GameItem[] = [];
+  let updatedStackQty = false;
+
+  for (const template of allItems) {
+    if (!template || typeof template.id !== 'string' || !template.id) continue;
+    const existing = ownedById.get(template.id);
+    if (existing) {
+      if (isStackableResourceCategory(existing.category) && (existing.quantity ?? 1) < 10) {
+        existing.quantity = 10;
+        updatedStackQty = true;
+      }
+      continue;
+    }
+    const cloned = cloneCatalogItemForInventory(template);
+    next.push(cloned);
+    ownedById.set(cloned.id, cloned);
+    addedItems.push(cloned);
+  }
+
+  const syncedIds = allItems
+    .filter((item) => item && ownedById.has(item.id))
+    .map((item) => item.id);
+
+  return {
+    inventory: next,
+    addedItems,
+    syncedIds,
+    changed: coalesced.changed || addedItems.length > 0 || updatedStackQty,
+  };
+}
+
+/**
  * Dynamically collects every item currently available across all city shops
  * (food, hoodies, clothing, market, upgrade, and any future shop categories).
  */

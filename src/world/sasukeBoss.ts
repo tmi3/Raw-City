@@ -8,6 +8,7 @@ import {
 } from './items';
 import { CollisionWorld } from './physics';
 import { createSasukeRig, createSharinganTexture, SasukeRig } from './sasukeModel';
+import type { GojoDomainOverride } from './gojoVoidArena';
 
 export const SASUKE_ARENA_CENTER = { x: 39.5, y: 0, z: -65.5 } as const;
 export const SASUKE_ARENA_RADIUS = 8.8;
@@ -127,6 +128,7 @@ export class SasukeBoss {
   private readonly dashDir = new THREE.Vector3();
   private readonly evadeDir = new THREE.Vector3();
   private readonly scratchVec = new THREE.Vector3();
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor(private readonly scene: THREE.Scene, physics: CollisionWorld) {
     this.sharinganTex = createSharinganTexture(256);
@@ -353,10 +355,23 @@ export class SasukeBoss {
     this.scene.add(this.arenaGroup);
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.clearFireballs();
+    this.telegraphMesh.visible = false;
+    this.dashLineMesh.visible = false;
+    this.floatingSharinganMesh.visible = false;
+    if (override) {
+      this.bossGroup.visible = this.isAlive();
+    } else {
+      this.bossGroup.visible = this.arenaGroup.visible && this.status !== 'defeated';
+    }
+  }
+
   public setVisible(visible: boolean): void {
     this.arenaGroup.visible = visible;
-    this.bossGroup.visible = visible && this.status !== 'defeated';
-    if (!visible) {
+    this.bossGroup.visible = (visible || Boolean(this.domainOverride)) && this.status !== 'defeated';
+    if (!visible && !this.domainOverride) {
       this.telegraphMesh.visible = false;
       this.dashLineMesh.visible = false;
       this.clearFireballs();
@@ -392,12 +407,14 @@ export class SasukeBoss {
   }
 
   public isPlayerNearArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - SASUKE_ARENA_CENTER.x;
     const dz = playerPos.z - SASUKE_ARENA_CENTER.z;
     return dx * dx + dz * dz <= (SASUKE_ARENA_RADIUS + 4.5) ** 2;
   }
 
   public isPlayerInsideArena(playerPos: THREE.Vector3): boolean {
+    if (this.domainOverride) return true;
     const dx = playerPos.x - SASUKE_ARENA_CENTER.x;
     const dz = playerPos.z - SASUKE_ARENA_CENTER.z;
     return dx * dx + dz * dz <= (SASUKE_ARENA_RADIUS + 0.4) ** 2;
@@ -528,7 +545,7 @@ export class SasukeBoss {
     this.rig.setWeaponDrawn(false);
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = 0;
-    this.bossGroup.visible = this.arenaGroup.visible;
+    this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
     callbacks.onRespawned?.();
   }
 
@@ -600,12 +617,14 @@ export class SasukeBoss {
     this.updateGroundDrops(dt, playerPos);
     this.updateFireballs(dt, playerPos, playerAlive, callbacks);
 
-    if (!this.arenaGroup.visible) return;
+    if (!this.arenaGroup.visible && !this.domainOverride) return;
 
     if (this.status === 'defeated') {
-      this.defeatedTimer -= dt;
-      if (this.defeatedTimer <= 0) {
-        this.resetForRematch(callbacks);
+      if (!this.domainOverride) {
+        this.defeatedTimer -= dt;
+        if (this.defeatedTimer <= 0) {
+          this.resetForRematch(callbacks);
+        }
       }
       return;
     }
@@ -665,14 +684,16 @@ export class SasukeBoss {
     }
 
     // If player leaves far outside open arena (> 16m), return Sasuke cleanly to center & await rematch
-    const pDx = playerPos.x - SASUKE_ARENA_CENTER.x;
-    const pDz = playerPos.z - SASUKE_ARENA_CENTER.z;
-    if (pDx * pDx + pDz * pDz > 17.5 * 17.5 || !playerAlive) {
-      this.telegraphMesh.visible = false;
-      this.dashLineMesh.visible = false;
-      this.floatingSharinganMesh.visible = false;
-      this.resetForRematch(callbacks);
-      return;
+    if (!this.domainOverride) {
+      const pDx = playerPos.x - SASUKE_ARENA_CENTER.x;
+      const pDz = playerPos.z - SASUKE_ARENA_CENTER.z;
+      if (pDx * pDx + pDz * pDz > 17.5 * 17.5 || !playerAlive) {
+        this.telegraphMesh.visible = false;
+        this.dashLineMesh.visible = false;
+        this.floatingSharinganMesh.visible = false;
+        this.resetForRematch(callbacks);
+        return;
+      }
     }
 
     // Choose nearest valid combat target (player or summoned shadow inside arena)
@@ -786,12 +807,12 @@ export class SasukeBoss {
       this.rig.leftElbow.rotation.set(-0.65, 0, 0);
       this.rig.rightShoulder.rotation.set(-0.5, 0, -0.45);
 
-      // Update blue dash telegraph line pointing directly at target
+      const floorY = this.domainOverride ? this.domainOverride.floorY : SASUKE_ARENA_FLOOR_Y;
       this.dashLineMesh.visible = true;
       this.dashLineMat.opacity = 0.35 + Math.sin(this.animTime * 24) * 0.22;
       this.dashLineMesh.position.set(
         this.pos.x + Math.sin(this.yaw) * 4.3,
-        SASUKE_ARENA_FLOOR_Y + 0.04,
+        floorY + 0.04,
         this.pos.z + Math.cos(this.yaw) * 4.3,
       );
       this.dashLineMesh.rotation.y = this.yaw;
@@ -849,7 +870,8 @@ export class SasukeBoss {
         this.rig.sharinganEyeBurst.rotation.z = p * Math.PI * 2.5;
       }
       this.floatingSharinganMesh.visible = true;
-      this.floatingSharinganMesh.lookAt(playerPos.x, 3.6, playerPos.z);
+      this.floatingSharinganMesh.position.set(this.pos.x, this.pos.y + 3.4, this.pos.z);
+      this.floatingSharinganMesh.lookAt(playerPos.x, playerPos.y + 2.8, playerPos.z);
       this.floatingSharinganMesh.rotation.z = p * Math.PI * 3;
       this.floatingSharinganMat.opacity = Math.sin(p * Math.PI) * 0.95;
 
@@ -945,10 +967,11 @@ export class SasukeBoss {
 
     // Choose next combat ability
     if (this.sharinganCooldown <= 0 && (this.phase >= 2 || dist > 3.5)) {
+      const floorY = this.domainOverride ? this.domainOverride.floorY : SASUKE_ARENA_FLOOR_Y;
       this.state = 'sharingan_cast';
       this.stateTimer = 1.05;
       this.sharinganHitApplied = false;
-      this.telegraphMesh.position.set(playerPos.x, SASUKE_ARENA_FLOOR_Y + 0.04, playerPos.z);
+      this.telegraphMesh.position.set(playerPos.x, floorY + 0.04, playerPos.z);
       this.warningAr = 'تحذير: شارينغان ساسكي — ابتعد عن الدائرة القرمزية!';
       this.warningTimer = 1.2;
       callbacks.onAudioEvent?.('magic');
@@ -982,12 +1005,12 @@ export class SasukeBoss {
     const mesh = new THREE.Mesh(this.fireballGeo, this.fireballMat);
     const spawnPos = new THREE.Vector3(
       this.pos.x + Math.sin(this.yaw) * 0.85,
-      1.35,
+      this.pos.y + 1.35,
       this.pos.z + Math.cos(this.yaw) * 0.85,
     );
     mesh.position.copy(spawnPos);
     const dir = new THREE.Vector3().subVectors(
-      new THREE.Vector3(playerPos.x, 1.15, playerPos.z),
+      new THREE.Vector3(playerPos.x, playerPos.y + 1.15, playerPos.z),
       spawnPos,
     );
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
@@ -1034,16 +1057,19 @@ export class SasukeBoss {
   }
 
   private clampToArena(): void {
-    const dx = this.pos.x - SASUKE_ARENA_CENTER.x;
-    const dz = this.pos.z - SASUKE_ARENA_CENTER.z;
-    const maxR = SASUKE_ARENA_RADIUS - 0.85;
+    const cx = this.domainOverride ? this.domainOverride.center.x : SASUKE_ARENA_CENTER.x;
+    const cz = this.domainOverride ? this.domainOverride.center.z : SASUKE_ARENA_CENTER.z;
+    const floorY = this.domainOverride ? this.domainOverride.floorY : SASUKE_ARENA_FLOOR_Y;
+    const maxR = (this.domainOverride ? this.domainOverride.radius : SASUKE_ARENA_RADIUS) - 0.85;
+    const dx = this.pos.x - cx;
+    const dz = this.pos.z - cz;
     const dSq = dx * dx + dz * dz;
     if (dSq > maxR * maxR) {
       const d = Math.sqrt(dSq);
-      this.pos.x = SASUKE_ARENA_CENTER.x + (dx / d) * maxR;
-      this.pos.z = SASUKE_ARENA_CENTER.z + (dz / d) * maxR;
+      this.pos.x = cx + (dx / d) * maxR;
+      this.pos.z = cz + (dz / d) * maxR;
     }
-    this.pos.y = SASUKE_ARENA_FLOOR_Y;
+    this.pos.y = floorY;
   }
 
   public spawnGroundDrops(
@@ -1073,7 +1099,7 @@ export class SasukeBoss {
           : Math.sin((idx / items.length) * Math.PI * 2) * spread;
       const basePos = new THREE.Vector3(
         origin.x + offsetX,
-        SASUKE_ARENA_FLOOR_Y + 0.04,
+        origin.y + 0.04,
         origin.z + offsetZ,
       );
 

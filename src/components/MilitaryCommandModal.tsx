@@ -34,6 +34,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { getMilitaryItemThumbnail } from '../systems/militaryThumbnails';
 import {
   MilitaryBaseHudSnapshot,
@@ -1769,7 +1770,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                               <div className="flex gap-1.5">
                                 <button
                                   type="button"
-                                  disabled={depotQty < 1}
+                                  disabled={!IS_DEVELOPER_TEST_MODE && depotQty < 1}
                                   onClick={() => onTakeArmoryItem(kind, itemId, 1)}
                                   className="px-2.5 py-1 rounded bg-[#0369a1] hover:bg-[#0284c7] disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer"
                                 >

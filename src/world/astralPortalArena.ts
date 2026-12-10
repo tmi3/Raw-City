@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
@@ -1225,7 +1226,7 @@ export class AstralPortalArenaSystem {
   }
 
   public getCityPortalPrompt(playerPos: THREE.Vector3, portalUnlocked: boolean): ActivePromptInfo | null {
-    if (!portalUnlocked) return null;
+    if (!IS_DEVELOPER_TEST_MODE && !portalUnlocked) return null;
     const dx = playerPos.x - ASTRAL_CITY_PORTAL_POS.x;
     const dz = playerPos.z - (ASTRAL_CITY_PORTAL_POS.z + 3.2);
     if (dx * dx + dz * dz <= 5.2 * 5.2) {

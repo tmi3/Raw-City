@@ -7,6 +7,7 @@ import {
 import { CombatVfxSystem } from './combatVfx';
 import { CollisionWorld } from './physics';
 import { createTojiRig, TojiRig } from './tojiModel';
+import { GojoDomainOverride } from './gojoVoidArena';
 
 export const TOJI_INVASION_MAX_HP = 75_000_000;
 export const TOJI_TRIGGER_LEVEL = 20;
@@ -137,6 +138,7 @@ export class TojiInvasionSystem {
   private currentTargetBuildingId: MilitaryBuildingId | null = 'base-perimeter-walls';
   private currentTargetLabelAr = 'اختراق أسوار القاعدة العسكرية';
   private damageLogTick = 0;
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor(parentScene?: THREE.Scene) {
     this.root.name = 'TojiInvasionRoot';
@@ -163,6 +165,39 @@ export class TojiInvasionSystem {
 
   public getCombatPosition(out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.position);
+  }
+
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.dashTimer = 0;
+    this.specialPhase = 'none';
+    this.rig.setGunVisible(false);
+    if (override) {
+      this.rig.root.visible = this.isFightable();
+    }
+  }
+
+  public getBossRootObject(): THREE.Object3D {
+    return this.rig.root;
+  }
+
+  private clampPositionToBounds(): void {
+    if (this.domainOverride) {
+      const { center, floorY, radius } = this.domainOverride;
+      const maxR = Math.max(4, radius - 1.2);
+      const dx = this.position.x - center.x;
+      const dz = this.position.z - center.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > maxR * maxR) {
+        const d = Math.sqrt(dSq);
+        this.position.x = center.x + (dx / d) * maxR;
+        this.position.z = center.z + (dz / d) * maxR;
+      }
+      this.position.y = floorY;
+    } else {
+      this.position.x = THREE.MathUtils.clamp(this.position.x, -92, 92);
+      this.position.z = THREE.MathUtils.clamp(this.position.z, -92, 128);
+    }
   }
 
   public exportState(): TojiInvasionSaveState {
@@ -326,7 +361,7 @@ export class TojiInvasionSystem {
       return {};
     }
 
-    if (!ctx.inSurfaceCity) {
+    if (!ctx.inSurfaceCity && !this.domainOverride) {
       this.rig.root.visible = false;
       return {};
     }
@@ -358,18 +393,20 @@ export class TojiInvasionSystem {
     this.damageLogTick += dt;
 
     let refreshAlarmReason: string | undefined;
-    this.alarmRefreshTimer -= dt;
-    if (this.alarmRefreshTimer <= 0) {
-      this.alarmRefreshTimer = 10.0;
-      refreshAlarmReason = `غزو TOJI (المستوى ${tier}) — اختراق الأسوار ومهاجمة المدينة والقاعدة!`;
-    }
+    if (!this.domainOverride) {
+      this.alarmRefreshTimer -= dt;
+      if (this.alarmRefreshTimer <= 0) {
+        this.alarmRefreshTimer = 10.0;
+        refreshAlarmReason = `غزو TOJI (المستوى ${tier}) — اختراق الأسوار ومهاجمة المدينة والقاعدة!`;
+      }
 
-    // Continuous escalating structural devastation across city houses & military base walls
-    const siegeInterval = Math.max(2.1, 4.6 - (tier - 1) * 0.45);
-    this.siegeDamageTimer -= dt;
-    if (this.siegeDamageTimer <= 0) {
-      this.siegeDamageTimer = siegeInterval;
-      this.applyEscalationSiegePulse(ctx, tier);
+      // Continuous escalating structural devastation across city houses & military base walls
+      const siegeInterval = Math.max(2.1, 4.6 - (tier - 1) * 0.45);
+      this.siegeDamageTimer -= dt;
+      if (this.siegeDamageTimer <= 0) {
+        this.siegeDamageTimer = siegeInterval;
+        this.applyEscalationSiegePulse(ctx, tier);
+      }
     }
 
     // Handle Special Video-Referenced Attack State Machine
@@ -386,12 +423,15 @@ export class TojiInvasionSystem {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
       const nx = this.position.x + this.dashVelX * dt;
       const nz = this.position.z + this.dashVelZ * dt;
-      if (!ctx.physics.isRiverWater(nx, nz, this.position.y)) {
-        this.position.x = THREE.MathUtils.clamp(nx, -92, 92);
-        this.position.z = THREE.MathUtils.clamp(nz, -92, 128);
+      if (this.domainOverride || !ctx.physics.isRiverWater(nx, nz, this.position.y)) {
+        this.position.x = nx;
+        this.position.z = nz;
       }
       moveSpeed = Math.hypot(this.dashVelX, this.dashVelZ);
-      this.position.y = ctx.physics.getGroundAt(this.position.x, this.position.z, 3.0).height;
+      this.position.y = this.domainOverride
+        ? this.domainOverride.floorY
+        : ctx.physics.getGroundAt(this.position.x, this.position.z, 3.0).height;
+      this.clampPositionToBounds();
       this.animateLocomotion(dt, ctx.elapsed, moveSpeed);
       this.rig.root.position.copy(this.position);
       this.rig.root.rotation.y = this.yaw;
@@ -441,12 +481,15 @@ export class TojiInvasionSystem {
       const nx = this.position.x + Math.sin(this.yaw) * speed * dt;
       const nz = this.position.z + Math.cos(this.yaw) * speed * dt;
       // TOJI leaps over low walls/water obstacles smoothly when vaulting toward base/city
-      this.position.x = THREE.MathUtils.clamp(nx, -92, 92);
-      this.position.z = THREE.MathUtils.clamp(nz, -92, 128);
+      this.position.x = nx;
+      this.position.z = nz;
       moveSpeed = speed;
     }
 
-    this.position.y = ctx.physics.getGroundAt(this.position.x, this.position.z, 3.0).height;
+    this.position.y = this.domainOverride
+      ? this.domainOverride.floorY
+      : ctx.physics.getGroundAt(this.position.x, this.position.z, 3.0).height;
+    this.clampPositionToBounds();
 
     if (dist <= attackReach + 0.65 && this.attackCooldown <= 0) {
       this.executeStandardStrike(target, ctx, tier);
@@ -470,6 +513,14 @@ export class TojiInvasionSystem {
   } {
     const px = ctx.playerPos.x;
     const pz = ctx.playerPos.z;
+    if (this.domainOverride) {
+      return {
+        kind: 'player',
+        x: px,
+        z: pz,
+        labelAr: 'مبارزة داخل المجال اللانهائي',
+      };
+    }
     const playerDist = Math.hypot(px - this.position.x, pz - this.position.z);
 
     // 1. Check nearby defending soldiers & active shadows first if closer than player or swarming
@@ -618,18 +669,20 @@ export class TojiInvasionSystem {
     if (target.kind === 'player' && ctx.playerAlive) {
       const dmg = Math.round((24 + (this.comboStep === 2 ? 12 : 0)) * tierScale);
       ctx.onDamagePlayer(dmg, this.position);
-      // Also cleave nearby shadows/soldiers within 3.2m
-      for (const s of ctx.soldiers) {
-        if (Math.hypot(s.x - this.position.x, s.z - this.position.z) <= 3.4) {
-          ctx.onDamageSoldier(s.id, Math.round(90 * tierScale));
+      if (!this.domainOverride) {
+        // Also cleave nearby shadows/soldiers within 3.2m
+        for (const s of ctx.soldiers) {
+          if (Math.hypot(s.x - this.position.x, s.z - this.position.z) <= 3.4) {
+            ctx.onDamageSoldier(s.id, Math.round(90 * tierScale));
+          }
+        }
+        for (const sh of ctx.shadows) {
+          if (Math.hypot(sh.x - this.position.x, sh.z - this.position.z) <= 3.4) {
+            ctx.onDamageShadow(sh.id, Math.round(140 * tierScale), sh.isBasePost);
+          }
         }
       }
-      for (const sh of ctx.shadows) {
-        if (Math.hypot(sh.x - this.position.x, sh.z - this.position.z) <= 3.4) {
-          ctx.onDamageShadow(sh.id, Math.round(140 * tierScale), sh.isBasePost);
-        }
-      }
-    } else if (target.kind === 'soldier' && target.id) {
+    } else if (!this.domainOverride && target.kind === 'soldier' && target.id) {
       ctx.onDamageSoldier(target.id, Math.round(165 * tierScale));
     } else if (target.kind === 'shadow' && target.id) {
       ctx.onDamageShadow(target.id, Math.round(240 * tierScale), target.isBasePost);
@@ -707,10 +760,13 @@ export class TojiInvasionSystem {
         const dashX = this.specialAnchor.x + Math.sin(angle) * radius;
         const dashZ = this.specialAnchor.z + Math.cos(angle) * radius;
         this.position.set(
-          THREE.MathUtils.clamp(dashX, -92, 92),
-          ctx.physics.getGroundAt(dashX, dashZ, 3.0).height,
-          THREE.MathUtils.clamp(dashZ, -92, 128),
+          dashX,
+          this.domainOverride
+            ? this.domainOverride.floorY
+            : ctx.physics.getGroundAt(dashX, dashZ, 3.0).height,
+          dashZ,
         );
+        this.clampPositionToBounds();
         this.yaw = Math.atan2(
           this.specialAnchor.x - this.position.x,
           this.specialAnchor.z - this.position.z,
@@ -723,14 +779,16 @@ export class TojiInvasionSystem {
         if (ctx.playerAlive && Math.hypot(ctx.playerPos.x - this.specialAnchor.x, ctx.playerPos.z - this.specialAnchor.z) <= 5.2) {
           ctx.onDamagePlayer(Math.round(18 * tierScale), this.position);
         }
-        for (const s of ctx.soldiers) {
-          if (Math.hypot(s.x - this.specialAnchor.x, s.z - this.specialAnchor.z) <= 5.5) {
-            ctx.onDamageSoldier(s.id, Math.round(115 * tierScale));
+        if (!this.domainOverride) {
+          for (const s of ctx.soldiers) {
+            if (Math.hypot(s.x - this.specialAnchor.x, s.z - this.specialAnchor.z) <= 5.5) {
+              ctx.onDamageSoldier(s.id, Math.round(115 * tierScale));
+            }
           }
-        }
-        for (const sh of ctx.shadows) {
-          if (Math.hypot(sh.x - this.specialAnchor.x, sh.z - this.specialAnchor.z) <= 5.5) {
-            ctx.onDamageShadow(sh.id, Math.round(165 * tierScale), sh.isBasePost);
+          for (const sh of ctx.shadows) {
+            if (Math.hypot(sh.x - this.specialAnchor.x, sh.z - this.specialAnchor.z) <= 5.5) {
+              ctx.onDamageShadow(sh.id, Math.round(165 * tierScale), sh.isBasePost);
+            }
           }
         }
       }
@@ -769,31 +827,33 @@ export class TojiInvasionSystem {
         if (ctx.playerAlive && Math.hypot(ctx.playerPos.x - this.specialAnchor.x, ctx.playerPos.z - this.specialAnchor.z) <= 6.8) {
           ctx.onDamagePlayer(Math.round(36 * tierScale), this.position);
         }
-        for (const s of ctx.soldiers) {
-          if (Math.hypot(s.x - this.specialAnchor.x, s.z - this.specialAnchor.z) <= 6.8) {
-            ctx.onDamageSoldier(s.id, Math.round(180 * tierScale));
+        if (!this.domainOverride) {
+          for (const s of ctx.soldiers) {
+            if (Math.hypot(s.x - this.specialAnchor.x, s.z - this.specialAnchor.z) <= 6.8) {
+              ctx.onDamageSoldier(s.id, Math.round(180 * tierScale));
+            }
           }
-        }
-        for (const sh of ctx.shadows) {
-          if (Math.hypot(sh.x - this.specialAnchor.x, sh.z - this.specialAnchor.z) <= 6.8) {
-            ctx.onDamageShadow(sh.id, Math.round(250 * tierScale), sh.isBasePost);
+          for (const sh of ctx.shadows) {
+            if (Math.hypot(sh.x - this.specialAnchor.x, sh.z - this.specialAnchor.z) <= 6.8) {
+              ctx.onDamageShadow(sh.id, Math.round(250 * tierScale), sh.isBasePost);
+            }
           }
-        }
 
-        // Structural impact on nearby Military Base wall or district
-        for (const anchor of INVASION_TARGETS) {
-          const dB = Math.hypot(anchor.x - this.specialAnchor.x, anchor.z - this.specialAnchor.z);
-          if (dB <= 16) {
-            const st = ctx.buildings.find((b) => b.id === anchor.id);
-            if (st && !st.collapsed) {
-              const burstDmg = Math.round((340 + tier * 165) * (1 + this.elapsedSec / 60));
-              const isWall = anchor.id === 'base-perimeter-walls';
-              ctx.onDamageBuilding(anchor.id, burstDmg, this.specialAnchor, isWall);
-              if (isWall && !this.wallBreached) {
-                this.wallBreached = true;
-                _debrisDirVec.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).normalize();
-                ctx.combatVfx.spawnWallBreachDebris(this.specialAnchor, _debrisDirVec, true, this.specialAnchor.y);
-                ctx.onWallBreached(this.specialAnchor);
+          // Structural impact on nearby Military Base wall or district
+          for (const anchor of INVASION_TARGETS) {
+            const dB = Math.hypot(anchor.x - this.specialAnchor.x, anchor.z - this.specialAnchor.z);
+            if (dB <= 16) {
+              const st = ctx.buildings.find((b) => b.id === anchor.id);
+              if (st && !st.collapsed) {
+                const burstDmg = Math.round((340 + tier * 165) * (1 + this.elapsedSec / 60));
+                const isWall = anchor.id === 'base-perimeter-walls';
+                ctx.onDamageBuilding(anchor.id, burstDmg, this.specialAnchor, isWall);
+                if (isWall && !this.wallBreached) {
+                  this.wallBreached = true;
+                  _debrisDirVec.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).normalize();
+                  ctx.combatVfx.spawnWallBreachDebris(this.specialAnchor, _debrisDirVec, true, this.specialAnchor.y);
+                  ctx.onWallBreached(this.specialAnchor);
+                }
               }
             }
           }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ActivePromptInfo, BossHudSnapshot, BossPhase, BossStatus } from '../types/game';
+import { GojoDomainOverride } from './gojoVoidArena';
 
 // Isolated K+ Gate Boss Dimension (y = -362, z = -1520), completely separate from Muzan (S-RANK Guard)
 export const K_PLUS_ARENA_CENTER = new THREE.Vector3(0, -362, -1520);
@@ -315,6 +316,7 @@ export class KPlusGateArena {
 
   private readonly _scratchKnock = new THREE.Vector3();
   private readonly _scratchVec = new THREE.Vector3();
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor() {
     this.root.visible = false;
@@ -446,9 +448,23 @@ export class KPlusGateArena {
     this.root.add(this.novaMesh);
   }
 
+  public setDomainOverride(override: GojoDomainOverride | null): void {
+    this.domainOverride = override;
+    this.novaMesh.visible = false;
+    if (override) {
+      this.rig.root.visible = this.status !== 'defeated';
+    } else {
+      this.rig.root.visible = this.root.visible && this.status !== 'defeated';
+    }
+  }
+
+  public getBossRootObject(): THREE.Object3D {
+    return this.rig.root;
+  }
+
   public setZoneVisibility(visible: boolean): void {
     this.root.visible = visible;
-    this.rig.root.visible = visible && this.status !== 'defeated';
+    this.rig.root.visible = (visible || Boolean(this.domainOverride)) && this.status !== 'defeated';
   }
 
   public startArenaEncounter(): void {
@@ -480,7 +496,7 @@ export class KPlusGateArena {
     this.rig.setFlash(0);
     this.rig.root.position.copy(this.pos);
     this.rig.root.rotation.y = this.yaw;
-    this.rig.root.visible = this.root.visible;
+    this.rig.root.visible = this.root.visible || Boolean(this.domainOverride);
     callbacks?.onRespawned?.();
   }
 
@@ -586,7 +602,7 @@ export class KPlusGateArena {
     shadowTargetPos: THREE.Vector3 | null,
     callbacks: KPlusBossCallbacks,
   ): void {
-    if (!this.root.visible) return;
+    if (!this.root.visible && !this.domainOverride) return;
     this.animTime += dt;
     this.sealMesh.rotation.z = this.animTime * 0.22;
     this.exitRing.rotation.z = -this.animTime * 0.65;
@@ -611,9 +627,11 @@ export class KPlusGateArena {
     }
 
     if (this.status === 'defeated') {
-      this.defeatedTimer += dt;
-      if (this.defeatedTimer >= K_PLUS_RESPAWN_DELAY_SEC) {
-        this.resetForRematch(callbacks);
+      if (!this.domainOverride) {
+        this.defeatedTimer += dt;
+        if (this.defeatedTimer >= K_PLUS_RESPAWN_DELAY_SEC) {
+          this.resetForRematch(callbacks);
+        }
       }
       return;
     }
@@ -689,10 +707,11 @@ export class KPlusGateArena {
         this.attackCooldown = this.phase >= 2 ? 0.9 : 1.3;
       }
     } else if (this.state === 'nova_windup') {
+      const floorY = this.domainOverride ? this.domainOverride.floorY : K_PLUS_ARENA_FLOOR_Y;
       this.stateTimer -= dt;
       const p = 1 - Math.max(0, this.stateTimer) / 0.85;
-      this.novaMesh.visible = true;
-      this.novaMesh.position.set(this.pos.x, K_PLUS_ARENA_FLOOR_Y + 0.06, this.pos.z);
+      this.novaMesh.visible = !this.domainOverride;
+      this.novaMesh.position.set(this.pos.x, floorY + 0.06, this.pos.z);
       this.novaMesh.scale.setScalar(1 + p * 5.2);
       this.novaMat.opacity = 0.25 + p * 0.55;
       if (this.stateTimer <= 0) {
@@ -721,11 +740,12 @@ export class KPlusGateArena {
         this.novaCooldown = this.phase >= 3 ? 4.4 : 6.2;
       }
     } else if (this.state === 'rift_dash_windup') {
+      const floorY = this.domainOverride ? this.domainOverride.floorY : K_PLUS_ARENA_FLOOR_Y;
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
         const fx = Math.sin(this.yaw);
         const fz = Math.cos(this.yaw);
-        this.pos.set(targetPos.x - fx * 2.1, K_PLUS_ARENA_FLOOR_Y, targetPos.z - fz * 2.1);
+        this.pos.set(targetPos.x - fx * 2.1, floorY, targetPos.z - fz * 2.1);
         this.clampToArena();
         this.state = 'rift_dash_strike';
         this.stateTimer = 0.3;
@@ -780,16 +800,20 @@ export class KPlusGateArena {
   }
 
   private clampToArena(): void {
-    const dx = this.pos.x - K_PLUS_ARENA_CENTER.x;
-    const dz = this.pos.z - K_PLUS_ARENA_CENTER.z;
-    const maxR = K_PLUS_ARENA_RADIUS - 2.2;
+    const center = this.domainOverride ? this.domainOverride.center : K_PLUS_ARENA_CENTER;
+    const floorY = this.domainOverride ? this.domainOverride.floorY : K_PLUS_ARENA_FLOOR_Y;
+    const maxR = this.domainOverride
+      ? Math.max(4, this.domainOverride.radius - 2.0)
+      : K_PLUS_ARENA_RADIUS - 2.2;
+    const dx = this.pos.x - center.x;
+    const dz = this.pos.z - center.z;
     const dSq = dx * dx + dz * dz;
     if (dSq > maxR * maxR) {
       const d = Math.sqrt(dSq);
-      this.pos.x = K_PLUS_ARENA_CENTER.x + (dx / d) * maxR;
-      this.pos.z = K_PLUS_ARENA_CENTER.z + (dz / d) * maxR;
+      this.pos.x = center.x + (dx / d) * maxR;
+      this.pos.z = center.z + (dz / d) * maxR;
     }
-    this.pos.y = K_PLUS_ARENA_FLOOR_Y;
+    this.pos.y = floorY;
   }
 
   public resolveArenaConstraints(pos: THREE.Vector3, radius = 0.4): void {

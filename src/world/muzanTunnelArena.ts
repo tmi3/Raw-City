@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
@@ -581,14 +582,15 @@ export class MuzanTunnelArena {
   }
 
   private applyDoorVisuals(): void {
-    const openAngle = this.doorOpenProgress * 1.48;
+    const open = IS_DEVELOPER_TEST_MODE || this.doorUnlocked;
+    const openAngle = open && IS_DEVELOPER_TEST_MODE && !this.doorUnlocked ? 1.48 : this.doorOpenProgress * 1.48;
     this.doorLeftPivot.rotation.y = openAngle;
     this.doorRightPivot.rotation.y = -openAngle;
-    this.doorSealBarrier.visible = !this.doorUnlocked || this.doorOpenProgress < 0.72;
-    this.doorSealMat.opacity = this.doorUnlocked
-      ? Math.max(0, 0.34 * (1 - this.doorOpenProgress * 1.4))
+    this.doorSealBarrier.visible = !open || (!IS_DEVELOPER_TEST_MODE && this.doorOpenProgress < 0.72);
+    this.doorSealMat.opacity = open
+      ? Math.max(0, 0.34 * (1 - (IS_DEVELOPER_TEST_MODE ? 1 : this.doorOpenProgress * 1.4)))
       : 0.3 + Math.sin(this.elapsed * 3.4) * 0.08;
-    this.kPlusPortalGroup.visible = this.doorUnlocked || this.doorOpenProgress > 0.2;
+    this.kPlusPortalGroup.visible = open || this.doorOpenProgress > 0.2;
   }
 
   public update(dt: number, inTunnel: boolean): void {
@@ -627,7 +629,7 @@ export class MuzanTunnelArena {
       MUZAN_TUNNEL_BOUNDS.minX + radius,
       MUZAN_TUNNEL_BOUNDS.maxX - radius,
     );
-    const maxNorthReach = this.doorUnlocked ? MUZAN_TUNNEL_BOUNDS.minZ + radius : MUZAN_TUNNEL_DOOR_Z + 1.25;
+    const maxNorthReach = IS_DEVELOPER_TEST_MODE || this.doorUnlocked ? MUZAN_TUNNEL_BOUNDS.minZ + radius : MUZAN_TUNNEL_DOOR_Z + 1.25;
     pos.z = THREE.MathUtils.clamp(pos.z, maxNorthReach, MUZAN_TUNNEL_BOUNDS.maxZ - radius);
 
     // Prevent clipping through giant door jambs when walking into K+ chamber
@@ -650,7 +652,7 @@ export class MuzanTunnelArena {
   }
 
   public isAtKPlusGateThreshold(playerPos: THREE.Vector3): boolean {
-    if (!this.doorUnlocked) return false;
+    if (!IS_DEVELOPER_TEST_MODE && !this.doorUnlocked) return false;
     const dx = playerPos.x - MUZAN_K_PLUS_PORTAL_POS.x;
     const dz = playerPos.z - MUZAN_K_PLUS_PORTAL_POS.z;
     return dx * dx + dz * dz <= 2.25 * 2.25;
@@ -682,7 +684,7 @@ export class MuzanTunnelArena {
       };
     }
 
-    if (this.doorUnlocked) {
+    if (IS_DEVELOPER_TEST_MODE || this.doorUnlocked) {
       const dxGate = playerPos.x - MUZAN_K_PLUS_PORTAL_POS.x;
       const dzGate = playerPos.z - MUZAN_K_PLUS_PORTAL_POS.z;
       if (dxGate * dxGate + dzGate * dzGate <= 6.2 * 6.2) {

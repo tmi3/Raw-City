@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
   ActivePromptInfo,
   KingdomWarHudSnapshot,
@@ -29,6 +30,7 @@ import {
   SHADOW_RANK_ORDER,
 } from './shadows';
 import { CombatVfxSystem } from './combatVfx';
+import { GojoDomainOverride } from './gojoVoidArena';
 import { CollisionWorld } from './physics';
 import { createDefaultKingdomWarState } from '../systems/storage';
 import { WarArmyModelPool, WarArticulatedRig } from './warArmyModels';
@@ -402,6 +404,8 @@ export class KingdomWarSystem {
     radius: number;
   }> = [];
   private readonly enemyProjCache: Array<{ index: number; pos: THREE.Vector3; vel: THREE.Vector3 }> = [];
+  private domainLockedTarget: { kind: 'war_mob' | 'war_boss' | 'war_commander'; id: string } | null = null;
+  private domainOverride: GojoDomainOverride | null = null;
 
   constructor() {
     this.shadowDiscGeo = new THREE.CircleGeometry(0.68, 12);
@@ -1022,7 +1026,7 @@ export class KingdomWarSystem {
     if (this.state.commanderSummoned) {
       return { ok: false, coinsSpent: 0, messageAr: 'قائد الجيش الأسطوري مستدعى بالفعل ويقاتل مع جيشك!' };
     }
-    if (availableCoins < COMMANDER_SUMMON_COST) {
+    if (!IS_DEVELOPER_TEST_MODE && availableCoins < COMMANDER_SUMMON_COST) {
       return {
         ok: false,
         coinsSpent: 0,
@@ -1035,7 +1039,7 @@ export class KingdomWarSystem {
     this.activeBannerTimer = 3.8;
     return {
       ok: true,
-      coinsSpent: COMMANDER_SUMMON_COST,
+      coinsSpent: IS_DEVELOPER_TEST_MODE ? 0 : COMMANDER_SUMMON_COST,
       messageAr: 'انضم قائد الجيش الأسطوري إلى المعركة بقيادتك!',
     };
   }
@@ -1050,7 +1054,7 @@ export class KingdomWarSystem {
       return { ok: false, coinsSpent: 0, messageAr: 'وصل قائد الجيش إلى أقصى مستوى (+10)!' };
     }
     const cost = this.getCommanderUpgradeCoinCost();
-    if (availableCoins < cost) {
+    if (!IS_DEVELOPER_TEST_MODE && availableCoins < cost) {
       return {
         ok: false,
         coinsSpent: 0,
@@ -1065,7 +1069,7 @@ export class KingdomWarSystem {
     }
     return {
       ok: true,
-      coinsSpent: cost,
+      coinsSpent: IS_DEVELOPER_TEST_MODE ? 0 : cost,
       messageAr: `ارتقى قائد الجيش إلى المستوى +${this.state.commanderLevel} (هجوم ${stats.attackPower})!`,
     };
   }
@@ -1080,7 +1084,7 @@ export class KingdomWarSystem {
     if (!nextRank) {
       return { ok: false, shardsSpent: 0, messageAr: 'وصل قائد الجيش إلى أعلى رتبة أسطورية (SSS)!' };
     }
-    if (availableShards < shardCost) {
+    if (!IS_DEVELOPER_TEST_MODE && availableShards < shardCost) {
       return {
         ok: false,
         shardsSpent: 0,
@@ -1096,7 +1100,7 @@ export class KingdomWarSystem {
     }
     return {
       ok: true,
-      shardsSpent: shardCost,
+      shardsSpent: IS_DEVELOPER_TEST_MODE ? 0 : shardCost,
       messageAr: `تطورت رتبة قائد الجيش إلى ${nextRank}!`,
     };
   }
@@ -1620,20 +1624,452 @@ export class KingdomWarSystem {
     return false;
   }
 
+  public setDomainLockedTarget(
+    target: { kind: 'war_mob' | 'war_boss' | 'war_commander'; id: string } | null,
+    override: GojoDomainOverride | null,
+  ): void {
+    this.domainLockedTarget = target;
+    this.domainOverride = override;
+    if (!target) {
+      for (const b of this.bosses) {
+        b.telegraphTimer = 0;
+        b.telegraphKind = 'none';
+        b.telegraphMesh.visible = false;
+      }
+      if (this.enemyCommander) {
+        this.enemyCommander.telegraphTimer = 0;
+        this.enemyCommander.telegraphMesh.visible = false;
+      }
+    }
+  }
+
+  private isDomainLocked(kind: 'war_mob' | 'war_boss' | 'war_commander', id: string): boolean {
+    return Boolean(
+      this.domainLockedTarget &&
+        this.domainLockedTarget.kind === kind &&
+        this.domainLockedTarget.id === id,
+    );
+  }
+
+  private getMonsterNameAr(type: WarMonsterType): string {
+    if (type === 'massive') return 'وحش الحرب العملاق';
+    if (type === 'armored') return 'جندي الحرب المدرع';
+    if (type === 'fast') return 'مغير الحرب السريع';
+    if (type === 'ranged') return 'رامي الظلام';
+    return 'جندي الغزو';
+  }
+
+  public findClosestHostileWithId(
+    origin: THREE.Vector3,
+    maxRange: number,
+  ): {
+    kind: 'war_mob' | 'war_boss' | 'war_commander';
+    id: string;
+    pos: THREE.Vector3;
+    dist: number;
+    nameAr: string;
+    rootObject: THREE.Object3D;
+    hp: number;
+    maxHp: number;
+    yaw: number;
+  } | null {
+    if (this.state.phase !== 'attack_active' && this.state.phase !== 'occupied') return null;
+    let best: {
+      kind: 'war_mob' | 'war_boss' | 'war_commander';
+      id: string;
+      pos: THREE.Vector3;
+      dist: number;
+      nameAr: string;
+      rootObject: THREE.Object3D;
+      hp: number;
+      maxHp: number;
+      yaw: number;
+    } | null = null;
+
+    for (const b of this.bosses) {
+      if (!b.alive) continue;
+      const d = Math.hypot(b.pos.x - origin.x, b.pos.z - origin.z);
+      if (d <= maxRange && (!best || d < best.dist)) {
+        best = {
+          kind: 'war_boss',
+          id: b.spec.id,
+          pos: b.pos,
+          dist: d,
+          nameAr: b.spec.nameAr,
+          rootObject: b.rig.root,
+          hp: b.hp,
+          maxHp: b.maxHp,
+          yaw: b.yaw,
+        };
+      }
+    }
+    if (this.enemyCommander && this.enemyCommander.alive) {
+      const ec = this.enemyCommander;
+      const d = Math.hypot(ec.pos.x - origin.x, ec.pos.z - origin.z);
+      if (d <= maxRange && (!best || d < best.dist)) {
+        best = {
+          kind: 'war_commander',
+          id: WAR_ENEMY_COMMANDER_ID,
+          pos: ec.pos,
+          dist: d,
+          nameAr: WAR_ENEMY_COMMANDER_NAME_AR,
+          rootObject: ec.rig.root,
+          hp: ec.hp,
+          maxHp: ec.maxHp,
+          yaw: ec.yaw,
+        };
+      }
+    }
+    for (const m of this.monsters) {
+      if (!m.alive) continue;
+      const d = Math.hypot(m.pos.x - origin.x, m.pos.z - origin.z);
+      if (d <= maxRange && (!best || d < best.dist)) {
+        best = {
+          kind: 'war_mob',
+          id: m.id,
+          pos: m.pos,
+          dist: d,
+          nameAr: this.getMonsterNameAr(m.type),
+          rootObject: m.rig.root,
+          hp: m.hp,
+          maxHp: m.maxHp,
+          yaw: m.yaw,
+        };
+      }
+    }
+    return best;
+  }
+
+  public getDomainTargetSnapshot(
+    kind: 'war_mob' | 'war_boss' | 'war_commander',
+    id: string,
+  ): {
+    pos: THREE.Vector3;
+    yaw: number;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    nameAr: string;
+    rootObject: THREE.Object3D;
+  } | null {
+    if (kind === 'war_commander') {
+      const ec = this.enemyCommander;
+      if (!ec) return null;
+      return {
+        pos: ec.pos,
+        yaw: ec.yaw,
+        hp: ec.hp,
+        maxHp: ec.maxHp,
+        alive: ec.alive && ec.hp > 0,
+        nameAr: WAR_ENEMY_COMMANDER_NAME_AR,
+        rootObject: ec.rig.root,
+      };
+    }
+    if (kind === 'war_boss') {
+      const b = this.bosses.find((x) => x.spec.id === id);
+      if (!b) return null;
+      return {
+        pos: b.pos,
+        yaw: b.yaw,
+        hp: b.hp,
+        maxHp: b.maxHp,
+        alive: b.alive && b.hp > 0,
+        nameAr: b.spec.nameAr,
+        rootObject: b.rig.root,
+      };
+    }
+    const m = this.monsters.find((x) => x.id === id);
+    if (!m) return null;
+    return {
+      pos: m.pos,
+      yaw: m.yaw,
+      hp: m.hp,
+      maxHp: m.maxHp,
+      alive: m.alive && m.hp > 0,
+      nameAr: this.getMonsterNameAr(m.type),
+      rootObject: m.rig.root,
+    };
+  }
+
+  public updateSingleDomainTarget(
+    kind: 'war_mob' | 'war_boss' | 'war_commander',
+    id: string,
+    dt: number,
+    playerPos: THREE.Vector3,
+    cb: WarSimulationCallbacks,
+    override: GojoDomainOverride,
+  ): void {
+    const clampDomainPos = (pos: THREE.Vector3, margin: number) => {
+      const dx = pos.x - override.center.x;
+      const dz = pos.z - override.center.z;
+      const dist = Math.hypot(dx, dz);
+      const maxR = Math.max(2, override.radius - margin);
+      if (dist > maxR && dist > 0.0001) {
+        pos.x = override.center.x + (dx / dist) * maxR;
+        pos.z = override.center.z + (dz / dist) * maxR;
+      }
+      pos.y = override.floorY;
+    };
+
+    if (kind === 'war_commander') {
+      const ec = this.enemyCommander;
+      if (!ec || !ec.alive) return;
+      ec.telegraphMesh.visible = false;
+      if (ec.attackCooldown > 0) ec.attackCooldown = Math.max(0, ec.attackCooldown - dt);
+      if (ec.skillCooldown > 0) ec.skillCooldown = Math.max(0, ec.skillCooldown - dt);
+      if (ec.swingTimer > 0) ec.swingTimer = Math.max(0, ec.swingTimer - dt);
+      if (ec.hitFlashTimer > 0) ec.hitFlashTimer = Math.max(0, ec.hitFlashTimer - dt);
+
+      if (ec.telegraphTimer > 0) {
+        ec.telegraphTimer = Math.max(0, ec.telegraphTimer - dt);
+        if (ec.telegraphTimer === 0) {
+          ec.swingTimer = 0.48;
+          cb.combatVfx.spawnJumpComboSlam(ec.pos);
+          if (Math.hypot(playerPos.x - ec.pos.x, playerPos.z - ec.pos.z) <= 5.8) {
+            _tmpDir.subVectors(playerPos, ec.pos).setY(0);
+            if (_tmpDir.lengthSq() < 0.01) _tmpDir.set(0, 0, 1);
+            _tmpDir.normalize();
+            cb.onPlayerDamaged(ec.heavyDamage, `${WAR_ENEMY_COMMANDER_NAME_AR} · صدمة القيادة`, _tmpDir);
+          }
+          cb.onCommanderSkillSound?.();
+        }
+        this.modelPool.animateRig(ec.rig, 0, 0.25, this.elapsed, ec.phaseOffset, dt);
+        return;
+      }
+
+      const dx = playerPos.x - ec.pos.x;
+      const dz = playerPos.z - ec.pos.z;
+      const dist = Math.hypot(dx, dz);
+      ec.yaw = Math.atan2(dx, dz);
+      let moveSpd = 0;
+      if (dist > 3.2) {
+        moveSpd = ec.moveSpeed;
+        ec.pos.x += (dx / dist) * moveSpd * dt;
+        ec.pos.z += (dz / dist) * moveSpd * dt;
+      }
+      if (ec.skillCooldown <= 0 && dist <= 9.5) {
+        ec.skillCooldown = 7.2;
+        ec.telegraphTimer = 1.0;
+        ec.telegraphPos.copy(playerPos);
+      } else if (ec.attackCooldown <= 0 && dist <= 4.4) {
+        ec.attackCooldown = 1.3;
+        ec.swingTimer = 0.42;
+        _tmpDir.set(dx, 0, dz);
+        if (_tmpDir.lengthSq() < 0.01) _tmpDir.set(0, 0, 1);
+        _tmpDir.normalize();
+        cb.onPlayerDamaged(ec.lightDamage, WAR_ENEMY_COMMANDER_NAME_AR, _tmpDir);
+        cb.combatVfx.spawnHitSparks(ec.pos, 'special', 0xff1e42);
+      }
+      clampDomainPos(ec.pos, 1.3);
+      ec.rig.root.position.copy(ec.pos);
+      ec.rig.root.rotation.y = ec.yaw;
+      const sp = ec.swingTimer > 0 ? 1 - ec.swingTimer / 0.42 : 0;
+      this.modelPool.animateRig(ec.rig, moveSpd, sp, this.elapsed, ec.phaseOffset, dt);
+      return;
+    }
+
+    if (kind === 'war_boss') {
+      const b = this.bosses.find((x) => x.spec.id === id);
+      if (!b || !b.alive) return;
+      b.telegraphMesh.visible = false;
+      if (b.attackCooldown > 0) b.attackCooldown = Math.max(0, b.attackCooldown - dt);
+      if (b.skillCooldown > 0) b.skillCooldown = Math.max(0, b.skillCooldown - dt);
+      if (b.swingTimer > 0) b.swingTimer = Math.max(0, b.swingTimer - dt);
+      if (b.hitFlashTimer > 0) b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
+
+      if (b.telegraphTimer > 0) {
+        b.telegraphTimer = Math.max(0, b.telegraphTimer - dt);
+        if (b.telegraphTimer === 0) {
+          if (b.telegraphKind === 'crimson-dash') {
+            const dashDx = b.telegraphPos.x - b.pos.x;
+            const dashDz = b.telegraphPos.z - b.pos.z;
+            const dashDist = Math.hypot(dashDx, dashDz);
+            const stopShort = dashDist > 1.6 ? (dashDist - 1.2) / dashDist : 1;
+            b.pos.x += dashDx * stopShort;
+            b.pos.z += dashDz * stopShort;
+            clampDomainPos(b.pos, 1.4);
+            b.yaw = Math.atan2(dashDx, dashDz);
+            b.rig.root.position.copy(b.pos);
+            b.rig.root.rotation.y = b.yaw;
+            b.swingTimer = 0.4;
+          }
+          cb.combatVfx.spawnShadowExtractBurst(b.pos, true, true);
+          cb.onBossSkillSound?.(b.spec.id);
+          if (Math.hypot(playerPos.x - b.pos.x, playerPos.z - b.pos.z) <= 6.2) {
+            _tmpDir.subVectors(playerPos, b.pos).setY(0);
+            if (_tmpDir.lengthSq() < 0.01) _tmpDir.set(0, 0, 1);
+            _tmpDir.normalize();
+            cb.onPlayerDamaged(b.spec.heavyDamage, b.spec.nameAr, _tmpDir);
+          }
+          b.telegraphKind = 'none';
+        }
+        this.modelPool.animateRig(b.rig, 0, 0.28, this.elapsed, b.phaseOffset, dt);
+        return;
+      }
+
+      const dx = playerPos.x - b.pos.x;
+      const dz = playerPos.z - b.pos.z;
+      const dist = Math.hypot(dx, dz);
+      b.yaw = Math.atan2(dx, dz);
+      let moveSpd = 0;
+      const desiredStop = b.spec.id === 'war-boss-darkness' ? 8.5 : 3.4;
+      if (dist > desiredStop) {
+        moveSpd = b.spec.moveSpeed;
+        b.pos.x += (dx / dist) * moveSpd * dt;
+        b.pos.z += (dz / dist) * moveSpd * dt;
+      }
+      if (b.skillCooldown <= 0 && dist <= 10) {
+        b.skillCooldown = 6.5;
+        b.telegraphTimer = 1.05;
+        b.telegraphPos.copy(playerPos);
+        b.telegraphKind =
+          b.spec.id === 'war-boss-destruction'
+            ? 'lava-smash'
+            : b.spec.id === 'war-boss-hunter'
+              ? 'crimson-dash'
+              : 'dark-pillar';
+      } else if (b.attackCooldown <= 0 && dist <= desiredStop + 1.5) {
+        b.attackCooldown = b.spec.id === 'war-boss-hunter' ? 1.0 : 1.5;
+        b.swingTimer = 0.45;
+        _tmpDir.set(dx, 0, dz);
+        if (_tmpDir.lengthSq() < 0.01) _tmpDir.set(0, 0, 1);
+        _tmpDir.normalize();
+        cb.onPlayerDamaged(b.spec.lightDamage, b.spec.nameAr, _tmpDir);
+        cb.combatVfx.spawnHitSparks(playerPos, 'special', b.spec.accentHex);
+        cb.onBossSkillSound?.(b.spec.id);
+      }
+      clampDomainPos(b.pos, 1.4);
+      b.rig.root.position.copy(b.pos);
+      b.rig.root.rotation.y = b.yaw;
+      const sp = b.swingTimer > 0 ? 1 - b.swingTimer / 0.45 : 0;
+      this.modelPool.animateRig(b.rig, moveSpd, sp, this.elapsed, b.phaseOffset, dt);
+      return;
+    }
+
+    const m = this.monsters.find((x) => x.id === id);
+    if (!m || !m.alive) return;
+    if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - dt);
+    if (m.swingTimer > 0) m.swingTimer = Math.max(0, m.swingTimer - dt);
+    if (m.hitFlashTimer > 0) m.hitFlashTimer = Math.max(0, m.hitFlashTimer - dt);
+
+    const dx = playerPos.x - m.pos.x;
+    const dz = playerPos.z - m.pos.z;
+    const dist = Math.hypot(dx, dz);
+    m.yaw = Math.atan2(dx, dz);
+    let moveSpd = 0;
+    const stopDist = m.type === 'ranged' ? 8.5 : Math.max(2.0, m.attackRange);
+    if (dist > stopDist) {
+      moveSpd = m.moveSpeed;
+      m.pos.x += (dx / dist) * moveSpd * dt;
+      m.pos.z += (dz / dist) * moveSpd * dt;
+    } else if (m.type === 'ranged' && dist < 5.0) {
+      moveSpd = m.moveSpeed * 0.65;
+      m.pos.x -= (dx / Math.max(0.1, dist)) * moveSpd * dt;
+      m.pos.z -= (dz / Math.max(0.1, dist)) * moveSpd * dt;
+    }
+    if (m.attackCooldown <= 0 && dist <= stopDist + 1.2) {
+      m.attackCooldown = m.type === 'fast' ? 0.95 : m.type === 'ranged' ? 1.85 : 1.45;
+      m.swingTimer = 0.36;
+      _tmpDir.set(dx, 0, dz);
+      if (_tmpDir.lengthSq() < 0.01) _tmpDir.set(0, 0, 1);
+      _tmpDir.normalize();
+      cb.onPlayerDamaged(m.damage, this.getMonsterNameAr(m.type), _tmpDir);
+      if (m.type === 'ranged') {
+        cb.combatVfx.spawnHitSparks(playerPos, 'combo', 0xc084fc);
+      }
+    }
+    clampDomainPos(m.pos, m.type === 'massive' ? 1.4 : 0.9);
+    m.rig.root.position.copy(m.pos);
+    m.rig.root.rotation.y = m.yaw;
+    const sp = m.swingTimer > 0 ? 1 - m.swingTimer / 0.36 : 0;
+    this.modelPool.animateRig(m.rig, moveSpd, sp, this.elapsed, m.phaseOffset, dt);
+  }
+
+  public applyDomainTargetHit(
+    kind: 'war_mob' | 'war_boss' | 'war_commander',
+    id: string,
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    isShadowOrSpecial: boolean,
+    labelAr: string,
+    cb: WarSimulationCallbacks,
+    override: GojoDomainOverride,
+  ): { hitApplied: boolean; finalDamage: number; hitPos: THREE.Vector3 | null; defeated: boolean } {
+    if (kind === 'war_commander') {
+      const ec = this.enemyCommander;
+      if (!ec || !ec.alive) return { hitApplied: false, finalDamage: 0, hitPos: null, defeated: false };
+      const dmg = Math.max(10, Math.round(rawDamage));
+      ec.hp = Math.max(0, ec.hp - dmg);
+      ec.hitFlashTimer = 0.16;
+      cb.combatVfx.spawnHitSparks(ec.pos, isShadowOrSpecial ? 'special' : 'combo', 0xff1e42);
+      cb.onFloatingDamage(ec.pos, dmg, labelAr, isShadowOrSpecial ? 'special' : 'normal');
+      const defeated = ec.hp <= 0;
+      if (defeated) {
+        this.handleEnemyCommanderDefeated(ec, cb);
+      }
+      return { hitApplied: true, finalDamage: dmg, hitPos: ec.pos.clone(), defeated };
+    }
+    if (kind === 'war_boss') {
+      const b = this.bosses.find((x) => x.alive && x.spec.id === id);
+      if (!b) return { hitApplied: false, finalDamage: 0, hitPos: null, defeated: false };
+      const dmg = Math.max(10, Math.round(rawDamage));
+      b.hp = Math.max(0, b.hp - dmg);
+      b.hitFlashTimer = 0.16;
+      cb.combatVfx.spawnHitSparks(b.pos, isShadowOrSpecial ? 'special' : 'combo', b.spec.accentHex);
+      cb.onFloatingDamage(b.pos, dmg, labelAr, isShadowOrSpecial ? 'special' : 'normal');
+      const defeated = b.hp <= 0;
+      if (defeated) {
+        this.handleBossDefeated(b, cb);
+      }
+      return { hitApplied: true, finalDamage: dmg, hitPos: b.pos.clone(), defeated };
+    }
+    const m = this.monsters.find((x) => x.alive && x.id === id);
+    if (!m) return { hitApplied: false, finalDamage: 0, hitPos: null, defeated: false };
+    const dmg = Math.max(8, Math.round(rawDamage * (1 - m.armorReduction)));
+    m.hp = Math.max(0, m.hp - dmg);
+    m.hitFlashTimer = 0.14;
+    const kdx = m.pos.x - attackerPos.x;
+    const kdz = m.pos.z - attackerPos.z;
+    const kl = Math.max(0.1, Math.hypot(kdx, kdz));
+    m.pos.x += (kdx / kl) * 0.45;
+    m.pos.z += (kdz / kl) * 0.45;
+    const dx = m.pos.x - override.center.x;
+    const dz = m.pos.z - override.center.z;
+    const dist = Math.hypot(dx, dz);
+    const maxR = Math.max(2, override.radius - 1.0);
+    if (dist > maxR && dist > 0.0001) {
+      m.pos.x = override.center.x + (dx / dist) * maxR;
+      m.pos.z = override.center.z + (dz / dist) * maxR;
+    }
+    m.pos.y = override.floorY;
+    m.rig.root.position.copy(m.pos);
+    cb.combatVfx.spawnHitSparks(m.pos, isShadowOrSpecial ? 'combo' : 'normal', 0xf97316);
+    cb.onFloatingDamage(m.pos, dmg, labelAr, isShadowOrSpecial ? 'combo' : 'normal');
+    const defeated = m.hp <= 0;
+    if (defeated) {
+      this.handleMonsterDefeated(m, cb);
+    }
+    return { hitApplied: true, finalDamage: dmg, hitPos: m.pos.clone(), defeated };
+  }
+
   public getNearestCombatTarget(origin: THREE.Vector3, maxRange: number): THREE.Vector3 | null {
     if (this.state.phase !== 'attack_active' && this.state.phase !== 'occupied') return null;
     let bestPos: THREE.Vector3 | null = null;
     let bestDist = maxRange;
 
     for (const b of this.bosses) {
-      if (!b.alive) continue;
+      if (!b.alive || this.isDomainLocked('war_boss', b.spec.id)) continue;
       const d = Math.hypot(b.pos.x - origin.x, b.pos.z - origin.z);
       if (d < bestDist) {
         bestDist = d;
         bestPos = b.pos;
       }
     }
-    if (this.enemyCommander && this.enemyCommander.alive) {
+    if (
+      this.enemyCommander &&
+      this.enemyCommander.alive &&
+      !this.isDomainLocked('war_commander', WAR_ENEMY_COMMANDER_ID)
+    ) {
       const d = Math.hypot(
         this.enemyCommander.pos.x - origin.x,
         this.enemyCommander.pos.z - origin.z,
@@ -1644,7 +2080,7 @@ export class KingdomWarSystem {
       }
     }
     for (const m of this.monsters) {
-      if (!m.alive) continue;
+      if (!m.alive || this.isDomainLocked('war_mob', m.id)) continue;
       const d = Math.hypot(m.pos.x - origin.x, m.pos.z - origin.z);
       if (d < bestDist) {
         bestDist = d;
@@ -1671,7 +2107,12 @@ export class KingdomWarSystem {
     let hitsApplied = 0;
     let totalDamage = 0;
 
-    if (this.enemyCommander && this.enemyCommander.alive && hitsApplied < maxTargets) {
+    if (
+      this.enemyCommander &&
+      this.enemyCommander.alive &&
+      !this.isDomainLocked('war_commander', WAR_ENEMY_COMMANDER_ID) &&
+      hitsApplied < maxTargets
+    ) {
       const ec = this.enemyCommander;
       const dist = Math.hypot(ec.pos.x - origin.x, ec.pos.z - origin.z);
       if (dist <= range + 1.8) {
@@ -1689,7 +2130,7 @@ export class KingdomWarSystem {
     }
 
     for (const b of this.bosses) {
-      if (!b.alive || hitsApplied >= maxTargets) continue;
+      if (!b.alive || this.isDomainLocked('war_boss', b.spec.id) || hitsApplied >= maxTargets) continue;
       const dist = Math.hypot(b.pos.x - origin.x, b.pos.z - origin.z);
       if (dist <= range + 1.8) {
         const dmg = Math.max(10, Math.round(rawDamage));
@@ -1706,7 +2147,7 @@ export class KingdomWarSystem {
     }
 
     for (const m of this.monsters) {
-      if (!m.alive || hitsApplied >= maxTargets) continue;
+      if (!m.alive || this.isDomainLocked('war_mob', m.id) || hitsApplied >= maxTargets) continue;
       const dist = Math.hypot(m.pos.x - origin.x, m.pos.z - origin.z);
       const mobRadius = m.type === 'massive' ? 1.45 : 0.95;
       if (dist <= range + mobRadius) {
@@ -2099,7 +2540,11 @@ export class KingdomWarSystem {
     let bestCmd = false;
     let bestDist = maxSearchRange;
 
-    if (this.enemyCommander && this.enemyCommander.alive) {
+    if (
+      this.enemyCommander &&
+      this.enemyCommander.alive &&
+      !this.isDomainLocked('war_commander', WAR_ENEMY_COMMANDER_ID)
+    ) {
       const d = Math.hypot(
         this.enemyCommander.pos.x - origin.x,
         this.enemyCommander.pos.z - origin.z,
@@ -2110,7 +2555,7 @@ export class KingdomWarSystem {
       }
     }
     for (const b of this.bosses) {
-      if (!b.alive) continue;
+      if (!b.alive || this.isDomainLocked('war_boss', b.spec.id)) continue;
       const d = Math.hypot(b.pos.x - origin.x, b.pos.z - origin.z);
       if (d < bestDist) {
         bestDist = d;
@@ -2119,7 +2564,7 @@ export class KingdomWarSystem {
       }
     }
     for (const m of this.monsters) {
-      if (!m.alive) continue;
+      if (!m.alive || this.isDomainLocked('war_mob', m.id)) continue;
       const d = Math.hypot(m.pos.x - origin.x, m.pos.z - origin.z);
       if (d < bestDist) {
         bestDist = d;
@@ -2506,7 +2951,7 @@ export class KingdomWarSystem {
     const wallGuards = cb.getDefenseGuardTargets?.() ?? [];
 
     for (const m of this.monsters) {
-      if (!m.alive) continue;
+      if (!m.alive || this.isDomainLocked('war_mob', m.id)) continue;
       if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - dt);
       if (m.swingTimer > 0) m.swingTimer = Math.max(0, m.swingTimer - dt);
       if (m.hitFlashTimer > 0) m.hitFlashTimer = Math.max(0, m.hitFlashTimer - dt);
@@ -2634,6 +3079,10 @@ export class KingdomWarSystem {
         b.telegraphMesh.visible = false;
         continue;
       }
+      if (this.isDomainLocked('war_boss', b.spec.id)) {
+        b.telegraphMesh.visible = false;
+        continue;
+      }
       if (b.attackCooldown > 0) b.attackCooldown = Math.max(0, b.attackCooldown - dt);
       if (b.skillCooldown > 0) b.skillCooldown = Math.max(0, b.skillCooldown - dt);
       if (b.swingTimer > 0) b.swingTimer = Math.max(0, b.swingTimer - dt);
@@ -2758,6 +3207,10 @@ export class KingdomWarSystem {
     const ec = this.enemyCommander;
     if (!ec || !ec.alive) {
       if (ec) ec.telegraphMesh.visible = false;
+      return;
+    }
+    if (this.isDomainLocked('war_commander', WAR_ENEMY_COMMANDER_ID)) {
+      ec.telegraphMesh.visible = false;
       return;
     }
 
