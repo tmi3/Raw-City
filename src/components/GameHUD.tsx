@@ -73,6 +73,7 @@ interface GameHUDProps {
   onTriggerAttack: () => void;
   onTriggerSpecial: () => void;
   onTriggerGuardianCombo: () => void;
+  onTriggerPlayerInfinity?: () => void;
   onTriggerDodge: () => void;
   onManualSave: () => void;
   onReturnToMenu: () => void;
@@ -115,6 +116,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onTriggerAttack,
   onTriggerSpecial,
   onTriggerGuardianCombo,
+  onTriggerPlayerInfinity,
   onTriggerDodge,
   onManualSave,
   onReturnToMenu,
@@ -155,6 +157,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   const bossActive =
     hud.boss &&
     (((hud.boss.bossId === 'sasuke-boss' ||
+      hud.boss.bossId === 'm-rank-gojo' ||
       hud.boss.bossId === 'elemental-monster' ||
       hud.boss.bossId === 'muzan-guard' ||
       hud.boss.bossId === 'k-plus-boss') &&
@@ -367,6 +370,39 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </span>
                 <span className="text-[10px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
                   {hud.muzanTunnelBeaconScreen.distance}م
+                </span>
+              </div>
+            )}
+
+          {!hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.gojoBeaconScreen && (
+              <div
+                data-testid="gojo-beacon-marker"
+                style={{
+                  left: `${hud.gojoBeaconScreen.x}px`,
+                  top: `${hud.gojoBeaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_22px_rgba(56,189,248,0.55)] ${
+                  hud.gojoBeaconScreen.onScreen
+                    ? 'bg-[#081b2e]/94 border-[#38bdf8]/90 text-[#e0f2fe]'
+                    : 'bg-[#081b2e]/88 border-[#6366f1]/75 text-[#bae6fd] opacity-90'
+                }`}
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] border border-[#e0f2fe] shrink-0 shadow-[0_0_8px_#38bdf8]" />
+                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                  M-RANK GOJO
+                </span>
+                <span className="text-[10px] font-mono-tabular text-[#bae6fd] whitespace-nowrap">
+                  {hud.gojoBeaconScreen.distance}م
                 </span>
               </div>
             )}
@@ -962,6 +998,18 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               </div>
             )}
 
+            {hud.playerInfinity && hud.playerInfinity.activeRemainingSec > 0 && (
+              <div
+                data-testid="player-infinity-active-banner"
+                className="px-3 py-0.5 rounded-full bg-gradient-to-l from-[#0c4a6e]/92 to-[#312e81]/92 border border-[#38bdf8]/80 text-[10px] font-black text-[#e0f2fe] shadow-[0_0_16px_rgba(56,189,248,0.45)] flex items-center gap-1.5"
+              >
+                <Eye className="w-3 h-3 text-[#38bdf8]" />
+                <span>
+                  INFINITY نشط · ضرر ×2 · {Math.ceil(hud.playerInfinity.activeRemainingSec)}ث
+                </span>
+              </div>
+            )}
+
             {hud.ragnaAmbushActive && (
               <div
                 data-testid="ragna-ambush-banner"
@@ -1042,6 +1090,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {bossActive && hud.boss && !invasionActive && (() => {
               const isDarknessBoss = hud.boss.bossId === 'darkness-king';
               const isSasukeBoss = hud.boss.bossId === 'sasuke-boss';
+              const isGojoBoss = hud.boss.bossId === 'm-rank-gojo';
               const isElementalBoss = hud.boss.bossId === 'elemental-monster';
               const isAstralBoss = hud.boss.bossId === 'astral-titan';
               const isRagnaBoss = hud.boss.bossId === 'ragna-boss';
@@ -1051,36 +1100,42 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               return (
                 <div
                   data-testid={
-                    isMuzanGuard
-                      ? 'muzan-boss-health-bar'
-                      : isKPlusBoss
-                        ? 'k-plus-boss-health-bar'
-                        : isRagnaBoss
-                          ? 'ragna-boss-health-bar'
-                          : isElementalBoss
-                            ? 'elemental-boss-health-bar'
-                            : undefined
+                    isGojoBoss
+                      ? 'gojo-boss-health-bar'
+                      : isMuzanGuard
+                        ? 'muzan-boss-health-bar'
+                        : isKPlusBoss
+                          ? 'k-plus-boss-health-bar'
+                          : isRagnaBoss
+                            ? 'ragna-boss-health-bar'
+                            : isElementalBoss
+                              ? 'elemental-boss-health-bar'
+                              : undefined
                   }
-                  className={`${isCrimsonTop ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
+                  className={`${isGojoBoss || isCrimsonTop ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
                 >
                   <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                     <span
                       className={`font-bold truncate flex items-center gap-1.5 ${
-                        isCrimsonTop
-                          ? 'text-[#ffe4e6]'
-                          : isAstralBoss
-                            ? 'text-[#f5d0fe]'
-                            : isElementalBoss
-                              ? 'text-[#cffafe]'
-                              : 'text-[#f5f0e8]'
+                        isGojoBoss
+                          ? 'text-[#e0f2fe]'
+                          : isCrimsonTop
+                            ? 'text-[#ffe4e6]'
+                            : isAstralBoss
+                              ? 'text-[#f5d0fe]'
+                              : isElementalBoss
+                                ? 'text-[#cffafe]'
+                                : 'text-[#f5f0e8]'
                       }`}
                     >
                       {hud.boss.rankBadge && (
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-black leading-none shrink-0 ${
-                            isKPlusBoss
-                              ? 'bg-[#e11d48] text-white border border-[#fda4af]/70'
-                              : 'bg-[#3b0714] text-[#fda4af] border border-[#f43f5e]/75'
+                            isGojoBoss
+                              ? 'bg-[#0c4a6e] text-[#bae6fd] border border-[#38bdf8]/80'
+                              : isKPlusBoss
+                                ? 'bg-[#e11d48] text-white border border-[#fda4af]/70'
+                                : 'bg-[#3b0714] text-[#fda4af] border border-[#f43f5e]/75'
                           }`}
                         >
                           {hud.boss.rankBadge}
@@ -1088,7 +1143,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       )}
                       <span className="truncate">
                         {hud.boss.nameAr}
-                        {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) &&
+                        {(isGojoBoss || isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) &&
                         hud.boss.phaseLabelAr
                           ? ` · ${hud.boss.phaseLabelAr}`
                           : ''}
@@ -1096,11 +1151,13 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     </span>
                     <span
                       className={`font-mono-tabular shrink-0 ${
-                        isCrimsonTop
-                          ? 'text-[#fda4af]'
-                          : isAstralBoss
-                            ? 'text-[#fecdd3]'
-                            : 'text-[#d5ccbe]'
+                        isGojoBoss
+                          ? 'text-[#7dd3fc]'
+                          : isCrimsonTop
+                            ? 'text-[#fda4af]'
+                            : isAstralBoss
+                              ? 'text-[#fecdd3]'
+                              : 'text-[#d5ccbe]'
                       }`}
                     >
                       {hud.boss.hp.toLocaleString('en-US')}/{hud.boss.maxHp.toLocaleString('en-US')}
@@ -1108,56 +1165,67 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   </div>
                   <div
                     className={`relative w-full ${
-                      isCrimsonTop
-                        ? 'h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/75 shadow-[0_0_16px_rgba(225,29,72,0.5)]'
-                        : isAstralBoss
-                          ? 'h-2.5 bg-[#12061c]/95 border border-[#a855f7]/60 shadow-[0_0_14px_rgba(147,51,234,0.45)]'
-                          : 'h-2 bg-[#1a1f2b]/90'
+                      isGojoBoss
+                        ? 'h-2.5 bg-[#061324]/95 border border-[#38bdf8]/75 shadow-[0_0_16px_rgba(56,189,248,0.5)]'
+                        : isCrimsonTop
+                          ? 'h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/75 shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                          : isAstralBoss
+                            ? 'h-2.5 bg-[#12061c]/95 border border-[#a855f7]/60 shadow-[0_0_14px_rgba(147,51,234,0.45)]'
+                            : 'h-2 bg-[#1a1f2b]/90'
                     } rounded-full overflow-hidden`}
                   >
                     <div
                       className={`h-full transition-all duration-200 ${
-                        isCrimsonTop
-                          ? hud.boss.phase >= 4
-                            ? 'bg-gradient-to-l from-[#e2e8f0] via-[#f43f5e] to-[#881337]'
-                            : hud.boss.phase === 3
-                              ? 'bg-gradient-to-l from-[#fb7185] via-[#dc2626] to-[#4c0519]'
-                              : hud.boss.phase === 2
-                                ? 'bg-gradient-to-l from-[#f43f5e] to-[#7f1d1d]'
-                                : 'bg-gradient-to-l from-[#e11d48] to-[#991b1b]'
-                          : isAstralBoss
-                            ? hud.boss.phase === 3
-                              ? 'bg-gradient-to-l from-[#f43f5e] via-[#dc2626] to-[#9333ea]'
-                              : hud.boss.phase === 2
-                                ? 'bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]'
-                                : 'bg-gradient-to-l from-[#a855f7] to-[#6d28d9]'
-                            : isElementalBoss
-                              ? hud.boss.phase === 3
-                                ? 'bg-gradient-to-l from-[#facc15] via-[#22d3ee] to-[#0ea5e9]'
+                        isGojoBoss
+                          ? hud.boss.phase >= 2
+                            ? 'bg-gradient-to-l from-[#c084fc] via-[#38bdf8] to-[#4f46e5]'
+                            : 'bg-gradient-to-l from-[#38bdf8] to-[#4f46e5]'
+                          : isCrimsonTop
+                            ? hud.boss.phase >= 4
+                              ? 'bg-gradient-to-l from-[#e2e8f0] via-[#f43f5e] to-[#881337]'
+                              : hud.boss.phase === 3
+                                ? 'bg-gradient-to-l from-[#fb7185] via-[#dc2626] to-[#4c0519]'
                                 : hud.boss.phase === 2
-                                  ? 'bg-gradient-to-l from-[#22d3ee] via-[#0ea5e9] to-[#facc15]'
-                                  : 'bg-gradient-to-l from-[#38bdf8] to-[#0284c7]'
-                              : isSasukeBoss
+                                  ? 'bg-gradient-to-l from-[#f43f5e] to-[#7f1d1d]'
+                                  : 'bg-gradient-to-l from-[#e11d48] to-[#991b1b]'
+                            : isAstralBoss
+                              ? hud.boss.phase === 3
+                                ? 'bg-gradient-to-l from-[#f43f5e] via-[#dc2626] to-[#9333ea]'
+                                : hud.boss.phase === 2
+                                  ? 'bg-gradient-to-l from-[#f43f5e] via-[#c026d3] to-[#7c3aed]'
+                                  : 'bg-gradient-to-l from-[#a855f7] to-[#6d28d9]'
+                              : isElementalBoss
                                 ? hud.boss.phase === 3
-                                  ? 'bg-gradient-to-l from-[#dc2626] via-[#991b1b] to-[#38bdf8]'
+                                  ? 'bg-gradient-to-l from-[#facc15] via-[#22d3ee] to-[#0ea5e9]'
                                   : hud.boss.phase === 2
-                                    ? 'bg-gradient-to-l from-[#e11d48] to-[#38bdf8]'
-                                    : 'bg-[#dc2626]'
-                                : isDarknessBoss
+                                    ? 'bg-gradient-to-l from-[#22d3ee] via-[#0ea5e9] to-[#facc15]'
+                                    : 'bg-gradient-to-l from-[#38bdf8] to-[#0284c7]'
+                                : isSasukeBoss
                                   ? hud.boss.phase === 3
-                                    ? 'bg-gradient-to-l from-[#f43f5e] to-[#c026d3]'
+                                    ? 'bg-gradient-to-l from-[#dc2626] via-[#991b1b] to-[#38bdf8]'
                                     : hud.boss.phase === 2
-                                      ? 'bg-[#a855f7]'
+                                      ? 'bg-gradient-to-l from-[#e11d48] to-[#38bdf8]'
                                       : 'bg-[#dc2626]'
-                                  : hud.boss.isEnraged
-                                    ? 'bg-[#7dd3fc]'
-                                    : hud.boss.phase === 2
-                                      ? 'bg-[#38bdf8]'
-                                      : 'bg-[#e85342]'
+                                  : isDarknessBoss
+                                    ? hud.boss.phase === 3
+                                      ? 'bg-gradient-to-l from-[#f43f5e] to-[#c026d3]'
+                                      : hud.boss.phase === 2
+                                        ? 'bg-[#a855f7]'
+                                        : 'bg-[#dc2626]'
+                                    : hud.boss.isEnraged
+                                      ? 'bg-[#7dd3fc]'
+                                      : hud.boss.phase === 2
+                                        ? 'bg-[#38bdf8]'
+                                        : 'bg-[#e85342]'
                       }`}
                       style={{ width: `${bossHpPct}%` }}
                     />
-                    {isCrimsonTop ? (
+                    {isGojoBoss ? (
+                      <>
+                        {/* 200,000,000 HP INFINITY Phase 2 Threshold (50%) */}
+                        <div className="absolute top-0 bottom-0 right-1/2 w-[1.5px] bg-white/90 pointer-events-none" />
+                      </>
+                    ) : isCrimsonTop ? (
                       <>
                         <div className="absolute top-0 bottom-0 left-[70%] w-[1.5px] bg-[#e2e8f0]/80 pointer-events-none" />
                         <div className="absolute top-0 bottom-0 left-[40%] w-[1.5px] bg-[#fda4af]/85 pointer-events-none" />
@@ -1197,33 +1265,37 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       وحوش الظلام المستدعاة: {hud.boss.minionsAlive}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.warningAr && (
+                  {(isGojoBoss || isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.warningAr && (
                     <span
                       className={`px-2.5 py-0.5 rounded text-[10px] font-extrabold border ${
-                        isCrimsonTop
-                          ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]'
-                          : isAstralBoss
-                            ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
-                            : isElementalBoss
-                              ? 'bg-[#082230]/92 border-[#22d3ee]/75 text-[#cffafe] shadow-[0_0_12px_rgba(34,211,238,0.35)]'
-                              : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
+                        isGojoBoss
+                          ? 'bg-[#081d33]/94 border-[#38bdf8]/90 text-[#e0f2fe] shadow-[0_0_14px_rgba(56,189,248,0.45)]'
+                          : isCrimsonTop
+                            ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]'
+                            : isAstralBoss
+                              ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
+                              : isElementalBoss
+                                ? 'bg-[#082230]/92 border-[#22d3ee]/75 text-[#cffafe] shadow-[0_0_12px_rgba(34,211,238,0.35)]'
+                                : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
                       }`}
                     >
                       {hud.boss.warningAr}
                     </span>
                   )}
-                  {(isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.phaseBannerAr && (
+                  {(isGojoBoss || isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.phaseBannerAr && (
                     <span
                       className={`px-3 py-0.5 rounded text-[11px] font-extrabold border ${
-                        isCrimsonTop
-                          ? 'bg-[#29050e]/95 border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_16px_rgba(225,29,72,0.5)]'
-                          : isAstralBoss
-                            ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
-                            : isElementalBoss
-                              ? 'bg-[#082032]/92 border-[#38bdf8]/75 text-[#e0f2fe] shadow-[0_0_14px_rgba(56,189,248,0.4)]'
-                              : isSasukeBoss
-                                ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
-                                : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
+                        isGojoBoss
+                          ? 'bg-[#0a233d]/95 border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_16px_rgba(56,189,248,0.5)]'
+                          : isCrimsonTop
+                            ? 'bg-[#29050e]/95 border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                            : isAstralBoss
+                              ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
+                              : isElementalBoss
+                                ? 'bg-[#082032]/92 border-[#38bdf8]/75 text-[#e0f2fe] shadow-[0_0_14px_rgba(56,189,248,0.4)]'
+                                : isSasukeBoss
+                                  ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
+                                  : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
                       }`}
                     >
                       {hud.boss.phaseBannerAr}
@@ -1902,6 +1974,38 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <kbd className="text-[9px] font-mono-tabular text-[#7ef3ff]">X</kbd>
                   </button>
                 )}
+
+                {hud.playerInfinity?.unlocked && (() => {
+                  const inf = hud.playerInfinity;
+                  const infActive = inf.activeRemainingSec > 0.05;
+                  const infReady = !infActive && inf.cooldownRemainingSec <= 0.05;
+                  return (
+                    <button
+                      type="button"
+                      data-testid="player-infinity-desktop-btn"
+                      onClick={onTriggerPlayerInfinity}
+                      disabled={!infReady}
+                      title="قدرة INFINITY · ضرر مضاعف 30ث (Z)"
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold ${
+                        infActive
+                          ? 'bg-[#0c4a6e]/90 border-[#38bdf8] text-[#e0f2fe] shadow-[0_0_12px_rgba(56,189,248,0.45)] cursor-default'
+                          : infReady
+                            ? 'bg-[#0b1b36]/85 border-[#38bdf8]/65 text-[#bae6fd] hover:bg-[#112a52] cursor-pointer'
+                            : 'bg-[#12100d]/78 border-[#38bdf8]/20 text-[#6d7a88] cursor-not-allowed'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3 text-[#38bdf8]" />
+                      <span>
+                        {infActive
+                          ? `${Math.ceil(inf.activeRemainingSec)}ث`
+                          : infReady
+                            ? 'INFINITY'
+                            : `${Math.ceil(inf.cooldownRemainingSec)}ث`}
+                      </span>
+                      <kbd className="text-[9px] font-mono-tabular text-[#7dd3fc]">Z</kbd>
+                    </button>
+                  );
+                })()}
 
                 <button
                   type="button"

@@ -11,6 +11,7 @@ import { GameHUD, ItemCollectionNotice } from './GameHUD';
 import { MobileControls } from './MobileControls';
 import { ShadowExtractionOverlay } from './ShadowExtractionOverlay';
 import { SurveillanceAlertModal } from './SurveillanceAlertModal';
+import { UnlimitedVoidOverlay } from './UnlimitedVoidOverlay';
 
 interface PlayingHudLayerProps {
   initialHud: HudSnapshot;
@@ -43,6 +44,7 @@ interface PlayingHudLayerProps {
   onTriggerAttack: () => void;
   onTriggerSpecial: () => void;
   onTriggerGuardianCombo: () => void;
+  onTriggerPlayerInfinity?: () => void;
   onTriggerDodge: () => void;
   onTriggerJump: () => void;
   onManualSave: () => void;
@@ -102,6 +104,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
   onTriggerAttack,
   onTriggerSpecial,
   onTriggerGuardianCombo,
+  onTriggerPlayerInfinity,
   onTriggerDodge,
   onTriggerJump,
   onManualSave,
@@ -147,6 +150,14 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
       />
 
       {!isPaused && <ShadowExtractionOverlay extraction={hud.foundingExtraction} />}
+
+      <UnlimitedVoidOverlay
+        active={Boolean(!isPaused && hud.unlimitedVoidOverlay?.active)}
+        source={hud.unlimitedVoidOverlay?.source}
+        titleAr={hud.unlimitedVoidOverlay?.titleAr}
+        subtitleAr={hud.unlimitedVoidOverlay?.subtitleAr}
+        startedAtMs={hud.unlimitedVoidOverlay?.startedAtMs}
+      />
 
       {!isPaused && hud.astralPortalTransition?.active && (() => {
         const p = Math.max(0, Math.min(1, hud.astralPortalTransition.progress));
@@ -286,6 +297,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
         onTriggerAttack={onTriggerAttack}
         onTriggerSpecial={onTriggerSpecial}
         onTriggerGuardianCombo={onTriggerGuardianCombo}
+        onTriggerPlayerInfinity={onTriggerPlayerInfinity}
         onTriggerDodge={onTriggerDodge}
         onManualSave={onManualSave}
         onReturnToMenu={onReturnToMenu}
@@ -333,6 +345,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
             onAttack={onTriggerAttack}
             onSpecial={onTriggerSpecial}
             onGuardianCombo={onTriggerGuardianCombo}
+            onPlayerInfinity={onTriggerPlayerInfinity}
             onDodge={onTriggerDodge}
             onJump={onTriggerJump}
             onInteract={onInteractWorld}

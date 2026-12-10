@@ -183,6 +183,8 @@ export class PlayerCharacter {
   private readonly playerInfinityRing: THREE.Mesh;
   private readonly playerInfinityGroundRing: THREE.Mesh;
   private playerInfinityActive = false;
+  private playerInfinityCastTimer = 0;
+  private readonly playerInfinityCastDuration = 0.88;
   private neckMesh!: THREE.Mesh;
   private readonly drawstringMeshes: THREE.Mesh[] = [];
   private readonly cargoStrapMeshes: Array<{ mesh: THREE.Mesh; side: 1 | -1; offset: number }> = [];
@@ -3246,6 +3248,7 @@ export class PlayerCharacter {
     this.guardianThunderTimer = 0;
     this.guardianThunderStrikeFired = false;
     this.specialBodyPose = null;
+    this.playerInfinityCastTimer = 0;
     this.visualRoot.rotation.set(0, 0, 0);
   }
 
@@ -3265,9 +3268,16 @@ export class PlayerCharacter {
     this.landSquash = 1.0;
   }
 
+  public triggerPlayerInfinityCast(): void {
+    this.playerInfinityCastTimer = this.playerInfinityCastDuration;
+  }
+
   public setPlayerInfinityActive(active: boolean): void {
     this.playerInfinityActive = active;
     this.playerInfinityGroup.visible = active;
+    if (!active) {
+      this.playerInfinityCastTimer = 0;
+    }
   }
 
   public updateAnimation(
@@ -5551,6 +5561,20 @@ export class PlayerCharacter {
       this.rightHandSocket.rotation.x = THREE.MathUtils.damp(this.rightHandSocket.rotation.x, Math.PI * 0.12, 18, dt);
       j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, 0.16 + Math.abs(eatCycle) * 0.08, 16, dt);
       j.head.rotation.y = THREE.MathUtils.damp(j.head.rotation.y, -0.06, 12, dt);
+    }
+
+    // Player INFINITY Domain Expansion signature two-finger hand seal cast pose (non-blocking)
+    if (this.playerInfinityCastTimer > 0) {
+      this.playerInfinityCastTimer = Math.max(0, this.playerInfinityCastTimer - dt);
+      if (!this.isAttacking && !this.isDodging && !this.isGuardianComboActive && !this.isGuardianThunderActive) {
+        const castRatio = this.playerInfinityCastTimer / this.playerInfinityCastDuration;
+        const hold = Math.sin(Math.min(1, castRatio * 1.25) * Math.PI * 0.5);
+        j.rightShoulder.rotation.x = THREE.MathUtils.damp(j.rightShoulder.rotation.x, -1.58 * hold, 18, dt);
+        j.rightShoulder.rotation.y = THREE.MathUtils.damp(j.rightShoulder.rotation.y, 0.22 * hold, 18, dt);
+        j.rightShoulder.rotation.z = THREE.MathUtils.damp(j.rightShoulder.rotation.z, 0.18 * hold, 18, dt);
+        j.rightElbow.rotation.x = THREE.MathUtils.damp(j.rightElbow.rotation.x, -1.16 * hold, 18, dt);
+        j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, -0.06 * hold, 14, dt);
+      }
     }
 
     return {

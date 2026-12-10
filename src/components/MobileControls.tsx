@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Coins, Compass, Ghost, PackageOpen, Shield, Sparkles, Sword, Wind, Zap } from 'lucide-react';
+import { Coins, Compass, Eye, Ghost, PackageOpen, Shield, Sparkles, Sword, Wind, Zap } from 'lucide-react';
 import { HudSnapshot } from '../types/game';
 
 interface MobileControlsProps {
@@ -10,6 +10,7 @@ interface MobileControlsProps {
   onAttack: () => void;
   onSpecial: () => void;
   onGuardianCombo: () => void;
+  onPlayerInfinity?: () => void;
   onDodge: () => void;
   onJump: () => void;
   onInteract: () => void;
@@ -27,6 +28,7 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
   onAttack,
   onSpecial,
   onGuardianCombo,
+  onPlayerInfinity,
   onDodge,
   onJump,
   onInteract,
@@ -343,8 +345,37 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
             </button>
           </div>
 
-          {/* Primary Combat Column: Guardian Combo + Special Ability + Attack */}
+          {/* Primary Combat Column: Player Infinity + Guardian Combo + Special Ability + Attack */}
           <div className="flex flex-col gap-1.5 items-center">
+            {hud.playerInfinity?.unlocked && (() => {
+              const inf = hud.playerInfinity;
+              const infActive = inf.activeRemainingSec > 0.05;
+              const infReady = !infActive && inf.cooldownRemainingSec <= 0.05;
+              return (
+                <button
+                  onClick={onPlayerInfinity}
+                  disabled={!infReady}
+                  aria-label="قدرة INFINITY"
+                  className={`w-11 h-11 rounded-full border flex flex-col items-center justify-center shadow-md active:scale-95 transition-transform font-mono-tabular ${
+                    infActive
+                      ? 'bg-[#0c4a6e]/95 border-[#38bdf8] text-[#e0f2fe] shadow-[0_0_12px_rgba(56,189,248,0.5)]'
+                      : infReady
+                        ? 'bg-[#0b1f3a]/92 border-[#38bdf8] text-[#bae6fd]'
+                        : 'bg-[#12161f]/75 border-[#38bdf8]/25 text-[#6d7a88]'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  <span className="text-[7px] font-bold leading-none mt-0.5">
+                    {infActive
+                      ? `${Math.ceil(inf.activeRemainingSec)}ث`
+                      : infReady
+                        ? 'INFINITY'
+                        : `${Math.ceil(inf.cooldownRemainingSec)}ث`}
+                  </span>
+                </button>
+              );
+            })()}
+
             {hud.isGuardianHoodieEquipped && (
               <button
                 onClick={onGuardianCombo}

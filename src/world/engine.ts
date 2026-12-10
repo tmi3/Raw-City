@@ -163,6 +163,8 @@ import {
   GUARDIAN_SLAYER_SWORD_ITEM,
   GUARDIAN_SWORD_ID,
   GUARDIAN_SWORD_ITEM,
+  GOJO_OUTFIT_ID,
+  GOJO_OUTFIT_ITEM,
   INFINITY_SWORD_ID,
   IRON_CHAIN_SWORD_ID,
   ITEM_CATALOG,
@@ -263,6 +265,11 @@ import {
   ElementalMonsterCallbacks,
   rollElementalMonsterDrops,
 } from './elementalMonsterBoss';
+import {
+  GOJO_ARENA_CENTER,
+  GojoBoss,
+  GojoBossCallbacks,
+} from './gojoBoss';
 import {
   ASTRAL_ARENA_BOUNDS,
   ASTRAL_ARENA_CENTER,
@@ -406,11 +413,13 @@ const _wingTargetPos = new THREE.Vector3();
 const _brooksBladeWorldTmp = new THREE.Vector3();
 const _sasukePosTmp = new THREE.Vector3();
 const _elementalPosTmp = new THREE.Vector3();
+const _gojoPosTmp = new THREE.Vector3();
 const _astralPosTmp = new THREE.Vector3();
 const _ragnaPosTmp = new THREE.Vector3();
 const _tojiPosTmp = new THREE.Vector3();
 const _muzanPosTmp = new THREE.Vector3();
 const _kPlusPosTmp = new THREE.Vector3();
+const GOJO_BEACON_WORLD = new THREE.Vector3(GOJO_ARENA_CENTER.x, 15.5, GOJO_ARENA_CENTER.z);
 const _camProjScreenMat = new THREE.Matrix4();
 const _camFrustum = new THREE.Frustum();
 const _camFwdTmp = new THREE.Vector3();
@@ -523,6 +532,7 @@ export class RawCityEngine {
   private darknessKing: DarknessKingBoss;
   private sasukeBoss: SasukeBoss;
   private elementalBoss: ElementalMonsterBoss;
+  private gojoBoss: GojoBoss;
   private astralEyeTex: THREE.CanvasTexture;
   private astralPortalArena: AstralPortalArenaSystem;
   private astralTitan: AstralTitanBoss;
@@ -594,6 +604,7 @@ export class RawCityEngine {
   private readonly darknessCallbacks: DarknessKingCallbacks;
   private readonly sasukeCallbacks: SasukeBossCallbacks;
   private readonly elementalCallbacks: ElementalMonsterCallbacks;
+  private readonly gojoCallbacks: GojoBossCallbacks;
   private readonly astralHitCallbacks: AstralTitanHitCallbacks;
   private readonly ragnaCallbacks: RagnaBossCallbacks;
   private readonly muzanCallbacks: MuzanTunnelGuardCallbacks;
@@ -651,6 +662,8 @@ export class RawCityEngine {
   private darknessKingIntroSeen = false;
   private sasukeClearCount = 0;
   private elementalClearCount = 0;
+  private gojoClearCount = 0;
+  private infinityAbilityUnlocked = false;
   private astralTitanDefeated = false;
   private astralTitanClearCount = 0;
   private astralTitanRewardClaimed = false;
@@ -676,6 +689,8 @@ export class RawCityEngine {
   private sasukeRunRewardClaimed = false;
   private activeElementalRunId: string | null = null;
   private elementalRunRewardClaimed = false;
+  private activeGojoRunId: string | null = null;
+  private gojoRunRewardClaimed = false;
   private founderShardRewardAwardedForRun = false;
 
   // Automatic Rescue Flight & Raised Stone Sanctuary state
@@ -704,6 +719,11 @@ export class RawCityEngine {
   private abilityCooldownTotal = 0;
   private hoodieAbilityCooldownRemaining = 0;
   private hoodieAbilityCooldownTotal = 30;
+  private playerInfinityActiveTimer = 0;
+  private playerInfinityCooldownTimer = 0;
+  private playerInfinityPulseAccum = 0;
+  private unlimitedVoidOverlayTimer = 0;
+  private unlimitedVoidOverlayState: HudSnapshot['unlimitedVoidOverlay'] = null;
   private dodgeCooldown = 0;
   private dodgeTimer = 0;
   private dodgeDir = new THREE.Vector3(0, 0, 1);
@@ -717,18 +737,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -861,6 +881,7 @@ export class RawCityEngine {
   private secondGateSkipAccum = 0;
   private sasukeSkipAccum = 0;
   private elemSkipAccum = 0;
+  private gojoSkipAccum = 0;
   private portalArenasSkipAccum = 0;
   private astralSkipAccum = 0;
 
@@ -1060,6 +1081,8 @@ export class RawCityEngine {
 
     this.sasukeBoss = new SasukeBoss(this.scene, this.physics);
     this.elementalBoss = new ElementalMonsterBoss(this.scene, this.physics);
+    this.gojoBoss = new GojoBoss(this.scene, this.physics);
+    this.audio.preloadGojoUnlimitedVoidAudio();
 
     this.astralEyeTex = createAstralEyeTexture(512);
     this.astralPortalArena = new AstralPortalArenaSystem(this.physics, this.astralEyeTex);
@@ -1334,6 +1357,83 @@ export class RawCityEngine {
         this.bossRewardRunSeq += 1;
         this.activeElementalRunId = `elem-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
         this.elementalRunRewardClaimed = false;
+      },
+    };
+
+    this.gojoCallbacks = {
+      onPlayerDamaged: (amount, labelAr) => this.applyPlayerDamage(amount, labelAr),
+      onBlueBurst: (pos) => {
+        this.combatVfx.spawnGojoBlueVortex(pos);
+      },
+      onRedBurst: (pos) => {
+        this.combatVfx.spawnGojoRedBlast(pos);
+        this.cameraShake = Math.max(this.cameraShake, 0.36);
+      },
+      onPurpleBurst: (pos) => {
+        this.combatVfx.spawnGojoHollowPurple(pos);
+        this.cameraShake = Math.max(this.cameraShake, 0.56);
+      },
+      onInfinityPulse: (pos) => {
+        this.combatVfx.spawnGojoInfinityPulse(pos);
+        this.cameraShake = Math.max(this.cameraShake, 0.34);
+      },
+      onPhase2Transition: (pos) => {
+        this.combatVfx.spawnGojoInfinityPulse(pos);
+        this.triggerImpactFrame('enraged', 'تفعيل INFINITY! غوجو يدخل المرحلة الثانية', 0.42);
+        this.callbacks.onToast('تفعيل INFINITY! غوجو ساتورو يدخل المرحلة الثانية عند 200,000,000 HP!');
+        this.emitHud();
+      },
+      onUnlimitedVoidStart: (_pos, durationSec) => {
+        const overlayDur = Math.max(2.4, durationSec + 0.6);
+        this.unlimitedVoidOverlayTimer = overlayDur;
+        this.unlimitedVoidOverlayState = {
+          active: true,
+          source: 'boss',
+          titleAr: 'UNLIMITED VOID · الفراغ اللانهائي',
+          subtitleAr: 'توسع مجال M-RANK GOJO — اللانهائي يبتلع الساحة!',
+          startedAtMs: Date.now(),
+          durationSec: overlayDur,
+        };
+        this.audio.playGojoUnlimitedVoidSound();
+        this.emitHud();
+      },
+      onPullPlayer: (deltaPull) => {
+        if (
+          this.dodgeTimer <= 0 &&
+          !this.character.getGuardianComboState().active &&
+          !this.character.getGuardianThunderState().active
+        ) {
+          this.playerPos.x += deltaPull.x;
+          this.playerPos.z += deltaPull.z;
+          this.physics.resolveHorizontal(this.playerPos, 0.42, 1.75);
+        }
+      },
+      onKnockbackPlayer: (dir, impulse) => {
+        this.playerVel.x += dir.x * impulse;
+        this.playerVel.z += dir.z * impulse;
+      },
+      onAudioEvent: (kind) => {
+        if (kind === 'blue') {
+          this.audio.playGojoBlue();
+        } else if (kind === 'red') {
+          this.audio.playGojoRed();
+        } else if (kind === 'purple') {
+          this.audio.playGojoHollowPurple();
+        } else if (kind === 'infinity') {
+          this.audio.playGojoInfinityActivate();
+        } else if (kind === 'void') {
+          this.audio.playGojoUnlimitedVoidSound();
+        } else if (kind === 'impact') {
+          this.audio.playSwordHit('combo');
+        }
+      },
+      onDefeated: (pos) => this.handleGojoBossDefeated(pos),
+      onRespawned: () => {
+        this.bossRewardRunSeq += 1;
+        this.activeGojoRunId = `gojo-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+        this.gojoRunRewardClaimed = false;
+        this.callbacks.onToast('عاد M-RANK GOJO إلى ساحته بكامل صحته (400,000,000 HP)!');
+        this.emitHud();
       },
     };
 
@@ -1992,6 +2092,7 @@ export class RawCityEngine {
     this.secondBossGate?.setArenaVisible(this.inSecondBossWorld, onSurface);
     this.sasukeBoss?.setVisible(onSurface);
     this.elementalBoss?.setVisible(onSurface);
+    this.gojoBoss?.setVisible(onSurface);
     this.astralPortalArena?.setZoneVisibility(this.inAstralDimension, onSurface);
     this.astralTitan?.setZoneVisibility(this.inAstralDimension, onSurface);
     this.ragnaArena?.setZoneVisibility(this.inRagnaArena, onSurface);
@@ -2322,6 +2423,7 @@ export class RawCityEngine {
     this.giantInvasion.root.visible = false;
     this.sasukeBoss.setVisible(false);
     this.elementalBoss.setVisible(false);
+    this.gojoBoss.setVisible(false);
     this.astralPortalArena.setZoneVisibility(false, false);
     this.astralTitan.setZoneVisibility(false, false);
     this.muzanTunnelArena.setZoneVisibility(false, false);
@@ -2532,6 +2634,11 @@ export class RawCityEngine {
       typeof save.elementalClearCount === 'number' && Number.isFinite(save.elementalClearCount)
         ? Math.max(0, Math.floor(save.elementalClearCount))
         : 0;
+    this.gojoClearCount =
+      typeof save.gojoClearCount === 'number' && Number.isFinite(save.gojoClearCount)
+        ? Math.max(0, Math.floor(save.gojoClearCount))
+        : 0;
+    this.infinityAbilityUnlocked = Boolean(save.infinityAbilityUnlocked || this.gojoClearCount > 0);
     const wasAstralDefeated = Boolean(save.astralTitanDefeated);
     this.astralTitanDefeated = wasAstralDefeated;
     this.astralTitanClearCount =
@@ -2623,10 +2730,14 @@ export class RawCityEngine {
     this.activeElementalRunId = `elem-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
     this.elementalRunRewardClaimed = false;
     this.bossRewardRunSeq += 1;
+    this.activeGojoRunId = `gojo-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+    this.gojoRunRewardClaimed = false;
+    this.bossRewardRunSeq += 1;
     this.activeMuzanRunId = `muzan-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
     this.founderShardRewardAwardedForRun = false;
     this.sasukeBoss.resetToDormant();
     this.elementalBoss.resetToDormant();
+    this.gojoBoss.resetToDormant();
     this.darknessKing.hideAndReset();
     this.darknessKing.setIntroSeen(this.darknessKingIntroSeen);
     this.audio.stopAllDarknessVoices(0.15);
@@ -2647,6 +2758,12 @@ export class RawCityEngine {
     this.abilityCooldownTotal = 0;
     this.hoodieAbilityCooldownRemaining = 0;
     this.hoodieAbilityCooldownTotal = 30;
+    this.playerInfinityActiveTimer = 0;
+    this.playerInfinityCooldownTimer = 0;
+    this.playerInfinityPulseAccum = 0;
+    this.unlimitedVoidOverlayTimer = 0;
+    this.unlimitedVoidOverlayState = null;
+    this.character.setPlayerInfinityActive(false);
     this.dodgeTimer = 0;
     this.comboTargetPos = null;
     this.comboJumpTriggered = false;
@@ -2891,6 +3008,8 @@ export class RawCityEngine {
       darknessKingIntroSeen: this.darknessKingIntroSeen,
       sasukeClearCount: this.sasukeClearCount,
       elementalClearCount: this.elementalClearCount,
+      gojoClearCount: this.gojoClearCount,
+      infinityAbilityUnlocked: this.infinityAbilityUnlocked,
       astralTitanDefeated: this.astralTitanDefeated || astralState.defeated,
       astralTitanClearCount: this.astralTitanClearCount,
       astralTitanRewardClaimed: this.astralTitanRewardClaimed,
@@ -2989,7 +3108,8 @@ export class RawCityEngine {
       if (it.stats.attackPowerPct) pct += it.stats.attackPowerPct;
       if (hasSword && it.stats.swordDamagePct) pct += it.stats.swordDamagePct;
     }
-    return 1 + pct / 100;
+    const infinityDmgMult = this.playerInfinityActiveTimer > 0 ? 2 : 1;
+    return (1 + pct / 100) * infinityDmgMult;
   }
 
   private getSpecialEnergyMultiplier(): number {
@@ -6154,6 +6274,16 @@ export class RawCityEngine {
         damagePerSec: 40,
       });
     }
+    if (this.gojoBoss.isFightable()) {
+      const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+      out.push({
+        id: 'gojo:boss',
+        x: gPos.x,
+        y: gPos.y,
+        z: gPos.z,
+        damagePerSec: 44,
+      });
+    }
     return out;
   }
 
@@ -6316,6 +6446,14 @@ export class RawCityEngine {
         this.emitProjectedDamage(ePos, applied, 'مساندة الجنود', 'normal');
       }
       return !this.elementalBoss.isFightable();
+    }
+    if (targetId === 'gojo:boss' && this.gojoBoss.isFightable()) {
+      const applied = this.gojoBoss.applyHit(damage, this.playerPos, this.gojoCallbacks);
+      if (applied > 0) {
+        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+        this.emitProjectedDamage(gPos, applied, 'مساندة الجنود', 'normal');
+      }
+      return !this.gojoBoss.isFightable();
     }
     return false;
   }
@@ -8819,13 +8957,13 @@ export class RawCityEngine {
   private findCombatTarget(
     maxRange: number,
   ): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
   } | null {
     let bestTarget: {
-      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
       id?: string;
       pos: THREE.Vector3;
       dist: number;
@@ -9024,6 +9162,17 @@ export class RawCityEngine {
           };
         }
       }
+      if (this.gojoBoss.isFightable()) {
+        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+        const dGojo = Math.hypot(gPos.x - this.playerPos.x, gPos.z - this.playerPos.z);
+        if (dGojo <= maxRange + this.gojoBoss.getCombatRadius() && (!bestTarget || dGojo < bestTarget.dist)) {
+          bestTarget = {
+            kind: 'gojo_boss',
+            pos: gPos.clone(),
+            dist: dGojo,
+          };
+        }
+      }
       if (this.astralTitan.isFightable(false)) {
         const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
         const dAstral = Math.hypot(aPos.x - this.playerPos.x, aPos.z - this.playerPos.z);
@@ -9052,7 +9201,7 @@ export class RawCityEngine {
   }
 
   private resolveCombatTargetPos(
-    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
+    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
     const inSeparateWorld =
@@ -9095,6 +9244,10 @@ export class RawCityEngine {
     if (target.kind === 'elemental_boss') {
       if (inSeparateWorld || !this.elementalBoss.isAlive()) return null;
       return this.elementalBoss.getCombatPosition(_elementalPosTmp);
+    }
+    if (target.kind === 'gojo_boss') {
+      if (inSeparateWorld || !this.gojoBoss.isAlive()) return null;
+      return this.gojoBoss.getCombatPosition(_gojoPosTmp);
     }
     if (target.kind === 'darkness_boss') {
       if (!this.inSecondBossWorld || this.darknessKing.status !== 'fighting') return null;
@@ -9166,6 +9319,94 @@ export class RawCityEngine {
       };
     }
     return null;
+  }
+
+  public triggerPlayerInfinity(): void {
+    if (!this.infinityAbilityUnlocked) return;
+    if (
+      this.mode !== 'playing' ||
+      this.hp <= 0 ||
+      this.bossDefeatCinematicTimer > 0 ||
+      this.rescuePhase !== 'idle' ||
+      this.bossGateEntryPhase !== 'idle' ||
+      this.secondGateTransitionPhase !== 'idle' ||
+      this.isRagnaAmbushLocked()
+    ) {
+      return;
+    }
+    if (this.shadows.isFoundingSummonCinematicActive()) return;
+    if (
+      this.inBossArena &&
+      (this.firstGuardian.isTransformCinematicActive() || this.giantInvasion.isCinematicLocked())
+    ) {
+      return;
+    }
+    if (this.inSecondBossWorld && this.darknessKing.isIntroActive()) {
+      return;
+    }
+    if (this.playerInfinityActiveTimer > 0.05 || this.playerInfinityCooldownTimer > 0.05) {
+      return;
+    }
+
+    this.markActiveGameplayInput();
+    this.audio.resume();
+    this.playerInfinityActiveTimer = 30;
+    this.playerInfinityCooldownTimer = 60;
+    this.playerInfinityPulseAccum = 0.75;
+
+    this.character.setPlayerInfinityActive(true);
+    this.character.triggerPlayerInfinityCast();
+    this.audio.playGojoUnlimitedVoidSound();
+    this.audio.playGojoInfinityActivate();
+    this.combatVfx.spawnPlayerInfinityPulse(this.playerPos);
+    this.cameraShake = Math.max(this.cameraShake, 0.38);
+    this.triggerImpactFrame('execution', 'INFINITY · اللانهائية المطلقة (ضرر ×2 لمدة 30ث)!', 0.28);
+
+    const overlayDur = 3.2;
+    this.unlimitedVoidOverlayTimer = overlayDur;
+    this.unlimitedVoidOverlayState = {
+      active: true,
+      source: 'player',
+      titleAr: 'INFINITY · اللانهائية المطلقة',
+      subtitleAr: 'دخول الخصوم إلى مجال القدرة · ضرر اللاعب مضاعف ×2 لمدة 30 ثانية',
+      startedAtMs: Date.now(),
+      durationSec: overlayDur,
+    };
+
+    // Draw nearby surface opponents gently into the Infinity domain ring with domain VFX
+    if (
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inAstralDimension &&
+      !this.inRagnaArena &&
+      !this.inMuzanTunnel &&
+      !this.inKPlusGateArena &&
+      !this.inCityConquest
+    ) {
+      for (let i = 0; i < this.npcs.enemies.length; i++) {
+        const enemy = this.npcs.enemies[i];
+        if (enemy.state === 'defeated') continue;
+        const dx = enemy.position.x - this.playerPos.x;
+        const dz = enemy.position.z - this.playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 11.5 && dist > 1.8) {
+          const pullStep = Math.min(2.6, (dist - 1.8) * 0.45);
+          enemy.position.x -= (dx / dist) * pullStep;
+          enemy.position.z -= (dz / dist) * pullStep;
+          this.combatVfx.spawnPlayerInfinityPulse(enemy.position);
+        }
+      }
+      if (this.gojoBoss.isFightable()) {
+        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+        if (gPos.distanceTo(this.playerPos) <= 12) {
+          this.combatVfx.spawnPlayerInfinityPulse(gPos);
+        }
+      }
+    }
+
+    this.callbacks.onToast('تم تفعيل INFINITY! الخصوم داخل المجال والضرر مضاعف ×2 لمدة 30 ثانية');
+    this.emitHud();
   }
 
   public triggerSpecialAbility(): void {
@@ -9395,8 +9636,9 @@ export class RawCityEngine {
     const swordDmg = getEffectiveSwordDamage(this.getEquippedSword()) || 18;
     const hoodieSwordBonus = (this.getEquippedHoodie()?.stats.swordDamagePct ?? 0) / 100;
     const baseThunder = Math.max(125, swordDmg * 3.8 + this.level * 12);
+    const infinityMult = this.playerInfinityActiveTimer > 0 ? 2 : 1;
     const finalDamage = Math.round(
-      baseThunder * this.getSpecialEnergyMultiplier() * (1 + hoodieSwordBonus * 0.5),
+      baseThunder * this.getSpecialEnergyMultiplier() * (1 + hoodieSwordBonus * 0.5) * infinityMult,
     );
     const labelAr = 'صاعقة الحارس!';
     let thunderHitSomething = false;
@@ -9512,6 +9754,20 @@ export class RawCityEngine {
         thunderHitSomething = true;
         const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
         this.emitProjectedDamage(ePos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.thunderTarget?.kind === 'gojo_boss' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      !this.inRandomGateWorld &&
+      !this.inCityConquest &&
+      this.gojoBoss.isFightable()
+    ) {
+      const applied = this.gojoBoss.applyHit(finalDamage, this.playerPos, this.gojoCallbacks);
+      if (applied > 0) {
+        thunderHitSomething = true;
+        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+        this.emitProjectedDamage(gPos, applied, labelAr, 'special');
       }
     } else if (
       this.thunderTarget?.kind === 'ragna_boss' &&
@@ -9739,6 +9995,7 @@ export class RawCityEngine {
       this.animeComboTarget?.kind === 'muzan_boss' ||
       this.animeComboTarget?.kind === 'kplus_boss' ||
       this.animeComboTarget?.kind === 'elemental_boss' ||
+      this.animeComboTarget?.kind === 'gojo_boss' ||
       this.animeComboTarget?.kind === 'city_conquest_king'
         ? 4.8
         : this.animeComboTarget?.kind === 'giant'
@@ -9864,6 +10121,20 @@ export class RawCityEngine {
         this.combatVfx.spawnHitSparks(ePos, 'special', 0x22d3ee);
         this.audio.playSwordHit('special');
         this.emitProjectedDamage(ePos, applied, labelAr, 'special');
+      }
+    } else if (
+      this.animeComboTarget?.kind === 'gojo_boss' &&
+      !this.inBossArena &&
+      !this.inSecondBossWorld &&
+      this.gojoBoss.isFightable()
+    ) {
+      const applied = this.gojoBoss.applyHit(finalDamage, this.playerPos, this.gojoCallbacks);
+      if (applied > 0) {
+        animeHitSomething = true;
+        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+        this.combatVfx.spawnHitSparks(gPos, 'special', 0x38bdf8);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(gPos, applied, labelAr, 'special');
       }
     } else if (
       this.animeComboTarget?.kind === 'ragna_boss' &&
@@ -10756,6 +11027,103 @@ export class RawCityEngine {
     this.callbacks.onBossVictory(rewards);
   }
 
+  private handleGojoBossDefeated(defeatPos: THREE.Vector3): void {
+    if (
+      this.gojoRunRewardClaimed ||
+      this.gojoBoss.getStatus() !== 'defeated' ||
+      this.gojoBoss.getHp() > 0
+    ) {
+      return;
+    }
+
+    if (!this.activeGojoRunId) {
+      this.bossRewardRunSeq += 1;
+      this.activeGojoRunId = `gojo-${this.bossRewardRunSeq}-${Date.now().toString(36)}`;
+    }
+    const runRewardId = this.activeGojoRunId;
+    if (this.claimedBossShardRewardIds.has(runRewardId)) {
+      this.gojoRunRewardClaimed = true;
+      return;
+    }
+
+    // Strict per-defeat idempotency: lock claim & record rewardId BEFORE awarding XP/Coins/Outfit/Ability
+    this.gojoRunRewardClaimed = true;
+    this.claimedBossShardRewardIds.add(runRewardId);
+    if (this.claimedBossShardRewardIds.size > 250) {
+      const oldest = this.claimedBossShardRewardIds.values().next().value;
+      if (oldest) this.claimedBossShardRewardIds.delete(oldest);
+    }
+    this.activeGojoRunId = null;
+
+    this.unlimitedVoidOverlayTimer = 0;
+    this.unlimitedVoidOverlayState = null;
+
+    this.audio.playBossDefeatCollapse();
+    this.audio.playVictoryFanfare();
+    this.combatVfx.spawnBossDefeatPulse(defeatPos, true);
+    this.combatVfx.spawnGojoInfinityPulse(defeatPos);
+    this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري · سقوط M-RANK GOJO!', 0.34);
+    this.cameraShake = Math.max(this.cameraShake, 0.56);
+
+    const guaranteedCoins = 500_000;
+    const xpEarned = 6_000;
+    this.gojoClearCount += 1;
+    const newlyUnlockedInfinity = !this.infinityAbilityUnlocked;
+    this.infinityAbilityUnlocked = true;
+
+    const alreadyOwnedOutfit = this.inventory.some((i) => i.id === GOJO_OUTFIT_ID);
+    if (!alreadyOwnedOutfit) {
+      this.addItemToInventory(GOJO_OUTFIT_ITEM, 1);
+      this.callbacks.onItemCollected(GOJO_OUTFIT_ITEM, 1);
+    }
+
+    const grantedGojoCoins = this.grantEarnedCoins(guaranteedCoins);
+    const effectiveGojoXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
+    const leveledUp = this.grantXp(xpEarned, true);
+    this.recordDailyMetric('defeat_bosses', 1);
+    if (!alreadyOwnedOutfit) {
+      this.recordDailyMetric('collect_resources', 1);
+    }
+
+    const dropEntries: BossRewardDropEntry[] = [
+      {
+        item: { ...GOJO_OUTFIT_ITEM },
+        obtained: true,
+        chanceLabelAr: alreadyOwnedOutfit ? 'مفتوح وموجود في حقيبتك' : 'فتح دائم مضمون 100%',
+      },
+    ];
+
+    this.callbacks.onToast(
+      newlyUnlockedInfinity
+        ? 'هزمت M-RANK GOJO! حصلت على 6,000 XP و500,000 عملة وطقم GOJO الكامل وقدرة INFINITY (Z)!'
+        : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
+    );
+
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'm-rank-gojo',
+      isFirstClear: newlyUnlockedInfinity || !alreadyOwnedOutfit,
+      guaranteedCoins: grantedGojoCoins,
+      bonusCoinsWon: false,
+      bonusCoinsAmount: 0,
+      bonusCoins10kWon: false,
+      bonusCoins50kWon: false,
+      totalCoinsEarned: grantedGojoCoins,
+      shadowShardsEarned: 0,
+      xpEarned: effectiveGojoXp,
+      newLevel: this.level,
+      leveledUp,
+      dropEntries,
+      titleAr: 'هزيمة M-RANK GOJO · غوجو ساتورو',
+      accentTheme: 'cyan',
+      footerSummaryAr:
+        'تم فتح قدرة INFINITY للاعب (الزر Z · مدة 30ث · ضرر ×2 · Cooldown 60ث) وطقم GOJO OUTFIT الكامل في الحقيبة، وسيُعاد إحياء غوجو تلقائياً للمواجهة مجدداً.',
+    };
+    this.callbacks.onBossVictory(rewards);
+  }
+
   private handleElementalBossDefeated(defeatPos: THREE.Vector3): void {
     if (
       this.elementalRunRewardClaimed ||
@@ -11098,6 +11466,11 @@ export class RawCityEngine {
       worldPos.distanceToSquared(this.elementalBoss.getCombatPosition(_elementalPosTmp)) < 0.04
     ) {
       yOffset = 4.2;
+    } else if (
+      this.gojoBoss.isPlayerNearArena(this.playerPos) &&
+      worldPos.distanceToSquared(this.gojoBoss.getCombatPosition(_gojoPosTmp)) < 0.04
+    ) {
+      yOffset = 2.15;
     } else if (
       this.astralTitan.isAlive() &&
       !this.astralTitan.inDimension &&
@@ -11707,6 +12080,26 @@ export class RawCityEngine {
         }
       }
 
+      if (this.gojoBoss.isFightable()) {
+        const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+        const gdx = gPos.x - this.playerPos.x;
+        const gdz = gPos.z - this.playerPos.z;
+        const gDist = Math.hypot(gdx, gdz);
+        const gReach = maxRange + this.gojoBoss.getCombatRadius() + 0.35;
+        const gDot = (gdx / Math.max(0.01, gDist)) * fwdX + (gdz / Math.max(0.01, gDist)) * fwdZ;
+        if (gDist <= gReach && (isAoe || gDist <= 2.6 || gDot >= (isExecution ? 0.14 : -0.06))) {
+          const applied = this.gojoBoss.applyHit(finalDamage, this.playerPos, this.gojoCallbacks);
+          if (applied > 0) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? gPos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(gPos, attackKind, 0x38bdf8);
+            }
+            this.emitProjectedDamage(gPos, applied, labelAr, attackKind);
+          }
+        }
+      }
+
       if (this.astralTitan.isFightable(false)) {
         const aPos = this.astralTitan.getCombatPosition(_astralPosTmp);
         const adx = aPos.x - this.playerPos.x;
@@ -12271,6 +12664,8 @@ export class RawCityEngine {
       this.triggerSpecialAbility();
     } else if (e.code === 'KeyX') {
       this.triggerHoodieAbility();
+    } else if (e.code === 'KeyZ') {
+      this.triggerPlayerInfinity();
     } else if (e.code === 'KeyG') {
       this.toggleSummonAllShadows();
     } else if (e.code === 'KeyC' || e.code === 'ControlLeft') {
@@ -12870,6 +13265,51 @@ export class RawCityEngine {
     }
     if (this.hoodieAbilityCooldownRemaining > 0) {
       this.hoodieAbilityCooldownRemaining = Math.max(0, this.hoodieAbilityCooldownRemaining - delta);
+    }
+    if (this.playerInfinityCooldownTimer > 0) {
+      this.playerInfinityCooldownTimer = Math.max(0, this.playerInfinityCooldownTimer - delta);
+    }
+    if (this.unlimitedVoidOverlayTimer > 0) {
+      this.unlimitedVoidOverlayTimer = Math.max(0, this.unlimitedVoidOverlayTimer - delta);
+      if (this.unlimitedVoidOverlayTimer <= 0 && this.unlimitedVoidOverlayState) {
+        this.unlimitedVoidOverlayState = null;
+        this.emitHud();
+      }
+    }
+    if (this.playerInfinityActiveTimer > 0) {
+      this.playerInfinityActiveTimer = Math.max(0, this.playerInfinityActiveTimer - delta);
+      this.playerInfinityPulseAccum -= delta;
+      if (this.playerInfinityPulseAccum <= 0) {
+        this.playerInfinityPulseAccum = 0.85;
+        this.combatVfx.spawnPlayerInfinityPulse(this.playerPos);
+        if (
+          !this.inBossArena &&
+          !this.inSecondBossWorld &&
+          !this.inRandomGateWorld &&
+          !this.inAstralDimension &&
+          !this.inRagnaArena &&
+          !this.inMuzanTunnel &&
+          !this.inKPlusGateArena &&
+          !this.inCityConquest
+        ) {
+          for (let i = 0; i < this.npcs.enemies.length; i++) {
+            const enemy = this.npcs.enemies[i];
+            if (enemy.state === 'defeated') continue;
+            const dSq =
+              (enemy.position.x - this.playerPos.x) * (enemy.position.x - this.playerPos.x) +
+              (enemy.position.z - this.playerPos.z) * (enemy.position.z - this.playerPos.z);
+            if (dSq <= 8.5 * 8.5) {
+              this.combatVfx.spawnPlayerInfinityPulse(enemy.position);
+            }
+          }
+        }
+      }
+      if (this.playerInfinityActiveTimer <= 0) {
+        this.character.setPlayerInfinityActive(false);
+        this.audio.playGojoInfinityEnd();
+        this.callbacks.onToast('انتهت مدة INFINITY · عاد القتال إلى وضعه الطبيعي');
+        this.emitHud();
+      }
     }
     if (this.dodgeCooldown > 0) {
       this.dodgeCooldown = Math.max(0, this.dodgeCooldown - delta);
@@ -14197,6 +14637,37 @@ export class RawCityEngine {
             this.playerPos.z += (dzE / distE) * overlap;
           }
         }
+        const gojoDistSq =
+          (this.playerPos.x - GOJO_ARENA_CENTER.x) * (this.playerPos.x - GOJO_ARENA_CENTER.x) +
+          (this.playerPos.z - GOJO_ARENA_CENTER.z) * (this.playerPos.z - GOJO_ARENA_CENTER.z);
+        const gojoIdleFar =
+          gojoDistSq > 68 * 68 &&
+          this.gojoBoss.getStatus() === 'dormant';
+        if (!gojoIdleFar || (this.surfaceTick + 1) % 4 === 0) {
+          const gDt = Math.min(0.24, delta + this.gojoSkipAccum);
+          this.gojoSkipAccum = 0;
+          this.gojoBoss.update(
+            gDt,
+            this.playerPos,
+            this.mode === 'playing' && this.hp > 0,
+            firstShadowPos,
+            this.gojoCallbacks,
+          );
+        } else {
+          this.gojoSkipAccum += delta;
+        }
+        if (!skipPlayerPush && this.gojoBoss.isAlive()) {
+          const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+          const dxG = this.playerPos.x - gPos.x;
+          const dzG = this.playerPos.z - gPos.z;
+          const distG = Math.hypot(dxG, dzG);
+          const minGojoDist = this.gojoBoss.getCombatRadius();
+          if (distG < minGojoDist && distG > 0.001) {
+            const overlap = minGojoDist - distG;
+            this.playerPos.x += (dxG / distG) * overlap;
+            this.playerPos.z += (dzG / distG) * overlap;
+          }
+        }
         const ragnaDistSq =
           (this.playerPos.x - RAGNA_ENTRANCE_POS.x) * (this.playerPos.x - RAGNA_ENTRANCE_POS.x) +
           (this.playerPos.z - RAGNA_ENTRANCE_POS.z) * (this.playerPos.z - RAGNA_ENTRANCE_POS.z);
@@ -14630,6 +15101,15 @@ export class RawCityEngine {
         if (applied > 0) {
           const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
           this.emitProjectedDamage(ePos, applied, labelAr, 'combo');
+        }
+      },
+      gojoBoss: this.gojoBoss,
+      onGojoBossHit: (rawDamage, attackerPos, labelAr) => {
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inRandomGateWorld || this.inCityConquest || !this.gojoBoss.isFightable()) return;
+        const applied = this.gojoBoss.applyHit(rawDamage, attackerPos, this.gojoCallbacks);
+        if (applied > 0) {
+          const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
+          this.emitProjectedDamage(gPos, applied, labelAr, 'combo');
         }
       },
       astralTitan: this.astralTitan,
@@ -15818,9 +16298,12 @@ export class RawCityEngine {
             : this.elementalBoss.isPlayerNearArena(this.playerPos) &&
                 this.elementalBoss.getStatus() !== 'defeated'
               ? this.elementalBoss.getHudSnapshot()
-              : this.sasukeBoss.isPlayerNearArena(this.playerPos) && this.sasukeBoss.getStatus() !== 'defeated'
-                ? this.sasukeBoss.getHudSnapshot()
-                : null;
+              : this.gojoBoss.isPlayerNearArena(this.playerPos) &&
+                  this.gojoBoss.getStatus() !== 'defeated'
+                ? this.gojoBoss.getHudSnapshot()
+                : this.sasukeBoss.isPlayerNearArena(this.playerPos) && this.sasukeBoss.getStatus() !== 'defeated'
+                  ? this.sasukeBoss.getHudSnapshot()
+                  : null;
 
     // Far-away visible beacon markers anchored to Boss Gate Tower, Second Boss Gate, Astral Titan Esplanade, RAGNA Gate, Muzan Tunnel & City Conquest Royal Gate
     let towerBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
@@ -15836,6 +16319,7 @@ export class RawCityEngine {
       null;
     let militaryBaseBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
+    let gojoBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
     if (
       !inAnyArena &&
       !insideBuilding &&
@@ -16025,6 +16509,31 @@ export class RawCityEngine {
           onScreen: mzOnScreen,
         };
       }
+
+      const gojoDist = Math.round(
+        Math.hypot(this.playerPos.x - GOJO_ARENA_CENTER.x, this.playerPos.z - GOJO_ARENA_CENTER.z),
+      );
+      if (gojoDist > 16) {
+        _projVec.copy(GOJO_BEACON_WORLD).project(this.camera);
+        const toGx = GOJO_BEACON_WORLD.x - this.camera.position.x;
+        const toGy = GOJO_BEACON_WORLD.y - this.camera.position.y;
+        const toGz = GOJO_BEACON_WORLD.z - this.camera.position.z;
+        const gInFront =
+          toGx * _camLookTarget.x + toGy * _camLookTarget.y + toGz * _camLookTarget.z > 0;
+        let gsx = ((_projVec.x + 1) * 0.5) * w;
+        let gsy = ((-_projVec.y + 1) * 0.5) * h;
+        if (!gInFront) {
+          gsx = w - gsx;
+          gsy = h - 76;
+        }
+        const gOnScreen = gInFront && gsx >= 44 && gsx <= w - 44 && gsy >= 48 && gsy <= h - 72;
+        gojoBeaconScreen = {
+          x: Math.round(THREE.MathUtils.clamp(gsx, 54, Math.max(54, w - 54))),
+          y: Math.round(THREE.MathUtils.clamp(gsy, 64, Math.max(64, h - 84))),
+          distance: gojoDist,
+          onScreen: gOnScreen,
+        };
+      }
     }
 
     let randomGateBeacon: { x: number; y: number; onScreen: boolean } | null = null;
@@ -16149,6 +16658,7 @@ export class RawCityEngine {
       muzanTunnelBeaconScreen,
       cityConquestBeaconScreen,
       militaryBaseBeaconScreen,
+      gojoBeaconScreen,
       secondBossGateEntering: this.secondGateTransitionPhase !== 'idle',
       inSecondBossWorld: this.inSecondBossWorld,
       inRandomGateWorld: this.inRandomGateWorld,
@@ -16181,6 +16691,19 @@ export class RawCityEngine {
       hoodieAbilityNameAr: activeHoodieAbility?.nameAr ?? null,
       hoodieAbilityCooldownRemaining: Number(this.hoodieAbilityCooldownRemaining.toFixed(1)),
       hoodieAbilityCooldownTotal: activeHoodieAbility?.cooldownSec ?? this.hoodieAbilityCooldownTotal,
+      playerInfinity: {
+        unlocked: this.infinityAbilityUnlocked,
+        activeRemainingSec: Number(this.playerInfinityActiveTimer.toFixed(1)),
+        activeTotalSec: 30,
+        cooldownRemainingSec: Number(this.playerInfinityCooldownTimer.toFixed(1)),
+        cooldownTotalSec: 60,
+      },
+      unlimitedVoidOverlay: this.unlimitedVoidOverlayState
+        ? {
+            ...this.unlimitedVoidOverlayState,
+            active: this.unlimitedVoidOverlayTimer > 0,
+          }
+        : null,
       isGuardianAnimeComboActive: gCombo.active,
       isGuardianThunderActive: gThunder.active,
       animeComboStage: gCombo.stage as AnimeComboStage,
@@ -16427,6 +16950,7 @@ export class RawCityEngine {
     this.audio.stopAllDarknessVoices(0.05);
     this.audio.stopSecondBossMusic(true);
     this.audio.stopAstralTitanMusic(true);
+    this.audio.stopGojoUnlimitedVoidSound();
     this.city.dispose();
     this.buildings.dispose();
     this.playerHouses.dispose();
@@ -16436,6 +16960,7 @@ export class RawCityEngine {
     this.darknessKing.dispose();
     this.sasukeBoss.dispose();
     this.elementalBoss.dispose();
+    this.gojoBoss.dispose();
     this.astralTitan.dispose();
     this.astralPortalArena.dispose();
     this.astralEyeTex.dispose();

@@ -233,6 +233,9 @@ const INITIAL_HUD: HudSnapshot = {
   sittingFloor: null,
   activeTvCameraId: 'master-gate',
   rawCityLife: null,
+  gojoBeaconScreen: null,
+  playerInfinity: null,
+  unlimitedVoidOverlay: null,
 };
 
 type ActiveWorldSession =
@@ -2575,6 +2578,10 @@ export default function App() {
     () => engineRef.current?.triggerHoodieAbility(),
     [],
   );
+  const handleTriggerPlayerInfinity = useCallback(
+    () => engineRef.current?.triggerPlayerInfinity(),
+    [],
+  );
   const handleTriggerDodge = useCallback(() => engineRef.current?.triggerDodge(), []);
   const handleManualSave = useCallback(() => performSave(false), [performSave]);
   const handleOpenDeveloperStudioPaused = useCallback(() => {
@@ -2871,6 +2878,7 @@ export default function App() {
           onTriggerAttack={handleTriggerAttack}
           onTriggerSpecial={handleTriggerSpecial}
           onTriggerGuardianCombo={handleTriggerGuardianCombo}
+          onTriggerPlayerInfinity={handleTriggerPlayerInfinity}
           onTriggerDodge={handleTriggerDodge}
           onTriggerJump={handleTriggerJump}
           onManualSave={handleManualSave}
