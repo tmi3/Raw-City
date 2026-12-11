@@ -17,6 +17,8 @@ export interface ProceduralTextureSet {
   barkColor: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   heroFaceColor: THREE.CanvasTexture;
+  heroUncoveredFaceColor: THREE.CanvasTexture;
+  heroPurpleIrisMap: THREE.CanvasTexture;
   npcFaceOverlay: THREE.CanvasTexture;
   fabricWeaveBump: THREE.CanvasTexture;
   rawBrocadeTrim: THREE.CanvasTexture;
@@ -471,6 +473,81 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const heroFaceColor = configureTexture(faceC, true, aniso, 1, 1);
   textures.push(heroFaceColor);
+
+  // 13a-2. Uncovered Default Hero Skin Map (no dark hood shadow, clean cheek/socket/temple modeling)
+  const [uFaceC, uFaceCtx] = makeCanvas(256, 256);
+  {
+    const rand = seededRand(9518);
+    uFaceCtx.fillStyle = '#dcb296';
+    uFaceCtx.fillRect(0, 0, 256, 256);
+
+    const hl = uFaceCtx.createRadialGradient(128, 106, 10, 128, 106, 92);
+    hl.addColorStop(0, 'rgba(255, 228, 206, 0.34)');
+    hl.addColorStop(1, 'rgba(220, 178, 150, 0)');
+    uFaceCtx.fillStyle = hl;
+    uFaceCtx.fillRect(0, 0, 256, 256);
+
+    for (const cx of [100, 156]) {
+      const ch = uFaceCtx.createRadialGradient(cx, 138, 4, cx, 138, 28);
+      ch.addColorStop(0, 'rgba(196, 118, 98, 0.2)');
+      ch.addColorStop(1, 'rgba(196, 118, 98, 0)');
+      uFaceCtx.fillStyle = ch;
+      uFaceCtx.fillRect(0, 0, 256, 256);
+    }
+
+    for (const ex of [110, 146]) {
+      const es = uFaceCtx.createRadialGradient(ex, 114, 2, ex, 114, 18);
+      es.addColorStop(0, 'rgba(118, 78, 64, 0.24)');
+      es.addColorStop(1, 'rgba(118, 78, 64, 0)');
+      uFaceCtx.fillStyle = es;
+      uFaceCtx.fillRect(0, 0, 256, 256);
+    }
+
+    addMineralGrain(uFaceC.getContext('2d')!, 256, 256, rand, 6, 2);
+  }
+  const heroUncoveredFaceColor = configureTexture(uFaceC, true, aniso, 1, 1);
+  textures.push(heroUncoveredFaceColor);
+
+  // 13a-3. Crisp Purple Monarch Iris Map (vivid amethyst/violet iris with dark limbus & radial depth)
+  const [irisC, irisCtx] = makeCanvas(128, 128);
+  {
+    const c = 64;
+    const r = 58;
+    irisCtx.clearRect(0, 0, 128, 128);
+    const g = irisCtx.createRadialGradient(c, c, r * 0.14, c, c, r);
+    g.addColorStop(0, '#3b0764');
+    g.addColorStop(0.28, '#9333ea');
+    g.addColorStop(0.55, '#c084fc');
+    g.addColorStop(0.76, '#7e22ce');
+    g.addColorStop(0.92, '#3b0764');
+    g.addColorStop(1, '#1e0638');
+    irisCtx.fillStyle = g;
+    irisCtx.beginPath();
+    irisCtx.arc(c, c, r, 0, Math.PI * 2);
+    irisCtx.fill();
+
+    irisCtx.strokeStyle = 'rgba(233, 213, 255, 0.55)';
+    irisCtx.lineWidth = 1.6;
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      irisCtx.beginPath();
+      irisCtx.moveTo(c + Math.cos(ang) * r * 0.28, c + Math.sin(ang) * r * 0.28);
+      irisCtx.lineTo(c + Math.cos(ang) * r * 0.86, c + Math.sin(ang) * r * 0.86);
+      irisCtx.stroke();
+    }
+
+    irisCtx.fillStyle = '#0c0416';
+    irisCtx.beginPath();
+    irisCtx.arc(c, c, r * 0.27, 0, Math.PI * 2);
+    irisCtx.fill();
+
+    irisCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    irisCtx.beginPath();
+    irisCtx.arc(c - r * 0.28, c - r * 0.28, r * 0.14, 0, Math.PI * 2);
+    irisCtx.fill();
+  }
+  const heroPurpleIrisMap = configureTexture(irisC, true, aniso, 1, 1);
+  textures.push(heroPurpleIrisMap);
 
   // 13b. Neutral Multiply Facial Shading Map for NPCs (works with any skinHex)
   const [npcFaceC, npcFaceCtx] = makeCanvas(256, 256);
@@ -927,6 +1004,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     barkColor,
     contactShadow,
     heroFaceColor,
+    heroUncoveredFaceColor,
+    heroPurpleIrisMap,
     npcFaceOverlay,
     fabricWeaveBump,
     rawBrocadeTrim,

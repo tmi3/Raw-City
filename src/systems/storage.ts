@@ -32,6 +32,8 @@ import {
   PreservedWarMonsterState,
   PreservedWarProjectileState,
   PreservedWarRemnantState,
+  RedeemCodeHistoryEntry,
+  RedeemSaveState,
   SaveData,
   ShadowCompanion,
   ShadowRank,
@@ -513,6 +515,65 @@ export function createFreshSave(): SaveData {
     militaryBase: createDefaultMilitaryBaseState(),
     tojiInvasion: createDefaultTojiInvasionState(),
     dailyMissions: createDefaultDailyMissionsState(),
+    redeemState: createDefaultRedeemState(),
+  };
+}
+
+export function createDefaultRedeemState(): RedeemSaveState {
+  return {
+    redeemedCodes: [],
+    redeemHistory: [],
+    luckBoost2xRemainingSec: 0,
+    powerBoost50RemainingSec: 0,
+    damageBoost25RemainingSec: 0,
+    lifelongCoinBonusPct: 0,
+    temporaryInfinityExpiresAtMs: 0,
+    temporaryGojoOutfitExpiresAtMs: 0,
+  };
+}
+
+export function normalizeRedeemState(raw: unknown): RedeemSaveState {
+  const fresh = createDefaultRedeemState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return fresh;
+  }
+  const obj = raw as Partial<RedeemSaveState>;
+  const redeemedSet = new Set<string>();
+  const redeemedCodes: string[] = [];
+  if (Array.isArray(obj.redeemedCodes)) {
+    for (const c of obj.redeemedCodes) {
+      if (typeof c === 'string') {
+        const clean = c.trim().toUpperCase();
+        if (clean.length >= 3 && clean.length <= 32 && !redeemedSet.has(clean)) {
+          redeemedSet.add(clean);
+          redeemedCodes.push(clean);
+          if (redeemedCodes.length >= 64) break;
+        }
+      }
+    }
+  }
+  const redeemHistory: RedeemCodeHistoryEntry[] = Array.isArray(obj.redeemHistory)
+    ? (obj.redeemHistory as RedeemCodeHistoryEntry[])
+        .filter((h) => h && typeof h.code === 'string' && typeof h.redeemedAt === 'number')
+        .slice(0, 64)
+    : [];
+  const safeSec = (v: unknown, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+  const safeMs = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+
+  return {
+    redeemedCodes,
+    redeemHistory,
+    luckBoost2xRemainingSec: safeSec(obj.luckBoost2xRemainingSec, 86_400),
+    powerBoost50RemainingSec: safeSec(obj.powerBoost50RemainingSec, 86_400),
+    damageBoost25RemainingSec: safeSec(obj.damageBoost25RemainingSec, 86_400),
+    lifelongCoinBonusPct:
+      typeof obj.lifelongCoinBonusPct === 'number' && Number.isFinite(obj.lifelongCoinBonusPct)
+        ? Math.max(0, Math.min(500, Math.floor(obj.lifelongCoinBonusPct)))
+        : 0,
+    temporaryInfinityExpiresAtMs: safeMs(obj.temporaryInfinityExpiresAtMs),
+    temporaryGojoOutfitExpiresAtMs: safeMs(obj.temporaryGojoOutfitExpiresAtMs),
   };
 }
 
@@ -1835,7 +1896,8 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (typeof parsed.xpBoost2xRemainingSec === 'number' && parsed.xpBoost2xRemainingSec > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0) ||
     (typeof parsed.gojoClearCount === 'number' && parsed.gojoClearCount > 0) ||
-    parsed.infinityAbilityUnlocked === true
+    parsed.infinityAbilityUnlocked === true ||
+    (parsed.redeemState !== undefined && typeof parsed.redeemState === 'object')
   );
 }
 
@@ -2094,6 +2156,7 @@ export function normalizeSaveData(
     militaryBase: normalizeMilitaryBaseState(parsed.militaryBase),
     tojiInvasion: normalizeTojiInvasionState(parsed.tojiInvasion),
     dailyMissions: normalizeDailyMissionsState(parsed.dailyMissions, playerId),
+    redeemState: normalizeRedeemState(parsed.redeemState),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -2253,7 +2316,12 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
         (!save.dailyMissions.counters ||
           Object.values(save.dailyMissions.counters).every((v) => (v ?? 0) <= 0)))) &&
     (save.astralTitanClearCount ?? 0) === 0 &&
-    (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000)
+    (save.astralTitanSavedHp === undefined || save.astralTitanSavedHp >= 10_000_000) &&
+    (save.redeemState?.redeemedCodes?.length ?? 0) === 0 &&
+    (save.redeemState?.lifelongCoinBonusPct ?? 0) === 0 &&
+    (save.redeemState?.luckBoost2xRemainingSec ?? 0) === 0 &&
+    (save.redeemState?.powerBoost50RemainingSec ?? 0) === 0 &&
+    (save.redeemState?.damageBoost25RemainingSec ?? 0) === 0
   );
 }
 

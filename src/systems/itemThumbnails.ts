@@ -2133,6 +2133,65 @@ export function getItemImageUrl(itemId: string): string {
       ctx.fill();
       break;
     }
+    case 'weak-e-hoodie':
+      drawBackdrop(ctx, '#1e242c');
+      drawHoodie(ctx, '#475569', '#334155', '#94a3b8');
+      break;
+    case 'weak-e-sword':
+      drawBackdrop(ctx, '#1c2128');
+      drawSword(ctx, '#94a3b8', '#64748b', '#475569');
+      break;
+    case 'exclusive-royal-hoodie':
+      drawBackdrop(ctx, '#240b3d');
+      drawHoodie(ctx, '#2e1065', '#f59e0b', '#fbbf24');
+      break;
+    case 'upgrade-token': {
+      drawBackdrop(ctx, '#26143b');
+      const g = ctx.createRadialGradient(80, 74, 8, 80, 76, 56);
+      g.addColorStop(0, 'rgba(251, 191, 36, 0.5)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(10, 10, 140, 140);
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(80, 80, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#451a03';
+      ctx.beginPath();
+      ctx.moveTo(80, 52);
+      ctx.lineTo(100, 76);
+      ctx.lineTo(89, 76);
+      ctx.lineTo(89, 104);
+      ctx.lineTo(71, 104);
+      ctx.lineTo(71, 76);
+      ctx.lineTo(60, 76);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'lucky-box-k':
+    case 'lucky-box-sss': {
+      const isK = itemId === 'lucky-box-k';
+      drawBackdrop(ctx, isK ? '#2d0a24' : '#1b1136');
+      ctx.fillStyle = isK ? '#be123c' : '#7c3aed';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 4;
+      ctx.fillRect(36, 52, 88, 66);
+      ctx.strokeRect(36, 52, 88, 66);
+      ctx.fillStyle = isK ? '#9f1239' : '#6d28d9';
+      ctx.fillRect(30, 38, 100, 22);
+      ctx.strokeRect(30, 38, 100, 22);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(72, 38, 16, 80);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(isK ? 'K' : 'SSS', 80, 96);
+      break;
+    }
     case 'damascus-silk':
     default:
       drawBackdrop(ctx, '#382c1a');

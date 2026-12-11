@@ -2120,6 +2120,41 @@ export class AudioEngine {
     sub.stop(now + 0.52);
   }
 
+  public playShadowSummonCalm(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+
+    const swell = this.ctx.createOscillator();
+    const swellG = this.ctx.createGain();
+    swell.type = 'sine';
+    swell.frequency.setValueAtTime(110, now);
+    swell.frequency.exponentialRampToValueAtTime(165, now + 0.28);
+    swellG.gain.setValueAtTime(0.001, now);
+    swellG.gain.linearRampToValueAtTime(0.08, now + 0.06);
+    swellG.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+    swell.connect(swellG);
+    swellG.connect(this.masterGain);
+    swell.start(now);
+    swell.stop(now + 0.46);
+
+    [329.63, 440].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.06;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    });
+  }
+
   public playShadowExtractSuccess(isBoss = false): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;

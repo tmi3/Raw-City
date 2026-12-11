@@ -178,6 +178,11 @@ export class PlayerCharacter {
   private readonly defaultMaskAndHoodMeshes: THREE.Object3D[] = [];
   private readonly defaultOutfitTorsoMeshes: THREE.Object3D[] = [];
   private readonly defaultPantsAndShoeMeshes: THREE.Object3D[] = [];
+  private readonly defaultCargoDetails: THREE.Object3D[] = [];
+  private readonly defaultSneakerDetails: THREE.Object3D[] = [];
+  private readonly defaultHeroMeshes: THREE.Object3D[] = [];
+  private readonly defaultHeroPantExtras: THREE.Object3D[] = [];
+  private readonly defaultHeroBootExtras: THREE.Object3D[] = [];
   private readonly gojoCosplayExtras: THREE.Object3D[] = [];
   private readonly gojoSkinMeshes: THREE.Mesh[] = [];
   private readonly pupilMeshes: THREE.Mesh[] = [];
@@ -260,6 +265,9 @@ export class PlayerCharacter {
   private readonly equipMaterials: EquipmentMaterialSet;
 
   private readonly faceSkinMat: THREE.MeshStandardMaterial;
+  private readonly defaultHeroFaceMat: THREE.MeshStandardMaterial;
+  private readonly defaultHeroEyeGlowMat: THREE.MeshBasicMaterial;
+  private readonly purpleIrisTex: THREE.Texture;
   private readonly skinMat: THREE.MeshStandardMaterial;
   private readonly skinShadowMat: THREE.MeshStandardMaterial;
   private readonly gojoSkinMat: THREE.MeshStandardMaterial;
@@ -280,6 +288,11 @@ export class PlayerCharacter {
 
   private leftEyebrow!: THREE.Mesh;
   private rightEyebrow!: THREE.Mesh;
+  private defaultHeroCoatTailL!: THREE.Group;
+  private defaultHeroCoatTailR!: THREE.Group;
+  private defaultHeroCoatTailBack!: THREE.Group;
+  private defaultHeroHipChain!: THREE.Group;
+  private isDefaultHeroActive = true;
 
   private hoodieEquippedId: string | null = null;
   private lowPowerLights = false;
@@ -359,6 +372,24 @@ export class PlayerCharacter {
       }),
     );
     this.faceSkinMat = faceSkinMat;
+    this.defaultHeroFaceMat = regMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.heroUncoveredFaceColor,
+        roughness: 0.5,
+        metalness: 0.02,
+      }),
+    );
+    this.purpleIrisTex = textures.heroPurpleIrisMap;
+    this.defaultHeroEyeGlowMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
     const skinMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xc99a7b,
@@ -890,6 +921,102 @@ export class PlayerCharacter {
       }),
     );
 
+    // Default Obsidian Trench Hero shared materials (athletic compression suit + luxury coat + silver hardware)
+    const heroCoatMat = regMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x0c0d12,
+        bumpMap: textures.fabricWeaveBump,
+        bumpScale: 0.0085,
+        roughness: 0.62,
+        metalness: 0.14,
+        sheen: 0.48,
+        sheenRoughness: 0.55,
+        sheenColor: new THREE.Color(0x52467a),
+        side: THREE.DoubleSide,
+      }),
+    );
+    const heroCoatInnerMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x161722,
+        roughness: 0.72,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const heroSuitMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x13141b,
+        bumpMap: textures.fabricWeaveBump,
+        bumpScale: 0.0045,
+        roughness: 0.54,
+        metalness: 0.16,
+      }),
+    );
+    const heroHairMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0e0f14,
+        roughness: 0.38,
+        metalness: 0.18,
+        emissive: 0x0b0816,
+        emissiveIntensity: 0.14,
+      }),
+    );
+    const heroLipMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xb67b6a,
+        roughness: 0.52,
+        metalness: 0.02,
+      }),
+    );
+    const heroSilverMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd1d8e4,
+        roughness: 0.2,
+        metalness: 0.92,
+        emissive: 0x3b3556,
+        emissiveIntensity: 0.16,
+      }),
+    );
+    const heroLeatherMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0e0f14,
+        bumpMap: textures.fabricWeaveBump,
+        bumpScale: 0.005,
+        roughness: 0.42,
+        metalness: 0.18,
+      }),
+    );
+
+    const buildSilverFrameBuckle = (width: number, height: number, bar = 0.0048): THREE.Group => {
+      const grp = new THREE.Group();
+      const topBar = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(width, bar, bar * 1.4)),
+        heroSilverMat,
+      );
+      topBar.position.y = height * 0.5;
+      const botBar = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(width, bar, bar * 1.4)),
+        heroSilverMat,
+      );
+      botBar.position.y = -height * 0.5;
+      const leftBar = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(bar, height + bar, bar * 1.4)),
+        heroSilverMat,
+      );
+      leftBar.position.x = -width * 0.5;
+      const rightBar = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(bar, height + bar, bar * 1.4)),
+        heroSilverMat,
+      );
+      rightBar.position.x = width * 0.5;
+      const prong = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(width * 0.58, bar * 0.75, bar * 1.1)),
+        heroSilverMat,
+      );
+      grp.add(topBar, botBar, leftBar, rightBar, prong);
+      return grp;
+    };
+
     // =========================================================================
     // HIPS / PELVIS (Contoured Baggy Cargo Pants Waist)
     // =========================================================================
@@ -978,6 +1105,108 @@ export class PlayerCharacter {
       this.gojoCosplayExtras.push(ribbon);
     }
 
+    // Default Hero Dynamic Trench Coat Tails + Hanging Silver Hip Chain
+    const heroTailSideGeo = regGeo(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.24, -0.74),
+          new THREE.Vector2(0.21, -0.52),
+          new THREE.Vector2(0.185, -0.28),
+          new THREE.Vector2(0.165, -0.06),
+          new THREE.Vector2(0.152, 0.02),
+        ],
+        12,
+        Math.PI * 0.24,
+        Math.PI * 0.54,
+      ),
+    );
+    {
+      const pos = heroTailSideGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const ripple = Math.sin(y * 15 + z * 20) * 0.009 * Math.min(1, Math.abs(y) * 1.4);
+        pos.setXYZ(i, x * 1.05 + ripple, y, z * 0.9);
+      }
+      heroTailSideGeo.computeVertexNormals();
+    }
+
+    this.defaultHeroCoatTailL = new THREE.Group();
+    this.defaultHeroCoatTailL.position.set(0.03, 0.08, -0.005);
+    hips.add(this.defaultHeroCoatTailL);
+    this.defaultHeroMeshes.push(this.defaultHeroCoatTailL);
+    const tailMeshL = new THREE.Mesh(heroTailSideGeo, heroCoatMat);
+    tailMeshL.castShadow = true;
+    tailMeshL.receiveShadow = true;
+    this.defaultHeroCoatTailL.add(tailMeshL);
+
+    this.defaultHeroCoatTailR = new THREE.Group();
+    this.defaultHeroCoatTailR.position.set(-0.03, 0.08, -0.005);
+    this.defaultHeroCoatTailR.scale.x = -1;
+    hips.add(this.defaultHeroCoatTailR);
+    this.defaultHeroMeshes.push(this.defaultHeroCoatTailR);
+    const tailMeshR = new THREE.Mesh(heroTailSideGeo, heroCoatMat);
+    tailMeshR.castShadow = true;
+    tailMeshR.receiveShadow = true;
+    this.defaultHeroCoatTailR.add(tailMeshR);
+
+    const heroTailBackGeo = regGeo(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.265, -0.78),
+          new THREE.Vector2(0.235, -0.56),
+          new THREE.Vector2(0.2, -0.32),
+          new THREE.Vector2(0.172, -0.08),
+          new THREE.Vector2(0.156, 0.02),
+        ],
+        16,
+        Math.PI * 0.62,
+        Math.PI * 0.76,
+      ),
+    );
+    heroTailBackGeo.scale(1.18, 1.0, 0.94);
+    this.defaultHeroCoatTailBack = new THREE.Group();
+    this.defaultHeroCoatTailBack.position.set(0, 0.08, -0.025);
+    hips.add(this.defaultHeroCoatTailBack);
+    this.defaultHeroMeshes.push(this.defaultHeroCoatTailBack);
+    const tailMeshBack = new THREE.Mesh(heroTailBackGeo, heroCoatMat);
+    tailMeshBack.castShadow = true;
+    tailMeshBack.receiveShadow = true;
+    this.defaultHeroCoatTailBack.add(tailMeshBack);
+
+    // Metallic silver dual hip chain draped along left hip
+    this.defaultHeroHipChain = new THREE.Group();
+    this.defaultHeroHipChain.position.set(0.108, 0.092, 0.094);
+    hips.add(this.defaultHeroHipChain);
+    this.defaultHeroMeshes.push(this.defaultHeroHipChain);
+    const chainCurves = [
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.015, 0, 0.012),
+        new THREE.Vector3(0.032, -0.085, 0.024),
+        new THREE.Vector3(0.052, -0.175, -0.018),
+        new THREE.Vector3(0.036, -0.075, -0.082),
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.008, -0.005, 0.008),
+        new THREE.Vector3(0.025, -0.115, 0.018),
+        new THREE.Vector3(0.056, -0.225, -0.024),
+        new THREE.Vector3(0.032, -0.095, -0.09),
+      ]),
+    ];
+    for (const cCurve of chainCurves) {
+      const chainGeo = regGeo(new THREE.TubeGeometry(cCurve, 14, 0.0038, 6, false));
+      const chainMesh = new THREE.Mesh(chainGeo, heroSilverMat);
+      this.defaultHeroHipChain.add(chainMesh);
+      const linkPts = cCurve.getPoints(9);
+      const linkGeo = regGeo(new THREE.SphereGeometry(0.0062, 7, 6));
+      for (let li = 1; li < linkPts.length - 1; li++) {
+        const link = new THREE.Mesh(linkGeo, heroSilverMat);
+        link.position.copy(linkPts[li]);
+        this.defaultHeroHipChain.add(link);
+      }
+    }
+
     // =========================================================================
     // SPINE (Lower Hoodie Drape + Ribbed Hem + Smooth Kangaroo Pocket)
     // =========================================================================
@@ -1027,6 +1256,99 @@ export class PlayerCharacter {
     gojoWaist.receiveShadow = true;
     spine.add(gojoWaist);
     this.gojoCosplayExtras.push(gojoWaist);
+
+    // Default Hero athletic sculpted waist, 6-pack abs, open lower coat & silver-buckled belt
+    const heroWaistSuitGeo = regGeo(
+      buildSculptedLathe(
+        [
+          [0.136, 0.0],
+          [0.142, 0.06],
+          [0.149, 0.13],
+          [0.156, 0.21],
+        ],
+        24,
+        1.14,
+        0.8,
+      ),
+    );
+    const heroWaistSuit = new THREE.Mesh(heroWaistSuitGeo, heroSuitMat);
+    heroWaistSuit.castShadow = true;
+    heroWaistSuit.receiveShadow = true;
+    spine.add(heroWaistSuit);
+    this.defaultHeroMeshes.push(heroWaistSuit);
+
+    // Sculpted 6-pack abdominal definition & side obliques
+    const abPadGeo = regGeo(new THREE.CapsuleGeometry(0.018, 0.014, 6, 10));
+    abPadGeo.scale(1.18, 0.85, 0.62);
+    for (let row = 0; row < 3; row++) {
+      const abY = 0.078 + row * 0.052;
+      const abZ = 0.114 + row * 0.005;
+      for (const sx of [-1, 1]) {
+        const abPad = new THREE.Mesh(abPadGeo, heroSuitMat);
+        abPad.position.set(sx * 0.032, abY, abZ);
+        abPad.rotation.z = sx * -0.08;
+        abPad.castShadow = true;
+        spine.add(abPad);
+        this.defaultHeroMeshes.push(abPad);
+      }
+    }
+    const obliqueGeo = regGeo(new THREE.CapsuleGeometry(0.016, 0.068, 6, 10));
+    obliqueGeo.scale(0.8, 1.0, 0.65);
+    for (const sx of [-1, 1]) {
+      const oblique = new THREE.Mesh(obliqueGeo, heroSuitMat);
+      oblique.position.set(sx * 0.092, 0.125, 0.088);
+      oblique.rotation.set(0.08, sx * 0.45, sx * 0.24);
+      spine.add(oblique);
+      this.defaultHeroMeshes.push(oblique);
+    }
+
+    // Open trench coat waist sides & rear drape
+    const heroCoatWaistGeo = regGeo(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.16, 0.0),
+          new THREE.Vector2(0.166, 0.07),
+          new THREE.Vector2(0.172, 0.15),
+          new THREE.Vector2(0.178, 0.22),
+        ],
+        20,
+        Math.PI * 0.21,
+        Math.PI * 1.58,
+      ),
+    );
+    heroCoatWaistGeo.scale(1.2, 1.0, 0.88);
+    const heroCoatWaist = new THREE.Mesh(heroCoatWaistGeo, heroCoatMat);
+    heroCoatWaist.castShadow = true;
+    heroCoatWaist.receiveShadow = true;
+    spine.add(heroCoatWaist);
+    this.defaultHeroMeshes.push(heroCoatWaist);
+
+    // Waist combat belt + silver frame buckle
+    const heroBelt = new THREE.Mesh(
+      regGeo(new THREE.TorusGeometry(0.154, 0.013, 10, 28)),
+      heroLeatherMat,
+    );
+    heroBelt.rotation.x = Math.PI / 2;
+    heroBelt.scale.set(1.14, 0.84, 1.25);
+    heroBelt.position.set(0, 0.025, 0.002);
+    spine.add(heroBelt);
+    this.defaultHeroMeshes.push(heroBelt);
+
+    const waistBuckle = buildSilverFrameBuckle(0.044, 0.032, 0.0055);
+    waistBuckle.position.set(0, 0.026, 0.138);
+    spine.add(waistBuckle);
+    this.defaultHeroMeshes.push(waistBuckle);
+
+    for (const sx of [-1, 1]) {
+      const beltLoop = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(0.011, 0.038, 0.016)),
+        heroLeatherMat,
+      );
+      beltLoop.position.set(sx * 0.068, 0.026, 0.128);
+      beltLoop.rotation.y = sx * 0.3;
+      spine.add(beltLoop);
+      this.defaultHeroMeshes.push(beltLoop);
+    }
 
     // Ribbed bottom waistband of hoodie
     const hemGeo = regGeo(
@@ -1213,6 +1535,146 @@ export class PlayerCharacter {
     gojoCrewCollar.position.set(0, 0.292, 0.006);
     chest.add(gojoCrewCollar);
     this.gojoCosplayExtras.push(gojoCrewCollar);
+
+    // Default Hero muscular compression chest + sculpted pecs + open luxury trench coat + twin chest buckles
+    const heroChestSuitGeo = regGeo(
+      buildSculptedLathe(
+        [
+          [0.152, 0.0],
+          [0.165, 0.08],
+          [0.184, 0.16],
+          [0.194, 0.23],
+          [0.172, 0.278],
+          [0.108, 0.3],
+        ],
+        26,
+        1.19,
+        0.79,
+      ),
+    );
+    const heroChestSuit = new THREE.Mesh(heroChestSuitGeo, heroSuitMat);
+    heroChestSuit.castShadow = true;
+    heroChestSuit.receiveShadow = true;
+    chest.add(heroChestSuit);
+    this.defaultHeroMeshes.push(heroChestSuit);
+
+    const heroShoulderBridge = new THREE.Mesh(shoulderBridgeGeo, heroSuitMat);
+    heroShoulderBridge.position.set(0, 0.254, 0.0);
+    heroShoulderBridge.scale.set(0.97, 0.89, 0.84);
+    heroShoulderBridge.castShadow = true;
+    chest.add(heroShoulderBridge);
+    this.defaultHeroMeshes.push(heroShoulderBridge);
+
+    // Sculpted 3D Pectoral Muscle Plates
+    const pecGeo = regGeo(new THREE.CapsuleGeometry(0.045, 0.048, 8, 14));
+    pecGeo.rotateZ(Math.PI / 2);
+    pecGeo.scale(1.06, 0.84, 0.52);
+    for (const sx of [-1, 1]) {
+      const pec = new THREE.Mesh(pecGeo, heroSuitMat);
+      pec.position.set(sx * 0.068, 0.19, 0.128);
+      pec.rotation.set(-0.08, sx * 0.18, sx * -0.06);
+      pec.castShadow = true;
+      pec.receiveShadow = true;
+      chest.add(pec);
+      this.defaultHeroMeshes.push(pec);
+    }
+
+    // Open trench coat upper mantle (back & sides, open chest showcase)
+    const heroCoatChestGeo = regGeo(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.178, 0.0),
+          new THREE.Vector2(0.192, 0.08),
+          new THREE.Vector2(0.208, 0.165),
+          new THREE.Vector2(0.218, 0.235),
+          new THREE.Vector2(0.196, 0.285),
+          new THREE.Vector2(0.132, 0.308),
+        ],
+        22,
+        Math.PI * 0.22,
+        Math.PI * 1.56,
+      ),
+    );
+    heroCoatChestGeo.scale(1.25, 1.0, 0.87);
+    const heroCoatChest = new THREE.Mesh(heroCoatChestGeo, heroCoatMat);
+    heroCoatChest.castShadow = true;
+    heroCoatChest.receiveShadow = true;
+    chest.add(heroCoatChest);
+    this.defaultHeroMeshes.push(heroCoatChest);
+
+    // Structured High Flared Monarch Collar (open in front, tall framed wings behind head)
+    const heroHighCollarGeo = regGeo(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.112, 0.0),
+          new THREE.Vector2(0.124, 0.045),
+          new THREE.Vector2(0.144, 0.095),
+          new THREE.Vector2(0.162, 0.135),
+        ],
+        20,
+        Math.PI * 0.24,
+        Math.PI * 1.52,
+      ),
+    );
+    heroHighCollarGeo.scale(1.16, 1.0, 1.02);
+    const heroHighCollar = new THREE.Mesh(heroHighCollarGeo, heroCoatMat);
+    heroHighCollar.position.set(0, 0.284, -0.008);
+    heroHighCollar.rotation.x = -0.14;
+    heroHighCollar.castShadow = true;
+    chest.add(heroHighCollar);
+    this.defaultHeroMeshes.push(heroHighCollar);
+
+    const heroCollarInner = new THREE.Mesh(heroHighCollarGeo, heroCoatInnerMat);
+    heroCollarInner.position.set(0, 0.282, -0.006);
+    heroCollarInner.scale.setScalar(0.96);
+    heroCollarInner.rotation.x = -0.14;
+    chest.add(heroCollarInner);
+    this.defaultHeroMeshes.push(heroCollarInner);
+
+    // Front angled lapels, layered armored shoulder epaulets & TWO diagonal silver chest buckles
+    const lapelGeo = regGeo(new THREE.CapsuleGeometry(0.034, 0.23, 8, 12));
+    lapelGeo.scale(0.95, 1.0, 0.36);
+    const epauletGeo = regGeo(new THREE.CapsuleGeometry(0.056, 0.09, 8, 12));
+    epauletGeo.rotateZ(Math.PI / 2);
+    epauletGeo.scale(1.15, 0.55, 1.28);
+    const chestStrapGeo = regGeo(new THREE.BoxGeometry(0.072, 0.022, 0.012));
+
+    for (const sx of [-1, 1]) {
+      const lapel = new THREE.Mesh(lapelGeo, heroCoatMat);
+      lapel.position.set(sx * 0.125, 0.145, 0.132);
+      lapel.rotation.set(-0.08, sx * 0.34, sx * -0.18);
+      lapel.castShadow = true;
+      chest.add(lapel);
+      this.defaultHeroMeshes.push(lapel);
+
+      const collarWing = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(0.068, 0.086, 0.016)),
+        heroCoatMat,
+      );
+      collarWing.position.set(sx * 0.118, 0.312, 0.075);
+      collarWing.rotation.set(0.18, sx * 0.58, sx * -0.34);
+      collarWing.castShadow = true;
+      chest.add(collarWing);
+      this.defaultHeroMeshes.push(collarWing);
+
+      const epaulet = new THREE.Mesh(epauletGeo, heroCoatMat);
+      epaulet.position.set(sx * 0.215, 0.275, -0.004);
+      epaulet.rotation.z = sx * -0.22;
+      epaulet.castShadow = true;
+      chest.add(epaulet);
+      this.defaultHeroMeshes.push(epaulet);
+
+      // Diagonal chest strap + metallic silver buckle matching the reference coat
+      const buckleGroup = new THREE.Group();
+      buckleGroup.position.set(sx * 0.114, 0.214, 0.148);
+      buckleGroup.rotation.set(-0.1, sx * 0.34, sx * 0.42);
+      const strap = new THREE.Mesh(chestStrapGeo, heroLeatherMat);
+      const chestBuckle = buildSilverFrameBuckle(0.036, 0.03, 0.005);
+      chestBuckle.position.set(sx * -0.006, 0, 0.005);
+      buckleGroup.add(strap, chestBuckle);
+      chest.add(buckleGroup);
+      this.defaultHeroMeshes.push(buckleGroup);
+    }
 
     // Subtle left-chest "KIRO" graphic print + contoured upper-back ornate brocade yoke
     const chestEmblem = new THREE.Mesh(
@@ -1641,6 +2103,25 @@ export class PlayerCharacter {
     this.neckMesh = neckMesh;
     neck.add(neckMesh);
 
+    // Fitted ribbed athletic compression turtleneck collar over lower neck
+    const heroTurtleneckGeo = regGeo(
+      buildSculptedLathe(
+        [
+          [0.068, -0.01],
+          [0.063, 0.02],
+          [0.059, 0.048],
+          [0.057, 0.058],
+        ],
+        20,
+        1.05,
+        1.06,
+      ),
+    );
+    const heroTurtleneck = new THREE.Mesh(heroTurtleneckGeo, heroSuitMat);
+    heroTurtleneck.castShadow = true;
+    neck.add(heroTurtleneck);
+    this.defaultHeroMeshes.push(heroTurtleneck);
+
     const head = new THREE.Group();
     head.position.set(0, 0.098, 0.01);
     head.scale.set(1, 0.93, 1);
@@ -1714,11 +2195,22 @@ export class PlayerCharacter {
       eyeSocket.add(gojoEyeGlow);
       this.gojoCosplayExtras.push(gojoEyeGlow);
 
+      const heroEyeGlow = new THREE.Mesh(eyeGlowGeo, this.defaultHeroEyeGlowMat);
+      heroEyeGlow.position.set(0, 0, 0.0104);
+      eyeSocket.add(heroEyeGlow);
+      this.defaultHeroMeshes.push(heroEyeGlow);
+
       const gojoLash = new THREE.Mesh(gojoLashGeo, gojoSashMat);
       gojoLash.position.set(0, 0.0082, 0.0101);
       gojoLash.rotation.z = sx * -0.06;
       eyeSocket.add(gojoLash);
       this.gojoCosplayExtras.push(gojoLash);
+
+      const heroLash = new THREE.Mesh(gojoLashGeo, heroHairMat);
+      heroLash.position.set(0, 0.008, 0.0101);
+      heroLash.rotation.z = sx * -0.07;
+      eyeSocket.add(heroLash);
+      this.defaultHeroMeshes.push(heroLash);
 
       const upperLid = new THREE.Mesh(lidGeo, skinShadowMat);
       upperLid.rotation.x = -0.22;
@@ -1946,6 +2438,128 @@ export class PlayerCharacter {
       this.gojoCosplayExtras.push(bg);
     }
 
+    // Default Hero Completely Uncovered Detailed Face (Jawline, Chin, Nose Wings, Sculpted Lips, Ears) + Thick Spiky Black Hair
+    const heroJawGeo = regGeo(new THREE.SphereGeometry(0.068, 20, 14));
+    heroJawGeo.scale(0.89, 0.94, 0.94);
+    const heroJaw = new THREE.Mesh(heroJawGeo, this.defaultHeroFaceMat);
+    heroJaw.position.set(0, 0.056, 0.022);
+    heroJaw.castShadow = true;
+    head.add(heroJaw);
+    this.defaultHeroMeshes.push(heroJaw);
+
+    const heroChinGeo = regGeo(new THREE.CapsuleGeometry(0.021, 0.024, 6, 10));
+    heroChinGeo.scale(1.16, 0.72, 0.88);
+    const heroChin = new THREE.Mesh(heroChinGeo, this.defaultHeroFaceMat);
+    heroChin.position.set(0, 0.028, 0.062);
+    heroChin.rotation.x = 0.25;
+    head.add(heroChin);
+    this.defaultHeroMeshes.push(heroChin);
+
+    const heroNoseTip = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.0105, 12, 10)),
+      this.defaultHeroFaceMat,
+    );
+    heroNoseTip.scale.set(0.9, 0.86, 1.06);
+    heroNoseTip.position.set(0, 0.088, 0.097);
+    head.add(heroNoseTip);
+    this.defaultHeroMeshes.push(heroNoseTip);
+
+    const nostrilGeo = regGeo(new THREE.SphereGeometry(0.0066, 8, 8));
+    const earGeo = regGeo(new THREE.CapsuleGeometry(0.011, 0.022, 6, 10));
+    earGeo.scale(0.46, 1.0, 0.72);
+    for (const sx of [-1, 1]) {
+      const nostril = new THREE.Mesh(nostrilGeo, this.defaultHeroFaceMat);
+      nostril.position.set(sx * 0.0088, 0.085, 0.091);
+      head.add(nostril);
+      this.defaultHeroMeshes.push(nostril);
+
+      const ear = new THREE.Mesh(earGeo, skinMat);
+      ear.position.set(sx * 0.083, 0.098, -0.002);
+      ear.rotation.z = sx * -0.14;
+      ear.rotation.y = sx * -0.22;
+      head.add(ear);
+      this.defaultHeroMeshes.push(ear);
+    }
+
+    const upperLipGeo = regGeo(new THREE.CapsuleGeometry(0.0038, 0.022, 5, 8));
+    upperLipGeo.rotateZ(Math.PI / 2);
+    upperLipGeo.scale(1.0, 0.7, 0.74);
+    const upperLip = new THREE.Mesh(upperLipGeo, heroLipMat);
+    upperLip.position.set(0, 0.056, 0.084);
+    head.add(upperLip);
+    this.defaultHeroMeshes.push(upperLip);
+
+    const lowerLipGeo = regGeo(new THREE.CapsuleGeometry(0.0044, 0.016, 5, 8));
+    lowerLipGeo.rotateZ(Math.PI / 2);
+    lowerLipGeo.scale(1.0, 0.76, 0.78);
+    const lowerLip = new THREE.Mesh(lowerLipGeo, heroLipMat);
+    lowerLip.position.set(0, 0.049, 0.083);
+    head.add(lowerLip);
+    this.defaultHeroMeshes.push(lowerLip);
+
+    const mouthCrease = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.024, 0.0018, 0.003)),
+      heroHairMat,
+    );
+    mouthCrease.position.set(0, 0.0525, 0.085);
+    head.add(mouthCrease);
+    this.defaultHeroMeshes.push(mouthCrease);
+
+    // Thick Spiky Black Hair Cap + Crown Spikes + Temple Locks + Forehead Bangs
+    const heroHairCap = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.104, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.64)),
+      heroHairMat,
+    );
+    heroHairCap.position.set(0, 0.135, -0.006);
+    heroHairCap.scale.set(0.95, 0.96, 1.04);
+    heroHairCap.castShadow = true;
+    head.add(heroHairCap);
+    this.defaultHeroMeshes.push(heroHairCap);
+
+    const heroMainSpikeGeo = regGeo(new THREE.ConeGeometry(0.029, 0.116, 7));
+    const heroSubSpikeGeo = regGeo(new THREE.ConeGeometry(0.021, 0.088, 6));
+    const heroCrownSpikes: Array<[number, number, number, number, number, number, boolean]> = [
+      [0, 0.236, 0.008, 0.16, 0, 0.04, true],
+      [-0.036, 0.228, 0.016, 0.22, 0, 0.36, true],
+      [0.036, 0.228, 0.016, 0.22, 0, -0.36, true],
+      [-0.072, 0.202, 0.005, 0.12, 0, 0.72, true],
+      [0.072, 0.202, 0.005, 0.12, 0, -0.72, true],
+      [-0.094, 0.168, -0.012, -0.04, 0, 1.04, false],
+      [0.094, 0.168, -0.012, -0.04, 0, -1.04, false],
+      [-0.06, 0.194, -0.07, -0.74, 0, 0.56, true],
+      [0.06, 0.194, -0.07, -0.74, 0, -0.56, true],
+      [0, 0.204, -0.088, -0.88, 0, 0, true],
+      [-0.038, 0.145, -0.095, -1.22, 0, 0.36, false],
+      [0.038, 0.145, -0.095, -1.22, 0, -0.36, false],
+      [0, 0.124, -0.098, -1.4, 0, 0, false],
+    ];
+    for (const [px, py, pz, rx, ry, rz, isMain] of heroCrownSpikes) {
+      const sp = new THREE.Mesh(isMain ? heroMainSpikeGeo : heroSubSpikeGeo, heroHairMat);
+      sp.position.set(px, py, pz);
+      sp.rotation.set(rx, ry, rz);
+      sp.castShadow = true;
+      head.add(sp);
+      this.defaultHeroMeshes.push(sp);
+    }
+
+    const heroBangGeo = regGeo(new THREE.ConeGeometry(0.0155, 0.064, 6));
+    const heroBangs: Array<[number, number, number, number, number]> = [
+      [0.004, 0.172, 0.086, 2.74, -0.14],
+      [-0.022, 0.17, 0.084, 2.7, 0.2],
+      [0.028, 0.17, 0.083, 2.7, -0.24],
+      [-0.05, 0.16, 0.072, 2.66, 0.38],
+      [0.052, 0.16, 0.072, 2.66, -0.38],
+      [-0.074, 0.132, 0.044, 2.52, 0.55],
+      [0.074, 0.132, 0.044, 2.52, -0.55],
+    ];
+    for (const [px, py, pz, rx, rz] of heroBangs) {
+      const bg = new THREE.Mesh(heroBangGeo, heroHairMat);
+      bg.position.set(px, py, pz);
+      bg.rotation.set(rx, 0, rz);
+      head.add(bg);
+      this.defaultHeroMeshes.push(bg);
+    }
+
     // Guardian Crown wearable accessory mounted atop the hood peak
     this.crownGroup.position.set(0, 0.258, -0.01);
     this.crownGroup.visible = false;
@@ -2050,6 +2664,22 @@ export class PlayerCharacter {
       shoulder.add(gojoSCap, gojoShortSleeve, gojoBicepSkin);
       this.gojoCosplayExtras.push(gojoSCap, gojoShortSleeve, gojoBicepSkin);
 
+      // Default Hero sculpted black trench coat upper sleeve + upper-arm silver buckle strap
+      const heroSCap = makeSmoothJointSphere(0.068, 0.066, 0.068, heroCoatMat);
+      const heroUpperCoat = new THREE.Mesh(upperSleeveGeo, heroCoatMat);
+      heroUpperCoat.scale.set(0.95, 1.0, 0.95);
+      heroUpperCoat.castShadow = true;
+      heroUpperCoat.receiveShadow = true;
+      const armBeltGeo = regGeo(new THREE.TorusGeometry(0.068, 0.007, 6, 18));
+      armBeltGeo.rotateX(Math.PI / 2);
+      const armBelt = new THREE.Mesh(armBeltGeo, heroLeatherMat);
+      armBelt.position.y = -0.15;
+      const armBuckle = buildSilverFrameBuckle(0.022, 0.018, 0.0038);
+      armBuckle.position.set(side * 0.069, -0.15, 0.012);
+      armBuckle.rotation.y = side * (Math.PI * 0.48);
+      shoulder.add(heroSCap, heroUpperCoat, armBelt, armBuckle);
+      this.defaultHeroMeshes.push(heroSCap, heroUpperCoat, armBelt, armBuckle);
+
       const elbow = new THREE.Group();
       elbow.position.set(0, -0.27, 0);
       shoulder.add(elbow);
@@ -2076,6 +2706,27 @@ export class PlayerCharacter {
       gojoForearmSkin.castShadow = true;
       elbow.add(gojoElbCap, gojoForearmSkin);
       this.gojoCosplayExtras.push(gojoElbCap, gojoForearmSkin);
+
+      // Default Hero bunched trench sleeve + silver-buckled wrist cuff + fitted compression inner sleeve
+      const heroElbCap = makeSmoothJointSphere(0.058, 0.056, 0.058, heroCoatMat);
+      const heroForeCoat = new THREE.Mesh(forearmSleeveGeo, heroCoatMat);
+      heroForeCoat.scale.set(0.94, 0.88, 0.94);
+      heroForeCoat.castShadow = true;
+      heroForeCoat.receiveShadow = true;
+      const heroInnerWrist = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.042, 0.036, 0.056, 14)),
+        heroSuitMat,
+      );
+      heroInnerWrist.position.y = -0.205;
+      const foreStrapGeo = regGeo(new THREE.TorusGeometry(0.055, 0.0072, 6, 18));
+      foreStrapGeo.rotateX(Math.PI / 2);
+      const foreStrap = new THREE.Mesh(foreStrapGeo, heroLeatherMat);
+      foreStrap.position.y = -0.165;
+      const foreBuckle = buildSilverFrameBuckle(0.02, 0.016, 0.0036);
+      foreBuckle.position.set(side * 0.056, -0.165, 0.01);
+      foreBuckle.rotation.y = side * (Math.PI * 0.48);
+      elbow.add(heroElbCap, heroForeCoat, heroInnerWrist, foreStrap, foreBuckle);
+      this.defaultHeroMeshes.push(heroElbCap, heroForeCoat, heroInnerWrist, foreStrap, foreBuckle);
 
       // Back-shoulder paisley brocade cap connecting upper back yoke to sleeve stripe (View 3)
       const shoulderBrocadeGeo = regGeo(
@@ -2210,6 +2861,13 @@ export class PlayerCharacter {
       handGroup.add(knucklePad);
       this.defaultOutfitTorsoMeshes.push(knucklePad);
 
+      const heroGlovePalm = new THREE.Mesh(palmGloveGeo, heroLeatherMat);
+      const heroKnuckleMetal = new THREE.Mesh(knucklePadGeo, heroSilverMat);
+      heroKnuckleMetal.position.set(side * 0.016, -0.014, 0);
+      heroKnuckleMetal.scale.set(0.85, 0.85, 1.02);
+      handGroup.add(heroGlovePalm, heroKnuckleMetal);
+      this.defaultHeroMeshes.push(heroGlovePalm, heroKnuckleMetal);
+
       const gojoPalmSkin = new THREE.Mesh(palmGloveGeo, this.gojoSkinMat);
       handGroup.add(gojoPalmSkin);
       this.gojoCosplayExtras.push(gojoPalmSkin);
@@ -2266,6 +2924,15 @@ export class PlayerCharacter {
       thumbGlove.rotation.x = -0.45;
       handGroup.add(thumbGlove);
       this.defaultOutfitTorsoMeshes.push(thumbGlove);
+
+      const heroThumbGlove = new THREE.Mesh(
+        regGeo(new THREE.CapsuleGeometry(0.0085, 0.018, 6, 10)),
+        heroLeatherMat,
+      );
+      heroThumbGlove.position.set(-side * 0.008, 0.002, 0.034);
+      heroThumbGlove.rotation.x = -0.45;
+      handGroup.add(heroThumbGlove);
+      this.defaultHeroMeshes.push(heroThumbGlove);
 
       const gojoThumbBase = new THREE.Mesh(
         regGeo(new THREE.CapsuleGeometry(0.0078, 0.018, 6, 10)),
@@ -2465,7 +3132,7 @@ export class PlayerCharacter {
       cargoPocket.position.set(side * 0.084, -0.21, -0.005);
       cargoPocket.rotation.z = side * 0.05;
       hip.add(cargoPocket);
-      this.defaultPantsAndShoeMeshes.push(cargoPocket);
+      this.defaultCargoDetails.push(cargoPocket);
 
       const cargoFlapGeo = regGeo(new THREE.CapsuleGeometry(0.016, 0.08, 6, 10));
       cargoFlapGeo.rotateX(Math.PI / 2);
@@ -2474,7 +3141,7 @@ export class PlayerCharacter {
       cargoFlap.position.set(side * 0.088, -0.146, -0.005);
       cargoFlap.rotation.z = -side * 0.12;
       hip.add(cargoFlap);
-      this.defaultPantsAndShoeMeshes.push(cargoFlap);
+      this.defaultCargoDetails.push(cargoFlap);
 
       const strapCurveFront = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.092, -0.21, 0.026),
@@ -2488,7 +3155,7 @@ export class PlayerCharacter {
       cargoStrapFront.scale.set(0.6, 1, 1.35);
       hip.add(cargoStrapFront);
       this.cargoStrapMeshes.push({ mesh: cargoStrapFront, side, offset: 0 });
-      this.defaultPantsAndShoeMeshes.push(cargoStrapFront);
+      this.defaultCargoDetails.push(cargoStrapFront);
 
       const strapCurveBack = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.091, -0.215, -0.028),
@@ -2502,7 +3169,7 @@ export class PlayerCharacter {
       cargoStrapBack.scale.set(0.6, 1, 1.35);
       hip.add(cargoStrapBack);
       this.cargoStrapMeshes.push({ mesh: cargoStrapBack, side, offset: 0.9 });
-      this.defaultPantsAndShoeMeshes.push(cargoStrapBack);
+      this.defaultCargoDetails.push(cargoStrapBack);
 
       const knee = new THREE.Group();
       knee.position.set(0, -0.43, 0);
@@ -2552,14 +3219,39 @@ export class PlayerCharacter {
       const calfPocket = new THREE.Mesh(calfPocketGeo, this.trouserMat);
       calfPocket.position.set(side * 0.066, -0.18, 0.005);
       knee.add(calfPocket);
-      this.defaultPantsAndShoeMeshes.push(calfPocket);
+      this.defaultCargoDetails.push(calfPocket);
       const calfFlapGeo = regGeo(new THREE.CapsuleGeometry(0.012, 0.056, 5, 8));
       calfFlapGeo.rotateX(Math.PI / 2);
       const calfFlap = new THREE.Mesh(calfFlapGeo, this.rawPanelMat);
       calfFlap.position.set(side * 0.069, -0.145, 0.005);
       calfFlap.rotation.z = -side * 0.1;
       knee.add(calfFlap);
-      this.defaultPantsAndShoeMeshes.push(calfFlap);
+      this.defaultCargoDetails.push(calfFlap);
+
+      // Default Hero sculpted armored knee pad + buckled shin strap
+      const heroKneePad = new THREE.Mesh(
+        regGeo(new THREE.CapsuleGeometry(0.04, 0.044, 8, 12)),
+        heroLeatherMat,
+      );
+      heroKneePad.scale.set(1.22, 0.9, 0.52);
+      heroKneePad.position.set(0, 0.006, 0.068);
+      knee.add(heroKneePad);
+      this.defaultHeroPantExtras.push(heroKneePad);
+
+      const heroKneeTrim = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(0.056, 0.008, 0.01)),
+        heroSilverMat,
+      );
+      heroKneeTrim.position.set(0, 0.014, 0.088);
+      knee.add(heroKneeTrim);
+      this.defaultHeroPantExtras.push(heroKneeTrim);
+
+      const kneeStrapGeo = regGeo(new THREE.TorusGeometry(0.075, 0.0065, 6, 18));
+      kneeStrapGeo.rotateX(Math.PI / 2);
+      const kneeStrap = new THREE.Mesh(kneeStrapGeo, heroLeatherMat);
+      kneeStrap.position.y = -0.055;
+      knee.add(kneeStrap);
+      this.defaultHeroPantExtras.push(kneeStrap);
 
       const ankle = new THREE.Group();
       ankle.position.set(0, -0.41, 0);
@@ -2614,7 +3306,7 @@ export class PlayerCharacter {
       collarTrim.scale.set(0.95, 1.1, 1.0);
       collarTrim.position.set(0, 0.028, 0.002);
       ankle.add(collarTrim);
-      this.defaultPantsAndShoeMeshes.push(collarTrim);
+      this.defaultSneakerDetails.push(collarTrim);
 
       // 2. Sculpted mid-foot & rounded toe box upper
       const shoeBodyGeo = regGeo(new THREE.CapsuleGeometry(0.042, 0.135, 10, 18));
@@ -2663,7 +3355,7 @@ export class PlayerCharacter {
         const lace = new THREE.Mesh(laceGeo, laceMat);
         lace.position.set(0, 0.02 - l * 0.01, 0.042 + l * 0.018);
         ankle.add(lace);
-        this.defaultPantsAndShoeMeshes.push(lace);
+        this.defaultSneakerDetails.push(lace);
       }
 
       // Curved Nike-style high-top side swoosh stripe on both sides of each sneaker
@@ -2679,8 +3371,31 @@ export class PlayerCharacter {
           this.sneakerOverlayMat,
         );
         ankle.add(stripe);
-        this.defaultPantsAndShoeMeshes.push(stripe);
+        this.defaultSneakerDetails.push(stripe);
       }
+
+      // Default Hero armored combat boot straps & brushed silver buckles
+      const bootStrapGeo = regGeo(new THREE.TorusGeometry(0.052, 0.007, 6, 18));
+      bootStrapGeo.rotateX(Math.PI / 2);
+      const bootAnkleStrap = new THREE.Mesh(bootStrapGeo, heroLeatherMat);
+      bootAnkleStrap.position.set(0, 0.024, 0.004);
+      ankle.add(bootAnkleStrap);
+      this.defaultHeroBootExtras.push(bootAnkleStrap);
+
+      const bootBuckle = buildSilverFrameBuckle(0.018, 0.015, 0.0034);
+      bootBuckle.position.set(side * 0.053, 0.024, 0.01);
+      bootBuckle.rotation.y = side * (Math.PI * 0.48);
+      ankle.add(bootBuckle);
+      this.defaultHeroBootExtras.push(bootBuckle);
+
+      const bootToePlate = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(0.036, 0.006, 0.014)),
+        heroSilverMat,
+      );
+      bootToePlate.position.set(0, -0.012, 0.092);
+      bootToePlate.rotation.x = 0.25;
+      ankle.add(bootToePlate);
+      this.defaultHeroBootExtras.push(bootToePlate);
 
       // 4. Rounded rubber midsole & dark tread outsole (flush at y = -0.06)
       const midsoleGeo = regGeo(new THREE.CapsuleGeometry(0.048, 0.135, 8, 18));
@@ -2745,6 +3460,8 @@ export class PlayerCharacter {
       hoodieId === DARKNESS_KING_HOODIE_ID || hoodieId === ASTRAL_TITAN_HOODIE_ID;
     const isTojiHoodie = hoodieId === TOJI_HOODIE_ID;
     const isGojoOutfit = hoodieId === GOJO_OUTFIT_ID;
+    const isDefaultHeroLook = !hoodieId && !shirtId;
+    this.isDefaultHeroActive = isDefaultHeroLook;
 
     let fabricMat: THREE.Material = this.defaultHoodieMat;
     let ribMat: THREE.Material = this.defaultRibMat;
@@ -2820,6 +3537,7 @@ export class PlayerCharacter {
     }
 
     const showRawSignature =
+      !isDefaultHeroLook &&
       !isGuardianHoodie &&
       !isGuardianHunterHoodie &&
       !isProHoodie &&
@@ -2843,22 +3561,38 @@ export class PlayerCharacter {
       ex.visible = isProHoodie;
     }
 
-    // Complete reversible Gojo Manga Outfit swap vs Original Hero appearance
+    // Toggle Default Obsidian Trench Hero vs Wearable Hoodies/Shirts vs Gojo Manga Outfit
+    for (const m of this.defaultHeroMeshes) {
+      m.visible = isDefaultHeroLook;
+    }
+    for (const m of this.defaultHeroPantExtras) {
+      m.visible = isDefaultHeroLook && !pantsId;
+    }
+    for (const m of this.defaultHeroBootExtras) {
+      m.visible = isDefaultHeroLook && !shoesId;
+    }
     for (const m of this.defaultMaskAndHoodMeshes) {
-      m.visible = !isGojoOutfit;
+      m.visible = !isGojoOutfit && !isDefaultHeroLook;
     }
     for (const m of this.defaultOutfitTorsoMeshes) {
-      m.visible = !isGojoOutfit;
+      m.visible = !isGojoOutfit && !isDefaultHeroLook;
     }
     for (const m of this.defaultPantsAndShoeMeshes) {
       m.visible = !isGojoOutfit;
+    }
+    for (const m of this.defaultCargoDetails) {
+      m.visible = !isGojoOutfit && (!isDefaultHeroLook || Boolean(pantsId));
+    }
+    for (const m of this.defaultSneakerDetails) {
+      m.visible = !isGojoOutfit && (!isDefaultHeroLook || Boolean(shoesId));
     }
     for (const m of this.gojoCosplayExtras) {
       m.visible = isGojoOutfit;
     }
     if (this.backpackGroup) {
-      this.backpackGroup.visible = !isGojoOutfit;
+      this.backpackGroup.visible = !isGojoOutfit && !isDefaultHeroLook;
     }
+
     if (isGojoOutfit) {
       this.irisMat.map = this.sixEyesTex;
       this.irisMat.emissiveMap = this.sixEyesTex;
@@ -2877,6 +3611,24 @@ export class PlayerCharacter {
       for (const lm of this.lowerLidMeshes) lm.material = this.gojoSkinMat;
       this.neckMesh.material = this.gojoSkinMat;
       for (const sm of this.gojoSkinMeshes) sm.material = this.gojoSkinMat;
+    } else if (isDefaultHeroLook) {
+      this.irisMat.map = this.purpleIrisTex;
+      this.irisMat.emissiveMap = this.purpleIrisTex;
+      this.irisMat.color.setHex(0xffffff);
+      this.irisMat.emissive.setHex(0x9333ea);
+      this.irisMat.emissiveIntensity = 1.05;
+      this.irisMat.needsUpdate = true;
+      for (const p of this.pupilMeshes) p.visible = false;
+      this.browHairMat.color.setHex(0x0e0f14);
+
+      this.craniumMesh.material = this.defaultHeroFaceMat;
+      this.browRidgeMesh.material = this.skinShadowMat;
+      this.noseBridgeMesh.material = this.defaultHeroFaceMat;
+      this.leftUpperLid.material = this.skinShadowMat;
+      this.rightUpperLid.material = this.skinShadowMat;
+      for (const lm of this.lowerLidMeshes) lm.material = this.skinMat;
+      this.neckMesh.material = this.skinMat;
+      for (const sm of this.gojoSkinMeshes) sm.material = this.skinMat;
     } else {
       this.irisMat.map = null;
       this.irisMat.emissiveMap = null;
@@ -2967,6 +3719,13 @@ export class PlayerCharacter {
       this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xa8d9ff);
       this.auraGroundMat.color.setHex(0x389bff);
       this.auraParticleMat.color.setHex(0x94cdff);
+    } else if (isDefaultHeroLook) {
+      this.guardianAuraLight.color.setHex(0x8b5cf6);
+      this.guardianAuraLight.intensity = 0.44;
+      this.auraShaderMat.uniforms.uCoreColor.value.setHex(0x5b21b6);
+      this.auraShaderMat.uniforms.uEdgeColor.value.setHex(0xc084fc);
+      this.auraGroundMat.color.setHex(0x7c3aed);
+      this.auraParticleMat.color.setHex(0xa855f7);
     } else {
       this.guardianAuraLight.color.setHex(0x7c92ff);
       this.guardianAuraLight.intensity = 0.34;
@@ -2975,20 +3734,27 @@ export class PlayerCharacter {
       this.auraGroundMat.color.setHex(0x8fa6ff);
       this.auraParticleMat.color.setHex(0xc4d8ff);
     }
+    this.crownGroup.position.set(
+      0,
+      isDefaultHeroLook ? 0.236 : 0.258,
+      isDefaultHeroLook ? 0.005 : -0.01,
+    );
     this.crownGroup.visible = crownId === GUARDIAN_CROWN_ID && !isGojoOutfit;
 
-    // Pants appearance (default: charcoal-black baggy cargo pants)
+    // Pants appearance (default hero: tailored obsidian trousers; hoodie/shirt default: charcoal cargo)
     if (pantsId === COTTON_PANTS_ID) {
       this.trouserMat.color.setHex(0x6e6250);
     } else if (pantsId === OLIVE_PANTS_ID) {
       this.trouserMat.color.setHex(0x3d4934);
     } else if (pantsId === OBSIDIAN_PANTS_ID) {
       this.trouserMat.color.setHex(0x181a1f);
+    } else if (isDefaultHeroLook) {
+      this.trouserMat.color.setHex(0x101117);
     } else {
       this.trouserMat.color.setHex(0x232522);
     }
 
-    // Footwear appearance (default: grey & black high-top sneakers)
+    // Footwear appearance (default hero: dark tactical combat boots; hoodie/shirt default: grey & black sneakers)
     if (shoesId === LEATHER_BOOTS_ID) {
       this.sneakerUpperMat.color.setHex(0x6b452a);
       this.sneakerOverlayMat.color.setHex(0x382315);
@@ -3004,6 +3770,11 @@ export class PlayerCharacter {
       this.sneakerOverlayMat.color.setHex(0x181a20);
       this.sneakerMidsoleMat.color.setHex(0xb89247);
       this.sneakerUpperMat.metalness = 0.45;
+    } else if (isDefaultHeroLook) {
+      this.sneakerUpperMat.color.setHex(0x121319);
+      this.sneakerOverlayMat.color.setHex(0x0b0c10);
+      this.sneakerMidsoleMat.color.setHex(0x15171e);
+      this.sneakerUpperMat.metalness = 0.25;
     } else {
       this.sneakerUpperMat.color.setHex(0x7d817d);
       this.sneakerOverlayMat.color.setHex(0x181a18);
@@ -4020,6 +4791,7 @@ export class PlayerCharacter {
       j.rightHip.rotation.x = THREE.MathUtils.damp(j.rightHip.rotation.x, -0.38 - sway, 12, dt);
       j.rightKnee.rotation.x = THREE.MathUtils.damp(j.rightKnee.rotation.x, 0.65, 12, dt);
 
+      this.updateDefaultHeroCoatPhysics(dt, horizontalSpeed, heightAboveGround);
       return {
         footstep: false,
         hitWindowTriggered: false,
@@ -4063,6 +4835,7 @@ export class PlayerCharacter {
       j.rightHip.rotation.x = THREE.MathUtils.damp(j.rightHip.rotation.x, 0.14, 10, dt);
       j.rightKnee.rotation.x = THREE.MathUtils.damp(j.rightKnee.rotation.x, 0.24, 10, dt);
 
+      this.updateDefaultHeroCoatPhysics(dt, horizontalSpeed, heightAboveGround);
       return {
         footstep: false,
         hitWindowTriggered: false,
@@ -4135,6 +4908,7 @@ export class PlayerCharacter {
       j.rightHip.rotation.x = THREE.MathUtils.damp(j.rightHip.rotation.x, -1.46, 14, dt);
       j.rightKnee.rotation.x = THREE.MathUtils.damp(j.rightKnee.rotation.x, 1.48, 14, dt);
 
+      this.updateDefaultHeroCoatPhysics(dt, horizontalSpeed, heightAboveGround);
       return {
         footstep: false,
         hitWindowTriggered: false,
@@ -4227,6 +5001,7 @@ export class PlayerCharacter {
         j.rightKnee.rotation.x = THREE.MathUtils.damp(j.rightKnee.rotation.x, 0.08, 8, dt);
       }
 
+      this.updateDefaultHeroCoatPhysics(dt, horizontalSpeed, heightAboveGround);
       return {
         footstep: false,
         hitWindowTriggered: false,
@@ -5797,6 +6572,8 @@ export class PlayerCharacter {
       this.rightHandSocket.visible = true;
     }
 
+    this.updateDefaultHeroCoatPhysics(dt, horizontalSpeed, heightAboveGround);
+
     return {
       footstep,
       hitWindowTriggered,
@@ -5807,6 +6584,70 @@ export class PlayerCharacter {
       specialMultiStrikeIndex,
       thunderStrikeTriggered,
     };
+  }
+
+  private updateDefaultHeroCoatPhysics(
+    dt: number,
+    horizontalSpeed: number,
+    heightAboveGround: number,
+  ): void {
+    if (!this.isDefaultHeroActive) return;
+    const j = this.joints;
+    const speedFlare = THREE.MathUtils.clamp(horizontalSpeed * 0.036, 0, 0.34);
+    const airFlare = THREE.MathUtils.clamp(heightAboveGround * 0.14, 0, 0.24);
+    const windWave = Math.sin(this.idleTime * 3.1) * (0.025 + speedFlare * 0.22);
+
+    const leftLegBackSwing = Math.max(0, j.leftHip.rotation.x);
+    const leftLegFwdSwing = Math.max(0, -j.leftHip.rotation.x);
+    const rightLegBackSwing = Math.max(0, j.rightHip.rotation.x);
+    const rightLegFwdSwing = Math.max(0, -j.rightHip.rotation.x);
+
+    this.defaultHeroCoatTailL.rotation.z = THREE.MathUtils.damp(
+      this.defaultHeroCoatTailL.rotation.z,
+      0.08 + speedFlare * 0.36 + airFlare * 0.4 + leftLegFwdSwing * 0.24 + windWave * 0.5,
+      14,
+      dt,
+    );
+    this.defaultHeroCoatTailL.rotation.x = THREE.MathUtils.damp(
+      this.defaultHeroCoatTailL.rotation.x,
+      0.06 + speedFlare * 0.52 + airFlare * 0.45 + leftLegBackSwing * 0.55 - leftLegFwdSwing * 0.08,
+      14,
+      dt,
+    );
+
+    this.defaultHeroCoatTailR.rotation.z = THREE.MathUtils.damp(
+      this.defaultHeroCoatTailR.rotation.z,
+      -(0.08 + speedFlare * 0.36 + airFlare * 0.4 + rightLegFwdSwing * 0.24 - windWave * 0.5),
+      14,
+      dt,
+    );
+    this.defaultHeroCoatTailR.rotation.x = THREE.MathUtils.damp(
+      this.defaultHeroCoatTailR.rotation.x,
+      0.06 + speedFlare * 0.52 + airFlare * 0.45 + rightLegBackSwing * 0.55 - rightLegFwdSwing * 0.08,
+      14,
+      dt,
+    );
+
+    const maxBackLeg = Math.max(leftLegBackSwing, rightLegBackSwing);
+    this.defaultHeroCoatTailBack.rotation.x = THREE.MathUtils.damp(
+      this.defaultHeroCoatTailBack.rotation.x,
+      0.1 + speedFlare * 0.72 + airFlare * 0.55 + maxBackLeg * 0.65 + windWave,
+      14,
+      dt,
+    );
+
+    this.defaultHeroHipChain.rotation.z = THREE.MathUtils.damp(
+      this.defaultHeroHipChain.rotation.z,
+      0.03 + speedFlare * 0.24 - this.turnBank * 0.22 + Math.sin(this.idleTime * 2.6) * 0.025,
+      14,
+      dt,
+    );
+    this.defaultHeroHipChain.rotation.x = THREE.MathUtils.damp(
+      this.defaultHeroHipChain.rotation.x,
+      -j.leftHip.rotation.x * 0.34 + speedFlare * 0.22,
+      14,
+      dt,
+    );
   }
 
   public dispose(): void {

@@ -396,6 +396,50 @@
         "kingdomDefense",
         "randomGates"
       ]
+    },
+    "RedeemedCodeRecord": {
+      "title": "RedeemedCodeRecord",
+      "description": "Immutable per-player receipt for a redeemed promo/gift code under /players/{playerId}/redeemedCodes/{codeId}.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the player who redeemed the code."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Normalized uppercase code string matching the document ID."
+        },
+        "titleAr": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Arabic reward bundle title."
+        },
+        "summaryAr": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Arabic summary of rewards granted for this code."
+        },
+        "redeemedAt": {
+          "type": "number",
+          "description": "Server epoch milliseconds timestamp of redemption."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp set to request.time on creation."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "code",
+        "titleAr",
+        "summaryAr",
+        "redeemedAt",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -410,6 +454,10 @@
     "/players/{playerId}/saves/{saveSlotId}": {
       "schema": { "$ref": "#/entities/PlayerSaveSlot" },
       "description": "Permanent player save slots (main, backup, private_<mapId>) gated by parent player profile."
+    },
+    "/players/{playerId}/redeemedCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/RedeemedCodeRecord" },
+      "description": "Create-only immutable per-account record of redeemed codes preventing duplicate claims per player."
     }
   }
 }

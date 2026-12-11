@@ -23,9 +23,11 @@ import {
   requireSession,
   signSessionToken,
   verifyEnvOwnerPasscode,
+  verifyFirebasePlayerIdToken,
   verifyGoogleOwnerFirebaseIdToken,
   verifyPassword,
 } from './server/auth.ts';
+import { getPlayerRedeemHistory, redeemCodeForPlayer } from './server/redeemStore.ts';
 import {
   fetchGitHubFileAndCommits,
   pushMapToGitHub,
@@ -1557,6 +1559,58 @@ async function startServer() {
       res.json({ workingDraft: store.workingDraft, backups: store.backups });
     },
   );
+
+  // =========================================================================
+  // SERVER-VERIFIED REDEEM CODES ENDPOINTS (PER-ACCOUNT ONCE, UNLIMITED PLAYERS)
+  // =========================================================================
+
+  app.get('/api/redeem-codes/history', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken) {
+      res.status(401).json({ error: 'يلزم تسجيل الدخول أولاً لعرض سجل الأكواد' });
+      return;
+    }
+    const verified = await verifyFirebasePlayerIdToken(idToken);
+    if (!verified.ok) {
+      res.status(verified.status).json({ error: verified.error });
+      return;
+    }
+    const history = getPlayerRedeemHistory(verified.uid);
+    res.json({
+      uid: verified.uid,
+      redeemedCodes: history.map((h) => h.code),
+      history,
+    });
+  });
+
+  app.post('/api/redeem-code', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken) {
+      res.status(401).json({ error: 'يلزم تسجيل الدخول بحسابك أولاً لاستبدال الأكواد' });
+      return;
+    }
+    const verified = await verifyFirebasePlayerIdToken(idToken);
+    if (!verified.ok) {
+      res.status(verified.status).json({ error: verified.error });
+      return;
+    }
+    const result = redeemCodeForPlayer(verified.uid, req.body?.code);
+    if (!result.ok) {
+      res.status(result.status).json({
+        ok: false,
+        errorCode: result.code,
+        error: result.error,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      uid: verified.uid,
+      entry: result.entry,
+      redeemedCodes: result.redeemedCodes,
+      messageAr: `تم استبدال الكود ${result.entry.code} بنجاح: ${result.entry.summaryAr}`,
+    });
+  });
 
   // =========================================================================
   // DIRECT APK & SOURCE BACKUP DOWNLOAD ENDPOINTS

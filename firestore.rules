@@ -540,6 +540,35 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+
+      // =======================================================================
+      // /players/{playerId}/redeemedCodes/{codeId} — Immutable Per-Account Claims
+      // =======================================================================
+      match /redeemedCodes/{codeId} {
+        allow get, list: if isOwner(playerId) && isParentProfileOwned(playerId);
+
+        allow create: if isOwner(playerId)
+          && isValidId(codeId)
+          && isParentProfileOwned(playerId)
+          && hasExactKeys(incoming(), [
+            'ownerUid',
+            'code',
+            'titleAr',
+            'summaryAr',
+            'redeemedAt',
+            'createdAt'
+          ])
+          && incoming().ownerUid == request.auth.uid
+          && incoming().code == codeId
+          && incoming().code is string && incoming().code.size() >= 3 && incoming().code.size() <= 32
+          && incoming().titleAr is string && incoming().titleAr.size() >= 1 && incoming().titleAr.size() <= 160
+          && incoming().summaryAr is string && incoming().summaryAr.size() >= 1 && incoming().summaryAr.size() <= 240
+          && incoming().redeemedAt is number && incoming().redeemedAt >= 0
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if false;
+      }
     }
   }
 }

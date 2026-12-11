@@ -7656,24 +7656,12 @@ export class RawCityEngine {
       this.level,
     );
     if (res.ok) {
-      if (res.startedFoundingSummon) {
-        this.character.resetCombatPose();
-        this.dodgeTimer = 0;
-        this.keys.clear();
-        this.virtualMoveX = 0;
-        this.virtualMoveY = 0;
-        this.virtualSprint = false;
-        const snap = this.shadows.getFoundingSummonSnapshot();
-        if (snap) {
-          this.playerRotY = snap.playerAimYaw;
-        }
-        this.audio.startFoundingSummonMusic();
-      } else if (res.dismissedFoundingTitan) {
+      if (res.dismissedFoundingTitan) {
         this.audio.stopFoundingSummonAudio();
         this.audio.stopFoundingSummonMusic();
         this.audio.playShadowRemnantAppear();
       } else if (res.summoned) {
-        this.audio.playShadowExtractSuccess(false);
+        this.audio.playShadowSummonCalm();
       } else {
         this.audio.playShadowRemnantAppear();
       }
@@ -7683,7 +7671,7 @@ export class RawCityEngine {
     }
     this.callbacks.onToast(res.messageAr);
     this.emitHud();
-    return Boolean(res.startedFoundingSummon);
+    return Boolean(res.summoned);
   }
 
   public equipShadow(shadowId: string): void {
@@ -7862,7 +7850,7 @@ export class RawCityEngine {
       bagShadowIds,
     );
     if (res.ok) {
-      this.audio.playShadowExtractSuccess(false);
+      this.audio.playShadowSummonCalm();
       this.callbacks.onProgressChanged(true);
     } else {
       this.audio.playPenaltyWarning();
@@ -8053,24 +8041,12 @@ export class RawCityEngine {
       this.level,
     );
     if (res.ok) {
-      if (res.startedFoundingSummon) {
-        this.character.resetCombatPose();
-        this.dodgeTimer = 0;
-        this.keys.clear();
-        this.virtualMoveX = 0;
-        this.virtualMoveY = 0;
-        this.virtualSprint = false;
-        const snap = this.shadows.getFoundingSummonSnapshot();
-        if (snap) {
-          this.playerRotY = snap.playerAimYaw;
-        }
-        this.audio.startFoundingSummonMusic();
-      } else if (res.dismissedFoundingTitan) {
+      if (res.dismissedFoundingTitan) {
         this.audio.stopFoundingSummonAudio();
         this.audio.stopFoundingSummonMusic();
         this.audio.playShadowRemnantAppear();
       } else if (res.summoned) {
-        this.audio.playShadowExtractSuccess(false);
+        this.audio.playShadowSummonCalm();
       } else {
         this.audio.playShadowRemnantAppear();
       }
@@ -8080,7 +8056,7 @@ export class RawCityEngine {
     }
     this.callbacks.onToast(res.messageAr);
     this.emitHud();
-    return Boolean(res.startedFoundingSummon);
+    return Boolean(res.summoned);
   }
 
   public toggleSummonAllShadows(): boolean {
@@ -8107,7 +8083,7 @@ export class RawCityEngine {
         this.audio.stopFoundingSummonMusic();
         this.audio.playShadowRemnantAppear();
       } else if (res.summoned) {
-        this.audio.playShadowExtractSuccess(false);
+        this.audio.playShadowSummonCalm();
       } else {
         this.audio.playShadowRemnantAppear();
       }
@@ -17752,6 +17728,7 @@ export class RawCityEngine {
         this.cameraShake = Math.max(this.cameraShake, 0.36);
       },
       onFoundingSummonScream: (sequenceId, meta) => {
+        if (this.shadows.getFoundingSummonSnapshot()?.mode !== 'extract') return;
         if (meta?.isDarknessKing) {
           const snap = this.shadows.getFoundingSummonSnapshot();
           this.audio.playDarknessEntranceScreamOnce(sequenceId, snap?.spawnPos ?? this.playerPos);

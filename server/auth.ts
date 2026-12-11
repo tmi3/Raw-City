@@ -84,6 +84,45 @@ export async function verifyGoogleOwnerFirebaseIdToken(
   }
 }
 
+export async function verifyFirebasePlayerIdToken(
+  idToken: string,
+): Promise<
+  | { ok: true; uid: string; email: string | null; emailVerified: boolean; displayName: string }
+  | { ok: false; status: number; error: string }
+> {
+  if (typeof idToken !== 'string' || idToken.trim().length < 20) {
+    return { ok: false, status: 401, error: 'يرجى تسجيل الدخول بحسابك أولاً لاستبدال الأكواد' };
+  }
+  try {
+    const app = getFirebaseAdminApp();
+    const decoded = await getAuth(app).verifyIdToken(idToken.trim());
+    if (typeof decoded.uid !== 'string' || decoded.uid.length === 0 || decoded.uid.length > 128) {
+      return { ok: false, status: 401, error: 'بيانات الحساب غير صالحة' };
+    }
+    const email =
+      typeof decoded.email === 'string' && decoded.email.trim().length > 0
+        ? decoded.email.trim().toLowerCase()
+        : null;
+    const displayName =
+      typeof decoded.name === 'string' && decoded.name.trim().length > 0
+        ? decoded.name.trim().slice(0, 60)
+        : email ?? 'لاعب مدينة كيرو';
+    return {
+      ok: true,
+      uid: decoded.uid,
+      email,
+      emailVerified: decoded.email_verified === true,
+      displayName,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 401,
+      error: 'انتهت صلاحية جلسة الحساب، يرجى إعادة تسجيل الدخول والمحاولة مرة أخرى',
+    };
+  }
+}
+
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
     ? process.env.SESSION_SECRET

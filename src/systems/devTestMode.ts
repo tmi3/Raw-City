@@ -12,8 +12,8 @@ export const DEVELOPER_TEST_MODE_ENABLED = true;
  */
 export const IS_DEVELOPER_TEST_MODE: boolean =
   DEVELOPER_TEST_MODE_ENABLED &&
-  import.meta.env.DEV === true &&
-  !import.meta.env.PROD &&
+  import.meta.env?.DEV === true &&
+  !import.meta.env?.PROD &&
   typeof window !== 'undefined' &&
   !Capacitor.isNativePlatform();
 

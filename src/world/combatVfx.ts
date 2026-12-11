@@ -2068,6 +2068,65 @@ export class CombatVfxSystem {
   }
 
   /**
+   * Light royal-purple energy shimmer for calm, natural shadow summoning.
+   */
+  public spawnShadowSummonEnergy(pos: THREE.Vector3): void {
+    const outerRing = this.allocRing();
+    const outerMat = outerRing.mesh.material as THREE.MeshBasicMaterial;
+    outerMat.color.setHex(0x9333ea);
+    outerRing.mesh.position.set(pos.x, pos.y + 0.1, pos.z);
+    outerRing.mesh.rotation.set(-Math.PI / 2, 0, 0);
+    outerRing.mesh.scale.setScalar(0.75);
+    outerRing.maxLife = 0.48;
+    outerRing.life = 0.48;
+    outerRing.expandSpeed = 4.2;
+    outerRing.baseOpacity = 0.62;
+    outerMat.opacity = 0.62;
+    outerRing.mesh.visible = true;
+
+    const innerRing = this.allocRing();
+    const innerMat = innerRing.mesh.material as THREE.MeshBasicMaterial;
+    innerMat.color.setHex(0xc084fc);
+    innerRing.mesh.position.set(pos.x, pos.y + 0.24, pos.z);
+    innerRing.mesh.rotation.set(-Math.PI / 2, 0, 0);
+    innerRing.mesh.scale.setScalar(0.45);
+    innerRing.maxLife = 0.42;
+    innerRing.life = 0.42;
+    innerRing.expandSpeed = 2.6;
+    innerRing.baseOpacity = 0.48;
+    innerMat.opacity = 0.48;
+    innerRing.mesh.visible = true;
+
+    let spawned = 0;
+    const goal = Math.max(5, Math.round(9 * this.particleScale));
+    for (let i = 0; i < this.sparks.length && spawned < goal; i++) {
+      const p = this.sparks[i];
+      if (p.active) continue;
+      p.active = true;
+      p.maxLife = 0.48 + Math.random() * 0.22;
+      p.life = p.maxLife;
+      const ang = (spawned / goal) * Math.PI * 2 + Math.random() * 0.35;
+      const rad = 0.35 + Math.random() * 0.65;
+      p.mesh.position.set(
+        pos.x + Math.cos(ang) * rad,
+        pos.y + 0.16 + Math.random() * 0.45,
+        pos.z + Math.sin(ang) * rad,
+      );
+      p.vel.set(
+        Math.cos(ang) * 0.55,
+        2.0 + Math.random() * 1.4,
+        Math.sin(ang) * 0.55,
+      );
+      const mat = p.mesh.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(spawned % 3 === 0 ? 0xc084fc : spawned % 3 === 1 ? 0xa855f7 : 0x7c3aed);
+      mat.opacity = 0.72;
+      p.mesh.scale.setScalar(1.05);
+      p.mesh.visible = true;
+      spawned++;
+    }
+  }
+
+  /**
    * Rank K Darkness King Sovereign Attack VFX: imperial crimson-violet-gold twin cleaves
    * and an abyssal throne shockwave on every 3rd empowered strike.
    */

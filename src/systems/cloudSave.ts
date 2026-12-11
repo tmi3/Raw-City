@@ -22,6 +22,7 @@ import type {
   MilitaryBaseSaveState,
   RandomGateSaveState,
   RawCityLifeSaveState,
+  RedeemSaveState,
   SaveData,
   TojiInvasionSaveState,
 } from '../types/game';
@@ -54,6 +55,7 @@ import {
   isUntouchedDefaultSave,
   loadSettings,
   normalizeCityConquestState,
+  normalizeRedeemState,
   normalizeSaveData,
   normalizeSettings,
   normalizeTojiInvasionState,
@@ -380,6 +382,7 @@ function boundRandomGates(
   dailyMissions?: DailyMissionsSaveState,
   playerSeedHint?: string,
   gojoState?: { gojoClearCount: number; infinityAbilityUnlocked: boolean },
+  redeemState?: RedeemSaveState,
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -411,6 +414,18 @@ function boundRandomGates(
       gojoClearCount: toSafeInt(gojoState.gojoClearCount, 0, 0, 100000),
       infinityAbilityUnlocked: Boolean(gojoState.infinityAbilityUnlocked),
     };
+  }
+  if (redeemState) {
+    const cleanRedeem = normalizeRedeemState(redeemState);
+    out.__redeemState = stripUndefinedForFirestore({
+      redeemedCodes: cleanRedeem.redeemedCodes,
+      luckBoost2xRemainingSec: cleanRedeem.luckBoost2xRemainingSec,
+      powerBoost50RemainingSec: cleanRedeem.powerBoost50RemainingSec,
+      damageBoost25RemainingSec: cleanRedeem.damageBoost25RemainingSec,
+      lifelongCoinBonusPct: cleanRedeem.lifelongCoinBonusPct,
+      temporaryInfinityExpiresAtMs: cleanRedeem.temporaryInfinityExpiresAtMs,
+      temporaryGojoOutfitExpiresAtMs: cleanRedeem.temporaryGojoOutfitExpiresAtMs,
+    });
   }
   return out;
 }
@@ -635,6 +650,7 @@ export function buildMutableCloudSavePayload(
         gojoClearCount: normalized.gojoClearCount ?? 0,
         infinityAbilityUnlocked: Boolean(normalized.infinityAbilityUnlocked),
       },
+      normalized.redeemState,
     ),
   };
 }
@@ -703,6 +719,13 @@ export function computeSaveContentFingerprint(save: SaveData): string {
     const dm = { ...(rg.__dailyMissions as Record<string, unknown>) };
     dm.activePlaySeconds = Math.floor((Number(dm.activePlaySeconds) || 0) / 60);
     rg.__dailyMissions = dm;
+  }
+  if (rg.__redeemState && typeof rg.__redeemState === 'object') {
+    const rs = { ...(rg.__redeemState as Record<string, unknown>) };
+    rs.luckBoost2xRemainingSec = Math.ceil((Number(rs.luckBoost2xRemainingSec) || 0) / 60);
+    rs.powerBoost50RemainingSec = Math.ceil((Number(rs.powerBoost50RemainingSec) || 0) / 60);
+    rs.damageBoost25RemainingSec = Math.ceil((Number(rs.damageBoost25RemainingSec) || 0) / 60);
+    rg.__redeemState = rs;
   }
   const stable = {
     ...payload,
@@ -951,7 +974,15 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__playerBoosts;
       delete clone.__dailyMissions;
       delete clone.__gojoState;
+      delete clone.__redeemState;
       return clone as unknown as RandomGateSaveState;
+    })(),
+    redeemState: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg?.__redeemState && typeof rg.__redeemState === 'object') {
+        return normalizeRedeemState(rg.__redeemState);
+      }
+      return rawDoc.redeemState ? normalizeRedeemState(rawDoc.redeemState) : undefined;
     })(),
     dailyMissions: (() => {
       const seedHint = typeof rawDoc.playerId === 'string' ? rawDoc.playerId : undefined;

@@ -25,6 +25,14 @@ export const COINS_BOOST_2X_10M_ID = 'coins-boost-2x-10m';
 export const XP_BOOST_2X_10M_ID = 'xp-boost-2x-10m';
 export const S_RANK_CHEST_RARE_ID = 's-rank-chest-rare';
 
+// Redeem Code Exclusive Gear, Consumables & Mystery Boxes
+export const WEAK_E_HOODIE_ID = 'weak-e-hoodie';
+export const WEAK_E_SWORD_ID = 'weak-e-sword';
+export const ROYAL_EXCLUSIVE_HOODIE_ID = 'exclusive-royal-hoodie';
+export const UPGRADE_TOKEN_ID = 'upgrade-token';
+export const LUCKY_BOX_K_ID = 'lucky-box-k';
+export const LUCKY_BOX_SSS_ID = 'lucky-box-sss';
+
 // New Legendary Shop Gear: Brooks Sword & Pro Hoodie
 export const BROOKS_SWORD_ID = 'brooks-sword';
 export const PRO_HOODIE_ID = 'pro-hoodie';
@@ -2503,6 +2511,130 @@ export const MUZAN_TWIN_BLADES_ITEM: GameItem = {
   maxUpgradeLevel: MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL.length - 1,
 };
 
+export const WEAK_E_HOODIE_ITEM: GameItem = {
+  id: WEAK_E_HOODIE_ID,
+  name: 'Weak E-Rank Hoodie',
+  nameAr: 'هودي E ضعيف',
+  rarity: 'Common',
+  rarityAr: 'شائع · رتبة E',
+  category: 'hoodie',
+  description: 'A worn starter E-rank training hoodie obtained from the KIRO12M redeem bundle.',
+  descriptionAr: 'هودي تدريبي خفيف من رتبة E مخصّص لبداية الرحلة عبر كود الهدايا.',
+  stats: {
+    defense: 2,
+    weightKg: 0.5,
+  },
+  specialAbility: null,
+  sellPrice: 25,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 3,
+};
+
+export const WEAK_E_SWORD_ITEM: GameItem = {
+  id: WEAK_E_SWORD_ID,
+  name: 'E-Rank Starter Sword',
+  nameAr: 'سيف E',
+  rarity: 'Common',
+  rarityAr: 'شائع · رتبة E',
+  category: 'sword',
+  description: 'A simple E-rank iron training blade obtained from the KIRO12M redeem bundle.',
+  descriptionAr: 'سيف حديدي بسيط من رتبة E لبداية القتال والتدريب في المدينة.',
+  stats: {
+    damage: 14,
+    attackSpeed: 1.0,
+    weightKg: 1.1,
+  },
+  specialAbility: null,
+  sellPrice: 30,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 3,
+};
+
+export const ROYAL_EXCLUSIVE_HOODIE_ITEM: GameItem = {
+  id: ROYAL_EXCLUSIVE_HOODIE_ID,
+  name: 'Exclusive Royal Hoodie',
+  nameAr: 'هودي ملكي حصري',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · ملكي حصري',
+  category: 'hoodie',
+  description:
+    'An exclusive imperial violet-and-gold armored coat hoodie granted only via KINGHOOD redeem code.',
+  descriptionAr:
+    'هودي ملكي حصري مطرز بالذهب والطاقة البنفسجية؛ يمنح دفاعاً قوياً وصحة إضافية +2,500 وقوة هجوم +12% وسرعة +10%.',
+  stats: {
+    defense: 85,
+    bonusHp: 2_500,
+    attackPowerPct: 12,
+    speedBonusPct: 10,
+    weightKg: 1.1,
+    upgradeBonus: 14,
+  },
+  specialAbility: null,
+  sellPrice: 80_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const UPGRADE_TOKEN_ITEM: GameItem = {
+  id: UPGRADE_TOKEN_ID,
+  name: 'Gear Upgrade Token',
+  nameAr: 'توكن تطوير',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · تطوير مجاني',
+  category: 'material',
+  description:
+    'Use from inventory to upgrade your currently equipped sword or hoodie by +1 level without spending coins or shards.',
+  descriptionAr:
+    'استخدمه من الحقيبة لتطوير السيف أو الهودي المرتدى حالياً مستوى إضافياً مجاناً دون عملات أو شظايا.',
+  stats: {
+    weightKg: 0.1,
+  },
+  specialAbility: null,
+  sellPrice: 2_500,
+  quantity: 1,
+};
+
+export const LUCKY_BOX_K_ITEM: GameItem = {
+  id: LUCKY_BOX_K_ID,
+  name: 'Lucky Box K',
+  nameAr: 'صندوق حظ K',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · رتبة K',
+  category: 'other',
+  description:
+    'An imperial K-rank mystery chest. Open from inventory for massive Coins, Shadow Shards, Upgrade Tokens, and rare combat boosts.',
+  descriptionAr:
+    'صندوق حظ ملكي من رتبة K! افتحه من الحقيبة للحصول على عملات ضخمة وشظايا ظلال وتوكنات تطوير ومضاعفات قوة.',
+  stats: {
+    weightKg: 1.2,
+  },
+  specialAbility: null,
+  sellPrice: 25_000,
+  quantity: 1,
+};
+
+export const LUCKY_BOX_SSS_ITEM: GameItem = {
+  id: LUCKY_BOX_SSS_ID,
+  name: 'Lucky Box SSS',
+  nameAr: 'صندوق حظ SSS',
+  rarity: 'Epic',
+  rarityAr: 'أسطوري · رتبة SSS',
+  category: 'other',
+  description:
+    'A radiant SSS-rank mystery box. Open from inventory for high Coins, Shadow Shards, Upgrade Tokens, and timed boosts.',
+  descriptionAr:
+    'صندوق حظ متوهج من رتبة SSS! افتحه من الحقيبة للحصول على عملات وفيرة وشظايا ظلال وتوكن تطوير وتعزيزات مؤقتة.',
+  stats: {
+    weightKg: 1.0,
+  },
+  specialAbility: null,
+  sellPrice: 12_000,
+  quantity: 1,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
@@ -2572,6 +2704,12 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [ALEPPO_WHETSTONE_ID]: ALEPPO_WHETSTONE_ITEM,
   [DAMASCUS_SILK_ID]: DAMASCUS_SILK_ITEM,
   [JASMINE_TONIC_ID]: JASMINE_TONIC_ITEM,
+  [WEAK_E_HOODIE_ID]: WEAK_E_HOODIE_ITEM,
+  [WEAK_E_SWORD_ID]: WEAK_E_SWORD_ITEM,
+  [ROYAL_EXCLUSIVE_HOODIE_ID]: ROYAL_EXCLUSIVE_HOODIE_ITEM,
+  [UPGRADE_TOKEN_ID]: UPGRADE_TOKEN_ITEM,
+  [LUCKY_BOX_K_ID]: LUCKY_BOX_K_ITEM,
+  [LUCKY_BOX_SSS_ID]: LUCKY_BOX_SSS_ITEM,
 };
 
 export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
@@ -2708,7 +2846,13 @@ export function getAllCatalogItems(): GameItem[] {
       item.id === MUZAN_TWIN_BLADES_ID ||
       item.id === COINS_BOOST_2X_10M_ID ||
       item.id === XP_BOOST_2X_10M_ID ||
-      item.id === S_RANK_CHEST_RARE_ID
+      item.id === S_RANK_CHEST_RARE_ID ||
+      item.id === WEAK_E_HOODIE_ID ||
+      item.id === WEAK_E_SWORD_ID ||
+      item.id === ROYAL_EXCLUSIVE_HOODIE_ID ||
+      item.id === UPGRADE_TOKEN_ID ||
+      item.id === LUCKY_BOX_K_ID ||
+      item.id === LUCKY_BOX_SSS_ID
     ) {
       return;
     }
@@ -3429,6 +3573,11 @@ export interface EquipmentMaterialSet {
   elementalThunderGlow: THREE.MeshStandardMaterial;
   muzanObsidianSteel: THREE.MeshStandardMaterial;
   muzanCrimsonBladeGlow: THREE.MeshStandardMaterial;
+  weakEHoodieFabric: THREE.MeshStandardMaterial;
+  weakEHoodieRib: THREE.MeshStandardMaterial;
+  royalExclusiveHoodieFabric: THREE.MeshStandardMaterial;
+  royalExclusiveHoodieRib: THREE.MeshStandardMaterial;
+  royalExclusiveGoldTrim: THREE.MeshStandardMaterial;
   guardSteel: THREE.MeshStandardMaterial;
   guardBrass: THREE.MeshStandardMaterial;
   gripLeather: THREE.MeshStandardMaterial;
@@ -4135,6 +4284,45 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
+  const weakEHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x3b424c,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.018,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  const weakEHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0x262b32,
+    roughness: 0.95,
+    metalness: 0.0,
+  });
+
+  const royalExclusiveHoodieFabric = new THREE.MeshStandardMaterial({
+    color: 0x1b0f2e,
+    map: colorMap,
+    bumpMap,
+    bumpScale: 0.025,
+    roughness: 0.68,
+    metalness: 0.22,
+    emissive: new THREE.Color(0x3b0764),
+    emissiveIntensity: 0.45,
+  });
+  const royalExclusiveHoodieRib = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    emissive: new THREE.Color(0x92400e),
+    emissiveIntensity: 0.45,
+    roughness: 0.28,
+    metalness: 0.78,
+  });
+  const royalExclusiveGoldTrim = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: new THREE.Color(0xd97706),
+    emissiveIntensity: 1.15,
+    roughness: 0.2,
+    metalness: 0.9,
+  });
+
   return {
     hoodieFabric,
     hoodieRib,
@@ -4208,6 +4396,11 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     elementalThunderGlow,
     muzanObsidianSteel,
     muzanCrimsonBladeGlow,
+    weakEHoodieFabric,
+    weakEHoodieRib,
+    royalExclusiveHoodieFabric,
+    royalExclusiveHoodieRib,
+    royalExclusiveGoldTrim,
     guardSteel,
     guardBrass,
     gripLeather,
@@ -4286,6 +4479,11 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       elementalThunderGlow.dispose();
       muzanObsidianSteel.dispose();
       muzanCrimsonBladeGlow.dispose();
+      weakEHoodieFabric.dispose();
+      weakEHoodieRib.dispose();
+      royalExclusiveHoodieFabric.dispose();
+      royalExclusiveHoodieRib.dispose();
+      royalExclusiveGoldTrim.dispose();
       guardSteel.dispose();
       guardBrass.dispose();
       gripLeather.dispose();
@@ -6341,6 +6539,12 @@ export function createHoodieDisplayModel(
   } else if (hoodieId === GOJO_OUTFIT_ID) {
     fabricMat = mats.gojoOutfitFabric;
     ribMat = mats.gojoOutfitRib;
+  } else if (hoodieId === WEAK_E_HOODIE_ID) {
+    fabricMat = mats.weakEHoodieFabric;
+    ribMat = mats.weakEHoodieRib;
+  } else if (hoodieId === ROYAL_EXCLUSIVE_HOODIE_ID) {
+    fabricMat = mats.royalExclusiveHoodieFabric;
+    ribMat = mats.royalExclusiveHoodieRib;
   }
 
   const hoodie = new THREE.Group();
@@ -6525,6 +6729,35 @@ export function createHoodieDisplayModel(
     );
     backRing.position.set(0, 0.34, -0.14);
     hoodie.add(backRing);
+  } else if (hoodieId === ROYAL_EXCLUSIVE_HOODIE_ID) {
+    const zip = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.015, 0.43, 0.016)),
+      mats.royalExclusiveGoldTrim,
+    );
+    zip.position.set(0, 0.28, 0.14);
+    hoodie.add(zip);
+
+    const royalCrest = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.038, 0)),
+      mats.royalExclusiveGoldTrim,
+    );
+    royalCrest.scale.set(0.95, 1.35, 0.32);
+    royalCrest.position.set(0.082, 0.36, 0.136);
+    hoodie.add(royalCrest);
+
+    const shoulderBand = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.44, 0.02, 0.028)),
+      mats.royalExclusiveGoldTrim,
+    );
+    shoulderBand.position.set(0, 0.52, 0);
+    hoodie.add(shoulderBand);
+
+    const backCrown = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.066, 0.007, 6, 16)),
+      mats.royalExclusiveGoldTrim,
+    );
+    backCrown.position.set(0, 0.34, -0.14);
+    hoodie.add(backCrown);
   }
 
   return hoodie;

@@ -3,6 +3,7 @@ import {
   ActiveCombatShadowHud,
   FoundingExtractionSnapshot,
   FoundingExtractionStage,
+  RedeemRewardPayload,
   RescuePhase,
   ShadowCompanion,
   ShadowExtractionFeedback,
@@ -1344,6 +1345,8 @@ interface SummonedShadowRig {
   warBossRig?: WarArticulatedRig;
   elementalRig?: ElementalMonsterRig;
   fadeEntries?: ShadowMaterialFadeEntry[];
+  clonedMaterialsForDispose?: THREE.Material[];
+  extraTexturesForDispose?: THREE.Texture[];
   shadowAura?: ShadowAuraHandle;
   sCombatExtra?: SCombatExtraRig;
   rescueRig?: RescueFlyingRig;
@@ -1779,6 +1782,12 @@ export class ShadowSystem {
   private currentPlayerLevel = 1;
   private varkonFirstClearAttemptUsed = false;
   private bossExtractionAttempts = new Map<string, number>();
+  private globalShadowPowerMultiplier = 1;
+
+  public setGlobalShadowPowerMultiplier(mult: number): void {
+    this.globalShadowPowerMultiplier =
+      typeof mult === 'number' && Number.isFinite(mult) && mult >= 1 ? mult : 1;
+  }
 
   public setPlayerLevel(playerLevel: number): void {
     this.currentPlayerLevel = Math.max(1, Math.floor(playerLevel || 1));
@@ -1827,6 +1836,7 @@ export class ShadowSystem {
   private foundingExtractionKind: 'varkon' | 'astral-titan' = 'varkon';
   private pendingAstralShadow: ShadowCompanion | null = null;
   private astralExtractPreviewRig: AstralTitanRig | null = null;
+  private astralExtractPreviewTextures: THREE.Texture[] = [];
   private foundingExtractionElapsed = 0;
   private foundingExtractionSeqId = '';
   private activeFoundingExtractionShadowId: string | null = null;
@@ -3241,6 +3251,148 @@ export class ShadowSystem {
     };
   }
 
+  public grantRedeemedShadow(
+    grant: NonNullable<RedeemRewardPayload['shadowGrant']>,
+    playerPos: THREE.Vector3,
+    inBossArena: boolean,
+    playerRotY = 0,
+  ): {
+    shadow: ShadowCompanion;
+    upgradedExisting: boolean;
+    summoned: boolean;
+  } {
+    if (grant.templateKey === 'toji') {
+      const existingIdx = this.ownedShadows.findIndex(
+        (s) => s.id === TOJI_SHADOW_ID || s.sourceEnemyId === TOJI_BOSS_SOURCE_ID,
+      );
+      if (existingIdx !== -1) {
+        const existing = this.ownedShadows[existingIdx];
+        existing.level = Math.min(TOJI_SHADOW_MAX_LEVEL, (existing.level || 1) + 2);
+        existing.attackPower = Math.max(
+          existing.attackPower,
+          TOJI_SHADOW_BASE_ATTACK + (existing.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS,
+        );
+        existing.powerMultiplier = Math.max(2, (existing.powerMultiplier ?? 1) + 1);
+        existing.hp = existing.maxHp;
+        this.refreshActiveRigForShadow(existing);
+        return {
+          shadow: { ...existing },
+          upgradedExisting: true,
+          summoned: this.summonedIds.includes(existing.id),
+        };
+      }
+
+      const tojiCompanion: ShadowCompanion = {
+        id: TOJI_SHADOW_ID,
+        sourceEnemyId: TOJI_BOSS_SOURCE_ID,
+        nameEn: 'TOJI SHADOW',
+        nameAr: 'ظل توجي (TOJI SHADOW)',
+        roleAr: 'صياد اللعنات السريع · الرمح المقلوب والوميض القرمزي (قابل للتطوير)',
+        rank: 'K',
+        rankAr: 'الرتبة K · صياد اللعنات',
+        kind: 'extracted',
+        isBossShadow: true,
+        attackPower: TOJI_SHADOW_BASE_ATTACK,
+        hp: TOJI_SHADOW_MAX_HP,
+        maxHp: TOJI_SHADOW_MAX_HP,
+        level: 1,
+        extractedAt: Date.now(),
+        accentHex: 0xe11d48,
+        abilities: [
+          'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
+          'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+          'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
+        ],
+      };
+      this.soldShadowIds.delete(TOJI_SHADOW_ID);
+      this.ownedShadows.push(tojiCompanion);
+      this.equippedShadowId = tojiCompanion.id;
+      let summoned = false;
+      if (!this.summonedIds.includes(tojiCompanion.id)) {
+        const maxActive = this.getActiveShadowLimit();
+        if (this.summonedIds.length < maxActive) {
+          this.summonedIds.push(tojiCompanion.id);
+          summoned = true;
+        }
+      }
+      if (summoned) {
+        this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+      }
+      return {
+        shadow: { ...tojiCompanion },
+        upgradedExisting: false,
+        summoned,
+      };
+    }
+
+    const isTitanSss = grant.templateKey === 'attack_titan_sss';
+    const sourcePoolByS: readonly string[] = ['enemy-citadel-1', 'enemy-modern-1', 'enemy-hama-1'];
+    const sourceEnemyId = isTitanSss
+      ? VARKON_BOSS_SOURCE_ID
+      : grant.rank === 'SSS'
+        ? GIANT_MAIN_SOURCE_ID
+        : grant.rank === 'SS'
+          ? GIANT_SMALL_SOURCE_ID
+          : sourcePoolByS[Math.abs(grant.variantIndex) % sourcePoolByS.length];
+
+    let uniqueId = grant.shadowId || `redeem-${grant.rank.toLowerCase()}-${Date.now().toString(36)}`;
+    while (this.ownedShadows.some((s) => s.id === uniqueId)) {
+      uniqueId = `${uniqueId}-${Math.floor(Math.random() * 1000)}`;
+    }
+
+    const companion: ShadowCompanion = {
+      id: uniqueId,
+      sourceEnemyId,
+      nameEn: grant.nameEn,
+      nameAr: grant.nameAr,
+      roleAr: isTitanSss
+        ? 'العملاق المهاجم المطلق رتبة SSS · ضرر هائل 100,000 للضربة'
+        : `ظل مستدعى من رتبة ${grant.rank}`,
+      rank: grant.rank,
+      rankAr: getRankLabelAr(grant.rank),
+      kind: isTitanSss ? 'extracted' : 's-combat',
+      isBossShadow: isTitanSss,
+      attackPower: Math.max(100, Math.round(grant.attackPower)),
+      hp: Math.max(1000, Math.round(grant.hp)),
+      maxHp: Math.max(1000, Math.round(grant.hp)),
+      level: 1,
+      extractedAt: Date.now(),
+      accentHex: isTitanSss
+        ? 0xa855f7
+        : grant.rank === 'SSS'
+          ? 0xf43f5e
+          : grant.rank === 'SS'
+            ? 0x9333ea
+            : 0x38bdf8,
+      abilities: isTitanSss
+        ? [
+            'سحق العملاق المهاجم SSS (100,000 ضرر أساسي للضربة)',
+            'هالة ظل ملكية متوهجة وقدرة تحمل عالية',
+          ]
+        : [`هجمات ظل رتبة ${grant.rank} بقوة ${grant.attackPower.toLocaleString('en-US')}`],
+    };
+
+    this.ownedShadows.push(companion);
+    if (!this.equippedShadowId) {
+      this.equippedShadowId = companion.id;
+    }
+
+    let summoned = false;
+    const bossConflict = isTitanSss && this.hasActiveBossCopySummoned(VARKON_BOSS_SOURCE_ID);
+    const maxActive = this.getActiveShadowLimit();
+    if (!bossConflict && this.summonedIds.length < maxActive) {
+      this.summonedIds.push(companion.id);
+      summoned = true;
+      this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+    }
+
+    return {
+      shadow: { ...companion },
+      upgradedExisting: false,
+      summoned,
+    };
+  }
+
   public grantShadowFromShop(
     _sourceEnemyId: string,
     _playerPos: THREE.Vector3,
@@ -3970,6 +4122,10 @@ export class ShadowSystem {
       this.astralExtractPreviewRig.dispose();
       this.astralExtractPreviewRig = null;
     }
+    for (const tex of this.astralExtractPreviewTextures) {
+      tex.dispose();
+    }
+    this.astralExtractPreviewTextures.length = 0;
   }
 
   public getNearestRemnant(
@@ -4113,6 +4269,9 @@ export class ShadowSystem {
       // Spawn temporary rising 3D Astral Titan shadow silhouette matching normalized companion height (~2.36m)
       this.disposeAstralExtractPreview();
       const preview = buildAstralTitanRig({ variant: 'shadow', withLight: false });
+      const previewStyle = this.applySoloLevelingShadowPalette(preview.root);
+      this.astralExtractPreviewTextures.push(...previewStyle.extraTextures);
+      this.lockAstralShadowPhaseVisuals(preview);
       preview.root.scale.setScalar(ASTRAL_SHADOW_RIG_SCALE);
       preview.root.position.set(remnantPos.x, playerPos.y - 2.2, remnantPos.z);
       const dx = playerPos.x - remnantPos.x;
@@ -4705,35 +4864,12 @@ export class ShadowSystem {
     }
 
     this.summonedIds.push(shadowId);
-    this.rebuildSummonedRigs(playerPos, inBossArena);
+    this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+    void physics;
+    void bossArena;
 
     if (owned.id === MUZAN_SHADOW_ID) {
-      const usedSpecial = this.activateMuzanSummonEntranceIfFirst(owned);
-      return {
-        ok: true,
-        summoned: true,
-        messageAr: usedSpecial
-          ? `انبعاث الدم الملكي · استدعاء ${owned.nameAr}!`
-          : `تم استدعاء ${owned.nameAr} للقتال بجانبك`,
-      };
-    }
-
-    if (isBoss) {
-      const seqId = this.beginFoundingSummonCinematic(
-        shadowId,
-        playerPos,
-        playerRotY,
-        inBossArena,
-        physics,
-        bossArena,
-      );
-      return {
-        ok: true,
-        summoned: true,
-        startedFoundingSummon: true,
-        foundingSequenceId: seqId,
-        messageAr: `أَنهَض · استدعاء ${owned.nameAr}...`,
-      };
+      this.activateMuzanSummonEntranceIfFirst(owned);
     }
 
     return { ok: true, summoned: true, messageAr: `تم استدعاء ${owned.nameAr} للقتال بجانبك` };
@@ -4742,16 +4878,6 @@ export class ShadowSystem {
   private activateMuzanSummonEntranceIfFirst(owned: ShadowCompanion): boolean {
     if (owned.id !== MUZAN_SHADOW_ID) return false;
     const muzanRigEntry = this.summonedRigs.find((r) => r.shadowId === MUZAN_SHADOW_ID);
-    if (!owned.specialEntrancePlayed) {
-      owned.specialEntrancePlayed = true;
-      this.onShadowStateMutated?.();
-      if (muzanRigEntry) {
-        muzanRigEntry.muzanEntranceTimer = 1.65;
-        muzanRigEntry.muzanEntranceBurstFired = false;
-        muzanRigEntry.emergeTimer = 0;
-      }
-      return true;
-    }
     if (muzanRigEntry) {
       muzanRigEntry.muzanEntranceTimer = 0;
       muzanRigEntry.emergeTimer = 0.44;
@@ -4824,35 +4950,12 @@ export class ShadowSystem {
     }
 
     this.summonedIds.push(targetId);
-    this.rebuildSummonedRigs(playerPos, inBossArena);
+    this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+    void physics;
+    void bossArena;
 
     if (owned.id === MUZAN_SHADOW_ID) {
-      const usedSpecial = this.activateMuzanSummonEntranceIfFirst(owned);
-      return {
-        ok: true,
-        summoned: true,
-        messageAr: usedSpecial
-          ? `انبعاث الدم الملكي · استدعاء ${owned.nameAr}!`
-          : `تم استدعاء ${owned.nameAr} للقتال بجانبك!`,
-      };
-    }
-
-    if (isBoss) {
-      const seqId = this.beginFoundingSummonCinematic(
-        targetId,
-        playerPos,
-        playerRotY,
-        inBossArena,
-        physics,
-        bossArena,
-      );
-      return {
-        ok: true,
-        summoned: true,
-        startedFoundingSummon: true,
-        foundingSequenceId: seqId,
-        messageAr: `أَنهَض · استدعاء ${owned.nameAr}...`,
-      };
+      this.activateMuzanSummonEntranceIfFirst(owned);
     }
 
     return { ok: true, summoned: true, messageAr: `تم استدعاء ${owned.nameAr} للقتال بجانبك!` };
@@ -5095,6 +5198,16 @@ export class ShadowSystem {
     rig.muzanRig?.dispose();
     rig.gojoRig?.dispose();
     rig.kPlusRig?.dispose();
+    if (rig.clonedMaterialsForDispose) {
+      for (const mat of rig.clonedMaterialsForDispose) {
+        mat.dispose();
+      }
+    }
+    if (rig.extraTexturesForDispose) {
+      for (const tex of rig.extraTexturesForDispose) {
+        tex.dispose();
+      }
+    }
   }
 
   private disposeDismissingRigs(): void {
@@ -5174,9 +5287,9 @@ export class ShadowSystem {
           ? 1.07
           : 1.0;
 
-    const ringOpacity = 0.42;
+    const ringOpacity = 0.38;
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x161124,
+      color: 0x3b1d6a,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: ringOpacity,
@@ -5188,7 +5301,7 @@ export class ShadowSystem {
     auraRing.position.y = 0.026;
     group.add(auraRing);
 
-    const poolOpacity = 0.62;
+    const poolOpacity = 0.58;
     const poolMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       ...(this.shadowPoolTex ? { map: this.shadowPoolTex } : {}),
@@ -5205,9 +5318,9 @@ export class ShadowSystem {
     pool.position.y = 0.018;
     group.add(pool);
 
-    const wispOpacity = 0.24;
+    const wispOpacity = 0.28;
     const wispMat = new THREE.MeshBasicMaterial({
-      color: 0x0d0a18,
+      color: 0x261542,
       ...(this.shadowWispTex ? { map: this.shadowWispTex } : {}),
       transparent: true,
       opacity: wispOpacity,
@@ -5282,18 +5395,275 @@ export class ShadowSystem {
     }
   }
 
+  private getSharedTexturesSet(): Set<THREE.Texture> {
+    const shared = new Set<THREE.Texture>();
+    if (this.textures) {
+      for (const val of Object.values(this.textures)) {
+        if (val && typeof val === 'object' && 'isTexture' in val) {
+          shared.add(val as THREE.Texture);
+        }
+      }
+    }
+    if (this.shadowPoolTex) shared.add(this.shadowPoolTex);
+    if (this.shadowWispTex) shared.add(this.shadowWispTex);
+    return shared;
+  }
+
+  private desaturateShadowTexture(
+    tex: THREE.Texture,
+    sharedTextures: Set<THREE.Texture>,
+    cache: Map<string, THREE.Texture>,
+    extraTexturesOut: THREE.Texture[],
+  ): THREE.Texture {
+    if (sharedTextures.has(tex)) return tex;
+    const cached = cache.get(tex.uuid);
+    if (cached) return cached;
+    if (typeof document === 'undefined') return tex;
+    const img = tex.image as
+      | HTMLCanvasElement
+      | HTMLImageElement
+      | ImageBitmap
+      | OffscreenCanvas
+      | undefined;
+    if (!img) return tex;
+    const w = (img as { width?: number }).width ?? 0;
+    const h = (img as { height?: number }).height ?? 0;
+    if (w <= 0 || h <= 0) return tex;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return tex;
+    try {
+      ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      for (let p = 0; p < d.length; p += 4) {
+        const r = d[p];
+        const g = d[p + 1];
+        const b = d[p + 2];
+        const maxCh = Math.max(r, g, b);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        // Preserve sharp luminance for vivid reds/cyans (Tomoe, Six Eyes, armor fissures) without bright hue bleed
+        const v = Math.min(255, Math.round(Math.max(lum, maxCh * 0.64)));
+        d[p] = v;
+        d[p + 1] = v;
+        d[p + 2] = Math.min(255, Math.round(v * 1.05));
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } catch {
+      return tex;
+    }
+
+    const outTex = new THREE.CanvasTexture(canvas);
+    outTex.wrapS = tex.wrapS;
+    outTex.wrapT = tex.wrapT;
+    outTex.repeat.copy(tex.repeat);
+    outTex.offset.copy(tex.offset);
+    outTex.center.copy(tex.center);
+    outTex.rotation = tex.rotation;
+    outTex.flipY = tex.flipY;
+    outTex.colorSpace = tex.colorSpace;
+    outTex.needsUpdate = true;
+
+    cache.set(tex.uuid, outTex);
+    extraTexturesOut.push(outTex);
+    return outTex;
+  }
+
+  private applySoloLevelingShadowPalette(
+    target: THREE.Object3D,
+    options?: { cloneMaterials?: boolean },
+  ): { clonedMaterials: THREE.Material[]; extraTextures: THREE.Texture[] } {
+    const cloneMaterials = Boolean(options?.cloneMaterials);
+    const sharedTextures = this.getSharedTexturesSet();
+    const texCache = new Map<string, THREE.Texture>();
+    const matCache = new Map<THREE.Material, THREE.Material>();
+    const clonedMaterials: THREE.Material[] = [];
+    const extraTextures: THREE.Texture[] = [];
+    const srgbCol = new THREE.Color();
+
+    const toSrgbLum = (c: THREE.Color): number => {
+      c.getRGB(srgbCol, THREE.SRGBColorSpace);
+      return 0.299 * srgbCol.r + 0.587 * srgbCol.g + 0.114 * srgbCol.b;
+    };
+
+    const setShadowGray = (c: THREE.Color, tNorm: number) => {
+      const t = THREE.MathUtils.clamp(tNorm, 0, 1);
+      // Solo Leveling shadow palette: rich obsidian (#13151d) through dark charcoal (#2b303f) to cool ash-slate (#586075)
+      const gBase = (19 + t * 72) / 255;
+      c.setRGB(
+        Math.min(1, gBase * 0.94),
+        Math.min(1, gBase * 0.96),
+        Math.min(1, gBase * 1.1),
+        THREE.SRGBColorSpace,
+      );
+    };
+
+    const processMaterial = (orig: THREE.Material): THREE.Material => {
+      const cached = matCache.get(orig);
+      if (cached) return cached;
+
+      const mat = cloneMaterials ? orig.clone() : orig;
+      if (cloneMaterials) {
+        clonedMaterials.push(mat);
+      }
+      matCache.set(orig, mat);
+
+      if (mat instanceof THREE.MeshBasicMaterial) {
+        if (mat.map) {
+          mat.map = this.desaturateShadowTexture(mat.map, sharedTextures, texCache, extraTextures);
+        }
+        const lum = toSrgbLum(mat.color);
+        if (mat.blending === THREE.AdditiveBlending || mat.transparent) {
+          mat.color.setHex(lum > 0.72 ? 0x9f7aea : 0x7c3aed);
+          mat.opacity = Math.min(mat.opacity, mat.blending === THREE.AdditiveBlending ? 0.5 : 0.65);
+        } else if (mat.map) {
+          mat.color.setHex(0xa78bfa);
+        } else if (lum > 0.92) {
+          // Eye specular catchlights remain sharp cool silver-violet
+          mat.color.setHex(0xc4b5fd);
+        } else {
+          setShadowGray(mat.color, lum);
+        }
+        mat.needsUpdate = true;
+        return mat;
+      }
+
+      if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial) {
+        if (mat.map) {
+          mat.map = this.desaturateShadowTexture(mat.map, sharedTextures, texCache, extraTextures);
+        }
+        if (mat.emissiveMap) {
+          mat.emissiveMap = this.desaturateShadowTexture(
+            mat.emissiveMap,
+            sharedTextures,
+            texCache,
+            extraTextures,
+          );
+        }
+
+        const colLum = toSrgbLum(mat.color);
+        const emLum = toSrgbLum(mat.emissive);
+        const emInt = mat.emissiveIntensity ?? 1;
+        const glowStrength = emLum * emInt;
+
+        if (mat.emissiveMap) {
+          if (colLum > 0.45) {
+            mat.color.setHex(0xc4b5fd);
+            mat.emissive.setHex(0x7c3aed);
+            mat.emissiveIntensity = THREE.MathUtils.clamp(emInt * 0.72, 0.6, 1.2);
+          } else {
+            mat.color.setHex(0x11141d);
+            mat.emissive.setHex(0x6d28d9);
+            mat.emissiveIntensity = THREE.MathUtils.clamp(emInt * 0.65, 0.4, 1.05);
+          }
+        } else if (glowStrength >= 0.24 && emInt >= 0.45) {
+          if (emInt >= 1.05 || emLum >= 0.35) {
+            mat.color.setHex(colLum > 0.55 ? 0xa78bfa : 0x261f3d);
+            mat.emissive.setHex(0x7c3aed);
+            mat.emissiveIntensity = THREE.MathUtils.clamp(emInt * 0.62, 0.65, 1.35);
+          } else {
+            setShadowGray(mat.color, colLum);
+            mat.emissive.setHex(0x2c194a);
+            mat.emissiveIntensity = 0.26;
+          }
+        } else {
+          setShadowGray(mat.color, colLum);
+          mat.emissive.setHex(0x151123);
+          mat.emissiveIntensity = 0.18 + colLum * 0.12;
+        }
+        mat.needsUpdate = true;
+        return mat;
+      }
+
+      return mat;
+    };
+
+    target.traverse((obj) => {
+      if (obj instanceof THREE.PointLight) {
+        obj.color.setHex(0x6d28d9);
+        obj.intensity = Math.min(obj.intensity, 1.85);
+        return;
+      }
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      if (Array.isArray(mesh.material)) {
+        mesh.material = mesh.material.map(processMaterial);
+      } else {
+        mesh.material = processMaterial(mesh.material);
+      }
+    });
+
+    return { clonedMaterials, extraTextures };
+  }
+
+  private lockAstralShadowPhaseVisuals(astralRig: AstralTitanRig): void {
+    const lockedStates: Array<{
+      mat: THREE.Material;
+      colorHex?: number;
+      emissiveHex?: number;
+      emissiveIntensity?: number;
+      opacity?: number;
+    }> = [];
+    const seen = new Set<THREE.Material>();
+    astralRig.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of list) {
+        if (!m || seen.has(m)) continue;
+        seen.add(m);
+        if (m instanceof THREE.MeshStandardMaterial) {
+          lockedStates.push({
+            mat: m,
+            colorHex: m.color.getHex(),
+            emissiveHex: m.emissive.getHex(),
+            emissiveIntensity: m.emissiveIntensity,
+          });
+        } else if (m instanceof THREE.MeshBasicMaterial) {
+          lockedStates.push({
+            mat: m,
+            colorHex: m.color.getHex(),
+            opacity: m.opacity,
+          });
+        }
+      }
+    });
+    const origSetPhaseVisuals = astralRig.setPhaseVisuals;
+    astralRig.setPhaseVisuals = (_phase, time) => {
+      origSetPhaseVisuals(1, time);
+      for (let sIdx = 0; sIdx < lockedStates.length; sIdx++) {
+        const st = lockedStates[sIdx];
+        if (st.mat instanceof THREE.MeshStandardMaterial) {
+          if (st.colorHex !== undefined) st.mat.color.setHex(st.colorHex);
+          if (st.emissiveHex !== undefined) st.mat.emissive.setHex(st.emissiveHex);
+          if (st.emissiveIntensity !== undefined) st.mat.emissiveIntensity = st.emissiveIntensity;
+        } else if (st.mat instanceof THREE.MeshBasicMaterial) {
+          if (st.colorHex !== undefined) st.mat.color.setHex(st.colorHex);
+          if (st.opacity !== undefined) st.mat.opacity = Math.min(st.mat.opacity, st.opacity);
+        }
+      }
+    };
+  }
+
   private buildShadowRig(shadow: ShadowCompanion, spawnPos: THREE.Vector3, inArena: boolean): SummonedShadowRig {
     const targetHeight = getTargetShadowHeight(shadow);
 
-    // Dedicated GOJO SHADOW M+ rig preserving Six Eyes, white hair, black hakama, Infinity & Hollow Purple
+    // Dedicated GOJO SHADOW M+ rig: Infinity dome/circle visuals removed exclusively on Gojo Shadow,
+    // while keeping Solo Leveling dark/grey shadow palette & Gojo's Six Eyes / hair / hakama identity
     if (shadow.id === GOJO_SHADOW_ID || shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const gojoRig = createGojoRig();
       gojoRig.auraRing.visible = false;
-      gojoRig.setTechniqueVisuals({ infinity: 1.0, timeSec: 0 });
-      gojoRig.setHandPose({ mode: 'infinity', infinityLevel: 1.0, timeSec: 0 });
+      gojoRig.infinityDome.visible = false;
+      gojoRig.infinityRing.visible = false;
+      gojoRig.setTechniqueVisuals({ infinity: 0, timeSec: 0 });
+      gojoRig.setHandPose({ mode: 'idle', infinityLevel: 0, timeSec: 0 });
+      const style = this.applySoloLevelingShadowPalette(gojoRig.root);
       const norm = normalizeShadowModelScale(gojoRig.root, targetHeight, 0.015);
       const fadeEntries = this.captureFadeEntries(gojoRig.root);
       root.add(gojoRig.root);
@@ -5311,6 +5681,7 @@ export class ShadowSystem {
         rightLeg: gojoRig.rightHip,
         gojoRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5325,12 +5696,13 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated K+ Overlord Sovereign rig preserving crimson crown halo, obsidian armor & K+ greatsword
+    // Dedicated K+ Overlord Sovereign rig in Solo Leveling shadow palette
     if (shadow.id === K_PLUS_SHADOW_ID || shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const kPlusRig = buildKPlusOverlordRig();
+      const style = this.applySoloLevelingShadowPalette(kPlusRig.root);
       const norm = normalizeShadowModelScale(kPlusRig.root, targetHeight, 0.018);
       const fadeEntries = this.captureFadeEntries(kPlusRig.root);
       root.add(kPlusRig.root);
@@ -5348,6 +5720,7 @@ export class ShadowSystem {
         rightLeg: kPlusRig.rightHip,
         kPlusRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5362,12 +5735,13 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated MUZAN SHADOW K+ rig preserving Muzan's authentic human silhouette + whips
+    // Dedicated MUZAN SHADOW K+ rig preserving Muzan's silhouette, clothing & whips in Solo Leveling palette
     if (shadow.id === MUZAN_SHADOW_ID || shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const muzanRig = createMuzanGuardRig({ isShadow: true });
+      const style = this.applySoloLevelingShadowPalette(muzanRig.root);
       const norm = normalizeShadowModelScale(muzanRig.root, targetHeight, 0.015);
       const fadeEntries = this.captureFadeEntries(muzanRig.root);
       root.add(muzanRig.root);
@@ -5385,6 +5759,7 @@ export class ShadowSystem {
         rightLeg: muzanRig.rightHip,
         muzanRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5400,12 +5775,13 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated TOJI SHADOW rig preserving authentic outfit, skin tone, Inventory Curse worm & Inverted Spear
+    // Dedicated TOJI SHADOW rig preserving outfit, Inventory Curse & Inverted Spear in Solo Leveling palette
     if (shadow.id === TOJI_SHADOW_ID || shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const tojiRig = createTojiRig({ variant: 'shadow' });
+      const style = this.applySoloLevelingShadowPalette(tojiRig.root);
       const norm = normalizeShadowModelScale(tojiRig.root, targetHeight, 0.015);
       const fadeEntries = this.captureFadeEntries(tojiRig.root);
       root.add(tojiRig.root);
@@ -5423,6 +5799,7 @@ export class ShadowSystem {
         rightLeg: tojiRig.rightHip,
         tojiRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5437,13 +5814,14 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated RAGNA SHADOW M+ rig preserving silver hair, glowing red eyes, cracked black armor, chains & greatsword
+    // Dedicated RAGNA SHADOW M+ rig preserving hair, armor, chains & greatsword in Solo Leveling palette
     if (shadow.id === RAGNA_SHADOW_ID || shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const ragnaRig = createRagnaRig({ variant: 'shadow' });
       ragnaRig.setWeaponDrawn(true);
+      const style = this.applySoloLevelingShadowPalette(ragnaRig.root);
       const norm = normalizeShadowModelScale(ragnaRig.root, targetHeight, 0.018);
       const fadeEntries = this.captureFadeEntries(ragnaRig.root);
       root.add(ragnaRig.root);
@@ -5461,6 +5839,7 @@ export class ShadowSystem {
         rightLeg: ragnaRig.rightHip,
         ragnaRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5475,8 +5854,7 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated Sasuke Shadow K+ rig preserving authentic Uchiha outfit, Sharingan eyes, hair & Kusanagi
-    // Wrapped in an outer Group so emerge/summon root.scale resets never overwrite calibrated height
+    // Dedicated Sasuke Shadow K+ rig preserving Uchiha outfit, Sharingan patterns, hair & Kusanagi in Solo Leveling palette
     if (shadow.id === SASUKE_SHADOW_ID || shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
@@ -5486,6 +5864,7 @@ export class ShadowSystem {
       if (sasukeRig.auraRing) {
         sasukeRig.auraRing.visible = false;
       }
+      const style = this.applySoloLevelingShadowPalette(sasukeRig.root);
       const norm = normalizeShadowModelScale(sasukeRig.root, targetHeight, 0.015);
       const fadeEntries = this.captureFadeEntries(sasukeRig.root);
       root.add(sasukeRig.root);
@@ -5503,6 +5882,7 @@ export class ShadowSystem {
         rightLeg: sasukeRig.rightHip,
         sasukeRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5517,12 +5897,14 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated ASTRAL TITAN Shadow Companion Rig preserving 100% original celestial design & proportionally scaled
+    // Dedicated ASTRAL TITAN Shadow Companion Rig in unified Solo Leveling palette (phase visuals locked)
     if (shadow.id === ASTRAL_TITAN_SHADOW_ID || shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const astralRig = buildAstralTitanRig({ variant: 'shadow', withLight: false });
+      const style = this.applySoloLevelingShadowPalette(astralRig.root);
+      this.lockAstralShadowPhaseVisuals(astralRig);
       const norm = normalizeShadowModelScale(astralRig.root, targetHeight, 0.02);
       root.add(astralRig.root);
       const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
@@ -5538,6 +5920,7 @@ export class ShadowSystem {
         leftLeg: astralRig.leftHip,
         rightLeg: astralRig.rightHip,
         astralRig,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5552,7 +5935,7 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated War Boss 3D Shadow Rig preserving 100% original Destruction / Hunter / Darkness boss visuals
+    // Dedicated War Boss 3D Shadow Rig (cloned materials so shared war pool colors stay intact)
     if (
       shadow.sourceEnemyId === 'war-boss-destruction' ||
       shadow.sourceEnemyId === 'war-boss-hunter' ||
@@ -5565,7 +5948,9 @@ export class ShadowSystem {
       if (warBossRig.auraRing) {
         warBossRig.auraRing.visible = false;
       }
+      const style = this.applySoloLevelingShadowPalette(warBossRig.root, { cloneMaterials: true });
       const norm = normalizeShadowModelScale(warBossRig.root, targetHeight, 0.018);
+      const fadeEntries = this.captureFadeEntries(warBossRig.root);
       root.add(warBossRig.root);
       const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
@@ -5580,6 +5965,9 @@ export class ShadowSystem {
         leftLeg: warBossRig.leftLeg,
         rightLeg: warBossRig.rightLeg,
         warBossRig,
+        fadeEntries,
+        clonedMaterialsForDispose: style.clonedMaterials,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5593,7 +5981,7 @@ export class ShadowSystem {
       };
     }
 
-    // Future War Monster classes (war-monster-fast, war-monster-massive, war-monster-ranged, war-monster-armored)
+    // Future War Monster classes (cloned materials so shared war pool colors stay intact)
     if (shadow.sourceEnemyId.startsWith('war-monster-')) {
       const rawType = shadow.sourceEnemyId.slice('war-monster-'.length);
       const monsterType: WarMonsterType =
@@ -5607,7 +5995,9 @@ export class ShadowSystem {
       if (warMonsterRig.auraRing) {
         warMonsterRig.auraRing.visible = false;
       }
+      const style = this.applySoloLevelingShadowPalette(warMonsterRig.root, { cloneMaterials: true });
       const norm = normalizeShadowModelScale(warMonsterRig.root, targetHeight, 0.015);
+      const fadeEntries = this.captureFadeEntries(warMonsterRig.root);
       root.add(warMonsterRig.root);
       const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
@@ -5622,6 +6012,9 @@ export class ShadowSystem {
         leftLeg: warMonsterRig.leftLeg,
         rightLeg: warMonsterRig.rightLeg,
         warBossRig: warMonsterRig,
+        fadeEntries,
+        clonedMaterialsForDispose: style.clonedMaterials,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5635,12 +6028,13 @@ export class ShadowSystem {
       };
     }
 
-    // Future Elemental Monster shadow preserving original basalt, water, cyclone & lightning visuals
+    // Future Elemental Monster shadow preserving original silhouette in Solo Leveling shadow palette
     if (shadow.sourceEnemyId === 'elemental-monster' || shadow.sourceEnemyId.includes('elemental')) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const elementalRig = createElementalMonsterRig();
+      const style = this.applySoloLevelingShadowPalette(elementalRig.root);
       const norm = normalizeShadowModelScale(elementalRig.root, targetHeight, 0.018);
       const fadeEntries = this.captureFadeEntries(elementalRig.root);
       root.add(elementalRig.root);
@@ -5658,6 +6052,7 @@ export class ShadowSystem {
         rightLeg: elementalRig.rightHip,
         elementalRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5671,7 +6066,7 @@ export class ShadowSystem {
       };
     }
 
-    // THE DARKNESS KING — preserve 100% original obsidian armor, crimson magma fissures, red eyes, chains & spire crown
+    // THE DARKNESS KING — preserve full silhouette, fissures, chains & spire crown in Solo Leveling palette
     if (
       shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
       shadow.id === DARKNESS_KING_SHADOW_ID ||
@@ -5684,13 +6079,12 @@ export class ShadowSystem {
       const darknessRig = buildDarknessKingRig();
       darknessRig.phase3SpireGroup.visible = true;
       const norm = normalizeShadowModelScale(darknessRig.root, targetHeight, 0.02);
-      const fadeEntries = this.captureFadeEntries(darknessRig.root);
 
       let rankKExtra: RankKVisualExtra | undefined;
       if (isRankK) {
-        darknessRig.auraLight.intensity = 3.2;
+        darknessRig.auraLight.intensity = 2.0;
         darknessRig.auraLight.distance = 13;
-        darknessRig.eyeLight.intensity = 2.4;
+        darknessRig.eyeLight.intensity = 1.6;
         darknessRig.eyeLight.distance = 7.0;
 
         const extraGeos: THREE.BufferGeometry[] = [];
@@ -5809,6 +6203,9 @@ export class ShadowSystem {
       }
 
       root.add(darknessRig.root);
+      // Apply Solo Leveling palette across both darknessRig and rankKExtra seals/halos/shards
+      const style = this.applySoloLevelingShadowPalette(root);
+      const fadeEntries = this.captureFadeEntries(darknessRig.root);
       const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
       this.root.add(root);
 
@@ -5823,6 +6220,7 @@ export class ShadowSystem {
         rightLeg: darknessRig.rightHip,
         darknessRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         rankKExtra,
         shadowAura,
         auraRing,
@@ -5844,12 +6242,13 @@ export class ShadowSystem {
       shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
       shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID;
 
-    // Dedicated Founding Titan rig for VARKON — SHADOW OF KIRO preserving Phase-2 bone, sinew, hair & golden eyes
+    // Dedicated Founding Titan rig for VARKON — SHADOW OF KIRO in Solo Leveling palette
     if (isBoss) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const foundingRig = buildFoundingTitanShadowRig(shadow.accentHex);
+      const style = this.applySoloLevelingShadowPalette(foundingRig.root);
       const norm = normalizeShadowModelScale(foundingRig.root, targetHeight, 0.02);
       root.add(foundingRig.root);
       const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
@@ -5865,6 +6264,7 @@ export class ShadowSystem {
         leftLeg: foundingRig.leftHip,
         rightLeg: foundingRig.rightHip,
         foundingRig,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5878,7 +6278,7 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated Armored Stone Giant Shadow Rig preserving original stone flesh, bear hide, iron armor & amber eyes
+    // Dedicated Armored Stone Giant Shadow Rig in Solo Leveling palette
     const giantVariant: 'main' | 'small' | null =
       shadow.id === GIANT_MAIN_SHADOW_ID || shadow.sourceEnemyId === GIANT_MAIN_SOURCE_ID
         ? 'main'
@@ -5891,6 +6291,7 @@ export class ShadowSystem {
       root.position.copy(spawnPos);
 
       const gRig = buildArmoredGiantRig(giantVariant, giantVariant === 'main' ? 1.0 : 0.56);
+      const style = this.applySoloLevelingShadowPalette(gRig.root);
       const norm = normalizeShadowModelScale(gRig.root, targetHeight, 0.018);
       const fadeEntries = this.captureFadeEntries(gRig.root);
       root.add(gRig.root);
@@ -5908,6 +6309,7 @@ export class ShadowSystem {
         rightLeg: gRig.rightHip,
         giantRig: gRig,
         fadeEntries,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -5921,36 +6323,36 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated S-Rank Abyss Dragon Knight Rig (Azrael)
+    // Dedicated S-Rank Abyss Dragon Knight Rig (Azrael) in unified Solo Leveling palette
     if (shadow.id === STARTER_S_SHADOW_ID) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
       const sCrimsonMat = this.regMat(
         new THREE.MeshStandardMaterial({
-          color: 0xf43f5e,
-          emissive: 0xe11d48,
-          emissiveIntensity: 2.35,
-          roughness: 0.18,
+          color: 0x9f7aea,
+          emissive: 0x7c3aed,
+          emissiveIntensity: 1.25,
+          roughness: 0.22,
           toneMapped: false,
         }),
       );
       const sBladeMat = this.regMat(
         new THREE.MeshStandardMaterial({
-          color: 0x0b0e18,
-          emissive: 0xf43f5e,
-          emissiveIntensity: 1.45,
-          metalness: 0.9,
-          roughness: 0.14,
+          color: 0x1e222e,
+          emissive: 0x6d28d9,
+          emissiveIntensity: 0.85,
+          metalness: 0.82,
+          roughness: 0.18,
         }),
       );
       const sObsidianArmor = this.regMat(
         new THREE.MeshStandardMaterial({
-          color: 0x0b0c14,
-          emissive: 0x3b0d1e,
-          emissiveIntensity: 0.35,
-          metalness: 0.72,
-          roughness: 0.32,
+          color: 0x151822,
+          emissive: 0x1a132c,
+          emissiveIntensity: 0.26,
+          metalness: 0.68,
+          roughness: 0.34,
         }),
       );
 
@@ -5983,7 +6385,6 @@ export class ShadowSystem {
       const core = new THREE.Mesh(this.regGeo(new THREE.OctahedronGeometry(0.11, 0)), sCrimsonMat);
       core.position.set(0, 1.24, 0.19);
 
-      // Dragon-knight twin winged pauldrons + billowing segmented shadow cape
       const capeGroup = new THREE.Group();
       capeGroup.position.set(0, 1.48, -0.15);
       const mainCape = new THREE.Mesh(
@@ -5999,7 +6400,6 @@ export class ShadowSystem {
       capeTrim.position.set(0, -1.1, -0.13);
       capeGroup.add(mainCape, capeTrim);
 
-      // Orbiting S-rank runes around waist
       const runeOrbitGroup = new THREE.Group();
       runeOrbitGroup.position.y = 1.22;
       const runeGeo = this.regGeo(new THREE.OctahedronGeometry(0.075, 0));
@@ -6010,7 +6410,6 @@ export class ShadowSystem {
         runeOrbitGroup.add(rMesh);
       }
 
-      // Horned dragon-knight helm
       const helm = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(0.28, 0.3, 0.3)), sObsidianArmor);
       helm.position.set(0, 1.72, 0.02);
       const visor = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(0.2, 0.045, 0.05)), sCrimsonMat);
@@ -6110,18 +6509,18 @@ export class ShadowSystem {
 
       const eyeMat = this.regMat(
         new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          emissive: 0x0ea5e9,
-          emissiveIntensity: 2.2,
-          roughness: 0.16,
+          color: 0xa78bfa,
+          emissive: 0x7c3aed,
+          emissiveIntensity: 1.25,
+          roughness: 0.18,
           toneMapped: false,
         }),
       );
       const wingFeatherMat = this.regMat(
         new THREE.MeshStandardMaterial({
-          color: 0x080a12,
-          emissive: 0x1e1b4b,
-          emissiveIntensity: 0.42,
+          color: 0x161923,
+          emissive: 0x1e1435,
+          emissiveIntensity: 0.32,
           roughness: 0.5,
           metalness: 0.32,
           side: THREE.DoubleSide,
@@ -6277,6 +6676,7 @@ export class ShadowSystem {
       flyingGroup.add(carryAnchor);
 
       bodyPivot.add(flyingGroup);
+      const style = this.applySoloLevelingShadowPalette(bodyPivot, { cloneMaterials: true });
       const { auraRing, shadowAura } = this.createSubtleShadowAura(root, 0.62, targetHeight, shadow.rank);
       this.root.add(root);
 
@@ -6308,6 +6708,8 @@ export class ShadowSystem {
           eyeMat,
           flapPhase: 0,
         },
+        clonedMaterialsForDispose: style.clonedMaterials,
+        extraTexturesForDispose: style.extraTextures,
         shadowAura,
         auraRing,
         position: spawnPos.clone(),
@@ -6322,11 +6724,12 @@ export class ShadowSystem {
     }
 
     // Standard & Future City Enemies (enemy-bab-1, enemy-hama-1, enemy-modern-1, enemy-citadel-1, and any enemy-*)
-    // Reuses the exact 3D sculpted enemy warrior model (face, beard, nasal helm, crimson crest, armor, shield & sword)
+    // Preserves 3D sculpted warrior details (face, beard, helm, crest, armor, shield & sword) in Solo Leveling palette
     const root = new THREE.Group();
     root.position.copy(spawnPos);
 
     const enemyVisualRig = createEnemyVisualRig(shadow.sourceEnemyId, this.textures);
+    const style = this.applySoloLevelingShadowPalette(enemyVisualRig.root);
     const norm = normalizeShadowModelScale(enemyVisualRig.root, targetHeight, 0.015);
     const fadeEntries = this.captureFadeEntries(enemyVisualRig.root);
     root.add(enemyVisualRig.root);
@@ -6344,6 +6747,7 @@ export class ShadowSystem {
       rightLeg: enemyVisualRig.rightLeg,
       enemyVisualRig,
       fadeEntries,
+      extraTexturesForDispose: style.extraTextures,
       shadowAura,
       auraRing,
       position: spawnPos.clone(),
@@ -7921,7 +8325,7 @@ export class ShadowSystem {
                               : isFoundingHeavySlam
                                 ? Math.round(rig.data.attackPower * 1.22)
                                 : rig.data.attackPower;
-          const baseAtk = Math.round(rawBaseAtk * tokenMult);
+          const baseAtk = Math.round(rawBaseAtk * tokenMult * this.globalShadowPowerMultiplier);
           const hitLabel = isGojoShadow
             ? isGojoHollowPurple
               ? 'GOJO SHADOW M+ · HOLLOW PURPLE!'
@@ -8256,11 +8660,11 @@ export class ShadowSystem {
         rig.root.scale.setScalar(scale);
         rig.position.y += Math.sin(Math.min(1, mp) * Math.PI) * 0.24;
       } else if (rig.emergeTimer > 0) {
-        if (rig.foundingRig && !rig.entranceBurstFired) {
+        if (!rig.entranceBurstFired) {
           rig.entranceBurstFired = true;
-          hooks.combatVfx.spawnFoundingEntrancePillar(rig.position, 1.0);
+          hooks.combatVfx.spawnShadowSummonEnergy(rig.position);
         }
-        const ep = 1 - rig.emergeTimer / (rig.foundingRig ? 0.48 : 0.44);
+        const ep = THREE.MathUtils.clamp(1 - rig.emergeTimer / (rig.foundingRig ? 0.52 : 0.48), 0, 1);
         const s = 0.28 + ep * 0.72;
         rig.root.scale.setScalar(s);
         rig.position.y -= (1 - ep) * 0.45;
@@ -8845,15 +9249,18 @@ export class ShadowSystem {
         const isRedStrike = rig.swingTimer > 0 && !isPurpleStrike && (rig.attackCounter ?? 0) % 2 === 0;
         const isBlueStrike = rig.swingTimer > 0 && !isPurpleStrike && (rig.attackCounter ?? 0) % 2 === 1;
         gRig.setTechniqueVisuals({
-          infinity: 1.0,
+          infinity: 0,
           purple: isPurpleStrike ? 1.15 : 0,
           red: isRedStrike ? 1.0 : 0,
           blue: isBlueStrike ? 1.0 : 0,
           timeSec: elapsed,
         });
+        gRig.infinityDome.visible = false;
+        gRig.infinityRing.visible = false;
+        gRig.auraRing.visible = false;
         gRig.setHandPose({
-          mode: isPurpleStrike ? 'purple' : isRedStrike ? 'red' : isBlueStrike ? 'blue' : 'infinity',
-          infinityLevel: 1.0,
+          mode: isPurpleStrike ? 'purple' : isRedStrike ? 'red' : isBlueStrike ? 'blue' : 'idle',
+          infinityLevel: 0,
           timeSec: elapsed,
         });
         if (moveSpeed > 0.25) {
@@ -8972,7 +9379,7 @@ export class ShadowSystem {
           const extra = rig.sCombatExtra;
           const capeFlutter = moveSpeed > 0.5 ? 0.32 + Math.sin(elapsed * 11) * 0.14 : 0.14 + Math.sin(elapsed * 3.2) * 0.06;
           extra.capeGroup.rotation.x = capeFlutter;
-          extra.coreMat.emissiveIntensity = 2.0 + Math.sin(elapsed * 5.2) * 0.5;
+          extra.coreMat.emissiveIntensity = 1.15 + Math.sin(elapsed * 5.2) * 0.22;
           if (rig.swingTimer > 0) {
             const comboSpin = extra.comboIndex === 2 ? Math.sin((1 - rig.swingTimer / 0.42) * Math.PI) * 0.9 : 0;
             rig.leftArm.rotation.x = extra.comboIndex >= 1 ? rig.rightArm.rotation.x * 0.95 : -0.45;

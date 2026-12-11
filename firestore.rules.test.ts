@@ -282,8 +282,8 @@ async function runSuite(): Promise<void> {
   );
   assert.equal(
     (rulesSrc.match(/allow delete: if false;/g) ?? []).length,
-    3,
-    'Admin records, player profiles, and save slots must forbid hard delete',
+    4,
+    'Admin records, player profiles, save slots, and redeemedCodes must forbid hard delete',
   );
   assert.ok(
     rulesSrc.includes("id.matches('^[a-zA-Z0-9_\\\\-]+$')"),
@@ -1379,8 +1379,22 @@ async function runSuite(): Promise<void> {
   assert.equal(coord2.hasPendingSave(), true);
   coord2.dispose();
 
+  // 33. Per-Account Immutable Redeem Code Subcollection Rules & Blueprint Contract
+  assert.ok(
+    Boolean(blueprint.firestore['/players/{playerId}/redeemedCodes/{codeId}']),
+    'Blueprint must register /players/{playerId}/redeemedCodes/{codeId}',
+  );
+  assert.ok(
+    rulesSrc.includes('match /redeemedCodes/{codeId}'),
+    'firestore.rules must enforce immutable redeemedCodes subcollection',
+  );
+  assert.ok(
+    rulesSrc.includes('allow update: if false;') && rulesSrc.includes('incoming().code == codeId'),
+    'redeemedCodes rule must forbid updates and bind document ID to code',
+  );
+
   console.log(
-    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE, PLAYER DATA PROTECTION & FIRESTORE RULES CONTRACT TESTS PASSED (32/32).',
+    'ALL SAVE, MIGRATION, OWNER SECURITY, CATALOG SYNC, SHOP SYNC, SETTINGS, CROSS-DEVICE, PLAYER DATA PROTECTION & FIRESTORE RULES CONTRACT TESTS PASSED (33/33).',
   );
 }
 

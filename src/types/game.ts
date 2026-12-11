@@ -580,6 +580,64 @@ export interface SaveData {
   migratedFromLegacy?: boolean;
   pendingCloudSync?: boolean;
   explicitResetAt?: number;
+  redeemState?: RedeemSaveState;
+}
+
+export type RedeemShadowGrantKind =
+  | { kind: 'random-rank'; rank: 'S' | 'SS' | 'SSS' }
+  | { kind: 'template'; templateId: 'toji-shadow' | 'attack-titan-sss' };
+
+export interface RedeemItemGrantSpec {
+  itemId: string;
+  quantity: number;
+}
+
+export interface RedeemRewardPayload {
+  code: string;
+  titleAr: string;
+  summaryAr: string;
+  coins?: number;
+  shadowShards?: number;
+  items?: RedeemItemGrantSpec[];
+  coinsBoost2xSec?: number;
+  xpBoost2xSec?: number;
+  luckBoost2xSec?: number;
+  powerBoost50Sec?: number;
+  damageBoost25Sec?: number;
+  lifelongCoinBonusPct?: number;
+  houseId?: HouseId;
+  temporaryInfinitySec?: number;
+  temporaryGojoOutfitSec?: number;
+  shadowGrant?: {
+    shadowId: string;
+    templateKey: 'toji' | 'attack_titan_sss' | 'random_s' | 'random_ss' | 'random_sss';
+    rank: 'S' | 'SS' | 'SSS';
+    nameAr: string;
+    nameEn: string;
+    attackPower: number;
+    hp: number;
+    speed: number;
+    variantIndex: number;
+  };
+}
+
+export interface RedeemCodeHistoryEntry {
+  code: string;
+  redeemedAt: number;
+  titleAr: string;
+  summaryAr: string;
+  reward: RedeemRewardPayload;
+}
+
+export interface RedeemSaveState {
+  redeemedCodes: string[];
+  redeemHistory?: RedeemCodeHistoryEntry[];
+  luckBoost2xRemainingSec: number;
+  powerBoost50RemainingSec: number;
+  damageBoost25RemainingSec: number;
+  lifelongCoinBonusPct: number;
+  temporaryInfinityExpiresAtMs: number;
+  temporaryGojoOutfitExpiresAtMs: number;
 }
 
 export type DailyMissionDifficulty = 'easy' | 'medium' | 'hard';
@@ -1942,6 +2000,13 @@ export interface HudSnapshot {
     startedAtMs: number;
     durationSec: number;
   } | null;
+  luckBoost2xRemainingSec?: number;
+  powerBoost50RemainingSec?: number;
+  damageBoost25RemainingSec?: number;
+  lifelongCoinBonusPct?: number;
+  temporaryInfinityRemainingSec?: number;
+  temporaryGojoOutfitRemainingSec?: number;
+  redeemedCodes?: string[];
 }
 
 export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;

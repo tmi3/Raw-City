@@ -19,6 +19,7 @@
 9. **Monotonic Save Revision**: Updates to `saves/main` require `incoming().saveRevision > existing().saveRevision` to reject stale-tab overwrites.
 10. **Strict Key Allowlists & Bounded Collections**: No unknown ("ghost") fields permitted; every string and array enforces explicit max length/size limits (`inventory <= 250`, `shadows <= 150`, `summonedShadowIds <= 20`, `retiredStarterShadowIds <= 20`, `discoveredLandmarks <= 100`, `completedMissionIds <= 200`, `claimedBossShardRewardIds <= 250`, `syncedItemIds <= 250`).
 11. **No Native Deletion of Core Docs**: `/admins/{adminId}`, `/players/{playerId}`, `saves/main`, and `saves/backup` cannot be hard-deleted by client SDK calls.
+12. **Immutable Per-Player Redeem Code Claims (`/players/{playerId}/redeemedCodes/{codeId}`)**: Each email-verified player can create at most one immutable receipt per `codeId` (`ownerUid == request.auth.uid`, `code == codeId`, `createdAt == request.time`, `allow update: if false; allow delete: if false;`), strictly isolated to their own account so redeeming on one account never restricts another account.
 
 ## 2. Adversarial Payloads (All Must Return PERMISSION_DENIED)
 
