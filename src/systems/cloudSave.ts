@@ -202,7 +202,7 @@ export function toCloudUserIdentity(user: User): CloudUserIdentity {
   const googleVerifiedEmail = googleProviderInfo?.email ?? user.email ?? null;
   const base = {
     uid: user.uid,
-    displayName: (user.displayName || user.email?.split('@')[0] || 'لاعب المدينة الخام')
+    displayName: (user.displayName || user.email?.split('@')[0] || 'لاعب مدينة كيرو')
       .trim()
       .slice(0, 80),
     email: user.email ?? null,
@@ -1156,7 +1156,7 @@ export async function ensurePlayerProfile(
       await setDoc(profileRef, {
         ownerUid: identity.uid,
         playerId: identity.uid,
-        displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+        displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
         schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
         activeSaveRevision: safeRev,
         lastPlayedAt: Date.now(),
@@ -1192,7 +1192,7 @@ export async function ensurePlayerProfile(
     const resolvedSettings = existingSettings ?? safePreferredSettings;
     try {
       await updateDoc(profileRef, {
-        displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+        displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
         schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
         activeSaveRevision: existingRev,
         lastPlayedAt: Date.now(),
@@ -1223,7 +1223,7 @@ export async function syncCloudProfileSettings(
     const profileInfo = await ensurePlayerProfile(identity, 0, cleanSettings);
     const roleFields = buildPlayerProfileRoleFields(identity);
     await updateDoc(profileRef, {
-      displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+      displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       activeSaveRevision: profileInfo.activeSaveRevision,
       lastPlayedAt: Date.now(),
@@ -1451,7 +1451,7 @@ export async function writeCloudSaveSlot(
         await updateDoc(slotRef, mutable as unknown as Record<string, FieldValue | unknown>);
         if (safeSlot === 'main') {
           await updateDoc(profileRef, {
-            displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+            displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
             schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
             activeSaveRevision: Math.max(profileCheck.activeSaveRevision, mergedRev),
             lastPlayedAt: docToUpdate.lastSavedAt,
@@ -1471,7 +1471,7 @@ export async function writeCloudSaveSlot(
     if (safeSlot === 'main') {
       try {
         await updateDoc(profileRef, {
-          displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+          displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
           schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
           activeSaveRevision: Math.max(profileCheck.activeSaveRevision, nextRevision),
           lastPlayedAt: stampedSave.lastSavedAt,
@@ -1502,7 +1502,7 @@ export async function writeCloudSaveSlot(
   if (safeSlot === 'main') {
     try {
       await updateDoc(profileRef, {
-        displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+        displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
         schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
         activeSaveRevision: Math.max(knownProfileRev, nextRevision),
         lastPlayedAt: stampedSave.lastSavedAt,
@@ -1616,7 +1616,7 @@ export async function resetMainCloudSaveWithBackup(
 
     const resolvedSettings = normalizeSettings(freshSave.settings ?? profileInfo.settings ?? loadSettings());
     batch.update(profileRef, {
-      displayName: identity.displayName.slice(0, 80) || 'لاعب المدينة الخام',
+      displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       activeSaveRevision: nextMainRev,
       lastPlayedAt: stampedFresh.lastSavedAt,

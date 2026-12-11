@@ -402,7 +402,7 @@ export const CityConquestEconomyModal: React.FC<CityConquestEconomyModalProps> =
                         </div>
                         <p className="text-xs text-[#b8ae9e] mt-1">{previewSpec.descriptionAr}</p>
                         <p className="text-[11px] text-[#7dd3fc] mt-1">
-                          تُطبَّق تلقائياً على أسوار وبوابات وأبراج المملكتين (RAW CITY وCITY CONQUEST) مع مدافع أبراج آلية ودرع حماية!
+                          تُطبَّق تلقائياً على أسوار وبوابات وأبراج المملكتين (KIRO CITY وCITY CONQUEST) مع مدافع أبراج آلية ودرع حماية!
                         </p>
                         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
                           <div className="p-2 rounded bg-[#120e0a] border border-[#f5f0e8]/10">

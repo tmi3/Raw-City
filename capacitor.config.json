@@ -1,6 +1,6 @@
 {
   "appId": "com.rawcity.game",
-  "appName": "RAW CITY",
+  "appName": "KIRO CITY",
   "webDir": "dist",
   "android": {
     "allowMixedContent": true,

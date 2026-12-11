@@ -32,7 +32,7 @@ function buildGitHubHeaders(token?: string | null): Record<string, string> {
   const resolved = token?.trim() || process.env.GITHUB_TOKEN?.trim() || '';
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'RAW-CITY-Collaboration-Engine/1.0',
+    'User-Agent': 'KIRO-CITY-Collaboration-Engine/1.0',
     'X-GitHub-Api-Version': '2022-11-28',
   };
   if (resolved) {
@@ -78,7 +78,7 @@ export async function fetchGitHubFileAndCommits(opts: {
       const decoded = Buffer.from(data.content.replace(/\n/g, ''), 'base64').toString('utf8');
       const parsed = JSON.parse(decoded) as CustomMapData;
       if (!parsed || typeof parsed.revision !== 'number' || !Array.isArray(parsed.buildings)) {
-        throw new Error('بنية ملف الخريطة في مستودع GitHub غير متوافقة مع RAW CITY');
+        throw new Error('بنية ملف الخريطة في مستودع GitHub غير متوافقة مع KIRO CITY');
       }
       remoteMap = parsed;
     }

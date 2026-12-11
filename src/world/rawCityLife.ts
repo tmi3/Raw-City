@@ -380,7 +380,7 @@ export class RawCityLifeSystem {
       return {
         ok: false,
         cost: 0,
-        reasonAr: 'تم بناء جميع المجمعات السكنية الإضافية في RAW CITY بالفعل',
+        reasonAr: 'تم بناء جميع المجمعات السكنية الإضافية في KIRO CITY بالفعل',
       };
     }
     const cost = this.getNextBuildHouseCost();
@@ -422,7 +422,7 @@ export class RawCityLifeSystem {
 
       this.emergency = ctx.isEmergency;
       this.emergencyReasonAr = ctx.isEmergency
-        ? (ctx.emergencyReasonAr || 'خطر أمني داخل حدود RAW CITY')
+        ? (ctx.emergencyReasonAr || 'خطر أمني داخل حدود KIRO CITY')
         : null;
 
       if (prevEmergency !== this.emergency) {
@@ -1035,7 +1035,7 @@ export class RawCityLifeSystem {
         'wage',
         'دورة أجور وعوائد أعمال السكان',
         totalWages,
-        'سوق العمل في RAW CITY',
+        'سوق العمل في KIRO CITY',
         nowMs,
       );
       this.hudDirty = true;
@@ -1160,7 +1160,7 @@ export class RawCityLifeSystem {
         'service_fee',
         'رسوم الخدمات البلدية والمرافق',
         serviceFees,
-        'بلدية RAW CITY',
+        'بلدية KIRO CITY',
         nowMs,
       );
     }
@@ -1481,7 +1481,7 @@ export class RawCityLifeSystem {
           ambientLineAr = 'أتوجه إلى المتجر لشراء احتياجات العائلة.';
         }
       } else if (c.status === 'playing') {
-        ambientLineAr = 'ما أجمل اللعب مع الأصدقاء في RAW CITY!';
+        ambientLineAr = 'ما أجمل اللعب مع الأصدقاء في KIRO CITY!';
       } else if (c.status === 'returning_home') {
         ambientLineAr = 'اقترب المساء، أعود إلى عائلتي في البيت.';
       }

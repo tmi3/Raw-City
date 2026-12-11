@@ -1438,7 +1438,7 @@ export class SecondBossGateSystem {
       return {
         id: 'second-boss-gate-exit',
         kind: 'second_arena_exit',
-        labelAr: 'اضغط F · العودة إلى المدينة الخام',
+        labelAr: 'اضغط F · العودة إلى مدينة كيرو',
         sublabelAr: 'مغادرة عالم الزعيم الثاني بأمان',
       };
     }

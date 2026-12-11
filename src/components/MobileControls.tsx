@@ -169,7 +169,7 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                             : hud.activePrompt?.kind === 'city_conquest_enter'
                               ? 'دخول الغزو'
                               : hud.activePrompt?.kind === 'city_conquest_exit'
-                                ? 'RAW CITY'
+                                ? 'KIRO CITY'
                                 : hud.activePrompt?.kind === 'city_conquest_throne'
                                   ? 'العرش والقيادة'
                                   : hud.activePrompt?.kind === 'city_conquest_command_table'

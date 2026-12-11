@@ -586,7 +586,7 @@ export function buildSyrianCity(
     }
 
     // Illuminated Dual-Faced Central Gate Plaque
-    const gateSignTex = createSignTexture('بوابة باب السلام المركزية', 'RAW CITY · CENTRAL GATE', '#13161f', '#ffd889');
+    const gateSignTex = createSignTexture('بوابة باب السلام المركزية', 'KIRO CITY · CENTRAL GATE', '#13161f', '#ffd889');
     extraTexturesToDispose.push(gateSignTex);
     const gateSignMat = new THREE.MeshStandardMaterial({ map: gateSignTex, roughness: 0.45 });
     extraMaterialsToDispose.push(gateSignMat);

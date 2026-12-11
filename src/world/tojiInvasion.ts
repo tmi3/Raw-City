@@ -290,7 +290,7 @@ export class TojiInvasionSystem {
     this.currentTargetBuildingId = 'base-perimeter-walls';
     this.currentTargetLabelAr = 'اختراق أسوار القاعدة العسكرية';
 
-    // Spawn just outside the Military Base gate facing RAW City & Military Base walls
+    // Spawn just outside the Military Base gate facing KIRO City & Military Base walls
     const spawnX = 10.5;
     const spawnZ = 92;
     const gy = physics ? physics.getGroundAt(spawnX, spawnZ, 2.5).height : 0.05;
@@ -606,7 +606,7 @@ export class TojiInvasionSystem {
       };
     }
 
-    // 4. Target nearest standing Military Base structure or RAW City district houses
+    // 4. Target nearest standing Military Base structure or KIRO City district houses
     let bestBuilding: BuildingAnchor | null = null;
     let bestScore = Infinity;
     for (const anchor of INVASION_TARGETS) {
@@ -873,7 +873,7 @@ export class TojiInvasionSystem {
 
   /**
    * Escalating Destruction: The longer TOJI remains unbeaten, the wider his devastation
-   * across Military Base walls/towers and RAW City houses/districts.
+   * across Military Base walls/towers and KIRO City houses/districts.
    */
   private applyEscalationSiegePulse(ctx: TojiInvasionUpdateContext, tier: number): void {
     const standing = INVASION_TARGETS.filter((anchor) => {

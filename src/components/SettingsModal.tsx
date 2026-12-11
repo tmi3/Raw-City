@@ -214,7 +214,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               step={1}
               value={settings.fov}
               onChange={(e) => update('fov', Number(e.target.value))}
-              className="raw-slider w-full"
+              className="kiro-slider w-full"
             />
           </div>
 
@@ -231,7 +231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               step={0.1}
               value={settings.mouseSensitivity}
               onChange={(e) => update('mouseSensitivity', Number(e.target.value))}
-              className="raw-slider w-full"
+              className="kiro-slider w-full"
             />
           </div>
 
@@ -249,7 +249,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 step={0.05}
                 value={settings.masterVolume}
                 onChange={(e) => update('masterVolume', Number(e.target.value))}
-                className="raw-slider w-full"
+                className="kiro-slider w-full"
               />
             </div>
 
@@ -265,7 +265,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 step={0.05}
                 value={settings.ambientVolume}
                 onChange={(e) => update('ambientVolume', Number(e.target.value))}
-                className="raw-slider w-full"
+                className="kiro-slider w-full"
               />
             </div>
           </div>

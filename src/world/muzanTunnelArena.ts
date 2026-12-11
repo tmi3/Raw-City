@@ -8,7 +8,7 @@ export const MUZAN_TUNNEL_ENTRANCE_POS = new THREE.Vector3(-15, 0, -40.5);
 export const MUZAN_TUNNEL_SURFACE_RETURN = new THREE.Vector3(-15, 0.12, -33.2);
 export const MUZAN_TUNNEL_BEACON_WORLD = new THREE.Vector3(-15, 17.5, -40.5);
 
-// Secret Underground Tunnel beneath RAW CITY (y = -304, completely isolated from all arenas)
+// Secret Underground Tunnel beneath KIRO CITY (y = -304, completely isolated from all arenas)
 export const MUZAN_TUNNEL_FLOOR_Y = -304;
 export const MUZAN_TUNNEL_HALF_WIDTH = 9.2;
 export const MUZAN_TUNNEL_SOUTH_Z = -1206;
@@ -200,7 +200,7 @@ export class MuzanTunnelArena {
     const bloodMoonTex = regT(createBloodMoonTexture(512));
 
     // =========================================================================
-    // 1. SURFACE SECRET TUNNEL ENTRANCE IN RAW CITY (-13.5, 0, -42.5)
+    // 1. SURFACE SECRET TUNNEL ENTRANCE IN KIRO CITY (-13.5, 0, -42.5)
     // =========================================================================
     this.cityGroup.position.copy(MUZAN_TUNNEL_ENTRANCE_POS);
 
@@ -528,7 +528,7 @@ export class MuzanTunnelArena {
     this.kPlusPortalGroup.add(this.kPlusPortalRing, this.kPlusPortalCore);
     this.tunnelGroup.add(this.kPlusPortalGroup);
 
-    // South Exit Portal back to RAW CITY
+    // South Exit Portal back to KIRO CITY
     const exitGroup = new THREE.Group();
     exitGroup.position.copy(MUZAN_TUNNEL_EXIT_POS);
     this.exitRing = new THREE.Mesh(
@@ -665,7 +665,7 @@ export class MuzanTunnelArena {
       return {
         id: 'muzan-tunnel-enter',
         kind: 'muzan_tunnel_enter',
-        labelAr: 'اضغط F · دخول النفق السري تحت RAW CITY',
+        labelAr: 'اضغط F · دخول النفق السري تحت KIRO CITY',
         sublabelAr: 'يحميه الحارس موزان (S-RANK) أمام بوابة K+',
       };
     }
@@ -679,7 +679,7 @@ export class MuzanTunnelArena {
       return {
         id: 'muzan-tunnel-exit',
         kind: 'muzan_tunnel_exit',
-        labelAr: 'اضغط F · الخروج إلى RAW CITY',
+        labelAr: 'اضغط F · الخروج إلى KIRO CITY',
         sublabelAr: 'العودة إلى منطقة الزعماء',
       };
     }

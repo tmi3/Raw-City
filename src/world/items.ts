@@ -364,7 +364,7 @@ export const BASIC_HOODIE_ITEM: GameItem = {
   category: 'hoodie',
   description: 'Simple black cotton-fleece hoodie.',
   descriptionAr:
-    'أبسط سترة قطنية سوداء في المدينة الخام. تمنح حماية ودفئاً أساسياً دون قدرات خاصة.',
+    'أبسط سترة قطنية سوداء في مدينة كيرو. تمنح حماية ودفئاً أساسياً دون قدرات خاصة.',
   stats: {
     defense: 2,
     weightKg: 0.6,
@@ -1661,7 +1661,7 @@ export const ODO_SWORD_ITEM: GameItem = {
   rarityAr: 'أسطوري · نصر المملكة',
   category: 'sword',
   description:
-    'Mythic sovereign blade forged for the savior of Raw City. Starts at 4,000 base combo hit damage and upgrades up to 12,000 damage across 4 legendary tiers (requires coins & Shadow Shards).',
+    'Mythic sovereign blade forged for the savior of KIRO CITY. Starts at 4,000 base combo hit damage and upgrades up to 12,000 damage across 4 legendary tiers (requires coins & Shadow Shards).',
   descriptionAr:
     'نصل ODO السيادي الأسطوري الممنوح لمحرر المملكة. يبدأ بضرر كومبو أساسي 4,000 ويصل بالتطوير النهائي (+4) إلى 12,000 ضرر باستخدام العملات وشظايا الظلال، ويطلق قاطعة ذهبية قرمزية مدمرة.',
   stats: {

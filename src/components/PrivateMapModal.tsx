@@ -102,7 +102,7 @@ export const PrivateMapModal: React.FC<PrivateMapModalProps> = ({
         <div className="p-6 flex flex-col gap-5">
           <form onSubmit={handleValidate} className="flex flex-col gap-3">
             <label className="text-xs font-semibold text-[#c5bba9]">
-              كود الوصول الخاص (مثال: RAW-XXXX-XXXX)
+              كود الوصول الخاص (مثال: KIRO-XXXX-XXXX)
             </label>
             <div className="flex gap-2">
               <input
@@ -110,7 +110,7 @@ export const PrivateMapModal: React.FC<PrivateMapModalProps> = ({
                 dir="ltr"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="RAW-XXXX-XXXX"
+                placeholder="KIRO-XXXX-XXXX"
                 className="flex-1 px-4 py-2.5 bg-[#0e0d0b] border border-[#f5f0e8]/15 focus:border-[#d4a359] rounded-lg text-sm font-mono-tabular text-[#f5f0e8] outline-none tracking-wider uppercase"
               />
               <button

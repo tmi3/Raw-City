@@ -305,7 +305,7 @@ export function buildMilitaryBaseCompound(
   addStaticBox(wallsGroup, minX - 0.3, 3.6, 96.4, 3.2, 7.2, 2.2, matArmorSteel, true, true);
   addStaticBox(wallsGroup, minX - 0.3, 6.9, 92, 3.0, 1.5, 11.2, matDarkConcrete, false, true);
 
-  const gateSignTex = createSignCanvasTexture('القاعدة العسكرية — RAW CITY', 'MILITARY BASE · HQ');
+  const gateSignTex = createSignCanvasTexture('القاعدة العسكرية — KIRO CITY', 'MILITARY BASE · HQ');
   ownedTexs.push(gateSignTex);
   const gateSignMat = trackMat(new THREE.MeshBasicMaterial({ map: gateSignTex }));
   const gateSignMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.2, 1.45)), gateSignMat);

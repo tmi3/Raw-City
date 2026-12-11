@@ -28,7 +28,6 @@ import {
   Sparkles,
   Store,
   Sword,
-  Swords,
   Tv,
   Wind,
   Zap,
@@ -139,6 +138,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   }, [isPaused]);
 
   const isLowHp = hud.hp / Math.max(1, hud.maxHp) <= 0.3;
+  const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
+  const energyPct = Math.max(0, Math.min(100, (hud.energy / Math.max(1, hud.maxEnergy)) * 100));
   const rescueActive = Boolean(hud.rescueState?.active);
 
   const awaitingStarterClaim = hud.starterChestOpened && !hud.starterChestClaimed;
@@ -227,17 +228,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.towerBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_18px_rgba(56,217,255,0.45)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.towerBeaconScreen.onScreen
-                    ? 'bg-[#081726]/92 border-[#38d9ff]/80 text-[#9ff4ff]'
-                    : 'bg-[#081726]/86 border-[#38d9ff]/55 text-[#7ad9f5] opacity-90'
+                    ? 'bg-[#081726]/86 border-[#38d9ff]/70 text-[#9ff4ff]'
+                    : 'bg-[#081726]/78 border-[#38d9ff]/45 text-[#7ad9f5] opacity-85'
                 }`}
               >
-                <Sparkles className="w-3 h-3 text-[#38d9ff] shrink-0" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <Sparkles className="w-2.5 h-2.5 text-[#38d9ff] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   برج الزعيم
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#e0f9ff] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#e0f9ff] whitespace-nowrap">
                   {hud.towerBeaconScreen.distance}م
                 </span>
               </div>
@@ -259,17 +260,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.secondBossBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_18px_rgba(192,38,211,0.5)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.secondBossBeaconScreen.onScreen
-                    ? 'bg-[#1a0724]/92 border-[#e879f9]/85 text-[#f5d0fe]'
-                    : 'bg-[#1a0724]/86 border-[#dc2626]/65 text-[#fda4af] opacity-90'
+                    ? 'bg-[#1a0724]/86 border-[#e879f9]/75 text-[#f5d0fe]'
+                    : 'bg-[#1a0724]/78 border-[#dc2626]/55 text-[#fda4af] opacity-85'
                 }`}
               >
-                <Sparkles className="w-3 h-3 text-[#e879f9] shrink-0" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <Sparkles className="w-2.5 h-2.5 text-[#e879f9] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   بوابة الزعيم ٢
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#fae8ff] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#fae8ff] whitespace-nowrap">
                   {hud.secondBossBeaconScreen.distance}م
                 </span>
               </div>
@@ -292,17 +293,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.astralBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_20px_rgba(244,63,94,0.52)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.astralBeaconScreen.onScreen
-                    ? 'bg-[#140421]/94 border-[#f43f5e]/85 text-[#fecdd3]'
-                    : 'bg-[#140421]/88 border-[#a855f7]/70 text-[#e9d5ff] opacity-90'
+                    ? 'bg-[#140421]/88 border-[#f43f5e]/75 text-[#fecdd3]'
+                    : 'bg-[#140421]/80 border-[#a855f7]/55 text-[#e9d5ff] opacity-85'
                 }`}
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] border border-[#f0abfc] shrink-0 shadow-[0_0_8px_#f43f5e]" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <span className="w-2 h-2 rounded-full bg-[#f43f5e] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   ASTRAL TITAN
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#fde4ff] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#fde4ff] whitespace-nowrap">
                   {hud.astralBeaconScreen.distance}م
                 </span>
               </div>
@@ -325,17 +326,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.ragnaBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_22px_rgba(225,29,72,0.55)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.ragnaBeaconScreen.onScreen
-                    ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6]'
-                    : 'bg-[#2b0610]/88 border-[#dc2626]/70 text-[#fecdd3] opacity-90'
+                    ? 'bg-[#2b0610]/88 border-[#f43f5e]/75 text-[#ffe4e6]'
+                    : 'bg-[#2b0610]/80 border-[#dc2626]/55 text-[#fecdd3] opacity-85'
                 }`}
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-[#e11d48] border border-[#e2e8f0] shrink-0 shadow-[0_0_8px_#f43f5e]" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <span className="w-2 h-2 rounded-full bg-[#e11d48] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   عرين راغنا · RAGNA
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
                   {hud.ragnaBeaconScreen.distance}م
                 </span>
               </div>
@@ -358,17 +359,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.muzanTunnelBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_22px_rgba(225,29,72,0.55)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.muzanTunnelBeaconScreen.onScreen
-                    ? 'bg-[#24050c]/94 border-[#e11d48]/90 text-[#ffe4e6]'
-                    : 'bg-[#24050c]/88 border-[#be123c]/70 text-[#fecdd3] opacity-90'
+                    ? 'bg-[#24050c]/88 border-[#e11d48]/75 text-[#ffe4e6]'
+                    : 'bg-[#24050c]/80 border-[#be123c]/55 text-[#fecdd3] opacity-85'
                 }`}
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-[#e11d48] border border-[#fecdd3] shrink-0 shadow-[0_0_8px_#e11d48]" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <span className="w-2 h-2 rounded-full bg-[#e11d48] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   النفق السري · موزان (S)
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#fecdd3] whitespace-nowrap">
                   {hud.muzanTunnelBeaconScreen.distance}م
                 </span>
               </div>
@@ -391,17 +392,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.gojoBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_22px_rgba(56,189,248,0.55)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.gojoBeaconScreen.onScreen
-                    ? 'bg-[#081b2e]/94 border-[#38bdf8]/90 text-[#e0f2fe]'
-                    : 'bg-[#081b2e]/88 border-[#6366f1]/75 text-[#bae6fd] opacity-90'
+                    ? 'bg-[#081b2e]/88 border-[#38bdf8]/75 text-[#e0f2fe]'
+                    : 'bg-[#081b2e]/80 border-[#6366f1]/60 text-[#bae6fd] opacity-85'
                 }`}
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] border border-[#e0f2fe] shrink-0 shadow-[0_0_8px_#38bdf8]" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <span className="w-2 h-2 rounded-full bg-[#38bdf8] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   M-RANK GOJO
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#bae6fd] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#bae6fd] whitespace-nowrap">
                   {hud.gojoBeaconScreen.distance}م
                 </span>
               </div>
@@ -426,20 +427,20 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   transform: 'translate(-50%, -50%)',
                   borderColor: hud.randomGate.accentHex,
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 bg-[#0e0a16]/92 text-[#f5f0ff] shadow-[0_0_18px_rgba(168,85,247,0.45)] ${
-                  hud.randomGate.screenBeacon.onScreen ? 'opacity-100' : 'opacity-85'
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 bg-[#0e0a16]/86 text-[#f5f0ff] shadow-sm ${
+                  hud.randomGate.screenBeacon.onScreen ? 'opacity-95' : 'opacity-80'
                 }`}
               >
                 <span
                   style={{ backgroundColor: hud.randomGate.accentHex }}
-                  className="px-1.5 py-0.5 rounded text-[9px] font-black text-[#0c0a12] leading-none"
+                  className="px-1 py-0.5 rounded text-[8.5px] font-black text-[#0c0a12] leading-none"
                 >
                   {hud.randomGate.difficulty}
                 </span>
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   بوابة صدع
                 </span>
-                <span className="text-[10px] font-mono-tabular whitespace-nowrap opacity-90">
+                <span className="text-[9px] font-mono-tabular whitespace-nowrap opacity-90">
                   {hud.randomGate.distanceMeters}م
                 </span>
               </div>
@@ -463,17 +464,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.cityConquestBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_18px_rgba(245,158,11,0.45)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.cityConquestBeaconScreen.onScreen
-                    ? 'bg-[#1c1306]/92 border-[#fbbf24]/85 text-[#fef3c7]'
-                    : 'bg-[#1c1306]/86 border-[#d97706]/65 text-[#fde68a] opacity-90'
+                    ? 'bg-[#1c1306]/86 border-[#fbbf24]/70 text-[#fef3c7]'
+                    : 'bg-[#1c1306]/78 border-[#d97706]/50 text-[#fde68a] opacity-85'
                 }`}
               >
-                <Crown className="w-3 h-3 text-[#fbbf24] shrink-0" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <Crown className="w-2.5 h-2.5 text-[#fbbf24] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   CITY CONQUEST
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#fef08a] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#fef08a] whitespace-nowrap">
                   {hud.cityConquestBeaconScreen.distance}م
                 </span>
               </div>
@@ -498,17 +499,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   top: `${hud.militaryBaseBeaconScreen.y}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-[0_0_18px_rgba(56,189,248,0.45)] ${
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
                   hud.militaryBaseBeaconScreen.onScreen
-                    ? 'bg-[#081726]/92 border-[#38bdf8]/85 text-[#e0f2fe]'
-                    : 'bg-[#081726]/86 border-[#0284c7]/65 text-[#bae6fd] opacity-90'
+                    ? 'bg-[#081726]/86 border-[#38bdf8]/70 text-[#e0f2fe]'
+                    : 'bg-[#081726]/78 border-[#0284c7]/50 text-[#bae6fd] opacity-85'
                 }`}
               >
-                <Shield className="w-3 h-3 text-[#38bdf8] shrink-0" />
-                <span className="text-[10px] font-extrabold whitespace-nowrap">
+                <Shield className="w-2.5 h-2.5 text-[#38bdf8] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
                   القاعدة العسكرية
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#7dd3fc] whitespace-nowrap">
+                <span className="text-[9px] font-mono-tabular text-[#7dd3fc] whitespace-nowrap">
                   {hud.militaryBaseBeaconScreen.distance}م
                 </span>
               </div>
@@ -648,421 +649,413 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
           dir="rtl"
           className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-2 sm:p-3"
         >
-          {/* Top Bar: Functional Action Shortcuts on Left, Compact Menu on Right */}
-          <div dir="ltr" className="flex items-start justify-between gap-2">
-            <div dir="rtl" className="flex flex-col gap-1.5">
-              {hud.isOwnerAccount && onOpenOwnerAdmin && (
-                <button
-                  type="button"
-                  onClick={onOpenOwnerAdmin}
-                  title="لوحة تحكم المالك"
-                  className="pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#0b0614]/90 hover:bg-[#170c2b] border border-[#a855f7]/55 text-[10px] font-extrabold text-[#f4f1fb] cursor-pointer transition-colors"
+          {/* Top Area: Top Corner HUD + Compact Upper-Center Status Stack */}
+          <div className="flex flex-col gap-1.5">
+            <div dir="ltr" className="flex items-start justify-between gap-2">
+              {/* Top-Left: Compact Player HP + Shadow Energy + Coins & Contextual Shortcuts */}
+              <div dir="rtl" className="flex flex-col gap-1.5 items-start">
+                <div
+                  data-testid="player-vitals-hud"
+                  className="w-[152px] sm:w-[196px] px-2.5 py-1.5 rounded-lg bg-[#090512]/80 backdrop-blur-sm border border-white/10 shadow-[0_6px_18px_rgba(5,3,9,0.55)] flex flex-col gap-1"
                 >
-                  <Crown className="w-3 h-3 text-[#f43f5e]" />
-                  <span>OWNER</span>
-                </button>
-              )}
-
-              {hud.insideBuildingName && (
-                <button
-                  onClick={onExitBuilding}
-                  className="pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#0b0614]/90 hover:bg-[#170c2b] border border-[#a855f7]/45 text-[10px] font-bold text-[#f4f1fb] cursor-pointer transition-colors"
-                >
-                  <DoorOpen className="w-3 h-3 text-[#c084fc]" />
-                  <span>خروج</span>
-                </button>
-              )}
-
-              {/* Desktop-only interactive shadow action controls (no item/shard counters) */}
-              {!isMobileMode && (
-                <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={onOpenShadows}
-                    title="الظلال (U)"
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#0b0614]/88 hover:bg-[#170c2b] border border-[#8b5cf6]/50 text-[10px] font-bold text-[#ede9fe] transition-colors cursor-pointer"
-                  >
-                    <Ghost className="w-3 h-3 text-[#c084fc]" />
-                    <span>الظلال</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onQuickSummonShadow}
-                    title="استدعاء / إخفاء جميع الظلال (G)"
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[10px] font-bold transition-colors cursor-pointer ${
-                      anyShadowSummoned
-                        ? 'bg-[#2a124a]/92 hover:bg-[#381863] border-[#c084fc]/70 text-[#f5f3ff]'
-                        : 'bg-[#0b0614]/88 hover:bg-[#170c2b] border-[#8b5cf6]/45 text-[#d8b4fe]'
-                    }`}
-                  >
-                    <Zap className="w-3 h-3 text-[#a855f7]" />
-                    <span>{anyShadowSummoned ? 'إخفاء الكل' : 'استدعاء الكل'}</span>
-                  </button>
-                </div>
-              )}
-
-              {/* CITY CONQUEST Interactive Action Buttons (without static status/counter box) */}
-              {hud.inCityConquest && hud.cityConquest && (
-                <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
-                  {!isMobileMode && onOpenCityConquestCommand && (
-                    <button
-                      type="button"
-                      onClick={onOpenCityConquestCommand}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#0b0614]/90 hover:bg-[#170c2b] border border-[#a855f7]/55 text-[10px] font-bold text-[#f4f1fb] cursor-pointer transition-colors"
-                    >
-                      <Compass className="w-3 h-3 text-[#c084fc]" />
-                      <span>القيادة</span>
-                    </button>
-                  )}
-                  {!isMobileMode && onOpenCityConquestEconomy && (
-                    <button
-                      type="button"
-                      onClick={onOpenCityConquestEconomy}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#0b0614]/90 hover:bg-[#170c2b] border border-[#a855f7]/55 text-[10px] font-bold text-[#f4f1fb] cursor-pointer transition-colors"
-                    >
-                      <Coins className="w-3 h-3 text-[#c084fc]" />
-                      <span>الاقتصاد</span>
-                    </button>
-                  )}
-                  {onExitCityConquest && (
-                    <button
-                      type="button"
-                      onClick={onExitCityConquest}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#0b0614]/90 hover:bg-[#170c2b] border border-[#f43f5e]/55 text-[10px] font-bold text-[#ffe4e6] cursor-pointer transition-colors"
-                    >
-                      <DoorOpen className="w-3 h-3 text-[#f43f5e]" />
-                      <span>RAW CITY</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Kingdom Surveillance Shortcut (press N) */}
-              {!hud.inBossArena &&
-                !hud.inSecondBossWorld &&
-                !hud.inRandomGateWorld &&
-                !hud.inAstralDimension &&
-                !hud.inRagnaArena &&
-                !hud.inMuzanTunnel &&
-                !hud.inKPlusGateArena &&
-                !hud.inCityConquest &&
-                hud.kingdomDefense &&
-                onOpenSurveillance && (
-                <button
-                  type="button"
-                  data-testid="surveillance-hud-chip"
-                  onClick={onOpenSurveillance}
-                  title="بث ظل المراقبة وحراس السور (N)"
-                  className={`pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[10px] font-bold transition-colors cursor-pointer ${
-                    hud.kingdomDefense.surveillance.threatActive
-                      ? 'bg-[#2b0612]/92 hover:bg-[#3f091a] border-[#f43f5e]/75 text-[#ffe4e6]'
-                      : 'bg-[#0b0614]/88 hover:bg-[#170c2b] border-[#8b5cf6]/45 text-[#ede9fe]'
-                  }`}
-                >
-                  <Eye className="w-3 h-3 text-[#c084fc] shrink-0" />
-                  <span>
-                    {hud.kingdomDefense.surveillance.threatActive
-                      ? 'إنذار المراقبة'
-                      : 'ظل المراقبة'}
-                  </span>
-                  <kbd className="text-[9px] font-mono-tabular opacity-75">N</kbd>
-                </button>
-              )}
-
-              {/* Military Base Command Room Shortcut */}
-              {!hud.inBossArena &&
-                !hud.inSecondBossWorld &&
-                !hud.inRandomGateWorld &&
-                !hud.inAstralDimension &&
-                !hud.inRagnaArena &&
-                !hud.inMuzanTunnel &&
-                !hud.inKPlusGateArena &&
-                !hud.inCityConquest &&
-                hud.militaryBase &&
-                onOpenMilitaryBase && (
-                  <button
-                    type="button"
-                    data-testid="military-base-hud-chip"
-                    onClick={() => onOpenMilitaryBase('command')}
-                    className={`pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[10px] font-bold transition-colors cursor-pointer ${
-                      hud.militaryBase.alarmActive
-                        ? 'bg-[#2b0612]/94 hover:bg-[#3f091a] border-[#f43f5e]/80 text-[#ffe4e6]'
-                        : 'bg-[#0b0614]/88 hover:bg-[#170c2b] border-[#8b5cf6]/45 text-[#ede9fe]'
-                    }`}
-                  >
-                    <Radio className="w-3 h-3 text-[#c084fc] shrink-0" />
-                    <span>
-                      {hud.militaryBase.alarmActive
-                        ? 'إنذار عسكري · غرفة القيادة'
-                        : 'القاعدة العسكرية'}
-                    </span>
-                  </button>
-                )}
-
-              {hud.militaryBase &&
-                onOpenSoldierControl &&
-                (hud.militaryBase.eligibleCompanionSoldiersCount > 0 ||
-                  hud.militaryBase.accompaniedSoldiersCount > 0 ||
-                  (!hud.inBossArena &&
-                    !hud.inSecondBossWorld &&
-                    !hud.inRandomGateWorld &&
-                    !hud.inAstralDimension &&
-                    !hud.inRagnaArena &&
-                    !hud.inMuzanTunnel &&
-                    !hud.inKPlusGateArena)) && (
-                  <button
-                    type="button"
-                    data-testid="soldier-control-hud-chip"
-                    onClick={onOpenSoldierControl}
-                    className="pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border bg-[#0b0614]/88 hover:bg-[#170c2b] border-[#8b5cf6]/45 text-[#ede9fe] text-[10px] font-bold transition-colors cursor-pointer"
-                  >
-                    <Swords className="w-3 h-3 text-[#c084fc] shrink-0" />
-                    <span>
-                      {hud.militaryBase.accompaniedSoldiersCount > 0
-                        ? 'التحكم بالجنود'
-                        : 'لوحة الجنود'}
-                    </span>
-                  </button>
-                )}
-            </div>
-
-            {/* Top-Right Corner: Compact Menu Button + Dropdown */}
-            <div
-              dir="rtl"
-              className={`pointer-events-auto relative flex flex-col items-start ${
-                settings.showFpsCounter ? 'mt-8 sm:mt-9' : ''
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-expanded={menuOpen}
-                title="القائمة"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#090512]/90 hover:bg-[#150c26] border border-[#a855f7]/45 text-[11px] font-bold text-[#f4f1fb] shadow-[0_0_16px_rgba(139,92,246,0.22)] transition-colors cursor-pointer"
-              >
-                <Menu className="w-3.5 h-3.5 text-[#c084fc]" />
-                <span>القائمة</span>
-                {(hud.dailyMissions?.claimableCount ?? 0) > 0 && (
-                  <span className="px-1.5 py-0.2 rounded bg-[#f59e0b] text-[#140a02] text-[10px] font-black font-mono-tabular">
-                    {hud.dailyMissions?.claimableCount}
-                  </span>
-                )}
-              </button>
-
-              {menuOpen && (
-                <div className="absolute top-9 right-0 z-30 w-52 p-1 rounded-lg bg-[#090512]/96 border border-[#a855f7]/35 shadow-[0_12px_32px_rgba(5,3,9,0.85)] flex flex-col gap-0.5">
-                  {onOpenDailyMissions && (
-                    <button
-                      type="button"
-                      data-testid="play-menu-daily-missions"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenDailyMissions();
-                      }}
-                      className="w-full px-3 py-2 rounded-lg bg-[#180d2d]/85 hover:bg-[#251445] border border-[#a855f7]/30 text-xs font-bold text-[#fde68a] flex items-center justify-between transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2">
-                        <ScrollText className="w-3.5 h-3.5 text-[#fbbf24]" />
-                        <span>المهام اليومية</span>
+                  {/* Slim Player Health Bar */}
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center justify-between gap-1 text-[9.5px] leading-none">
+                      <span className="font-bold text-[#e2f7ec]">الصحة</span>
+                      <span className="font-mono-tabular font-semibold text-[#f4f1fb]/90">
+                        {hud.hp.toLocaleString('en-US')}/{hud.maxHp.toLocaleString('en-US')}
                       </span>
-                      {(hud.dailyMissions?.claimableCount ?? 0) > 0 ? (
-                        <span className="px-1.5 py-0.5 rounded bg-[#f59e0b] text-[#140a02] text-[10px] font-black font-mono-tabular">
-                          CLAIM {hud.dailyMissions?.claimableCount}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-mono-tabular text-[#c084fc]">
-                          {hud.dailyMissions?.completedCount ?? 0}/10
-                        </span>
-                      )}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenInventory();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[#190f2e] text-xs font-semibold text-[#f4f1fb] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Backpack className="w-3.5 h-3.5 text-[#c084fc]" />
-                      <span>الحقيبة</span>
-                    </span>
-                    <kbd className="text-[10px] font-mono-tabular text-[#9b8eb8]">I</kbd>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenMap();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[#231e18] text-xs font-semibold text-[#f5f0e8] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Map className="w-3.5 h-3.5 text-[#d4a359]" />
-                      <span>خريطة المدينة</span>
-                    </span>
-                    <kbd className="text-[10px] font-mono-tabular text-[#9e9484]">M</kbd>
-                  </button>
-
-                  {hud.isOwnerAccount && onOpenOwnerAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenOwnerAdmin();
-                      }}
-                      className="w-full px-3 py-2 rounded-lg hover:bg-[#292013] text-xs font-bold text-[#facc15] flex items-center justify-between transition-colors cursor-pointer"
+                    </div>
+                    <div
+                      data-testid="player-hp-bar"
+                      className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"
                     >
-                      <span className="flex items-center gap-2">
-                        <Crown className="w-3.5 h-3.5 text-[#facc15]" />
-                        <span>لوحة تحكم المالك</span>
-                      </span>
-                    </button>
-                  )}
+                      <div
+                        className={`h-full rounded-full transition-all duration-150 ${
+                          isLowHp
+                            ? 'bg-gradient-to-l from-[#fb7185] to-[#dc2626]'
+                            : 'bg-gradient-to-l from-[#34d399] to-[#10b981]'
+                        }`}
+                        style={{ width: `${hpPct}%` }}
+                      />
+                    </div>
+                  </div>
 
-                  {onOpenDeveloperStudio && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenDeveloperStudio();
-                      }}
-                      className="w-full px-3 py-2 rounded-lg hover:bg-[#251d36] text-xs font-semibold text-[#e9d5ff] flex items-center justify-between transition-colors cursor-pointer"
+                  {/* Shadow Energy Bar Directly Below HP */}
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center justify-between gap-1 text-[8.5px] leading-none">
+                      <span className="font-semibold text-[#c4b5fd]">طاقة الظلال</span>
+                      <span className="font-mono-tabular text-[#ddd6fe]">
+                        {hud.energy.toLocaleString('en-US')}/{hud.maxEnergy.toLocaleString('en-US')}
+                      </span>
+                    </div>
+                    <div
+                      data-testid="player-shadow-energy-bar"
+                      className="w-full h-1 rounded-full bg-white/10 overflow-hidden"
                     >
-                      <span className="flex items-center gap-2">
-                        <Code2 className="w-3.5 h-3.5 text-[#c084fc]" />
-                        <span>استوديو التطوير</span>
-                      </span>
-                    </button>
-                  )}
+                      <div
+                        className="h-full rounded-full transition-all duration-150 bg-gradient-to-l from-[#38bdf8] via-[#a855f7] to-[#7c3aed]"
+                        style={{ width: `${energyPct}%` }}
+                      />
+                    </div>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenSettings();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[#231e18] text-xs font-semibold text-[#f5f0e8] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Settings className="w-3.5 h-3.5 text-[#b8ae9e]" />
-                      <span>الإعدادات</span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onManualSave();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[#231e18] text-xs font-semibold text-[#f5f0e8] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Save className="w-3.5 h-3.5 text-[#74d69c]" />
-                      <span>حفظ التقدم</span>
-                    </span>
-                    <kbd className="text-[10px] font-mono-tabular text-[#9e9484]">Ctrl+S</kbd>
-                  </button>
-
-                  <div className="my-0.5 border-t border-[#f5f0e8]/10" />
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onPause();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-[#2a1917] text-xs font-bold text-[#ffb4a8] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Pause className="w-3.5 h-3.5 text-[#ff8a7a]" />
-                      <span>إيقاف مؤقت</span>
-                    </span>
-                    <kbd className="text-[10px] font-mono-tabular text-[#9e9484]">Esc</kbd>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Center: Thin Short Boss Health Bar + Minimal Toasts */}
-          <div className="flex flex-col items-center gap-1.5">
-            {rescueActive && hud.rescueState && (
-              <div className="px-2.5 py-0.5 rounded bg-[#0b1326]/85 border border-[#38bdf8]/60 text-[10px] font-bold text-[#e0f2fe]">
-                {hud.rescueState.bannerAr}
-              </div>
-            )}
-
-            {hud.playerInfinity && hud.playerInfinity.activeRemainingSec > 0 && (
-              <div
-                data-testid="player-infinity-active-banner"
-                className="px-3 py-0.5 rounded-full bg-gradient-to-l from-[#0c4a6e]/92 to-[#312e81]/92 border border-[#38bdf8]/80 text-[10px] font-black text-[#e0f2fe] shadow-[0_0_16px_rgba(56,189,248,0.45)] flex items-center gap-1.5"
-              >
-                <Eye className="w-3 h-3 text-[#38bdf8]" />
-                <span>
-                  INFINITY نشط · ضرر ×2 · {Math.ceil(hud.playerInfinity.activeRemainingSec)}ث
-                </span>
-              </div>
-            )}
-
-            {hud.ragnaAmbushActive && (
-              <div
-                data-testid="ragna-ambush-banner"
-                className="px-4 py-1.5 rounded-lg bg-[#2b050d]/95 border border-[#f43f5e]/85 text-xs font-extrabold text-[#ffe4e6] shadow-[0_0_24px_rgba(225,29,72,0.55)]"
-              >
-                كمين مفاجئ من الخلف · راغنا يطاردك في الممر السري!
-              </div>
-            )}
-
-            {tojiInvasionActive && tojiInvasion && (
-              <div
-                data-testid="toji-invasion-hud"
-                className="w-68 sm:w-96 flex flex-col gap-1 items-center"
-              >
-                <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                  <span className="font-black text-[#ffe4e6] flex items-center gap-1.5 truncate">
-                    <span className="px-1.5 py-0.5 rounded bg-[#be123c] text-white text-[9px] font-black">
-                      غزو TOJI · تصعيد T{tojiInvasion.escalationLevel}
-                    </span>
-                    <span>TOJI INVASION</span>
-                  </span>
-                  <span className="font-mono-tabular text-[#fda4af] shrink-0">
-                    {tojiInvasion.hp.toLocaleString('en-US')}/{tojiInvasion.maxHp.toLocaleString('en-US')}
-                  </span>
-                </div>
-                <div className="relative w-full h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/85 rounded-full overflow-hidden shadow-[0_0_18px_rgba(225,29,72,0.55)]">
+                  {/* Compact Player Coins Readout */}
                   <div
-                    className="h-full transition-all duration-150 bg-gradient-to-l from-[#fb7185] via-[#e11d48] to-[#7f1d1d]"
-                    style={{ width: `${tojiHpPct}%` }}
-                  />
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
-                  <span className="px-2 py-0.5 rounded bg-[#2b0610]/94 border border-[#f43f5e]/75 text-[#ffe4e6] font-bold">
-                    {tojiInvasion.currentTargetLabelAr} ({Math.round(tojiInvasion.distance)}م)
-                  </span>
-                  {tojiInvasion.wallBreached && (
-                    <span className="px-2 py-0.5 rounded bg-[#450a0a]/95 border border-[#ef4444]/85 text-[#fecaca] font-extrabold">
-                      تم اختراق الأسوار!
+                    data-testid="player-coins-hud"
+                    className="pt-0.5 border-t border-white/10 flex items-center justify-between gap-1.5 text-[10px] leading-none"
+                  >
+                    <span className="text-[9px] font-medium text-[#d6cbe6]/80">العملات</span>
+                    <span className="inline-flex items-center gap-1 font-mono-tabular font-extrabold text-[#fde68a]">
+                      <Coins className="w-3 h-3 text-[#fbbf24] shrink-0" />
+                      <span>{hud.coins.toLocaleString('en-US')}</span>
                     </span>
-                  )}
-                  <span className="px-2 py-0.5 rounded bg-[#0c1d33]/92 border border-[#38bdf8]/60 text-[#bae6fd] font-bold">
-                    إخلاء السكان نشط
-                  </span>
+                  </div>
                 </div>
-                {tojiInvasion.specialPhase !== 'none' && (
-                  <span className="px-3 py-0.5 rounded bg-[#3b0714]/95 border border-[#fb7185] text-[10px] font-black text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.65)]">
-                    {tojiInvasion.specialPhase === 'finisher'
-                      ? '⚡ هجوم TOJI الخاص: نصل السماء المعكوس + طلقة مسدس!'
-                      : '⚠️ هجوم TOJI الخاص السريع — استعد للمراوغة!'}
-                  </span>
+
+                {hud.isOwnerAccount && onOpenOwnerAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenOwnerAdmin}
+                    title="لوحة تحكم المالك"
+                    className="pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0b0614]/86 hover:bg-[#170c2b] border border-[#a855f7]/50 text-[10px] font-extrabold text-[#f4f1fb] cursor-pointer transition-colors"
+                  >
+                    <Crown className="w-3 h-3 text-[#f43f5e]" />
+                    <span>OWNER</span>
+                  </button>
+                )}
+
+                {hud.insideBuildingName && (
+                  <button
+                    onClick={onExitBuilding}
+                    className="pointer-events-auto self-start flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0b0614]/86 hover:bg-[#170c2b] border border-[#a855f7]/45 text-[10px] font-bold text-[#f4f1fb] cursor-pointer transition-colors"
+                  >
+                    <DoorOpen className="w-3 h-3 text-[#c084fc]" />
+                    <span>خروج</span>
+                  </button>
+                )}
+
+                {/* Desktop-only interactive shadow action controls */}
+                {!isMobileMode && (
+                  <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={onOpenShadows}
+                      title="الظلال (U)"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0b0614]/84 hover:bg-[#170c2b] border border-[#8b5cf6]/45 text-[10px] font-bold text-[#ede9fe] transition-colors cursor-pointer"
+                    >
+                      <Ghost className="w-3 h-3 text-[#c084fc]" />
+                      <span>الظلال</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onQuickSummonShadow}
+                      title="استدعاء / إخفاء جميع الظلال (G)"
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer ${
+                        anyShadowSummoned
+                          ? 'bg-[#2a124a]/90 hover:bg-[#381863] border-[#c084fc]/65 text-[#f5f3ff]'
+                          : 'bg-[#0b0614]/84 hover:bg-[#170c2b] border-[#8b5cf6]/40 text-[#d8b4fe]'
+                      }`}
+                    >
+                      <Zap className="w-3 h-3 text-[#a855f7]" />
+                      <span>{anyShadowSummoned ? 'إخفاء الكل' : 'استدعاء الكل'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* CITY CONQUEST Interactive Action Buttons */}
+                {hud.inCityConquest && hud.cityConquest && (
+                  <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
+                    {!isMobileMode && onOpenCityConquestCommand && (
+                      <button
+                        type="button"
+                        onClick={onOpenCityConquestCommand}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0b0614]/86 hover:bg-[#170c2b] border border-[#a855f7]/50 text-[10px] font-bold text-[#f4f1fb] cursor-pointer transition-colors"
+                      >
+                        <Compass className="w-3 h-3 text-[#c084fc]" />
+                        <span>القيادة</span>
+                      </button>
+                    )}
+                    {!isMobileMode && onOpenCityConquestEconomy && (
+                      <button
+                        type="button"
+                        onClick={onOpenCityConquestEconomy}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0b0614]/86 hover:bg-[#170c2b] border border-[#a855f7]/50 text-[10px] font-bold text-[#f4f1fb] cursor-pointer transition-colors"
+                      >
+                        <Coins className="w-3 h-3 text-[#c084fc]" />
+                        <span>الاقتصاد</span>
+                      </button>
+                    )}
+                    {onExitCityConquest && (
+                      <button
+                        type="button"
+                        onClick={onExitCityConquest}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0b0614]/86 hover:bg-[#170c2b] border border-[#f43f5e]/50 text-[10px] font-bold text-[#ffe4e6] cursor-pointer transition-colors"
+                      >
+                        <DoorOpen className="w-3 h-3 text-[#f43f5e]" />
+                        <span>KIRO CITY</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
+
+              {/* Top-Right Corner: Clear Inventory & Map Buttons + Compact Menu */}
+              <div
+                dir="rtl"
+                className={`pointer-events-auto relative flex items-center gap-1 sm:gap-1.5 shrink-0 ${
+                  settings.showFpsCounter ? 'mt-8 sm:mt-9' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  data-testid="hud-inventory-btn"
+                  onClick={onOpenInventory}
+                  title="الحقيبة (I)"
+                  className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#090512]/84 backdrop-blur-sm hover:bg-[#170d2c] border border-[#a855f7]/45 text-[10.5px] sm:text-[11px] font-bold text-[#f4f1fb] shadow-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Backpack className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
+                  <span>الحقيبة</span>
+                  <kbd className="hidden sm:inline text-[9.5px] font-mono-tabular text-[#b7aad6]">I</kbd>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="hud-map-btn"
+                  onClick={onOpenMap}
+                  title="الخريطة (M)"
+                  className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#090512]/84 backdrop-blur-sm hover:bg-[#170d2c] border border-[#a855f7]/45 text-[10.5px] sm:text-[11px] font-bold text-[#f4f1fb] shadow-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Map className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
+                  <span>الخريطة</span>
+                  <kbd className="hidden sm:inline text-[9.5px] font-mono-tabular text-[#b7aad6]">M</kbd>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  aria-expanded={menuOpen}
+                  title="القائمة"
+                  className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#090512]/84 backdrop-blur-sm hover:bg-[#170d2c] border border-[#a855f7]/45 text-[10.5px] sm:text-[11px] font-bold text-[#f4f1fb] shadow-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Menu className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
+                  <span>القائمة</span>
+                  {(hud.dailyMissions?.claimableCount ?? 0) > 0 && (
+                    <span className="px-1 py-0.2 rounded bg-[#f59e0b] text-[#140a02] text-[9.5px] font-black font-mono-tabular">
+                      {hud.dailyMissions?.claimableCount}
+                    </span>
+                  )}
+                </button>
+
+                {menuOpen && (
+                  <div className="absolute top-10 left-0 sm:right-0 sm:left-auto z-30 w-52 p-1 rounded-lg bg-[#090512]/96 border border-[#a855f7]/35 shadow-[0_12px_32px_rgba(5,3,9,0.85)] flex flex-col gap-0.5">
+                    {onOpenDailyMissions && (
+                      <button
+                        type="button"
+                        data-testid="play-menu-daily-missions"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenDailyMissions();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg bg-[#180d2d]/85 hover:bg-[#251445] border border-[#a855f7]/30 text-xs font-bold text-[#fde68a] flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ScrollText className="w-3.5 h-3.5 text-[#fbbf24]" />
+                          <span>المهام اليومية</span>
+                        </span>
+                        {(hud.dailyMissions?.claimableCount ?? 0) > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded bg-[#f59e0b] text-[#140a02] text-[10px] font-black font-mono-tabular">
+                            CLAIM {hud.dailyMissions?.claimableCount}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-mono-tabular text-[#c084fc]">
+                            {hud.dailyMissions?.completedCount ?? 0}/10
+                          </span>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenInventory();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg hover:bg-[#190f2e] text-xs font-semibold text-[#f4f1fb] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Backpack className="w-3.5 h-3.5 text-[#c084fc]" />
+                        <span>الحقيبة</span>
+                      </span>
+                      <kbd className="text-[10px] font-mono-tabular text-[#9b8eb8]">I</kbd>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenMap();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg hover:bg-[#231e18] text-xs font-semibold text-[#f5f0e8] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Map className="w-3.5 h-3.5 text-[#d4a359]" />
+                        <span>خريطة المدينة</span>
+                      </span>
+                      <kbd className="text-[10px] font-mono-tabular text-[#9e9484]">M</kbd>
+                    </button>
+
+                    {hud.isOwnerAccount && onOpenOwnerAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenOwnerAdmin();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg hover:bg-[#292013] text-xs font-bold text-[#facc15] flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Crown className="w-3.5 h-3.5 text-[#facc15]" />
+                          <span>لوحة تحكم المالك</span>
+                        </span>
+                      </button>
+                    )}
+
+                    {onOpenDeveloperStudio && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenDeveloperStudio();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg hover:bg-[#251d36] text-xs font-semibold text-[#e9d5ff] flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Code2 className="w-3.5 h-3.5 text-[#c084fc]" />
+                          <span>استوديو التطوير</span>
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenSettings();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg hover:bg-[#231e18] text-xs font-semibold text-[#f5f0e8] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Settings className="w-3.5 h-3.5 text-[#b8ae9e]" />
+                        <span>الإعدادات</span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onManualSave();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg hover:bg-[#231e18] text-xs font-semibold text-[#f5f0e8] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Save className="w-3.5 h-3.5 text-[#74d69c]" />
+                        <span>حفظ التقدم</span>
+                      </span>
+                      <kbd className="text-[10px] font-mono-tabular text-[#9e9484]">Ctrl+S</kbd>
+                    </button>
+
+                    <div className="my-0.5 border-t border-[#f5f0e8]/10" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onPause();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg hover:bg-[#2a1917] text-xs font-bold text-[#ffb4a8] flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Pause className="w-3.5 h-3.5 text-[#ff8a7a]" />
+                        <span>إيقاف مؤقت</span>
+                      </span>
+                      <kbd className="text-[10px] font-mono-tabular text-[#9e9484]">Esc</kbd>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Upper-Center Floating Status Stack (tucked cleanly beneath top bar) */}
+            <div className="flex flex-col items-center gap-1 px-1">
+              {rescueActive && hud.rescueState && (
+                <div className="px-2.5 py-0.5 rounded-md bg-[#0b1326]/82 backdrop-blur-sm border border-[#38bdf8]/45 text-[9.5px] font-bold text-[#e0f2fe]">
+                  {hud.rescueState.bannerAr}
+                </div>
+              )}
+
+              {hud.playerInfinity && hud.playerInfinity.activeRemainingSec > 0 && (
+                <div
+                  data-testid="player-infinity-active-banner"
+                  className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-[#0c4a6e]/88 to-[#312e81]/88 backdrop-blur-sm border border-[#38bdf8]/65 text-[9.5px] font-bold text-[#e0f2fe] flex items-center gap-1"
+                >
+                  <Eye className="w-2.5 h-2.5 text-[#38bdf8]" />
+                  <span>
+                    INFINITY نشط · ضرر ×2 · {Math.ceil(hud.playerInfinity.activeRemainingSec)}ث
+                  </span>
+                </div>
+              )}
+
+              {hud.ragnaAmbushActive && (
+                <div
+                  data-testid="ragna-ambush-banner"
+                  className="px-3 py-1 rounded-md bg-[#2b050d]/88 backdrop-blur-sm border border-[#f43f5e]/70 text-[10px] font-bold text-[#ffe4e6]"
+                >
+                  كمين مفاجئ من الخلف · راغنا يطاردك في الممر السري!
+                </div>
+              )}
+
+              {tojiInvasionActive && tojiInvasion && (
+                <div
+                  data-testid="toji-invasion-hud"
+                  className="w-52 sm:w-72 flex flex-col gap-0.5 items-center bg-[#090512]/72 backdrop-blur-sm border border-[#f43f5e]/45 rounded-lg px-2.5 py-1"
+                >
+                  <div className="w-full flex items-center justify-between gap-2 text-[9.5px] leading-none">
+                    <span className="font-bold text-[#ffe4e6] flex items-center gap-1 truncate">
+                      <span className="px-1 py-0.5 rounded bg-[#be123c] text-white text-[8.5px] font-black">
+                        T{tojiInvasion.escalationLevel}
+                      </span>
+                      <span className="truncate">غزو TOJI</span>
+                    </span>
+                    <span className="font-mono-tabular text-[#fda4af] shrink-0">
+                      {tojiInvasion.hp.toLocaleString('en-US')}/{tojiInvasion.maxHp.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="relative w-full h-1.5 bg-[#16050a]/95 rounded-full overflow-hidden">
+                    <div
+                      className="h-full transition-all duration-150 bg-gradient-to-l from-[#fb7185] via-[#e11d48] to-[#7f1d1d]"
+                      style={{ width: `${tojiHpPct}%` }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-1 text-[9px] text-[#ffe4e6]/90">
+                    <span>
+                      {tojiInvasion.currentTargetLabelAr} ({Math.round(tojiInvasion.distance)}م)
+                    </span>
+                    {tojiInvasion.wallBreached && (
+                      <span className="text-[#fca5a5] font-bold">· اختراق الأسوار</span>
+                    )}
+                  </div>
+                  {tojiInvasion.specialPhase !== 'none' && (
+                    <span className="text-[9px] font-bold text-[#fda4af]">
+                      {tojiInvasion.specialPhase === 'finisher'
+                        ? '⚡ نصل السماء المعكوس + طلقة مسدس!'
+                        : '⚠️ هجوم TOJI السريع — راوغ!'}
+                    </span>
+                  )}
+                </div>
+              )}
 
             {!tojiInvasionActive &&
               damagedAfterTojiCount > 0 &&
@@ -1077,16 +1070,16 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenMilitaryBase?.('build_repair')}
-                  className="pointer-events-auto px-3 py-1 rounded-lg bg-[#1c1308]/92 hover:bg-[#2b1d0b] border border-[#f59e0b]/70 text-[10px] font-extrabold text-[#fde68a] flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
+                  className="pointer-events-auto px-2.5 py-1 rounded-md bg-[#1c1308]/88 backdrop-blur-sm hover:bg-[#2b1d0b] border border-[#f59e0b]/55 text-[9.5px] font-bold text-[#fde68a] flex items-center gap-1.5 shadow-md cursor-pointer transition-colors"
                 >
-                  <Hammer className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  <Hammer className="w-3 h-3 text-[#fbbf24]" />
                   <span>
-                    توقف غزو TOJI · {damagedAfterTojiCount} منشأة/سور متضرر — افتح BUILD &amp; REPAIR للإصلاح
+                    {damagedAfterTojiCount} منشأة/سور متضرر — إصلاح
                   </span>
                 </button>
               )}
 
-            {/* Minimal Thin Short Boss Health Bar (Titan Boss, Darkness King, Sasuke, Astral Titan, RAGNA, Muzan S-RANK & K+ Overlord) */}
+            {/* Minimal Thin Short Boss Health Bar */}
             {bossActive && hud.boss && !invasionActive && (() => {
               const isDarknessBoss = hud.boss.bossId === 'darkness-king';
               const isSasukeBoss = hud.boss.bossId === 'sasuke-boss';
@@ -1112,11 +1105,11 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                               ? 'elemental-boss-health-bar'
                               : undefined
                   }
-                  className={`${isGojoBoss || isCrimsonTop ? 'w-64 sm:w-88' : isAstralBoss ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} flex flex-col gap-1 items-center`}
+                  className="w-52 sm:w-68 flex flex-col gap-0.5 items-center"
                 >
-                  <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                  <div className="w-full flex items-center justify-between gap-2 text-[9.5px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                     <span
-                      className={`font-bold truncate flex items-center gap-1.5 ${
+                      className={`font-bold truncate flex items-center gap-1 ${
                         isGojoBoss
                           ? 'text-[#e0f2fe]'
                           : isCrimsonTop
@@ -1130,12 +1123,12 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     >
                       {hud.boss.rankBadge && (
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-black leading-none shrink-0 ${
+                          className={`px-1 py-0.5 rounded text-[8.5px] font-black leading-none shrink-0 ${
                             isGojoBoss
-                              ? 'bg-[#0c4a6e] text-[#bae6fd] border border-[#38bdf8]/80'
+                              ? 'bg-[#0c4a6e] text-[#bae6fd] border border-[#38bdf8]/70'
                               : isKPlusBoss
-                                ? 'bg-[#e11d48] text-white border border-[#fda4af]/70'
-                                : 'bg-[#3b0714] text-[#fda4af] border border-[#f43f5e]/75'
+                                ? 'bg-[#e11d48] text-white border border-[#fda4af]/65'
+                                : 'bg-[#3b0714] text-[#fda4af] border border-[#f43f5e]/65'
                           }`}
                         >
                           {hud.boss.rankBadge}
@@ -1166,12 +1159,12 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   <div
                     className={`relative w-full ${
                       isGojoBoss
-                        ? 'h-2.5 bg-[#061324]/95 border border-[#38bdf8]/75 shadow-[0_0_16px_rgba(56,189,248,0.5)]'
+                        ? 'h-2 bg-[#061324]/92 border border-[#38bdf8]/65'
                         : isCrimsonTop
-                          ? 'h-2.5 bg-[#16050a]/95 border border-[#f43f5e]/75 shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                          ? 'h-2 bg-[#16050a]/92 border border-[#f43f5e]/65'
                           : isAstralBoss
-                            ? 'h-2.5 bg-[#12061c]/95 border border-[#a855f7]/60 shadow-[0_0_14px_rgba(147,51,234,0.45)]'
-                            : 'h-2 bg-[#1a1f2b]/90'
+                            ? 'h-2 bg-[#12061c]/92 border border-[#a855f7]/55'
+                            : 'h-1.5 bg-[#1a1f2b]/90'
                     } rounded-full overflow-hidden`}
                   >
                     <div
@@ -1267,16 +1260,16 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   )}
                   {(isGojoBoss || isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.warningAr && (
                     <span
-                      className={`px-2.5 py-0.5 rounded text-[10px] font-extrabold border ${
+                      className={`px-2 py-0.5 rounded text-[9.5px] font-bold border backdrop-blur-sm ${
                         isGojoBoss
-                          ? 'bg-[#081d33]/94 border-[#38bdf8]/90 text-[#e0f2fe] shadow-[0_0_14px_rgba(56,189,248,0.45)]'
+                          ? 'bg-[#081d33]/88 border-[#38bdf8]/75 text-[#e0f2fe]'
                           : isCrimsonTop
-                            ? 'bg-[#2b0610]/94 border-[#f43f5e]/90 text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]'
+                            ? 'bg-[#2b0610]/88 border-[#f43f5e]/75 text-[#ffe4e6]'
                             : isAstralBoss
-                              ? 'bg-[#1f0628]/94 border-[#f43f5e]/85 text-[#fecdd3] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
+                              ? 'bg-[#1f0628]/88 border-[#f43f5e]/70 text-[#fecdd3]'
                               : isElementalBoss
-                                ? 'bg-[#082230]/92 border-[#22d3ee]/75 text-[#cffafe] shadow-[0_0_12px_rgba(34,211,238,0.35)]'
-                                : 'bg-[#2c0913]/90 border-[#f43f5e]/70 text-[#fecdd3]'
+                                ? 'bg-[#082230]/88 border-[#22d3ee]/65 text-[#cffafe]'
+                                : 'bg-[#2c0913]/86 border-[#f43f5e]/60 text-[#fecdd3]'
                       }`}
                     >
                       {hud.boss.warningAr}
@@ -1284,25 +1277,25 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   )}
                   {(isGojoBoss || isDarknessBoss || isSasukeBoss || isElementalBoss || isAstralBoss || isCrimsonTop) && hud.boss.phaseBannerAr && (
                     <span
-                      className={`px-3 py-0.5 rounded text-[11px] font-extrabold border ${
+                      className={`px-2.5 py-0.5 rounded text-[10px] font-bold border backdrop-blur-sm ${
                         isGojoBoss
-                          ? 'bg-[#0a233d]/95 border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_16px_rgba(56,189,248,0.5)]'
+                          ? 'bg-[#0a233d]/88 border-[#38bdf8]/75 text-[#e0f2fe]'
                           : isCrimsonTop
-                            ? 'bg-[#29050e]/95 border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                            ? 'bg-[#29050e]/88 border-[#f43f5e]/75 text-[#ffe4e6]'
                             : isAstralBoss
-                              ? 'bg-[#160524]/95 border-[#f43f5e]/80 text-[#fae8ff] shadow-[0_0_16px_rgba(168,85,247,0.5)]'
+                              ? 'bg-[#160524]/88 border-[#f43f5e]/70 text-[#fae8ff]'
                               : isElementalBoss
-                                ? 'bg-[#082032]/92 border-[#38bdf8]/75 text-[#e0f2fe] shadow-[0_0_14px_rgba(56,189,248,0.4)]'
+                                ? 'bg-[#082032]/88 border-[#38bdf8]/65 text-[#e0f2fe]'
                                 : isSasukeBoss
-                                  ? 'bg-[#2a0a10]/92 border-[#f87171]/70 text-[#fecaca]'
-                                  : 'bg-[#1d092b]/92 border-[#e879f9]/70 text-[#fae8ff]'
+                                  ? 'bg-[#2a0a10]/88 border-[#f87171]/60 text-[#fecaca]'
+                                  : 'bg-[#1d092b]/88 border-[#e879f9]/60 text-[#fae8ff]'
                       }`}
                     >
                       {hud.boss.phaseBannerAr}
                     </span>
                   )}
                   {isMuzanGuard && hud.boss.status === 'defeated' && (
-                    <div className="px-3 py-1 rounded bg-[#16050b]/95 border border-[#f43f5e]/70 text-[10px] font-extrabold text-[#ffe4e6] flex items-center gap-2">
+                    <div className="px-2.5 py-0.5 rounded bg-[#16050b]/88 border border-[#f43f5e]/60 text-[9.5px] font-bold text-[#ffe4e6] flex items-center gap-1.5">
                       <span>
                         {hud.muzanTunnelDoorUnlocked
                           ? 'الباب الضخم مفتوح نحو بوابة K+!'
@@ -1340,8 +1333,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
 
             {/* Minimal Thin Short Giant Invasion Health Bar */}
             {bossActive && hud.boss && invasionActive && mainGiant && (
-              <div className="w-52 sm:w-64 flex flex-col gap-1 items-center">
-                <div className="w-full flex items-center justify-between text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+              <div className="w-48 sm:w-60 flex flex-col gap-0.5 items-center">
+                <div className="w-full flex items-center justify-between text-[9.5px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                   <span className="font-bold text-[#ffd2a6] truncate">{mainGiant.nameAr}</span>
                   <span className="font-mono-tabular text-[#f5f0e8]">
                     {mainGiant.defeated ? '0' : `${mainGiant.hp}/${mainGiant.maxHp}`}
@@ -1357,9 +1350,9 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             )}
 
             {bossActive && hud.boss?.transformRevealActive && (
-              <div className="mt-2 text-center drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+              <div className="mt-1 text-center drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                 <span
-                  className={`font-display text-lg sm:text-2xl font-black ${
+                  className={`font-display text-base sm:text-xl font-black ${
                     hud.boss.bossId === 'astral-titan'
                       ? 'text-[#f5d0fe]'
                       : hud.boss.bossId === 'darkness-king'
@@ -1386,20 +1379,20 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 return (
                   <div
                     data-testid="city-conquest-king-bar"
-                    className="w-64 sm:w-88 flex flex-col gap-1 items-center"
+                    className="w-52 sm:w-72 flex flex-col gap-0.5 items-center"
                   >
-                    <div className="w-full flex items-center justify-between gap-2 text-[10px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                    <div className="w-full flex items-center justify-between gap-2 text-[9.5px] leading-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                       <span className="font-extrabold text-[#fef3c7] flex items-center gap-1 truncate">
-                        <Crown className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
+                        <Crown className="w-3 h-3 text-[#fbbf24] shrink-0" />
                         <span className="truncate">
-                          {king.nameAr} · المرحلة {king.phase}
+                          {king.nameAr} · م{king.phase}
                         </span>
                       </span>
                       <span className="font-mono-tabular font-bold text-[#fde68a] shrink-0">
                         {king.hp.toLocaleString('en-US')}/{king.maxHp.toLocaleString('en-US')}
                       </span>
                     </div>
-                    <div className="relative w-full h-2.5 bg-[#1b1207]/95 border border-[#fbbf24]/70 rounded-full overflow-hidden shadow-[0_0_16px_rgba(245,158,11,0.45)]">
+                    <div className="relative w-full h-2 bg-[#1b1207]/92 border border-[#fbbf24]/60 rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all duration-200 ${
                           king.phase === 3
@@ -1413,20 +1406,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       <div className="absolute top-0 bottom-0 left-[60%] w-[1.5px] bg-[#fffbeb]/70 pointer-events-none" />
                       <div className="absolute top-0 bottom-0 left-[25%] w-[1.5px] bg-[#fca5a5]/85 pointer-events-none" />
                     </div>
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
-                      <span className="px-2 py-0.5 rounded bg-[#1b1309]/88 border border-[#fbbf24]/35 text-[#fde68a] font-bold">
+                    <div className="flex flex-wrap items-center justify-center gap-1 text-[9px]">
+                      <span className="px-1.5 py-0.5 rounded bg-[#1b1309]/82 border border-[#fbbf24]/30 text-[#fde68a] font-bold">
                         الجيش: {hud.cityConquest.armyAlive}/{hud.cityConquest.armyTotal}
-                        {hud.cityConquest.armyRankCounts
-                          ? ` (S:${hud.cityConquest.armyRankCounts.S} · SS:${hud.cityConquest.armyRankCounts.SS} · SSS:${hud.cityConquest.armyRankCounts.SSS})`
-                          : ''}
                       </span>
                       {hud.cityConquest.tacticalStanceAr && (
-                        <span className="px-2 py-0.5 rounded bg-[#1a1026]/88 border border-[#c084fc]/45 text-[#f3e8ff] font-bold">
-                          التكتيك: {hud.cityConquest.tacticalStanceAr}
+                        <span className="px-1.5 py-0.5 rounded bg-[#1a1026]/82 border border-[#c084fc]/35 text-[#f3e8ff] font-bold">
+                          {hud.cityConquest.tacticalStanceAr}
                         </span>
                       )}
                       {king.warningAr && (
-                        <span className="px-2.5 py-0.5 rounded bg-[#2c0d0e]/92 border border-[#ef4444]/70 text-[#fecaca] font-extrabold">
+                        <span className="px-2 py-0.5 rounded bg-[#2c0d0e]/88 border border-[#ef4444]/65 text-[#fecaca] font-bold">
                           {king.warningAr}
                         </span>
                       )}
@@ -1438,107 +1428,102 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {hud.inCityConquest &&
               hud.cityConquest?.conquered &&
               hud.cityConquest.currentRoomAr && (
-                <div className="px-3 py-1 rounded-md bg-[#1b1409]/90 border border-[#fbbf24]/55 text-[11px] font-extrabold text-[#fef3c7] flex items-center gap-1.5 shadow-lg">
-                  <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
-                  <span>داخل القصر الملكي: {hud.cityConquest.currentRoomAr}</span>
+                <div className="px-2.5 py-0.5 rounded-md bg-[#1b1409]/84 backdrop-blur-sm border border-[#fbbf24]/45 text-[10px] font-bold text-[#fef3c7] flex items-center gap-1.5">
+                  <Crown className="w-3 h-3 text-[#fbbf24]" />
+                  <span>القصر الملكي: {hud.cityConquest.currentRoomAr}</span>
                 </div>
               )}
 
             {/* Kingdom War Compact Top Status */}
             {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inRagnaArena && !hud.inMuzanTunnel && !hud.inKPlusGateArena && !hud.inCityConquest && hud.kingdomWar && (
-              <div className="flex flex-col items-center gap-1 max-w-[92vw]">
+              <div className="flex flex-col items-center gap-1 max-w-[90vw]">
                 {hud.kingdomWar.phase === 'countdown' && hud.kingdomWar.level5AttackTriggered && (
-                  <div className="px-3 py-1.5 rounded-lg bg-[#1c0f12]/90 border border-[#ef4444]/55 flex flex-wrap items-center justify-center gap-2 text-[11px] shadow-lg">
-                    <Clock className="w-3.5 h-3.5 text-[#f87171] shrink-0" />
+                  <div className="px-2.5 py-1 rounded-lg bg-[#140a0e]/82 backdrop-blur-sm border border-[#ef4444]/45 flex items-center justify-center gap-2 text-[10px]">
+                    <Clock className="w-3 h-3 text-[#f87171] shrink-0" />
                     <span className="font-bold text-[#fecaca]">
-                      {`الموجة ${hud.kingdomWar.wave === 2 ? 'الثانية' : 'الأولى'} خلال`}
+                      {`الموجة ${hud.kingdomWar.wave === 2 ? '٢' : '١'} خلال`}
                     </span>
                     <span className="font-mono-tabular font-extrabold text-[#fef08a]">
                       {hud.kingdomWar.countdownFormatted}
-                    </span>
-                    <span className="text-[#fca5a5]/80 hidden sm:inline">
-                      · {hud.kingdomWar.monstersTotal} جندي و{hud.kingdomWar.bosses.filter((b) => !b.defeated).length} زعماء
                     </span>
                   </div>
                 )}
 
                 {hud.kingdomWar.phase === 'attack_active' && (
-                  <div className="px-3 py-1.5 rounded-lg bg-[#140e12]/90 border border-[#ef4444]/55 flex flex-col gap-1.5 min-w-[260px] sm:min-w-[380px] shadow-lg">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold flex-wrap">
+                  <div className="w-full max-w-[270px] sm:max-w-[330px] px-2.5 py-1 rounded-lg bg-[#120b10]/82 backdrop-blur-sm border border-[#ef4444]/45 flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-1.5 text-[9.5px] font-bold flex-wrap">
                       <span className="text-[#fca5a5]">
-                        الموجة {hud.kingdomWar.wave} · الجنود {hud.kingdomWar.monstersAlive}/{hud.kingdomWar.monstersTotal}
+                        م{hud.kingdomWar.wave} · {hud.kingdomWar.monstersAlive}/{hud.kingdomWar.monstersTotal}
                       </span>
                       <span className="font-mono-tabular text-[#86efac]">
                         الحراس {hud.kingdomWar.guardsAlive}/{hud.kingdomWar.guardsTotal}
                       </span>
-                      {hud.kingdomDefense?.wallTier && hud.kingdomDefense.wallTier !== 'none' && (
-                        <span className="font-mono-tabular text-[#7dd3fc]">
-                          درع السور {(hud.kingdomDefense.wallShieldHp ?? 0).toLocaleString('en-US')} · أبراج {hud.kingdomDefense.towerTurretsActive ?? 0}
-                        </span>
-                      )}
                       <span className="font-mono-tabular text-[#fde68a]">
                         المملكة {hud.kingdomWar.kingdomIntegrity}%
                       </span>
                     </div>
-                    <div className="w-full h-1.5 bg-[#291519] rounded-full overflow-hidden">
+                    <div className="w-full h-1 bg-[#291519] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#22c55e] transition-all duration-200"
                         style={{ width: `${hud.kingdomWar.kingdomIntegrity}%` }}
                       />
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                      {hud.kingdomWar.enemyCommander && !hud.kingdomWar.enemyCommander.defeated && (
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center justify-between text-[9px] text-[#fde68a]">
-                            <span className="truncate font-extrabold">قائد الغزو</span>
-                            <span className="font-mono-tabular shrink-0">
-                              {hud.kingdomWar.enemyCommander.hp.toLocaleString('en-US')}
-                            </span>
-                          </div>
-                          <div className="w-full h-1 bg-[#261218] rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-[#f59e0b] transition-all duration-200"
-                              style={{
-                                width: `${Math.max(0, Math.min(100, (hud.kingdomWar.enemyCommander.hp / Math.max(1, hud.kingdomWar.enemyCommander.maxHp)) * 100))}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                      {hud.kingdomWar.bosses
-                        .filter((b) => !b.defeated)
-                        .map((b) => (
-                          <div key={b.id} className="flex flex-col gap-0.5">
-                            <div className="flex items-center justify-between text-[9px] text-[#f5f0e8]/90">
-                              <span className="truncate font-bold">{b.nameAr.split('—')[0]}</span>
+                    {(hud.kingdomWar.enemyCommander && !hud.kingdomWar.enemyCommander.defeated) ||
+                    hud.kingdomWar.bosses.some((b) => !b.defeated) ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                        {hud.kingdomWar.enemyCommander && !hud.kingdomWar.enemyCommander.defeated && (
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center justify-between text-[8.5px] text-[#fde68a]">
+                              <span className="truncate font-bold">قائد الغزو</span>
                               <span className="font-mono-tabular shrink-0">
-                                {b.hp.toLocaleString('en-US')}
+                                {hud.kingdomWar.enemyCommander.hp.toLocaleString('en-US')}
                               </span>
                             </div>
                             <div className="w-full h-1 bg-[#261218] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-[#ef4444] transition-all duration-200"
+                                className="h-full bg-[#f59e0b] transition-all duration-200"
                                 style={{
-                                  width: `${Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100))}%`,
+                                  width: `${Math.max(0, Math.min(100, (hud.kingdomWar.enemyCommander.hp / Math.max(1, hud.kingdomWar.enemyCommander.maxHp)) * 100))}%`,
                                 }}
                               />
                             </div>
                           </div>
-                        ))}
-                    </div>
+                        )}
+                        {hud.kingdomWar.bosses
+                          .filter((b) => !b.defeated)
+                          .map((b) => (
+                            <div key={b.id} className="flex flex-col gap-0.5">
+                              <div className="flex items-center justify-between text-[8.5px] text-[#f5f0e8]/90">
+                                <span className="truncate font-bold">{b.nameAr.split('—')[0]}</span>
+                                <span className="font-mono-tabular shrink-0">
+                                  {b.hp.toLocaleString('en-US')}
+                                </span>
+                              </div>
+                              <div className="w-full h-1 bg-[#261218] rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-[#ef4444] transition-all duration-200"
+                                  style={{
+                                    width: `${Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100))}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    ) : null}
                   </div>
                 )}
 
                 {hud.kingdomWar.phase === 'rebuilding' && (
-                  <div className="px-3 py-1.5 rounded-lg bg-[#1c160c]/90 border border-[#facc15]/55 flex flex-col gap-1 min-w-[250px] shadow-lg">
-                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold text-[#fef08a]">
+                  <div className="w-full max-w-[250px] px-2.5 py-1 rounded-lg bg-[#1c160c]/84 backdrop-blur-sm border border-[#facc15]/45 flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold text-[#fef08a]">
                       <span className="flex items-center gap-1">
                         <Hammer className="w-3 h-3" />
-                        <span>إعمار المملكة — اقترب من نقاط الترميم (F)</span>
+                        <span>إعمار المملكة (F)</span>
                       </span>
                       <span className="font-mono-tabular">{hud.kingdomWar.rebuildProgress}%</span>
                     </div>
-                    <div className="w-full h-1.5 bg-[#292112] rounded-full overflow-hidden">
+                    <div className="w-full h-1 bg-[#292112] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#facc15] transition-all duration-200"
                         style={{ width: `${hud.kingdomWar.rebuildProgress}%` }}
@@ -1548,16 +1533,14 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 )}
 
                 {hud.kingdomWar.phase === 'occupied' && (
-                  <div className="px-3 py-1.5 rounded-lg bg-[#1f0e13]/92 border border-[#ef4444]/60 flex flex-col gap-1 min-w-[270px] shadow-lg">
-                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold text-[#fecaca]">
-                      <span>
-                        احتلال المملكة — حرر الأحياء لفتح المتاجر
-                      </span>
+                  <div className="w-full max-w-[270px] px-2.5 py-1 rounded-lg bg-[#1f0e13]/84 backdrop-blur-sm border border-[#ef4444]/50 flex flex-col gap-0.5">
+                    <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold text-[#fecaca]">
+                      <span>تحرير الأحياء</span>
                       <span className="font-mono-tabular">
                         {hud.kingdomWar.occupiedDistrictsClearedCount}/{hud.kingdomWar.occupiedDistrictsTotal}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px]">
+                    <div className="flex flex-wrap items-center justify-center gap-1 text-[8.5px]">
                       {hud.kingdomWar.occupiedDistricts.map((d) => (
                         <span
                           key={d.id}
@@ -1571,7 +1554,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 )}
 
                 {(hud.kingdomWar.warResultBannerAr || hud.kingdomWar.activeBannerAr) && (
-                  <div className="px-3 py-1 rounded-md bg-[#12101a]/92 border border-[#d4a359]/55 text-[11px] font-extrabold text-[#fef08a] text-center">
+                  <div className="px-2.5 py-0.5 rounded-md bg-[#12101a]/86 backdrop-blur-sm border border-[#d4a359]/45 text-[10px] font-bold text-[#fef08a] text-center">
                     {hud.kingdomWar.warResultBannerAr ?? hud.kingdomWar.activeBannerAr}
                   </div>
                 )}
@@ -1595,45 +1578,45 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 return (
                   <div
                     data-testid="random-gate-hud-card"
-                    style={{ borderColor: `${rg.accentHex}99` }}
-                    className="w-full max-w-[400px] px-3 py-1.5 rounded-lg bg-[#0f0b18]/92 border shadow-[0_0_20px_rgba(15,11,24,0.65)] flex flex-col gap-1"
+                    style={{ borderColor: `${rg.accentHex}75` }}
+                    className="w-full max-w-[260px] sm:max-w-[300px] px-2.5 py-1 rounded-lg bg-[#090512]/82 backdrop-blur-sm border flex flex-col gap-0.5"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                      <div className="flex items-center gap-1 min-w-0">
                         <span
                           style={{ backgroundColor: rg.accentHex }}
-                          className="px-1.5 py-0.5 rounded text-[10px] font-black text-[#0b0812] leading-none shrink-0"
+                          className="px-1 py-0.5 rounded text-[8.5px] font-black text-[#0b0812] leading-none shrink-0"
                         >
                           {rg.difficulty}
                         </span>
-                        <span className="font-extrabold text-[#f5f0ff] truncate">
+                        <span className="font-bold text-[#f5f0ff] truncate">
                           {rg.titleAr} · {rg.locationNameAr}
                         </span>
                       </div>
                       <span
                         style={{ color: rg.accentHex }}
-                        className="font-mono-tabular font-black flex items-center gap-1 shrink-0"
+                        className="font-mono-tabular font-bold flex items-center gap-0.5 shrink-0"
                       >
-                        <Clock className="w-3 h-3" />
+                        <Clock className="w-2.5 h-2.5" />
                         {timerText}
                       </span>
                     </div>
-                    <div className="h-1 w-full rounded-full bg-[#ffffff]/12 overflow-hidden">
+                    <div className="h-1 w-full rounded-full bg-white/12 overflow-hidden">
                       <div
                         style={{ width: `${pct}%`, backgroundColor: rg.accentHex }}
                         className="h-full transition-[width] duration-300"
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-[#d6cbe6] font-mono-tabular">
+                    <div className="flex items-center justify-between text-[9px] text-[#d6cbe6] font-mono-tabular">
                       <span>
                         الوحوش: {rg.monstersAlive}/{rg.monstersTotal}
                       </span>
                       {rg.insideRandomGate ? (
                         <span style={{ color: rg.accentHex }} className="font-sans font-bold">
-                          عالم قتالي منفصل · بوابة الخروج (F)
+                          بوابة الخروج (F)
                         </span>
                       ) : (
-                        <span>المسافة: {rg.distanceMeters}م</span>
+                        <span>{rg.distanceMeters}م</span>
                       )}
                     </div>
                   </div>
@@ -1643,15 +1626,14 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {hud.voidSwordShopBanner && (
               <div
                 data-testid="void-sword-shop-banner"
-                className="w-full max-w-[460px] px-4 py-2.5 rounded-xl bg-[#0c0614]/95 border-2 border-[#a855f7] shadow-[0_0_28px_rgba(168,85,247,0.55)] text-center flex flex-col items-center gap-1"
+                className="w-full max-w-[280px] sm:max-w-[340px] px-3 py-1.5 rounded-lg bg-[#0c0614]/88 backdrop-blur-sm border border-[#a855f7]/75 text-center flex flex-col items-center gap-0.5"
               >
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black tracking-wide text-[#f3e8ff]">
-                  <Zap className="w-4 h-4 text-[#c084fc] shrink-0" />
-                  <span dir="ltr">{hud.voidSwordShopBanner}</span>
-                  <Zap className="w-4 h-4 text-[#c084fc] shrink-0" />
+                <div className="flex items-center gap-1 text-[11px] font-bold text-[#f3e8ff]">
+                  <Zap className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
+                  <span dir="ltr" className="truncate">{hud.voidSwordShopBanner}</span>
                 </div>
-                <div className="text-[10px] font-semibold text-[#d8b4fe]">
-                  سيف مدمّر الفراغ الأسطوري متاح الآن في السوق · {VOID_DESTROYER_SWORD_PRICE.toLocaleString('en-US')} د.س
+                <div className="text-[9.5px] font-medium text-[#d8b4fe]">
+                  متاح الآن في السوق · {VOID_DESTROYER_SWORD_PRICE.toLocaleString('en-US')} د.س
                 </div>
               </div>
             )}
@@ -1659,12 +1641,12 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             {collectedNotice && (
               <div
                 key={collectedNotice.id}
-                className="animate-collect-in px-2.5 py-1 rounded-md bg-[#0b0614]/90 border border-[#a855f7]/55 flex items-center gap-2 text-[11px]"
+                className="animate-collect-in px-2 py-0.5 rounded-md bg-[#0b0614]/84 backdrop-blur-sm border border-[#a855f7]/45 flex items-center gap-1.5 text-[10px]"
               >
                 <img
                   src={getItemImageUrl(collectedNotice.item.id)}
                   alt={collectedNotice.item.nameAr}
-                  className="w-6 h-6 rounded object-cover shrink-0"
+                  className="w-5 h-5 rounded object-cover shrink-0"
                 />
                 <span className="font-bold text-[#f4f1fb]">{collectedNotice.item.nameAr}</span>
                 {collectedNotice.countAdded > 1 && (
@@ -1674,6 +1656,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 )}
               </div>
             )}
+            </div>
           </div>
 
           {/* Bottom Area: Compact Prompts & Minimal Edge-Aligned Desktop Combat Controls */}
@@ -1895,23 +1878,23 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
 
             {/* Open Starter Chest Compact Claim Card */}
             {awaitingStarterClaim && (
-              <div className="pointer-events-auto w-full max-w-sm bg-[#161310]/94 border border-[#d4a359]/45 rounded-lg p-3 shadow-xl flex flex-col gap-2">
-                <div className="flex items-center justify-between text-xs font-bold text-[#f5f0e8]">
+              <div className="pointer-events-auto w-full max-w-[290px] sm:max-w-xs bg-[#161310]/90 backdrop-blur-sm border border-[#d4a359]/45 rounded-lg p-2.5 shadow-xl flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-[11px] font-bold text-[#f5f0e8]">
                   <span>صندوق البداية</span>
-                  <span className="text-[10px] text-[#d4a359]">
+                  <span className="text-[9.5px] text-[#d4a359] truncate">
                     {BASIC_HOODIE_ITEM.nameAr} + {BASIC_SWORD_ITEM.nameAr}
                   </span>
                 </div>
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex items-center justify-end gap-1.5">
                   <button
                     onClick={() => onClaimStarterChest(false)}
-                    className="px-3 py-1.5 text-[11px] font-medium bg-[#25201a] hover:bg-[#312b23] text-[#f5f0e8] border border-[#f5f0e8]/12 rounded-md transition-colors cursor-pointer"
+                    className="px-2.5 py-1 text-[10.5px] font-medium bg-[#25201a] hover:bg-[#312b23] text-[#f5f0e8] border border-[#f5f0e8]/12 rounded-md transition-colors cursor-pointer"
                   >
                     الحقيبة
                   </button>
                   <button
                     onClick={() => onClaimStarterChest(true)}
-                    className="px-3 py-1.5 text-[11px] font-bold bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d] rounded-md transition-colors cursor-pointer"
+                    className="px-2.5 py-1 text-[10.5px] font-bold bg-[#d4a359] hover:bg-[#dfb26c] text-[#14110d] rounded-md transition-colors cursor-pointer"
                   >
                     تجهيز الكل (F)
                   </button>
@@ -2048,7 +2031,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
           <div className="w-full max-w-sm bg-[#090512] border border-[#a855f7]/35 rounded-xl p-6 flex flex-col gap-4 shadow-[0_0_40px_rgba(139,92,246,0.22)]">
             <div className="flex flex-col gap-1">
               <span dir="ltr" className="text-right font-title text-[11px] uppercase tracking-[0.22em] text-[#c084fc] font-semibold">
-                RAW CITY
+                KIRO CITY
               </span>
               <h2 className="font-display text-2xl font-bold text-[#f4f1fb]">إيقاف مؤقت</h2>
             </div>

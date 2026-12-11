@@ -2038,22 +2038,26 @@ export function getItemImageUrl(itemId: string): string {
       ctx.closePath();
       ctx.fill();
 
-      // Tied black hakama waist sash & ribbon tails
+      // Tied black hakama waist sash bow & ribbon tails
       ctx.fillStyle = '#0c0e13';
       ctx.fillRect(54, 101, 52, 7);
       ctx.beginPath();
+      ctx.ellipse(73, 104, 6, 3.2, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(87, 104, 6, 3.2, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
       ctx.moveTo(76, 106);
-      ctx.lineTo(68, 124);
-      ctx.lineTo(74, 126);
+      ctx.lineTo(68, 126);
+      ctx.lineTo(74, 128);
       ctx.lineTo(80, 108);
-      ctx.lineTo(86, 126);
-      ctx.lineTo(92, 124);
+      ctx.lineTo(86, 128);
+      ctx.lineTo(92, 126);
       ctx.lineTo(84, 106);
       ctx.closePath();
       ctx.fill();
 
-      // Uncovered face + neck + luminous cyan Six Eyes
-      ctx.fillStyle = '#e5be9e';
+      // Uncovered face + neck + luminous sky-blue Six Eyes
+      ctx.fillStyle = '#eacbb4';
       ctx.fillRect(72, 49, 16, 12);
       ctx.beginPath();
       ctx.arc(80, 38, 17, 0, Math.PI * 2);
@@ -2061,12 +2065,24 @@ export function getItemImageUrl(itemId: string): string {
 
       ctx.fillStyle = '#38bdf8';
       ctx.shadowColor = '#7dd3fc';
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 9;
       ctx.beginPath();
-      ctx.ellipse(73, 40, 3.6, 2.2, 0, 0, Math.PI * 2);
-      ctx.ellipse(87, 40, 3.6, 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(73, 40, 3.8, 2.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(87, 40, 3.8, 2.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
+
+      // Upper lashes & confident smirk
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(68.5, 37.8);
+      ctx.lineTo(77.5, 38.2);
+      ctx.moveTo(82.5, 38.2);
+      ctx.lineTo(91.5, 37.8);
+      ctx.moveTo(75.5, 48.2);
+      ctx.quadraticCurveTo(80.5, 50.2, 85, 47.4);
+      ctx.stroke();
 
       // Spiky white Gojo hair
       ctx.fillStyle = '#f3f6fc';

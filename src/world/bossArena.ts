@@ -323,7 +323,7 @@ export class BossArenaSystem {
       }
     }
 
-    // Mid spire glowing cyan rune slits on all 4 cardinal sides so it's visible across RAW CITY
+    // Mid spire glowing cyan rune slits on all 4 cardinal sides so it's visible across KIRO CITY
     for (const side of [
       { x: 0, z: 3.84, w: 0.36, d: 0.14 },
       { x: 0, z: -3.84, w: 0.36, d: 0.14 },
@@ -368,7 +368,7 @@ export class BossArenaSystem {
     this.towerCrownRing.position.set(0, 48.2, 0);
     towerGroup.add(this.towerCrownRing);
 
-    // Towering Skyward Glowing Energy Beam (visible from every corner of RAW CITY!)
+    // Towering Skyward Glowing Energy Beam (visible from every corner of KIRO CITY!)
     const beamCoreGeo = new THREE.CylinderGeometry(1.05, 1.75, 138, 16, 1, true);
     const beamOuterGeo = new THREE.CylinderGeometry(2.55, 3.6, 134, 16, 1, true);
     this.geometries.push(beamCoreGeo, beamOuterGeo);
@@ -1415,7 +1415,7 @@ export class BossArenaSystem {
       return {
         id: 'boss-arena-exit',
         kind: 'arena_exit',
-        labelAr: 'اضغط F · العودة إلى المدينة الخام',
+        labelAr: 'اضغط F · العودة إلى مدينة كيرو',
         sublabelAr: 'بوابة الخروج المفتوحة',
       };
     }
@@ -1425,7 +1425,7 @@ export class BossArenaSystem {
         return {
           id: 'boss-arena-exit',
           kind: 'arena_exit',
-          labelAr: 'اضغط F · العودة إلى المدينة الخام',
+          labelAr: 'اضغط F · العودة إلى مدينة كيرو',
           sublabelAr: 'مخرج الدهليز الجنوبي',
         };
       }

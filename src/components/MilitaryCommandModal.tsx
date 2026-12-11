@@ -199,7 +199,7 @@ const CITY_SCOPE_BOUNDS: Record<
     maxZ: 274,
   },
   raw_city: {
-    labelAr: 'مدينة RAW CITY',
+    labelAr: 'مدينة KIRO CITY',
     minX: -88,
     maxX: 88,
     minZ: -68,
@@ -510,7 +510,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
             </div>
             <div>
               <h2 className="font-display text-base sm:text-lg font-extrabold text-white flex flex-wrap items-center gap-2">
-                مركز الإدارة العسكرية المتكامل · RAW CITY (م.{military.baseLevel})
+                مركز الإدارة العسكرية المتكامل · KIRO CITY (م.{military.baseLevel})
                 {(military.alarmActive || pendingThreats.length > 0) && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#dc2626] text-white animate-pulse">
                     {pendingThreats.length > 0
@@ -720,7 +720,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                         <Hammer className="w-4 h-4" />
                       </div>
                       <p className="text-[11px] text-[#a7f3d0]/85 mt-1">
-                        شراء مواد البناء · إصلاح وإعادة بناء وترقية مباني القاعدة وRAW CITY وCITY CONQUEST
+                        شراء مواد البناء · إصلاح وإعادة بناء وترقية مباني القاعدة وKIRO CITY وCITY CONQUEST
                       </p>
                     </button>
                   </div>
@@ -802,7 +802,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                       مكتب إدارة القذائف — التحكم اليدوي الكامل (تم إيقاف الاستخدام التلقائي)
                     </div>
                     <div className="text-[11px] text-[#cbd5e1]">
-                      اختر منطقة داخل RAW CITY أو هدفاً خارجياً ثم أكد الإطلاق وتكلفته يدوياً.
+                      اختر منطقة داخل KIRO CITY أو هدفاً خارجياً ثم أكد الإطلاق وتكلفته يدوياً.
                     </div>
                   </div>
                 </div>
@@ -925,7 +925,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                     </span>
                   </div>
 
-                  {/* City Scope Tabs (includes CITY CONQUEST + RAW CITY + Base + Outer Targets) */}
+                  {/* City Scope Tabs (includes CITY CONQUEST + KIRO CITY + Base + Outer Targets) */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {(
                       [
@@ -1469,10 +1469,10 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                 </div>
               </div>
 
-              {/* Buildings Repair, Rebuild & Upgrade Directory (Base + RAW CITY + CITY CONQUEST) */}
+              {/* Buildings Repair, Rebuild & Upgrade Directory (Base + KIRO CITY + CITY CONQUEST) */}
               <div>
                 <h4 className="text-xs font-extrabold text-[#6ee7b7] mb-2.5">
-                  إصلاح وإعادة بناء وتطوير المباني (القاعدة + RAW CITY + CITY CONQUEST)
+                  إصلاح وإعادة بناء وتطوير المباني (القاعدة + KIRO CITY + CITY CONQUEST)
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {military.buildings.map((b) => {
@@ -1484,7 +1484,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                       b.zone === 'city_conquest'
                         ? 'CITY CONQUEST'
                         : b.zone === 'city'
-                          ? 'RAW CITY'
+                          ? 'KIRO CITY'
                           : 'القاعدة العسكرية';
                     return (
                       <div
@@ -2135,7 +2135,7 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                   <div>
                     <h3 className="text-sm font-extrabold text-[#6ee7b7] flex items-center gap-1.5">
                       <UserPlus className="w-4 h-4" />
-                      تجنيد سكان RAW CITY البالغين (يخصم سلاحاً ودرعاً من المستودع 3D)
+                      تجنيد سكان KIRO CITY البالغين (يخصم سلاحاً ودرعاً من المستودع 3D)
                     </h3>
                   </div>
                   <input
@@ -2426,11 +2426,11 @@ export const MilitaryCommandModal: React.FC<MilitaryCommandModalProps> = ({
                 })}
               </div>
 
-              {/* Core Perimeter, Watchtowers, HQ, Silos & RAW CITY Sectors Health */}
+              {/* Core Perimeter, Watchtowers, HQ, Silos & KIRO CITY Sectors Health */}
               <div>
                 <h3 className="text-sm font-extrabold text-white mb-2.5 flex items-center gap-2">
                   <HeartPulse className="w-4 h-4 text-[#10b981]" />
-                  سلامة الأسوار والبوابات والأبراج وأحياء RAW CITY
+                  سلامة الأسوار والبوابات والأبراج وأحياء KIRO CITY
                 </h3>
 
                 {military.alarmActive && (

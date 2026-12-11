@@ -53,6 +53,7 @@ import {
   TOJI_HOODIE_ID,
   VOID_DESTROYER_SWORD_ID,
 } from './items';
+import { createSixEyesTexture } from './gojoModel';
 import { ProceduralTextureSet } from './textures';
 
 export interface CharacterJoints {
@@ -178,14 +179,36 @@ export class PlayerCharacter {
   private readonly defaultOutfitTorsoMeshes: THREE.Object3D[] = [];
   private readonly defaultPantsAndShoeMeshes: THREE.Object3D[] = [];
   private readonly gojoCosplayExtras: THREE.Object3D[] = [];
+  private readonly gojoSkinMeshes: THREE.Mesh[] = [];
+  private readonly pupilMeshes: THREE.Mesh[] = [];
+  private readonly lowerLidMeshes: THREE.Mesh[] = [];
   private readonly playerInfinityGroup = new THREE.Group();
   private readonly playerInfinitySphere: THREE.Mesh;
   private readonly playerInfinityRing: THREE.Mesh;
   private readonly playerInfinityGroundRing: THREE.Mesh;
   private playerInfinityActive = false;
   private playerInfinityCastTimer = 0;
-  private readonly playerInfinityCastDuration = 0.88;
+  private readonly playerInfinityCastDuration = 1.85;
   private neckMesh!: THREE.Mesh;
+  private craniumMesh!: THREE.Mesh;
+  private browRidgeMesh!: THREE.Mesh;
+  private noseBridgeMesh!: THREE.Mesh;
+  private rightHandGroup!: THREE.Group;
+  private leftHandGroup!: THREE.Group;
+  private rightHandFingers!: {
+    thumb: { proximal: THREE.Group; distal: THREE.Group };
+    index: { proximal: THREE.Group; distal: THREE.Group };
+    middle: { proximal: THREE.Group; distal: THREE.Group };
+    ring: { proximal: THREE.Group; distal: THREE.Group };
+    pinky: { proximal: THREE.Group; distal: THREE.Group };
+  };
+  private leftHandFingers!: {
+    thumb: { proximal: THREE.Group; distal: THREE.Group };
+    index: { proximal: THREE.Group; distal: THREE.Group };
+    middle: { proximal: THREE.Group; distal: THREE.Group };
+    ring: { proximal: THREE.Group; distal: THREE.Group };
+    pinky: { proximal: THREE.Group; distal: THREE.Group };
+  };
   private readonly drawstringMeshes: THREE.Mesh[] = [];
   private readonly cargoStrapMeshes: Array<{ mesh: THREE.Mesh; side: 1 | -1; offset: number }> = [];
   private backpackGroup!: THREE.Group;
@@ -238,6 +261,10 @@ export class PlayerCharacter {
 
   private readonly faceSkinMat: THREE.MeshStandardMaterial;
   private readonly skinMat: THREE.MeshStandardMaterial;
+  private readonly skinShadowMat: THREE.MeshStandardMaterial;
+  private readonly gojoSkinMat: THREE.MeshStandardMaterial;
+  private readonly gojoEyeGlowMat: THREE.MeshBasicMaterial;
+  private readonly sixEyesTex: THREE.CanvasTexture;
   private readonly irisMat: THREE.MeshStandardMaterial;
   private readonly browHairMat: THREE.MeshStandardMaterial;
   private readonly maskMat: THREE.MeshStandardMaterial;
@@ -345,6 +372,25 @@ export class PlayerCharacter {
         color: 0xa6785c,
         roughness: 0.62,
         metalness: 0.01,
+      }),
+    );
+    this.skinShadowMat = skinShadowMat;
+    this.gojoSkinMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xeacbb4,
+        roughness: 0.52,
+        metalness: 0.02,
+      }),
+    );
+    this.sixEyesTex = createSixEyesTexture(192);
+    this.gojoEyeGlowMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
       }),
     );
     const scleraMat = regMat(
@@ -915,9 +961,18 @@ export class PlayerCharacter {
     this.gojoCosplayExtras.push(gojoSashKnot);
 
     for (const sx of [-1, 1]) {
-      const ribbonGeo = regGeo(new THREE.BoxGeometry(0.028, 0.15, 0.014));
+      const bowLoop = new THREE.Mesh(
+        regGeo(new THREE.TorusGeometry(0.022, 0.0075, 6, 12)),
+        gojoSashMat,
+      );
+      bowLoop.position.set(sx * 0.028, 0.072, 0.148);
+      bowLoop.rotation.z = sx * 0.44;
+      hips.add(bowLoop);
+      this.gojoCosplayExtras.push(bowLoop);
+
+      const ribbonGeo = regGeo(new THREE.BoxGeometry(0.028, 0.17, 0.014));
       const ribbon = new THREE.Mesh(ribbonGeo, gojoSashMat);
-      ribbon.position.set(sx * 0.026, -0.01, 0.156);
+      ribbon.position.set(sx * 0.028, -0.02, 0.156);
       ribbon.rotation.set(-0.1, 0, sx * 0.18);
       hips.add(ribbon);
       this.gojoCosplayExtras.push(ribbon);
@@ -1159,7 +1214,7 @@ export class PlayerCharacter {
     chest.add(gojoCrewCollar);
     this.gojoCosplayExtras.push(gojoCrewCollar);
 
-    // Subtle left-chest "RAW" graphic print + contoured upper-back ornate brocade yoke
+    // Subtle left-chest "KIRO" graphic print + contoured upper-back ornate brocade yoke
     const chestEmblem = new THREE.Mesh(
       regGeo(new THREE.PlaneGeometry(0.096, 0.048)),
       chestEmblemMat,
@@ -1215,7 +1270,7 @@ export class PlayerCharacter {
     }
 
     // =========================================================================
-    // TACTICAL BACKPACK + SIGNATURE "RAW" BROCADE BACKPLATE + STRAPS
+    // TACTICAL BACKPACK + SIGNATURE "KIRO" BROCADE BACKPLATE + STRAPS
     // =========================================================================
     const backpackGroup = new THREE.Group();
     backpackGroup.position.set(0, 0.115, -0.184);
@@ -1245,7 +1300,7 @@ export class PlayerCharacter {
     packHull.receiveShadow = true;
     backpackGroup.add(packHull);
 
-    // Signature curved rear RAW + paisley brocade backplate (full unobstructed rear face)
+    // Signature curved rear KIRO + paisley brocade backplate (full unobstructed rear face)
     const rawBackplateGeo = regGeo(new THREE.PlaneGeometry(0.26, 0.37, 8, 8));
     {
       const pos = rawBackplateGeo.attributes.position;
@@ -1597,6 +1652,7 @@ export class PlayerCharacter {
     const cranium = new THREE.Mesh(craniumGeo, faceSkinMat);
     cranium.position.set(0, 0.106, 0.005);
     cranium.castShadow = true;
+    this.craniumMesh = cranium;
     head.add(cranium);
 
     // Subtle anatomical brow ridge & cheekbone contour
@@ -1605,6 +1661,7 @@ export class PlayerCharacter {
     browRidgeGeo.scale(1.0, 0.72, 0.85);
     const browRidge = new THREE.Mesh(browRidgeGeo, skinShadowMat);
     browRidge.position.set(0, 0.132, 0.078);
+    this.browRidgeMesh = browRidge;
     head.add(browRidge);
 
     // Sculpted nose bridge peeking cleanly above the mask
@@ -1612,13 +1669,16 @@ export class PlayerCharacter {
     const noseBridge = new THREE.Mesh(noseGeo, faceSkinMat);
     noseBridge.position.set(0, 0.105, 0.089);
     noseBridge.rotation.x = -0.26;
+    this.noseBridgeMesh = noseBridge;
     head.add(noseBridge);
 
-    // Realistic 3D Eyes (eyeball sclera, dark brown iris, pupil, specular catchlight, eyelids)
+    // Realistic 3D Eyes (eyeball sclera, iris, pupil, specular catchlight, eyelids + Gojo Six Eyes glow)
     const eyeballGeo = regGeo(new THREE.SphereGeometry(0.0115, 16, 12));
-    const irisGeo = regGeo(new THREE.CircleGeometry(0.0062, 16));
+    const irisGeo = regGeo(new THREE.CircleGeometry(0.0072, 20));
     const pupilGeo = regGeo(new THREE.CircleGeometry(0.0031, 14));
     const catchGeo = regGeo(new THREE.CircleGeometry(0.0014, 10));
+    const eyeGlowGeo = regGeo(new THREE.CircleGeometry(0.0135, 18));
+    const gojoLashGeo = regGeo(new THREE.BoxGeometry(0.024, 0.0032, 0.004));
     const lidGeo = regGeo(
       new THREE.SphereGeometry(0.0124, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.44),
     );
@@ -1643,10 +1703,22 @@ export class PlayerCharacter {
       const pupil = new THREE.Mesh(pupilGeo, pupilMat);
       pupil.position.set(0, 0, 0.0099);
       eyeSocket.add(pupil);
+      this.pupilMeshes.push(pupil);
 
       const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
       catchlight.position.set(0.0022, 0.0022, 0.0102);
       eyeSocket.add(catchlight);
+
+      const gojoEyeGlow = new THREE.Mesh(eyeGlowGeo, this.gojoEyeGlowMat);
+      gojoEyeGlow.position.set(0, 0, 0.0105);
+      eyeSocket.add(gojoEyeGlow);
+      this.gojoCosplayExtras.push(gojoEyeGlow);
+
+      const gojoLash = new THREE.Mesh(gojoLashGeo, gojoSashMat);
+      gojoLash.position.set(0, 0.0082, 0.0101);
+      gojoLash.rotation.z = sx * -0.06;
+      eyeSocket.add(gojoLash);
+      this.gojoCosplayExtras.push(gojoLash);
 
       const upperLid = new THREE.Mesh(lidGeo, skinShadowMat);
       upperLid.rotation.x = -0.22;
@@ -1656,6 +1728,7 @@ export class PlayerCharacter {
 
       const lowerLid = new THREE.Mesh(lowerLidGeo, skinMat);
       eyeSocket.add(lowerLid);
+      this.lowerLidMeshes.push(lowerLid);
     }
 
     // Tapered realistic eyebrows (animated cleanly in updateAnimation)
@@ -1813,7 +1886,7 @@ export class PlayerCharacter {
     // Gojo Unmasked Face Chin/Jawline + Spiky White Hair Crown & Airy Forehead Bangs
     const gojoJawGeo = regGeo(new THREE.SphereGeometry(0.072, 18, 14));
     gojoJawGeo.scale(0.88, 0.92, 0.96);
-    const gojoJaw = new THREE.Mesh(gojoJawGeo, skinMat);
+    const gojoJaw = new THREE.Mesh(gojoJawGeo, this.gojoSkinMat);
     gojoJaw.position.set(0, 0.052, 0.022);
     head.add(gojoJaw);
     this.gojoCosplayExtras.push(gojoJaw);
@@ -1821,7 +1894,7 @@ export class PlayerCharacter {
     const gojoSmirkGeo = regGeo(new THREE.TorusGeometry(0.015, 0.0018, 6, 12, Math.PI * 0.65));
     gojoSmirkGeo.rotateX(Math.PI * 0.12);
     gojoSmirkGeo.rotateZ(Math.PI * 1.17);
-    const gojoSmirk = new THREE.Mesh(gojoSmirkGeo, browHairMat);
+    const gojoSmirk = new THREE.Mesh(gojoSmirkGeo, gojoSashMat);
     gojoSmirk.position.set(0, 0.058, 0.086);
     head.add(gojoSmirk);
     this.gojoCosplayExtras.push(gojoSmirk);
@@ -1970,7 +2043,7 @@ export class PlayerCharacter {
       gojoShortSleeve.castShadow = true;
       const gojoBicepSkin = new THREE.Mesh(
         regGeo(new THREE.CylinderGeometry(0.048, 0.044, 0.14, 16)),
-        skinMat,
+        this.gojoSkinMat,
       );
       gojoBicepSkin.position.y = -0.2;
       gojoBicepSkin.castShadow = true;
@@ -1994,10 +2067,10 @@ export class PlayerCharacter {
       this.defaultOutfitTorsoMeshes.push(sElbCap, sFore, sCuff);
 
       // Gojo bare forearm skin
-      const gojoElbCap = makeSmoothJointSphere(0.043, 0.043, 0.043, skinMat);
+      const gojoElbCap = makeSmoothJointSphere(0.043, 0.043, 0.043, this.gojoSkinMat);
       const gojoForearmSkin = new THREE.Mesh(
         regGeo(new THREE.CylinderGeometry(0.042, 0.032, 0.235, 16)),
-        skinMat,
+        this.gojoSkinMat,
       );
       gojoForearmSkin.position.y = -0.118;
       gojoForearmSkin.castShadow = true;
@@ -2115,71 +2188,113 @@ export class PlayerCharacter {
       elbow.add(proCuffTrim);
       this.proHoodieExtras.push(proCuffTrim);
 
-      // Exposed realistic wrist, tactical fingerless glove palm + knuckle pad + 5 exposed fingers
+      // Exposed realistic wrist, tactical fingerless glove palm + knuckle pad + 5 articulated fingers
       const wristSkin = new THREE.Mesh(
         regGeo(new THREE.CylinderGeometry(0.031, 0.028, 0.034, 16)),
         skinMat,
       );
       wristSkin.position.y = -0.244;
       elbow.add(wristSkin);
+      this.gojoSkinMeshes.push(wristSkin);
+
+      const handGroup = new THREE.Group();
+      handGroup.position.set(0, -0.278, 0.004);
+      elbow.add(handGroup);
 
       const glovePalm = new THREE.Mesh(palmGloveGeo, gloveMat);
-      glovePalm.position.set(0, -0.278, 0.004);
-      elbow.add(glovePalm);
+      handGroup.add(glovePalm);
       this.defaultOutfitTorsoMeshes.push(glovePalm);
 
       const knucklePad = new THREE.Mesh(knucklePadGeo, knucklePadMat);
-      knucklePad.position.set(side * 0.015, -0.292, 0.004);
-      elbow.add(knucklePad);
+      knucklePad.position.set(side * 0.015, -0.014, 0);
+      handGroup.add(knucklePad);
       this.defaultOutfitTorsoMeshes.push(knucklePad);
 
-      const gojoPalmSkin = new THREE.Mesh(palmGloveGeo, skinMat);
-      gojoPalmSkin.position.set(0, -0.278, 0.004);
-      elbow.add(gojoPalmSkin);
+      const gojoPalmSkin = new THREE.Mesh(palmGloveGeo, this.gojoSkinMat);
+      handGroup.add(gojoPalmSkin);
       this.gojoCosplayExtras.push(gojoPalmSkin);
 
-      // 4 Individual realistic curled fingers protruding from fingerless glove
-      const fingerOffsetsZ = [0.021, 0.008, -0.005, -0.017];
-      const fingerScales = [0.95, 1.05, 0.98, 0.82];
-      for (let f = 0; f < 4; f++) {
-        const finger = new THREE.Mesh(fingerGeo, skinMat);
-        finger.position.set(-side * 0.005, -0.312, fingerOffsetsZ[f]);
-        finger.rotation.z = side * 0.24;
-        finger.scale.setScalar(fingerScales[f]);
-        elbow.add(finger);
+      const buildArticulatedFinger = (
+        px: number,
+        py: number,
+        pz: number,
+        radius: number,
+        proxLen: number,
+        distLen: number,
+      ) => {
+        const proximal = new THREE.Group();
+        proximal.position.set(px, py, pz);
+        handGroup.add(proximal);
+
+        const proxMesh = new THREE.Mesh(
+          regGeo(new THREE.CapsuleGeometry(radius, proxLen, 6, 8)),
+          skinMat,
+        );
+        proxMesh.position.y = -(proxLen * 0.5 + radius * 0.35);
+        proximal.add(proxMesh);
+        this.gojoSkinMeshes.push(proxMesh);
+
+        const distal = new THREE.Group();
+        distal.position.set(0, -(proxLen + radius * 0.7), 0);
+        proximal.add(distal);
+
+        const distMesh = new THREE.Mesh(
+          regGeo(new THREE.CapsuleGeometry(radius * 0.88, distLen, 6, 8)),
+          skinMat,
+        );
+        distMesh.position.y = -(distLen * 0.5 + radius * 0.3);
+        distal.add(distMesh);
+        this.gojoSkinMeshes.push(distMesh);
+
+        return { proximal, distal };
+      };
+
+      const index = buildArticulatedFinger(-side * 0.002, -0.024, 0.021, 0.0052, 0.014, 0.011);
+      const middle = buildArticulatedFinger(-side * 0.002, -0.025, 0.008, 0.0054, 0.016, 0.012);
+      const ring = buildArticulatedFinger(-side * 0.002, -0.024, -0.005, 0.005, 0.014, 0.011);
+      const pinky = buildArticulatedFinger(-side * 0.002, -0.022, -0.017, 0.0044, 0.011, 0.009);
+      for (const f of [index, middle, ring, pinky]) {
+        f.proximal.rotation.set(0, 0, side * 0.22);
+        f.distal.rotation.set(0, 0, side * 0.18);
       }
 
       const thumbGlove = new THREE.Mesh(
         regGeo(new THREE.CapsuleGeometry(0.0085, 0.018, 6, 10)),
         gloveMat,
       );
-      thumbGlove.position.set(-side * 0.008, -0.276, 0.038);
+      thumbGlove.position.set(-side * 0.008, 0.002, 0.034);
       thumbGlove.rotation.x = -0.45;
-      elbow.add(thumbGlove);
+      handGroup.add(thumbGlove);
       this.defaultOutfitTorsoMeshes.push(thumbGlove);
 
       const gojoThumbBase = new THREE.Mesh(
         regGeo(new THREE.CapsuleGeometry(0.0078, 0.018, 6, 10)),
-        skinMat,
+        this.gojoSkinMat,
       );
-      gojoThumbBase.position.set(-side * 0.008, -0.276, 0.038);
+      gojoThumbBase.position.set(-side * 0.008, 0.002, 0.034);
       gojoThumbBase.rotation.x = -0.45;
-      elbow.add(gojoThumbBase);
+      handGroup.add(gojoThumbBase);
       this.gojoCosplayExtras.push(gojoThumbBase);
 
-      const thumbTip = new THREE.Mesh(
-        regGeo(new THREE.CapsuleGeometry(0.007, 0.016, 6, 10)),
-        skinMat,
-      );
-      thumbTip.position.set(-side * 0.01, -0.294, 0.047);
-      thumbTip.rotation.x = -0.52;
-      elbow.add(thumbTip);
+      const thumb = buildArticulatedFinger(-side * 0.009, -0.008, 0.036, 0.0068, 0.01, 0.009);
+      thumb.proximal.rotation.set(-0.46, 0, side * 0.12);
+      thumb.distal.rotation.set(-0.15, 0, 0);
 
-      return { shoulder, elbow };
+      void fingerGeo;
+      return {
+        shoulder,
+        elbow,
+        handGroup,
+        fingers: { thumb, index, middle, ring, pinky },
+      };
     };
 
     const leftArm = buildArm(1);
     const rightArm = buildArm(-1);
+    this.leftHandGroup = leftArm.handGroup;
+    this.leftHandFingers = leftArm.fingers;
+    this.rightHandGroup = rightArm.handGroup;
+    this.rightHandFingers = rightArm.fingers;
 
     // Right-hand Sword Socket
     this.rightHandSocket = new THREE.Group();
@@ -2453,7 +2568,7 @@ export class PlayerCharacter {
       // Gojo dark minimalist martial slip-on shoes + bare ankle
       const gojoAnkleSkin = new THREE.Mesh(
         regGeo(new THREE.CylinderGeometry(0.036, 0.038, 0.055, 14)),
-        skinMat,
+        this.gojoSkinMat,
       );
       gojoAnkleSkin.position.set(0, 0.014, 0.002);
       const gojoSlipOnGeo = regGeo(new THREE.CapsuleGeometry(0.044, 0.132, 10, 16));
@@ -2745,17 +2860,41 @@ export class PlayerCharacter {
       this.backpackGroup.visible = !isGojoOutfit;
     }
     if (isGojoOutfit) {
-      this.irisMat.color.setHex(0x38bdf8);
-      this.irisMat.emissive.setHex(0x0284c7);
-      this.irisMat.emissiveIntensity = 1.1;
-      this.browHairMat.color.setHex(0xeaf1fb);
-      this.neckMesh.material = this.skinMat;
+      this.irisMat.map = this.sixEyesTex;
+      this.irisMat.emissiveMap = this.sixEyesTex;
+      this.irisMat.color.setHex(0xffffff);
+      this.irisMat.emissive.setHex(0x38bdf8);
+      this.irisMat.emissiveIntensity = 1.85;
+      this.irisMat.needsUpdate = true;
+      for (const p of this.pupilMeshes) p.visible = false;
+      this.browHairMat.color.setHex(0xf1f6fe);
+
+      this.craniumMesh.material = this.gojoSkinMat;
+      this.browRidgeMesh.material = this.gojoSkinMat;
+      this.noseBridgeMesh.material = this.gojoSkinMat;
+      this.leftUpperLid.material = this.gojoSkinMat;
+      this.rightUpperLid.material = this.gojoSkinMat;
+      for (const lm of this.lowerLidMeshes) lm.material = this.gojoSkinMat;
+      this.neckMesh.material = this.gojoSkinMat;
+      for (const sm of this.gojoSkinMeshes) sm.material = this.gojoSkinMat;
     } else {
+      this.irisMat.map = null;
+      this.irisMat.emissiveMap = null;
       this.irisMat.color.setHex(0x3b2618);
       this.irisMat.emissive.setHex(0x000000);
       this.irisMat.emissiveIntensity = 0;
+      this.irisMat.needsUpdate = true;
+      for (const p of this.pupilMeshes) p.visible = true;
       this.browHairMat.color.setHex(0x1b1511);
+
+      this.craniumMesh.material = this.faceSkinMat;
+      this.browRidgeMesh.material = this.skinShadowMat;
+      this.noseBridgeMesh.material = this.faceSkinMat;
+      this.leftUpperLid.material = this.skinShadowMat;
+      this.rightUpperLid.material = this.skinShadowMat;
+      for (const lm of this.lowerLidMeshes) lm.material = this.skinMat;
       this.neckMesh.material = this.maskMat;
+      for (const sm of this.gojoSkinMeshes) sm.material = this.skinMat;
     }
 
     if (isGojoOutfit) {
@@ -3272,6 +3411,15 @@ export class PlayerCharacter {
     this.playerInfinityCastTimer = this.playerInfinityCastDuration;
   }
 
+  public getInfinityFocusWorldPositions(faceOut: THREE.Vector3, handOut: THREE.Vector3): boolean {
+    this.root.updateMatrixWorld(true);
+    this.joints.head.getWorldPosition(faceOut);
+    faceOut.y += 0.125;
+    this.rightHandGroup.getWorldPosition(handOut);
+    handOut.y -= 0.012;
+    return true;
+  }
+
   public setPlayerInfinityActive(active: boolean): void {
     this.playerInfinityActive = active;
     this.playerInfinityGroup.visible = active;
@@ -3303,8 +3451,12 @@ export class PlayerCharacter {
     this.idleTime += dt;
     this.landSquash = THREE.MathUtils.damp(this.landSquash, 0, 12, dt);
 
-    // Natural human eyelid blinking (periodic smooth close/open)
-    if (this.blinkProgress > 0) {
+    // Natural human eyelid blinking (keep eyes wide open during Infinity cinematic cast)
+    if (this.playerInfinityCastTimer > 0) {
+      this.blinkProgress = 0;
+      this.leftUpperLid.rotation.x = THREE.MathUtils.damp(this.leftUpperLid.rotation.x, -0.32, 18, dt);
+      this.rightUpperLid.rotation.x = THREE.MathUtils.damp(this.rightUpperLid.rotation.x, -0.32, 18, dt);
+    } else if (this.blinkProgress > 0) {
       this.blinkProgress += dt / 0.14;
       const blinkWave = Math.sin(Math.min(1, this.blinkProgress) * Math.PI);
       const lidX = THREE.MathUtils.lerp(-0.24, 0.36, blinkWave);
@@ -5568,13 +5720,81 @@ export class PlayerCharacter {
       this.playerInfinityCastTimer = Math.max(0, this.playerInfinityCastTimer - dt);
       if (!this.isAttacking && !this.isDodging && !this.isGuardianComboActive && !this.isGuardianThunderActive) {
         const castRatio = this.playerInfinityCastTimer / this.playerInfinityCastDuration;
-        const hold = Math.sin(Math.min(1, castRatio * 1.25) * Math.PI * 0.5);
-        j.rightShoulder.rotation.x = THREE.MathUtils.damp(j.rightShoulder.rotation.x, -1.58 * hold, 18, dt);
-        j.rightShoulder.rotation.y = THREE.MathUtils.damp(j.rightShoulder.rotation.y, 0.22 * hold, 18, dt);
-        j.rightShoulder.rotation.z = THREE.MathUtils.damp(j.rightShoulder.rotation.z, 0.18 * hold, 18, dt);
+        const hold = Math.sin(Math.min(1, castRatio * 1.35) * Math.PI * 0.5);
+        j.rightShoulder.rotation.x = THREE.MathUtils.damp(j.rightShoulder.rotation.x, -1.56 * hold, 18, dt);
+        j.rightShoulder.rotation.y = THREE.MathUtils.damp(j.rightShoulder.rotation.y, 0.24 * hold, 18, dt);
+        j.rightShoulder.rotation.z = THREE.MathUtils.damp(j.rightShoulder.rotation.z, 0.24 * hold, 18, dt);
         j.rightElbow.rotation.x = THREE.MathUtils.damp(j.rightElbow.rotation.x, -1.16 * hold, 18, dt);
-        j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, -0.06 * hold, 14, dt);
+        j.head.rotation.x = THREE.MathUtils.damp(j.head.rotation.x, -0.05 * hold, 14, dt);
       }
+
+      // Animate Gojo crossed two-finger Limitless/Infinity seal on right hand
+      const tHand = this.idleTime;
+      const pulse = Math.sin(tHand * 7.6) * 0.08;
+      const flexWave = Math.sin(tHand * 5.0);
+      const rf = this.rightHandFingers;
+      this.rightHandGroup.rotation.x = THREE.MathUtils.damp(this.rightHandGroup.rotation.x, 0.2, 18, dt);
+      this.rightHandGroup.rotation.y = THREE.MathUtils.damp(this.rightHandGroup.rotation.y, -0.58, 18, dt);
+      this.rightHandGroup.rotation.z = THREE.MathUtils.damp(this.rightHandGroup.rotation.z, -0.14 + pulse * 0.4, 18, dt);
+
+      rf.thumb.proximal.rotation.x = THREE.MathUtils.damp(rf.thumb.proximal.rotation.x, -0.22, 18, dt);
+      rf.thumb.proximal.rotation.y = THREE.MathUtils.damp(rf.thumb.proximal.rotation.y, 0.48, 18, dt);
+      rf.thumb.proximal.rotation.z = THREE.MathUtils.damp(rf.thumb.proximal.rotation.z, -0.82 - pulse * 0.35, 18, dt);
+      rf.thumb.distal.rotation.z = THREE.MathUtils.damp(rf.thumb.distal.rotation.z, -0.95, 18, dt);
+
+      rf.index.proximal.rotation.x = THREE.MathUtils.damp(rf.index.proximal.rotation.x, 0.26 + flexWave * 0.06, 20, dt);
+      rf.index.proximal.rotation.y = THREE.MathUtils.damp(rf.index.proximal.rotation.y, 0.16, 20, dt);
+      rf.index.proximal.rotation.z = THREE.MathUtils.damp(rf.index.proximal.rotation.z, 0.04 + pulse * 0.3, 20, dt);
+      rf.index.distal.rotation.z = THREE.MathUtils.damp(rf.index.distal.rotation.z, -0.06, 20, dt);
+
+      rf.middle.proximal.rotation.x = THREE.MathUtils.damp(rf.middle.proximal.rotation.x, -0.22 - flexWave * 0.06, 20, dt);
+      rf.middle.proximal.rotation.y = THREE.MathUtils.damp(rf.middle.proximal.rotation.y, -0.14, 20, dt);
+      rf.middle.proximal.rotation.z = THREE.MathUtils.damp(rf.middle.proximal.rotation.z, -0.08 - pulse * 0.3, 20, dt);
+      rf.middle.distal.rotation.z = THREE.MathUtils.damp(rf.middle.distal.rotation.z, -0.12, 20, dt);
+
+      rf.ring.proximal.rotation.z = THREE.MathUtils.damp(rf.ring.proximal.rotation.z, -1.42 - Math.sin(tHand * 6.5) * 0.08, 20, dt);
+      rf.ring.distal.rotation.z = THREE.MathUtils.damp(rf.ring.distal.rotation.z, -1.45, 20, dt);
+      rf.pinky.proximal.rotation.z = THREE.MathUtils.damp(rf.pinky.proximal.rotation.z, -1.5 - Math.cos(tHand * 6.5) * 0.08, 20, dt);
+      rf.pinky.distal.rotation.z = THREE.MathUtils.damp(rf.pinky.distal.rotation.z, -1.48, 20, dt);
+
+      // Left hand relaxed open focus pose
+      const lf = this.leftHandFingers;
+      this.leftHandGroup.rotation.y = THREE.MathUtils.damp(this.leftHandGroup.rotation.y, 0.2, 14, dt);
+      lf.index.proximal.rotation.z = THREE.MathUtils.damp(lf.index.proximal.rotation.z, 0.1 + pulse * 0.35, 14, dt);
+      lf.middle.proximal.rotation.z = THREE.MathUtils.damp(lf.middle.proximal.rotation.z, 0.18 + pulse * 0.3, 14, dt);
+
+      if (this.hoodieEquippedId === GOJO_OUTFIT_ID) {
+        this.irisMat.emissiveIntensity = 2.6 + Math.sin(tHand * 12) * 0.25;
+        this.gojoEyeGlowMat.opacity = 0.62 + Math.sin(tHand * 10) * 0.12;
+      }
+      this.rightHandSocket.visible = this.eatHandTimer > 0;
+    } else {
+      // Smoothly return right & left fingers to natural rest grip
+      const rf = this.rightHandFingers;
+      this.rightHandGroup.rotation.x = THREE.MathUtils.damp(this.rightHandGroup.rotation.x, 0, 14, dt);
+      this.rightHandGroup.rotation.y = THREE.MathUtils.damp(this.rightHandGroup.rotation.y, 0, 14, dt);
+      this.rightHandGroup.rotation.z = THREE.MathUtils.damp(this.rightHandGroup.rotation.z, 0, 14, dt);
+      rf.thumb.proximal.rotation.x = THREE.MathUtils.damp(rf.thumb.proximal.rotation.x, -0.46, 14, dt);
+      rf.thumb.proximal.rotation.y = THREE.MathUtils.damp(rf.thumb.proximal.rotation.y, 0, 14, dt);
+      rf.thumb.proximal.rotation.z = THREE.MathUtils.damp(rf.thumb.proximal.rotation.z, -0.12, 14, dt);
+      rf.thumb.distal.rotation.z = THREE.MathUtils.damp(rf.thumb.distal.rotation.z, 0, 14, dt);
+      for (const f of [rf.index, rf.middle, rf.ring, rf.pinky]) {
+        f.proximal.rotation.x = THREE.MathUtils.damp(f.proximal.rotation.x, 0, 14, dt);
+        f.proximal.rotation.y = THREE.MathUtils.damp(f.proximal.rotation.y, 0, 14, dt);
+        f.proximal.rotation.z = THREE.MathUtils.damp(f.proximal.rotation.z, -0.22, 14, dt);
+        f.distal.rotation.z = THREE.MathUtils.damp(f.distal.rotation.z, -0.18, 14, dt);
+      }
+
+      const lf = this.leftHandFingers;
+      this.leftHandGroup.rotation.y = THREE.MathUtils.damp(this.leftHandGroup.rotation.y, 0, 14, dt);
+      lf.index.proximal.rotation.z = THREE.MathUtils.damp(lf.index.proximal.rotation.z, 0.22, 14, dt);
+      lf.middle.proximal.rotation.z = THREE.MathUtils.damp(lf.middle.proximal.rotation.z, 0.22, 14, dt);
+
+      if (this.hoodieEquippedId === GOJO_OUTFIT_ID) {
+        this.irisMat.emissiveIntensity = THREE.MathUtils.damp(this.irisMat.emissiveIntensity, 1.85, 10, dt);
+        this.gojoEyeGlowMat.opacity = THREE.MathUtils.damp(this.gojoEyeGlowMat.opacity, 0.36, 10, dt);
+      }
+      this.rightHandSocket.visible = true;
     }
 
     return {
@@ -5592,5 +5812,6 @@ export class PlayerCharacter {
   public dispose(): void {
     this.geometriesToDispose.forEach((g) => g.dispose());
     this.materialsToDispose.forEach((m) => m.dispose());
+    this.sixEyesTex.dispose();
   }
 }

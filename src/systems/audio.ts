@@ -2,7 +2,7 @@ import { SurfaceMaterial } from '../types/game';
 import type { IntroCueEventId } from '../world/introCinematic';
 
 /**
- * 100% Procedural Web Audio API engine for RAW CITY.
+ * 100% Procedural Web Audio API engine for KIRO CITY.
  * Generates ambient wind, river/fountain water murmur, distant courtyard birds,
  * footsteps matched to ground surface material, and jump/land impacts.
  */

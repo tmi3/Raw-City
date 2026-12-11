@@ -995,7 +995,7 @@ export function getEnemyPresetAppearance(sourceEnemyId: string): {
 }
 
 /**
- * Builds an exact visual replica of RAW CITY's armored warrior enemies
+ * Builds an exact visual replica of KIRO CITY's armored warrior enemies
  * (identical proportions, sculpted face, beard, open-face nasal helm, crimson crest,
  * chestplate, trousers, iron boots, shield, and sword) without altering live NPC state.
  */
@@ -2529,7 +2529,7 @@ export class NpcManager {
             ]
           : [
               `أهلاً بك في ${d.districtAr}، أنا ${d.nameAr} (${d.roleAr}).`,
-              `أعيش مع عائلتي في ${d.houseNameAr} وأعمل لازدهار RAW CITY.`,
+              `أعيش مع عائلتي في ${d.houseNameAr} وأعمل لازدهار KIRO CITY.`,
             ];
         actor = this.spawnDynamicCitizen({
           id: d.id,
@@ -2706,7 +2706,7 @@ export class NpcManager {
       districtAr: a.districtAr,
       isShopkeeper: a.isShopkeeper,
       shopType: a.shopType,
-      greetingAr: a.dialogueLines[0] ?? 'أهلاً بك في المدينة الخام!',
+      greetingAr: a.dialogueLines[0] ?? 'أهلاً بك في مدينة كيرو!',
       linesAr: a.dialogueLines,
     };
   }

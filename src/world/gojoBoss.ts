@@ -19,6 +19,7 @@ export interface GojoBossCallbacks {
   onRedBurst?: (pos: THREE.Vector3) => void;
   onPurpleBurst?: (pos: THREE.Vector3) => void;
   onInfinityPulse?: (pos: THREE.Vector3) => void;
+  onInfinityCinematicStart?: (durationSec: number) => void;
   onUnlimitedVoidStart?: (pos: THREE.Vector3, durationSec: number) => void;
   onPhase2Transition?: (pos: THREE.Vector3) => void;
   onDefeated?: (pos: THREE.Vector3) => void;
@@ -90,6 +91,7 @@ export class GojoBoss {
   private animTime = 0;
   private infinityActive = false;
   private infinityPulseTimer = 0;
+  private infinityShowcaseTimer = 0;
 
   private meleeCooldown = 0.7;
   private blueCooldown = 3.2;
@@ -108,6 +110,7 @@ export class GojoBoss {
   private entranceBannerActive = false;
 
   private readonly targetSpot = new THREE.Vector3();
+  private readonly lastAttackerPos = new THREE.Vector3();
   private readonly scratchVec = new THREE.Vector3();
   private readonly scratchDir = new THREE.Vector3();
   private readonly scratchPull = new THREE.Vector3();
@@ -376,6 +379,16 @@ export class GojoBoss {
     this.bossGroup.rotation.y = this.yaw;
   }
 
+  public getInfinityFocusWorldPositions(faceOut: THREE.Vector3, handOut: THREE.Vector3): boolean {
+    if (!this.isAlive() || !this.bossGroup.visible) return false;
+    this.bossGroup.updateMatrixWorld(true);
+    this.rig.head.getWorldPosition(faceOut);
+    faceOut.y += 0.08;
+    this.rig.rightHand.getWorldPosition(handOut);
+    handOut.y -= 0.03;
+    return true;
+  }
+
   public getCombatRadius(): number {
     return 1.1;
   }
@@ -453,10 +466,12 @@ export class GojoBoss {
     if (this.hp > 0 && this.hp <= GOJO_PHASE2_HP && this.phase < 2) {
       this.phase = 2;
       this.infinityActive = true;
-      this.infinityPulseTimer = 4.0;
+      this.infinityPulseTimer = 4.5;
+      this.infinityShowcaseTimer = 2.25;
+      this.lastAttackerPos.copy(attackerPos);
       this.status = 'transforming';
       this.state = 'phase_shift';
-      this.stateTimer = 1.65;
+      this.stateTimer = 2.35;
       this.telegraphMesh.visible = false;
       this.voidDomeMesh.visible = false;
       this.phaseBannerAr = 'تفعيل INFINITY! المرحلة الثانية — غوجو يفتح اللانهائية!';
@@ -469,6 +484,7 @@ export class GojoBoss {
       this.scratchBurstPos.set(this.pos.x, this.pos.y + 1.3, this.pos.z);
       callbacks.onPhase2Transition?.(this.scratchBurstPos);
       callbacks.onInfinityPulse?.(this.scratchBurstPos);
+      callbacks.onInfinityCinematicStart?.(2.25);
     }
 
     if (this.hp <= 0) {
@@ -496,11 +512,13 @@ export class GojoBoss {
     this.defeatedTimer = GOJO_RESPAWN_DELAY_SEC;
     this.infinityActive = false;
     this.infinityPulseTimer = 0;
+    this.infinityShowcaseTimer = 0;
     this.telegraphMesh.visible = false;
     this.voidDomeMesh.visible = false;
     this.beaconMesh.visible = false;
     this.clearProjectiles();
     this.rig.setTechniqueVisuals({});
+    this.rig.setHandPose({ mode: 'idle', timeSec: this.animTime });
     this.bossGroup.visible = false;
     this.warningAr = null;
     this.phaseBannerAr = null;
@@ -522,6 +540,7 @@ export class GojoBoss {
     this.hp = this.maxHp;
     this.infinityActive = false;
     this.infinityPulseTimer = 0;
+    this.infinityShowcaseTimer = 0;
     this.pos.set(GOJO_ARENA_CENTER.x, GOJO_ARENA_FLOOR_Y, GOJO_ARENA_CENTER.z);
     this.yaw = 0;
     this.state = 'idle';
@@ -539,6 +558,7 @@ export class GojoBoss {
     this.entranceBannerActive = false;
     this.rig.setFlash(0);
     this.rig.setTechniqueVisuals({});
+    this.rig.setHandPose({ mode: 'idle', timeSec: 0 });
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = 0;
     this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
@@ -587,6 +607,9 @@ export class GojoBoss {
     if (this.infinityPulseTimer > 0) {
       this.infinityPulseTimer = Math.max(0, this.infinityPulseTimer - dt);
     }
+    if (this.infinityShowcaseTimer > 0) {
+      this.infinityShowcaseTimer = Math.max(0, this.infinityShowcaseTimer - dt);
+    }
 
     this.updateProjectiles(dt, playerPos, playerAlive, callbacks);
 
@@ -604,6 +627,7 @@ export class GojoBoss {
 
     if (this.status === 'dormant') {
       this.rig.setTechniqueVisuals({ infinity: 0.15, timeSec: this.animTime });
+      this.rig.setHandPose({ mode: 'idle', timeSec: this.animTime });
       this.rig.hips.position.y = 0.96 + Math.sin(this.animTime * 2.0) * 0.015;
       this.rig.torso.rotation.set(0, 0, 0);
       this.rig.leftShoulder.rotation.set(0.06, 0, 0.12);
@@ -626,10 +650,12 @@ export class GojoBoss {
         infinity: Math.sin(p * Math.PI) * 1.1,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'infinity', infinityLevel: 0.9, timeSec: this.animTime });
       this.rig.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.25;
-      this.rig.rightShoulder.rotation.set(-1.35 * p, 0, -0.2);
-      this.rig.rightElbow.rotation.set(-0.55, 0, 0);
+      this.rig.rightShoulder.rotation.set(-1.35 * p, 0.18, 0.2);
+      this.rig.rightElbow.rotation.set(-0.85, 0, 0);
       this.rig.leftShoulder.rotation.set(0.15, 0, 0.25);
+      this.rig.leftElbow.rotation.set(-0.25, 0, 0);
       this.bossGroup.rotation.y = this.yaw;
       this.bossGroup.position.copy(this.pos);
 
@@ -643,23 +669,40 @@ export class GojoBoss {
 
     if (this.status === 'transforming' || this.state === 'phase_shift') {
       this.stateTimer -= dt;
-      const p = 1 - Math.max(0, this.stateTimer) / 1.65;
-      this.rig.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.72;
-      this.rig.torso.rotation.x = -0.15 * Math.sin(p * Math.PI);
-      this.rig.leftShoulder.rotation.set(-1.1, 0, 0.75);
-      this.rig.rightShoulder.rotation.set(-1.1, 0, -0.75);
+      const p = 1 - Math.max(0, this.stateTimer) / 2.35;
+      // Smoothly turn Gojo toward player so face + Six Eyes + Infinity fingers are cleanly framed
+      const focusTarget = playerAlive ? playerPos : this.lastAttackerPos;
+      const dxFocus = focusTarget.x - this.pos.x;
+      const dzFocus = focusTarget.z - this.pos.z;
+      if (dxFocus * dxFocus + dzFocus * dzFocus > 0.01) {
+        const targetYaw = Math.atan2(dxFocus, dzFocus);
+        let yawDiff = targetYaw - this.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        this.yaw += yawDiff * Math.min(1, dt * 10);
+      }
+
+      this.rig.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.34;
+      this.rig.torso.rotation.set(-0.08 * Math.sin(p * Math.PI), 0, 0);
+      // Right hand raised beside Gojo's face showing the Limitless / Infinity two-finger seal
+      this.rig.rightShoulder.rotation.set(-1.52, 0.25, 0.28);
+      this.rig.rightElbow.rotation.set(-1.12, 0, 0);
+      this.rig.leftShoulder.rotation.set(-0.22, 0, 0.34);
+      this.rig.leftElbow.rotation.set(-0.25, 0, 0);
       this.rig.setTechniqueVisuals({
-        infinity: 0.7 + p * 0.9,
-        blue: Math.sin(p * Math.PI) * 0.65,
-        red: Math.sin(p * Math.PI) * 0.65,
+        infinity: 0.95 + Math.sin(p * Math.PI) * 0.85,
+        blue: Math.sin(p * Math.PI) * 0.45,
+        red: Math.sin(p * Math.PI) * 0.45,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'infinity', infinityLevel: 1.65, timeSec: this.animTime });
+      this.bossGroup.rotation.y = this.yaw;
       this.bossGroup.position.copy(this.pos);
       if (this.stateTimer <= 0) {
         this.status = 'fighting';
         this.state = 'chase';
         this.rig.hips.position.y = 0.96;
-        this.rig.torso.rotation.x = 0;
+        this.rig.torso.rotation.set(0, 0, 0);
       }
       return;
     }
@@ -727,6 +770,7 @@ export class GojoBoss {
       this.rig.leftShoulder.rotation.set(-0.6 * p, 0, 0.35);
       this.rig.torso.rotation.y = -0.35 * p;
       this.rig.setTechniqueVisuals({ infinity: baseInfinityGlow, timeSec: this.animTime });
+      this.rig.setHandPose({ mode: 'melee', timeSec: this.animTime });
       if (this.stateTimer <= 0) {
         this.state = 'melee_strike';
         this.stateTimer = 0.24;
@@ -747,6 +791,7 @@ export class GojoBoss {
       this.rig.rightShoulder.rotation.set(-1.35 + p * 1.6, dir * 0.3, -0.25);
       this.rig.leftShoulder.rotation.set(-0.7 + p * 0.8, -dir * 0.2, 0.3);
       this.rig.setTechniqueVisuals({ infinity: baseInfinityGlow, timeSec: this.animTime });
+      this.rig.setHandPose({ mode: 'melee', timeSec: this.animTime });
 
       if (!this.stepHitApplied && p >= 0.42) {
         this.stepHitApplied = true;
@@ -782,6 +827,7 @@ export class GojoBoss {
         infinity: baseInfinityGlow,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'blue', timeSec: this.animTime });
 
       const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
       this.telegraphMesh.visible = true;
@@ -838,6 +884,7 @@ export class GojoBoss {
         infinity: baseInfinityGlow,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'red', timeSec: this.animTime });
 
       if (this.stateTimer <= 0) {
         this.spawnLimitlessProjectile('red', playerPos, callbacks);
@@ -863,6 +910,7 @@ export class GojoBoss {
         infinity: Math.max(baseInfinityGlow, 0.55),
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'purple', timeSec: this.animTime });
 
       const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
       this.telegraphMesh.visible = true;
@@ -894,6 +942,7 @@ export class GojoBoss {
         infinity: baseInfinityGlow,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'purple', timeSec: this.animTime });
       if (this.stateTimer <= 0) {
         this.rig.hips.position.y = 0.96;
         this.state = 'chase';
@@ -904,15 +953,19 @@ export class GojoBoss {
 
     if (this.state === 'infinity_cast') {
       this.stateTimer -= dt;
-      faceSmooth(8);
-      const p = 1 - Math.max(0, this.stateTimer) / 1.0;
-      this.rig.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.35;
-      this.rig.leftShoulder.rotation.set(-0.9, 0, 0.55);
-      this.rig.rightShoulder.rotation.set(-0.9, 0, -0.55);
+      faceSmooth(12);
+      const p = 1 - Math.max(0, this.stateTimer) / 1.85;
+      this.rig.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.28;
+      // Right hand raised beside Gojo's face showing the crossed two-finger Infinity seal
+      this.rig.rightShoulder.rotation.set(-1.54, 0.22, 0.26);
+      this.rig.rightElbow.rotation.set(-1.14, 0, 0);
+      this.rig.leftShoulder.rotation.set(0.18, 0, 0.32);
+      this.rig.leftElbow.rotation.set(-0.22, 0, 0);
       this.rig.setTechniqueVisuals({
-        infinity: 1.5,
+        infinity: 1.65,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'infinity', infinityLevel: 1.65, timeSec: this.animTime });
       if (!this.stepHitApplied && p >= 0.55) {
         this.stepHitApplied = true;
         this.infinityActive = true;
@@ -942,7 +995,7 @@ export class GojoBoss {
       faceSmooth(10);
       const p = 1 - Math.max(0, this.stateTimer) / 2.2;
       // Signature Gojo hand seal raised in front of eyes
-      this.rig.rightShoulder.rotation.set(-1.62, 0, 0.25);
+      this.rig.rightShoulder.rotation.set(-1.58, 0.22, 0.26);
       this.rig.rightElbow.rotation.set(-1.15, 0, 0);
       this.rig.leftShoulder.rotation.set(0.1, 0, 0.18);
       this.rig.hips.position.y = 1.0 + Math.sin(p * Math.PI) * 0.28;
@@ -951,6 +1004,7 @@ export class GojoBoss {
         voidDomain: Math.sin(p * Math.PI) * 1.4,
         timeSec: this.animTime,
       });
+      this.rig.setHandPose({ mode: 'void', infinityLevel: 1.5, timeSec: this.animTime });
 
       const floorY = this.domainOverride ? this.domainOverride.floorY : GOJO_ARENA_FLOOR_Y;
       const cx = this.domainOverride ? this.domainOverride.center.x : GOJO_ARENA_CENTER.x;
@@ -1011,6 +1065,7 @@ export class GojoBoss {
     this.rig.leftShoulder.rotation.set(-0.2 + legSwing * 0.35, 0, 0.22);
     this.rig.leftElbow.rotation.set(-0.3, 0, 0);
     this.rig.setTechniqueVisuals({ infinity: baseInfinityGlow, timeSec: this.animTime });
+    this.rig.setHandPose({ mode: 'idle', timeSec: this.animTime });
 
     // Skill selection priority
     if (this.voidCooldown <= 0 && (this.phase >= 2 || dist <= 9.0)) {
@@ -1036,11 +1091,13 @@ export class GojoBoss {
 
     if (this.infinityCooldown <= 0 && this.phase >= 2) {
       this.state = 'infinity_cast';
-      this.stateTimer = 1.0;
+      this.stateTimer = 1.85;
+      this.infinityShowcaseTimer = 1.75;
       this.stepHitApplied = false;
       this.warningAr = 'غوجو يطلق مجال INFINITY!';
-      this.warningTimer = 1.4;
+      this.warningTimer = 1.9;
       callbacks.onAudioEvent?.('infinity');
+      callbacks.onInfinityCinematicStart?.(1.75);
       return;
     }
 

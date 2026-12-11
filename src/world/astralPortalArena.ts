@@ -4,8 +4,8 @@ import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
 // ============================================================================
-// ASTRAL TITAN — CITY PLACEMENT (North-East Hama Esplanade inside RAW CITY)
-// Clear flat stone combat arena inside North-East RAW CITY walls (x: 69..90, z: -76..-36),
+// ASTRAL TITAN — CITY PLACEMENT (North-East Hama Esplanade inside KIRO CITY)
+// Clear flat stone combat arena inside North-East KIRO CITY walls (x: 69..90, z: -76..-36),
 // connected to North Hama Bridge via paved stone path.
 // ============================================================================
 export const ASTRAL_CITY_CENTER = new THREE.Vector3(79.5, 0, -56);
@@ -805,7 +805,7 @@ export class AstralPortalArenaSystem {
   }
 
   private buildCityEsplanade(physics: CollisionWorld): void {
-    // 1. Flat dark runic circular platform inside North-East RAW CITY (79.5, 0, -56)
+    // 1. Flat dark runic circular platform inside North-East KIRO CITY (79.5, 0, -56)
     const pad = new THREE.Mesh(
       this.regG(
         new THREE.CylinderGeometry(
@@ -921,7 +921,7 @@ export class AstralPortalArenaSystem {
       'astral-portal-back',
     );
 
-    // 3. Towering Vertical Cosmic Sky Beacon visible from across Raw City
+    // 3. Towering Vertical Cosmic Sky Beacon visible from across KIRO CITY
     this.beaconMat = this.regM(
       new THREE.MeshBasicMaterial({
         color: 0xc026d3,
@@ -1260,7 +1260,7 @@ export class AstralPortalArenaSystem {
           kind: 'astral_arena_exit',
           labelAr: awaitingExtraction
             ? 'العودة إلى المدينة (تذكير: لم تستخرج الظل بعد!)'
-            : 'العودة عبر البوابة البُعدية إلى المدينة الخام',
+            : 'العودة عبر البوابة البُعدية إلى مدينة كيرو',
           sublabelAr: 'انتهت معركة العملاق النجمي',
         };
       }

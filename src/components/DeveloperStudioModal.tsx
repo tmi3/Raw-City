@@ -197,7 +197,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
   const [ghOwner, setGhOwner] = useState('');
   const [ghRepo, setGhRepo] = useState('');
   const [ghBranch, setGhBranch] = useState('main');
-  const [ghPath, setGhPath] = useState('raw-city-map.json');
+  const [ghPath, setGhPath] = useState('kiro-city-map.json');
   const [ghPat, setGhPat] = useState(''); // Memory-only, never stored in localStorage
   const [ghCommitMsg, setGhCommitMsg] = useState('');
   const [ghCommits, setGhCommits] = useState<GitHubCommitSummary[]>([]);
@@ -222,7 +222,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
   const [nY, setNY] = useState('0');
   const [nZ, setNZ] = useState('18');
   const [nHeadwear, setNHeadwear] = useState<'hair' | 'keffiyeh' | 'hijab' | 'cap'>('keffiyeh');
-  const [nGreeting, setNGreeting] = useState('أهلاً بك في المدينة الخام المحدّثة!');
+  const [nGreeting, setNGreeting] = useState('أهلاً بك في مدينة كيرو المحدّثة!');
 
   const [eName, setEName] = useState('حارس القلعة المتمرد');
   const [eRole, setERole] = useState('مقاتل خصم');
@@ -300,7 +300,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
         setGhOwner(ws.github.repoOwner);
         setGhRepo(ws.github.repoName);
         setGhBranch(ws.github.branch || 'main');
-        setGhPath(ws.github.mapFilePath || 'raw-city-map.json');
+        setGhPath(ws.github.mapFilePath || 'kiro-city-map.json');
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
           onSessionChange(null);
@@ -612,7 +612,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
                   بوابة المالك والمطورين
                 </h2>
                 <p className="text-xs text-[#9e9484]">
-                  إدارة الخرائط الخاصة، الصلاحيات، والعمل المشترك على RAW CITY
+                  إدارة الخرائط الخاصة، الصلاحيات، والعمل المشترك على KIRO CITY
                 </p>
               </div>
             </div>
@@ -856,7 +856,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
             <div className="flex flex-col">
               <div className="flex items-center gap-2">
                 <h2 className="font-display text-lg font-bold text-[#f5f0e8]">
-                  استوديو تطوير المدينة الخام
+                  استوديو تطوير مدينة كيرو
                 </h2>
                 <span
                   className={`px-2 py-0.5 rounded text-[11px] font-bold ${
@@ -1421,7 +1421,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
                           id,
                           nameAr: nName.trim() || 'شخصية مخصصة',
                           roleAr: nRole.trim() || 'مواطن',
-                          districtAr: 'المدينة الخام',
+                          districtAr: 'مدينة كيرو',
                           x: Number(nX) || 0,
                           y: Number(nY) || 0,
                           z: Number(nZ) || 0,
@@ -2486,7 +2486,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
                     disabled={!isOwner}
                     value={ghPath}
                     onChange={(e) => setGhPath(e.target.value)}
-                    placeholder="raw-city-map.json"
+                    placeholder="kiro-city-map.json"
                     className="px-3 py-2 bg-[#0e0d0b] border border-[#f5f0e8]/15 rounded-lg text-xs text-[#f5f0e8]"
                   />
                 </div>
@@ -2621,7 +2621,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
                           session.token,
                           {
                             commitMessage:
-                              ghCommitMsg || `تحديث RAW CITY (${draft?.version ?? '1.0.0'})`,
+                              ghCommitMsg || `تحديث KIRO CITY (${draft?.version ?? '1.0.0'})`,
                             target: 'draft',
                           },
                           ghPat,
@@ -2678,7 +2678,7 @@ export const DeveloperStudioModal: React.FC<DeveloperStudioModalProps> = ({
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = 'raw-city-collab-bundle.json';
+                        a.download = 'kiro-city-collab-bundle.json';
                         a.click();
                         URL.revokeObjectURL(url);
                       }}

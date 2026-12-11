@@ -2504,7 +2504,7 @@ export default function App() {
     const a = document.createElement('a');
     const dateStamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `raw-city-save-lvl${sourceSave.level ?? 1}-${dateStamp}.json`;
+    a.download = `kiro-city-save-lvl${sourceSave.level ?? 1}-${dateStamp}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2827,7 +2827,7 @@ export default function App() {
               توقف عرض الرسوميات ثلاثية الأبعاد
             </h2>
             <p className="text-sm text-[#c7bddb]">
-              أوقف المتصفح سياق WebGL مؤقتاً. أعد تحميل الصفحة لاستعادة RAW CITY.
+              أوقف المتصفح سياق WebGL مؤقتاً. أعد تحميل الصفحة لاستعادة KIRO CITY.
             </p>
             <button
               onClick={() => window.location.reload()}

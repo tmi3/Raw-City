@@ -28,7 +28,7 @@ export const CITY_CONQUEST_INSIDE_BOUNDS = {
   maxZ: 272,
 } as const;
 
-// Main Gate directly faces RAW CITY South Gate (z = 69) across a 55m connecting Royal Highway
+// Main Gate directly faces KIRO CITY South Gate (z = 69) across a 55m connecting Royal Highway
 export const CITY_CONQUEST_MAIN_GATE_WORLD = new THREE.Vector3(0, 0, 124);
 export const CITY_CONQUEST_SURFACE_PORTAL = new THREE.Vector3(0, 0, 124);
 export const CITY_CONQUEST_SURFACE_BEACON = new THREE.Vector3(0, 22, 124);
@@ -53,7 +53,7 @@ export const CITY_ADMIN_BUILDING_SPOT = {
 export const CITY_EDITOR_UNLOCK_COST = 1_000_000;
 export const CITY_CONQUEST_BASE_POPULATION = 16;
 
-// CITY CONQUEST root is rotated 180° around Y so local +Z (Main Gate) faces world -Z (North toward RAW CITY)
+// CITY CONQUEST root is rotated 180° around Y so local +Z (Main Gate) faces world -Z (North toward KIRO CITY)
 export function ccWorldX(lx: number): number {
   return CITY_CONQUEST_CENTER.x - lx;
 }

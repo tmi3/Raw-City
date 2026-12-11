@@ -603,7 +603,7 @@ async function runSuite(): Promise<void> {
   // 11. Admin Payload Contract & Fail-Closed Client Profile Role Fields
   const adminPayload = buildAdminOwnerCreatePayload(
     mockOwnerUid,
-    'RAW CITY OWNER',
+    'KIRO CITY OWNER',
     ['basic-sword', 'darkness-king-hoodie', SHARINGAN_EYE_ID],
     1733300000000,
     MOCK_SERVER_TS,

@@ -67,7 +67,7 @@ export async function verifyGoogleOwnerFirebaseIdToken(
     const displayName =
       typeof decoded.name === 'string' && decoded.name.trim().length > 0
         ? decoded.name.trim().slice(0, 60)
-        : 'RAW CITY OWNER';
+        : 'KIRO CITY OWNER';
 
     return {
       ok: true,
@@ -223,5 +223,5 @@ export function generateSecureAccessCode(): string {
     out += alphabet[bytes[i] % alphabet.length];
     if (i === 3) out += '-';
   }
-  return `RAW-${out}`;
+  return `KIRO-${out}`;
 }

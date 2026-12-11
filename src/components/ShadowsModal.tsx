@@ -156,7 +156,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
             </div>
             <div className="flex flex-col">
               <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#f5f0e8]">
-                جيش الظلال · RAW SHADOWS
+                جيش الظلال · KIRO SHADOWS
               </h2>
               <span className="text-xs text-[#a5b4fc]">
                 المستدعون: {summonedShadowIds.length} / {Math.max(shadows.length, MAX_ACTIVE_SHADOWS)} · زر

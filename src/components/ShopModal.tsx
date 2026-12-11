@@ -560,7 +560,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               <div className="rounded-2xl bg-gradient-to-l from-[#171128] to-[#110d1e] border border-[#7c3aed]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display text-base sm:text-lg font-extrabold text-[#f8f6ff]">
-                    مكتب العقارات والقصور الملكية · المدينة الخام
+                    مكتب العقارات والقصور الملكية · مدينة كيرو
                   </h3>
                   <p className="text-xs text-[#b8b0cc] mt-0.5 leading-relaxed">
                     كل منزل موجود فعلياً في المدينة لكنه مقفل حتى تشتريه — وعند الشراء يتم رسبونك داخله مباشرة ويصبح مقر إقامتك الرسمي.

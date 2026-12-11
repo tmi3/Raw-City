@@ -708,8 +708,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
   [VARKON_BOSS_SOURCE_ID]: {
     id: VARKON_SHADOW_ID,
     sourceEnemyId: VARKON_BOSS_SOURCE_ID,
-    nameEn: 'VARKON — SHADOW OF RAW',
-    nameAr: 'فاركون — ظل راو',
+    nameEn: 'VARKON — SHADOW OF KIRO',
+    nameAr: 'فاركون — ظل كيرو',
     roleAr: 'العملاق المؤسس المظلم · قائد الظلال',
     rank: 'S',
     rankAr: 'رتبة S · خاص',
@@ -1649,7 +1649,7 @@ const _spawnCand = new THREE.Vector3();
 const _carryTmp = new THREE.Vector3();
 
 /**
- * Manages RAW SHADOWS:
+ * Manages KIRO SHADOWS:
  * - Post-defeat Dark-Blue & Purple Shadow Remnants (strictly eligible monsters & VARKON)
  * - Shadow Extraction attempts, permanent collection, and duplicate VARKON prevention
  * - 3D Shadow Companion actors with autonomous obstacle-safe follow & combat AI
@@ -2067,8 +2067,14 @@ export class ShadowSystem {
           rank: preservedRank,
           rankAr: s.rankAr || SHADOW_RANK_LABELS[preservedRank],
           kind: 'extracted',
-          nameEn: s.nameEn || tpl?.nameEn || 'VARKON — SHADOW OF RAW',
-          nameAr: s.nameAr || tpl?.nameAr || 'فاركون — ظل راو',
+          nameEn:
+            !s.nameEn || s.nameEn === 'VARKON — SHADOW OF RAW'
+              ? tpl?.nameEn || 'VARKON — SHADOW OF KIRO'
+              : s.nameEn,
+          nameAr:
+            !s.nameAr || s.nameAr === 'فاركون — ظل راو'
+              ? tpl?.nameAr || 'فاركون — ظل كيرو'
+              : s.nameAr,
           roleAr: isWarBoss && tpl ? tpl.roleAr : s.roleAr,
           abilities: Array.isArray(s.abilities) ? [...s.abilities] : undefined,
           ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
@@ -3207,7 +3213,7 @@ export class ShadowSystem {
         spawnPos: this.foundingExtractionSpawnPos,
         playerAimYaw: this.foundingExtractionPlayerYaw,
         facingYaw: this.foundingExtractionFacingYaw,
-        shadowNameAr: tpl?.nameAr ?? (isAstral ? 'العملاق النجمي — ظل الفضاء' : 'فاركون — ظل راو'),
+        shadowNameAr: tpl?.nameAr ?? (isAstral ? 'العملاق النجمي — ظل الفضاء' : 'فاركون — ظل كيرو'),
         sourceEnemyId: isAstral ? ASTRAL_TITAN_SOURCE_ID : VARKON_BOSS_SOURCE_ID,
         isDarknessKing: false,
         isRankK: isAstral,
@@ -5239,7 +5245,7 @@ export class ShadowSystem {
       shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
       shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID;
 
-    // Dedicated Founding Titan rig for VARKON — SHADOW OF RAW preserving Phase-2 bone, sinew, hair & golden eyes
+    // Dedicated Founding Titan rig for VARKON — SHADOW OF KIRO preserving Phase-2 bone, sinew, hair & golden eyes
     if (isBoss) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);

@@ -13,7 +13,7 @@ import {
 export const RAW_CITY_MANAGEMENT_OFFICE = {
   id: 'bldg-city-management',
   nameAr: 'مكتب إدارة المدينة',
-  subtitleAr: 'السجل المدني واقتصاد RAW CITY والضرائب',
+  subtitleAr: 'السجل المدني واقتصاد KIRO CITY والضرائب',
   cx: -16,
   cz: 37.5,
   doorX: -16,
@@ -1292,7 +1292,7 @@ export function createDefaultRawCityLifeState(nowMs = Date.now()): RawCityLifeSa
         dayNumber: 1,
         clockLabel: '09:00',
         category: 'growth',
-        titleAr: 'افتتاح سجل إدارة RAW CITY',
+        titleAr: 'افتتاح سجل إدارة KIRO CITY',
         amount: 0,
         sourceAr: 'مكتب إدارة المدينة',
       },
@@ -1351,7 +1351,7 @@ export function makeExtraHouseSpec(index: number): RawCityHouseState {
 
 /**
  * Deduplicates houses, families, citizens, shops, and ledger entries strictly by ID,
- * preserves all 14 canonical RAW CITY citizens, and reconciles occupancy counters.
+ * preserves all 14 canonical KIRO CITY citizens, and reconciles occupancy counters.
  */
 export function normalizeRawCityLifeState(
   raw: Partial<RawCityLifeSaveState> | null | undefined,
@@ -1627,7 +1627,7 @@ export function normalizeRawCityLifeState(
             : 'tax',
         titleAr: typeof l.titleAr === 'string' ? l.titleAr.slice(0, 96) : 'إيراد مدني',
         amount: clampNum(l.amount, 0, 0, 1e9),
-        sourceAr: typeof l.sourceAr === 'string' ? l.sourceAr.slice(0, 64) : 'RAW CITY',
+        sourceAr: typeof l.sourceAr === 'string' ? l.sourceAr.slice(0, 64) : 'KIRO CITY',
       });
     }
   }

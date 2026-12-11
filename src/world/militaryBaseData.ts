@@ -577,7 +577,7 @@ export interface MilitaryMissionSpec {
 export const MILITARY_MISSIONS_CATALOG: Record<MilitaryMissionType, MilitaryMissionSpec> = {
   city_patrol: {
     id: 'city_patrol',
-    nameAr: 'تأمين أحياء RAW CITY',
+    nameAr: 'تأمين أحياء KIRO CITY',
     descriptionAr: 'دورية حماية للشوارع والأسواق والمواطنين مع عائد أمني مضمون.',
     durationSec: 22,
     baseCoinsReward: 260,
@@ -929,7 +929,7 @@ export function createDefaultMilitaryBaseState(nowMs = Date.now()): MilitaryBase
       cityScope: 'raw_city',
       worldX: 0,
       worldZ: 10,
-      labelAr: 'حي باب السلام وساحة الياسمين — RAW CITY',
+      labelAr: 'حي باب السلام وساحة الياسمين — KIRO CITY',
       buildingId: 'city-al-yasmin',
     },
     companionOrder: 'escort',
@@ -1067,7 +1067,7 @@ export function normalizeMilitaryBaseState(
             id: s.id.slice(0, 64),
             recruitedCitizenId: typeof s.recruitedCitizenId === 'string' ? s.recruitedCitizenId.slice(0, 64) : '',
             nameAr: typeof s.nameAr === 'string' && s.nameAr ? s.nameAr.slice(0, 48) : 'جندي النظام',
-            originDistrictAr: typeof s.originDistrictAr === 'string' ? s.originDistrictAr.slice(0, 64) : 'RAW CITY',
+            originDistrictAr: typeof s.originDistrictAr === 'string' ? s.originDistrictAr.slice(0, 64) : 'KIRO CITY',
             level: lvl,
             xp: num(s.xp, 0, 0, 1e9),
             rank,
@@ -1251,7 +1251,7 @@ export function normalizeMilitaryBaseState(
           labelAr:
             typeof rawTarget.labelAr === 'string' && rawTarget.labelAr.trim()
               ? rawTarget.labelAr.slice(0, 90)
-              : 'ساحة الياسمين — RAW CITY',
+              : 'ساحة الياسمين — KIRO CITY',
           buildingId:
             rawTarget.buildingId && buildings.some((b) => b.id === rawTarget.buildingId)
               ? rawTarget.buildingId

@@ -85,7 +85,7 @@ export const INTRO_SCENE_META: Record<
   9: { titleAr: 'تطوير الأسلحة والقوة', titleEn: 'TRANSCEND LIMITS' },
   10: { titleAr: 'أقوى التحديات', titleEn: 'GREATEST CHALLENGES' },
   11: { titleAr: 'مصير المدينة', titleEn: 'FATE OF THE CITY' },
-  12: { titleAr: 'RAW CITY – RISE OF THE HOOD', titleEn: 'YOUR LEGEND BEGINS NOW.' },
+  12: { titleAr: 'KIRO CITY – RISE OF THE HOOD', titleEn: 'YOUR LEGEND BEGINS NOW.' },
 };
 
 export const INTRO_SUBTITLE_CUES: readonly IntroSubtitleCue[] = [
@@ -183,7 +183,7 @@ export const INTRO_SUBTITLE_CUES: readonly IntroSubtitleCue[] = [
     startSec: 55.0,
     endSec: 60.0,
     textAr: '',
-    textEn: 'RAW CITY – RISE OF THE HOOD',
+    textEn: 'KIRO CITY – RISE OF THE HOOD',
     taglineEn: 'YOUR LEGEND BEGINS NOW.',
   },
 ];
@@ -1239,7 +1239,7 @@ export class IntroCinematicDirector {
       _camLook.lerpVectors(_aLook, _bLook, k);
       fov = THREE.MathUtils.lerp(46, 52, k);
     } else {
-      // 55-60: "RAW CITY – RISE OF THE HOOD" / "YOUR LEGEND BEGINS NOW."
+      // 55-60: "KIRO CITY – RISE OF THE HOOD" / "YOUR LEGEND BEGINS NOW."
       abyssTint = THREE.MathUtils.lerp(0.22, 0.14, smoothstep01(55.0, 59.0, t));
       const k = easeInOutCubic(smoothstep01(55.0, 59.5, t));
       _aPos.set(4.2, 4.8, 18.2);

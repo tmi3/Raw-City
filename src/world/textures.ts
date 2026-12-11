@@ -570,7 +570,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     ctx.restore();
   };
 
-  // 15. RAW Hoodie Ornate Brocade Trim Strip (HORIZONTAL 512x128 so u=along-curve, v=across-band)
+  // 15. KIRO Hoodie Ornate Brocade Trim Strip (HORIZONTAL 512x128 so u=along-curve, v=across-band)
   const [trimC, trimCtx] = makeCanvas(512, 128);
   {
     const rand = seededRand(5101);
@@ -608,7 +608,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const rawBrocadeTrim = configureTexture(trimC, true, aniso, 2, 1);
   textures.push(rawBrocadeTrim);
 
-  // 16. RAW Brocade Panel (upper/lower hoodie back, shoulders, cuffs & cargo flaps)
+  // 16. KIRO Brocade Panel (upper/lower hoodie back, shoulders, cuffs & cargo flaps)
   const [panelC, panelCtx] = makeCanvas(512, 512);
   {
     const rand = seededRand(5202);
@@ -644,7 +644,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const rawBrocadePanel = configureTexture(panelC, true, aniso, 1.5, 1.5);
   textures.push(rawBrocadePanel);
 
-  // 17. RAW Signature Backpack Back Panel Texture (ornate paisley top arch, bold RAW, bottom pyramid crest)
+  // 17. KIRO Signature Backpack Back Panel Texture (ornate paisley top arch, bold KIRO, bottom pyramid crest)
   const [bpC, bpCtx] = makeCanvas(512, 512);
   {
     const rand = seededRand(5303);
@@ -711,7 +711,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     bpCtx.quadraticCurveTo(352, 412, 464, 472);
     bpCtx.stroke();
 
-    // Giant Bold Condensed "RAW" Typography filled with fine textured paisley pattern & crisp silver outline
+    // Giant Bold Condensed "KIRO" Typography filled with fine textured paisley pattern & crisp silver outline
     const [patC, patCtx] = makeCanvas(128, 128);
     patCtx.fillStyle = '#5c605c';
     patCtx.fillRect(0, 0, 128, 128);
@@ -723,15 +723,15 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const textPat = bpCtx.createPattern(patC, 'repeat');
     bpCtx.save();
     bpCtx.translate(256, 246);
-    bpCtx.scale(0.92, 1.32);
+    bpCtx.scale(0.88, 1.32);
     bpCtx.textAlign = 'center';
     bpCtx.textBaseline = 'middle';
-    bpCtx.font = '900 158px "Arial Black", Impact, sans-serif';
+    bpCtx.font = '900 132px "Arial Black", Impact, sans-serif';
     bpCtx.fillStyle = textPat ?? '#b2b8b2';
-    bpCtx.fillText('RAW', 0, 0);
+    bpCtx.fillText('KIRO', 0, 0);
     bpCtx.lineWidth = 4.5;
     bpCtx.strokeStyle = '#d5dbd5';
-    bpCtx.strokeText('RAW', 0, 0);
+    bpCtx.strokeText('KIRO', 0, 0);
     bpCtx.restore();
 
     // Subtle stitched horizontal pocket seam across lower backpack
@@ -747,21 +747,21 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const rawBackpackBack = configureTexture(bpC, true, aniso, 1, 1);
   textures.push(rawBackpackBack);
 
-  // 18. Subtle "RAW" Left-Chest Print Emblem (matte charcoal print like views 1 & 2)
+  // 18. Subtle "KIRO" Left-Chest Print Emblem (matte charcoal print like views 1 & 2)
   const [chC, chCtx] = makeCanvas(256, 128);
   {
     chCtx.clearRect(0, 0, 256, 128);
     chCtx.save();
     chCtx.translate(128, 66);
-    chCtx.scale(0.88, 1.18);
+    chCtx.scale(0.86, 1.18);
     chCtx.textAlign = 'center';
     chCtx.textBaseline = 'middle';
-    chCtx.font = '900 74px "Arial Black", Impact, sans-serif';
+    chCtx.font = '900 62px "Arial Black", Impact, sans-serif';
     chCtx.fillStyle = 'rgba(24, 26, 24, 0.92)';
-    chCtx.fillText('RAW', 0, 0);
+    chCtx.fillText('KIRO', 0, 0);
     chCtx.lineWidth = 2.0;
     chCtx.strokeStyle = 'rgba(84, 88, 84, 0.45)';
-    chCtx.strokeText('RAW', 0, 0);
+    chCtx.strokeText('KIRO', 0, 0);
     chCtx.restore();
   }
   const rawChestEmblem = configureTexture(chC, true, aniso, 1, 1);

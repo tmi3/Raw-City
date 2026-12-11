@@ -156,7 +156,7 @@ export const BUILDING_MAP_MARKERS: BuildingMapMarker[] = [
     z: 37.5,
     doorX: -16,
     doorZ: 33.0,
-    npcNameAr: 'السجل المدني واقتصاد RAW CITY',
+    npcNameAr: 'السجل المدني واقتصاد KIRO CITY',
   },
 ];
 
@@ -1263,7 +1263,7 @@ export class CityBuildingsSystem {
     }
 
     // =========================================================================
-    // 9. RAW CITY MANAGEMENT OFFICE (-16, 35, facing North toward Yasmin Plaza)
+    // 9. KIRO CITY MANAGEMENT OFFICE (-16, 35, facing North toward Yasmin Plaza)
     // =========================================================================
     {
       const { group, interiorGroup, building, localToWorld } = createShell({
@@ -1282,7 +1282,7 @@ export class CityBuildingsSystem {
         accentBg: '#12222b',
         accentFg: '#f5cb75',
         npcId: 'city-management-desk',
-        npcNameAr: 'منصة إدارة RAW CITY',
+        npcNameAr: 'منصة إدارة KIRO CITY',
       });
       const fy = building.floorY;
 

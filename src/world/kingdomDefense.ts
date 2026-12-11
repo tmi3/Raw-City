@@ -517,7 +517,7 @@ export class KingdomDefenseSystem {
   private guardFrameTick = 0;
   private readonly threatPointsBuf: Array<{ x: number; y: number; z: number; weight: number }> = [];
 
-  // Kingdom Wall Tier Fortifications (shared wall tier system applied to RAW CITY)
+  // Kingdom Wall Tier Fortifications (shared wall tier system applied to KIRO CITY)
   private wallTier: CityConquestWallTier = 'none';
   private wallShieldMaxHp = WALL_TIER_SPECS.none.durability;
   private wallShieldHp = WALL_TIER_SPECS.none.durability;
@@ -2515,7 +2515,7 @@ export class KingdomDefenseSystem {
       }
     };
 
-    // Cladding all 4 RAW CITY perimeter walls while preserving Gatehouses & River Arches completely open!
+    // Cladding all 4 KIRO CITY perimeter walls while preserving Gatehouses & River Arches completely open!
     cladSpanH(-88, -5.2, minZ);
     cladSpanH(5.2, 56, minZ);
     cladSpanH(68, 92, minZ);

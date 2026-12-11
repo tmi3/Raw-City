@@ -78,9 +78,9 @@ export const OWNER_PERMISSIONS: DeveloperPermissions = {
 function createInitialMapData(): CustomMapData {
   return {
     mapId: 'raw-city-main',
-    projectNameAr: 'المدينة الخام — عالم المشروع المشترك',
+    projectNameAr: 'مدينة كيرو — عالم المشروع المشترك',
     descriptionAr:
-      'النسخة المنشورة من المدينة الخام مع التعديلات المعتمدة على الأحياء والمتاجر والشخصيات والمهام.',
+      'النسخة المنشورة من مدينة كيرو مع التعديلات المعتمدة على الأحياء والمتاجر والشخصيات والمهام.',
     version: '1.0.0',
     revision: 1,
     publishedAt: Date.now(),
@@ -123,7 +123,7 @@ function createInitialStore(): CollabStoreState {
         authorId: 'system',
         authorName: 'النظام',
         authorRole: 'OWNER',
-        summary: 'النسخة الأساسية الافتتاحية للمدينة الخام',
+        summary: 'النسخة الأساسية الافتتاحية لمدينة كيرو',
         source: 'publish',
         createdAt: initialMap.publishedAt,
         snapshot: structuredClone(initialMap),
@@ -133,7 +133,7 @@ function createInitialStore(): CollabStoreState {
       repoOwner: '',
       repoName: '',
       branch: 'main',
-      mapFilePath: 'raw-city-map.json',
+      mapFilePath: 'kiro-city-map.json',
       lastSyncedSha: null,
       lastSyncedAt: null,
       lastSyncedBy: null,

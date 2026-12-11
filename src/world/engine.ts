@@ -269,6 +269,7 @@ import {
 } from './elementalMonsterBoss';
 import {
   GOJO_ARENA_CENTER,
+  GOJO_ARENA_FLOOR_Y,
   GojoBoss,
   GojoBossCallbacks,
 } from './gojoBoss';
@@ -425,6 +426,9 @@ const _brooksBladeWorldTmp = new THREE.Vector3();
 const _sasukePosTmp = new THREE.Vector3();
 const _elementalPosTmp = new THREE.Vector3();
 const _gojoPosTmp = new THREE.Vector3();
+const _gojoCineFacePos = new THREE.Vector3();
+const _gojoCineHandPos = new THREE.Vector3();
+const _gojoCineFocusMid = new THREE.Vector3();
 const _astralPosTmp = new THREE.Vector3();
 const _ragnaPosTmp = new THREE.Vector3();
 const _tojiPosTmp = new THREE.Vector3();
@@ -791,6 +795,12 @@ export class RawCityEngine {
   private playerInfinityPulseAccum = 0;
   private unlimitedVoidOverlayTimer = 0;
   private unlimitedVoidOverlayState: HudSnapshot['unlimitedVoidOverlay'] = null;
+  private playerVoidOverlayDelayTimer = 0;
+  private pendingPlayerVoidOverlayState: HudSnapshot['unlimitedVoidOverlay'] = null;
+  private gojoInfinityCineTimer = 0;
+  private gojoInfinityCineDuration = 2.0;
+  private gojoInfinityCineReturnTimer = 0;
+  private gojoInfinityCineSource: 'boss' | 'player' = 'boss';
   private inGojoVoidDomain = false;
   private gojoVoidDomainState: GojoVoidDomainState | null = null;
   private readonly gojoDomainOverride: GojoDomainOverride = {
@@ -1452,6 +1462,30 @@ export class RawCityEngine {
       onInfinityPulse: (pos) => {
         this.combatVfx.spawnGojoInfinityPulse(pos);
         this.cameraShake = Math.max(this.cameraShake, 0.34);
+      },
+      onInfinityCinematicStart: (durationSec) => {
+        if (
+          this.mode !== 'playing' ||
+          this.inBossArena ||
+          this.inSecondBossWorld ||
+          this.inAstralDimension ||
+          this.inRagnaArena ||
+          this.inMuzanTunnel ||
+          this.inKPlusGateArena ||
+          this.inRandomGateWorld ||
+          this.inCityConquest ||
+          this.rescuePhase !== 'idle' ||
+          this.shadows.isFoundingSummonCinematicActive() ||
+          (!this.inGojoVoidDomain && !this.gojoBoss.isPlayerNearArena(this.playerPos))
+        ) {
+          return;
+        }
+        const dur = Math.max(1.5, durationSec);
+        this.gojoInfinityCineDuration = dur;
+        this.gojoInfinityCineTimer = dur;
+        this.gojoInfinityCineReturnTimer = 0.72;
+        this.gojoInfinityCineSource = 'boss';
+        this.emitHud();
       },
       onPhase2Transition: (pos) => {
         this.combatVfx.spawnGojoInfinityPulse(pos);
@@ -2960,6 +2994,10 @@ export class RawCityEngine {
     this.playerInfinityPulseAccum = 0;
     this.unlimitedVoidOverlayTimer = 0;
     this.unlimitedVoidOverlayState = null;
+    this.playerVoidOverlayDelayTimer = 0;
+    this.pendingPlayerVoidOverlayState = null;
+    this.gojoInfinityCineTimer = 0;
+    this.gojoInfinityCineReturnTimer = 0;
     this.character.setPlayerInfinityActive(false);
     this.dodgeTimer = 0;
     this.comboTargetPos = null;
@@ -2988,6 +3026,17 @@ export class RawCityEngine {
       : this.isOwnerAccount
         ? syncOwnerCatalogInventory(this.inventory).inventory
         : syncShopCatalogInventory(this.inventory).inventory;
+    if (
+      (this.gojoClearCount > 0 || this.infinityAbilityUnlocked) &&
+      !this.inventory.some((i) => i.id === GOJO_OUTFIT_ID)
+    ) {
+      this.inventory.unshift({
+        ...GOJO_OUTFIT_ITEM,
+        stats: { ...GOJO_OUTFIT_ITEM.stats },
+        specialAbility: GOJO_OUTFIT_ITEM.specialAbility ? { ...GOJO_OUTFIT_ITEM.specialAbility } : null,
+        quantity: 1,
+      });
+    }
     this.hudInventoryDirty = true;
     this.equipped = {
       hoodieId: save.equipped?.hoodieId ?? null,
@@ -4478,7 +4527,7 @@ export class RawCityEngine {
     this.shadows.syncPlayerZoneTransition(this.playerPos, false);
 
     this.audio.playDoorOpen();
-    this.callbacks.onToast('عدت إلى رحاب المدينة الخام');
+    this.callbacks.onToast('عدت إلى رحاب مدينة كيرو');
     this.emitHud();
   }
 
@@ -4954,7 +5003,7 @@ export class RawCityEngine {
 
     this.callbacks.onToast(
       this.muzanGuard.isAlive()
-        ? 'دخلت النفق السري تحت RAW CITY — اهزم الحارس موزان (S-RANK) لفتح الباب الضخم نحو بوابة K+!'
+        ? 'دخلت النفق السري تحت KIRO CITY — اهزم الحارس موزان (S-RANK) لفتح الباب الضخم نحو بوابة K+!'
         : 'دخلت النفق السري — الباب الضخم مفتوح الآن نحو بوابة K+!',
     );
     this.emitHud();
@@ -5788,7 +5837,7 @@ export class RawCityEngine {
 
     this.shadows.syncPlayerZoneTransition(this.playerPos, false);
     this.audio.playDoorOpen();
-    this.callbacks.onToast('عدت بأمان إلى المدينة الخام');
+    this.callbacks.onToast('عدت بأمان إلى مدينة كيرو');
     this.emitHud();
   }
 
@@ -6048,7 +6097,7 @@ export class RawCityEngine {
     this.playerPos.set(safeX, groundY, safeZ);
     this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
     this.playerVel.set(0, 0, 0);
-    this.playerRotY = Math.PI; // Face North (-Z) back toward RAW CITY
+    this.playerRotY = Math.PI; // Face North (-Z) back toward KIRO CITY
     this.cameraYaw = 0;
     this.cameraPitch = 0.24;
     this.isGrounded = true;
@@ -6058,9 +6107,9 @@ export class RawCityEngine {
     this.shadows.syncPlayerZoneTransition(this.playerPos, false);
     this.audio.playDoorOpen();
     if (reason === 'defeated') {
-      this.callbacks.onToast('سقطت أمام حرس القصر · تمت إعادتك إلى RAW CITY واستعادة صحتك');
+      this.callbacks.onToast('سقطت أمام حرس القصر · تمت إعادتك إلى KIRO CITY واستعادة صحتك');
     } else {
-      this.callbacks.onToast('عدت عبر البوابة الملكية إلى RAW CITY');
+      this.callbacks.onToast('عدت عبر البوابة الملكية إلى KIRO CITY');
     }
     this.emitHud();
   }
@@ -6829,7 +6878,7 @@ export class RawCityEngine {
       this.militaryBase.triggerHostileAttackEvent(
         undefined,
         damage,
-        'إنذار هجوم معادٍ مباشر على القاعدة العسكرية وRAW CITY — اعترضه من مكتب القذائف!',
+        'إنذار هجوم معادٍ مباشر على القاعدة العسكرية وKIRO CITY — اعترضه من مكتب القذائف!',
       );
     }
     this.emitHud();
@@ -7226,7 +7275,7 @@ export class RawCityEngine {
         isEmergency: true,
         reasonAr:
           warPhase === 'occupied'
-            ? 'احتلال عسكري في أحياء RAW CITY — السكان يحتمون داخل البيوت'
+            ? 'احتلال عسكري في أحياء KIRO CITY — السكان يحتمون داخل البيوت'
             : 'هجوم المملكة نشط — المدنيون يهرعون إلى منازلهم',
       };
     }
@@ -7235,14 +7284,14 @@ export class RawCityEngine {
     if (defenseSnap.surveillance.threatLevel === 'critical') {
       return {
         isEmergency: true,
-        reasonAr: `تهديد حرج على أسوار RAW CITY (${defenseSnap.surveillance.directionAr.split('—')[0].trim()})`,
+        reasonAr: `تهديد حرج على أسوار KIRO CITY (${defenseSnap.surveillance.directionAr.split('—')[0].trim()})`,
       };
     }
 
     if (this.npcs.hasAnyStreetEnemyFighting()) {
       return {
         isEmergency: true,
-        reasonAr: 'اشتباك مع أعداء في شوارع RAW CITY — المدنيون يبتعدون عن القتال',
+        reasonAr: 'اشتباك مع أعداء في شوارع KIRO CITY — المدنيون يبتعدون عن القتال',
       };
     }
 
@@ -7257,7 +7306,7 @@ export class RawCityEngine {
     ) {
       return {
         isEmergency: true,
-        reasonAr: 'غزو TOJI INVASION نشط في RAW CITY — السكان يهرعون إلى الملاجئ الآمنة',
+        reasonAr: 'غزو TOJI INVASION نشط في KIRO CITY — السكان يهرعون إلى الملاجئ الآمنة',
       };
     }
 
@@ -7271,13 +7320,13 @@ export class RawCityEngine {
       if (this.astralTitan.isFightable(false) && this.astralTitan.status === 'fighting') {
         return {
           isEmergency: true,
-          reasonAr: 'قتال ASTRAL TITAN داخل RAW CITY — المدنيون في الملاجئ',
+          reasonAr: 'قتال ASTRAL TITAN داخل KIRO CITY — المدنيون في الملاجئ',
         };
       }
       if (this.sasukeBoss.isFightable() && this.sasukeBoss.getStatus() === 'fighting') {
         return {
           isEmergency: true,
-          reasonAr: 'معركة ساسكي داخل RAW CITY — المدنيون يحتمون في البيوت',
+          reasonAr: 'معركة ساسكي داخل KIRO CITY — المدنيون يحتمون في البيوت',
         };
       }
     }
@@ -7290,9 +7339,9 @@ export class RawCityEngine {
     if (emergency.isEmergency !== this.rawCityLastEmergencyState) {
       this.rawCityLastEmergencyState = emergency.isEmergency;
       if (emergency.isEmergency) {
-        this.callbacks.onToast('حالة طوارئ في RAW CITY: المدنيون يهرعون إلى منازلهم للاحتماء!');
+        this.callbacks.onToast('حالة طوارئ في KIRO CITY: المدنيون يهرعون إلى منازلهم للاحتماء!');
       } else {
-        this.callbacks.onToast('انتهى الخطر في RAW CITY: السكان يعودون تدريجياً إلى أعمالهم.');
+        this.callbacks.onToast('انتهى الخطر في KIRO CITY: السكان يعودون تدريجياً إلى أعمالهم.');
       }
     }
 
@@ -8522,7 +8571,7 @@ export class RawCityEngine {
       {
         id: 'mission-explore-4',
         titleAr: 'مستكشف المعالم الشامية',
-        descriptionAr: 'اكتشف 4 معالم في أرجاء المدينة الخام.',
+        descriptionAr: 'اكتشف 4 معالم في أرجاء مدينة كيرو.',
         rewardCoins: 120,
         completed: this.completedMissionIds.has('mission-explore-4'),
         progressTextAr: `${Math.min(4, exploredCount)} / 4 معالم`,
@@ -9642,8 +9691,9 @@ export class RawCityEngine {
     );
 
     const overlayDur = 3.6;
-    this.unlimitedVoidOverlayTimer = overlayDur;
-    this.unlimitedVoidOverlayState = {
+    this.unlimitedVoidOverlayTimer = 0;
+    this.unlimitedVoidOverlayState = null;
+    this.pendingPlayerVoidOverlayState = {
       active: true,
       source: 'player',
       titleAr: 'DOMAIN EXPANSION · UNLIMITED VOID',
@@ -9651,8 +9701,13 @@ export class RawCityEngine {
       startedAtMs: Date.now(),
       durationSec: overlayDur,
     };
+    this.playerVoidOverlayDelayTimer = 1.65;
 
     this.enterGojoVoidDomain(candidate);
+    this.gojoInfinityCineDuration = 2.0;
+    this.gojoInfinityCineTimer = 2.0;
+    this.gojoInfinityCineReturnTimer = 0.75;
+    this.gojoInfinityCineSource = 'player';
     this.combatVfx.spawnPlayerInfinityPulse(this.playerPos);
     const voidTargetPos = this.getGojoVoidTargetWorldPos();
     if (voidTargetPos) {
@@ -9896,7 +9951,7 @@ export class RawCityEngine {
       return best;
     }
 
-    // Surface RAW CITY candidates
+    // Surface KIRO CITY candidates
     const enemyTarget = this.npcs.getNearestCombatTarget(this.playerPos, maxRange);
     if (enemyTarget) {
       const dist = Math.hypot(
@@ -10282,6 +10337,12 @@ export class RawCityEngine {
       this.audio.stopGojoUnlimitedVoidSound();
       this.unlimitedVoidOverlayTimer = 0;
       this.unlimitedVoidOverlayState = null;
+      this.playerVoidOverlayDelayTimer = 0;
+      this.pendingPlayerVoidOverlayState = null;
+      if (this.gojoInfinityCineSource === 'player') {
+        this.gojoInfinityCineTimer = 0;
+        this.gojoInfinityCineReturnTimer = 0;
+      }
     }
 
     // Reparent mesh back to its original parent BEFORE clearing overrides
@@ -12846,6 +12907,9 @@ export class RawCityEngine {
 
     this.unlimitedVoidOverlayTimer = 0;
     this.unlimitedVoidOverlayState = null;
+    this.playerVoidOverlayDelayTimer = 0;
+    this.pendingPlayerVoidOverlayState = null;
+    this.gojoInfinityCineTimer = 0;
 
     this.audio.playBossDefeatCollapse();
     this.audio.playVictoryFanfare();
@@ -12860,10 +12924,25 @@ export class RawCityEngine {
     const newlyUnlockedInfinity = !this.infinityAbilityUnlocked;
     this.infinityAbilityUnlocked = true;
 
-    const alreadyOwnedOutfit = this.inventory.some((i) => i.id === GOJO_OUTFIT_ID);
+    const existingOutfitIdx = this.inventory.findIndex((i) => i.id === GOJO_OUTFIT_ID);
+    const alreadyOwnedOutfit = existingOutfitIdx !== -1;
     if (!alreadyOwnedOutfit) {
-      this.addItemToInventory(GOJO_OUTFIT_ITEM, 1);
-      this.callbacks.onItemCollected(GOJO_OUTFIT_ITEM, 1);
+      const grantedOutfit: GameItem = {
+        ...GOJO_OUTFIT_ITEM,
+        stats: { ...GOJO_OUTFIT_ITEM.stats },
+        specialAbility: GOJO_OUTFIT_ITEM.specialAbility
+          ? { ...GOJO_OUTFIT_ITEM.specialAbility }
+          : null,
+        quantity: 1,
+      };
+      this.inventory.unshift(grantedOutfit);
+      this.hudInventoryDirty = true;
+      this.callbacks.onItemCollected(grantedOutfit, 1);
+    } else {
+      const existingOutfit = this.inventory[existingOutfitIdx];
+      existingOutfit.category = 'hoodie';
+      existingOutfit.quantity = Math.max(1, existingOutfit.quantity || 1);
+      this.hudInventoryDirty = true;
     }
 
     const grantedGojoCoins = this.grantEarnedCoins(guaranteedCoins);
@@ -15134,6 +15213,24 @@ export class RawCityEngine {
     if (this.playerInfinityCooldownTimer > 0) {
       this.playerInfinityCooldownTimer = Math.max(0, this.playerInfinityCooldownTimer - delta);
     }
+    if (this.playerVoidOverlayDelayTimer > 0) {
+      this.playerVoidOverlayDelayTimer = Math.max(0, this.playerVoidOverlayDelayTimer - delta);
+      if (this.playerVoidOverlayDelayTimer <= 0 && this.pendingPlayerVoidOverlayState) {
+        const pending = this.pendingPlayerVoidOverlayState;
+        this.pendingPlayerVoidOverlayState = null;
+        this.unlimitedVoidOverlayTimer = pending.durationSec;
+        this.unlimitedVoidOverlayState = {
+          ...pending,
+          startedAtMs: Date.now(),
+        };
+        this.emitHud();
+      }
+    }
+    if (this.gojoInfinityCineTimer > 0) {
+      this.gojoInfinityCineTimer = Math.max(0, this.gojoInfinityCineTimer - delta);
+    } else if (this.gojoInfinityCineReturnTimer > 0) {
+      this.gojoInfinityCineReturnTimer = Math.max(0, this.gojoInfinityCineReturnTimer - delta);
+    }
     if (this.unlimitedVoidOverlayTimer > 0) {
       this.unlimitedVoidOverlayTimer = Math.max(0, this.unlimitedVoidOverlayTimer - delta);
       if (this.unlimitedVoidOverlayTimer <= 0 && this.unlimitedVoidOverlayState) {
@@ -16033,7 +16130,7 @@ export class RawCityEngine {
       activeSpec.id === 'guardian-execution' ||
       activeSpec.id === 'brooks-fire-combo';
 
-    // Autonomous RAW CITY life & economy runs continuously even when the player is far away or in another zone
+    // Autonomous KIRO CITY life & economy runs continuously even when the player is far away or in another zone
     this.stepRawCityLife(delta);
 
     if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
@@ -16653,7 +16750,7 @@ export class RawCityEngine {
         this.callbacks.onToast(
           nowInCc
             ? 'دخلت مدينة الغزو الملكية (CITY CONQUEST)!'
-            : 'غادرت أسوار مدينة الغزو باتجاه RAW CITY',
+            : 'غادرت أسوار مدينة الغزو باتجاه KIRO CITY',
         );
       }
     }
@@ -17196,12 +17293,12 @@ export class RawCityEngine {
               : `استدعاء ملك الظلام · ${meta.shadowNameAr}`
             : meta?.shadowNameAr
               ? `استدعاء الظل · ${meta.shadowNameAr}`
-              : 'استدعاء العملاق المؤسس · فاركون — ظل راو';
+              : 'استدعاء العملاق المؤسس · فاركون — ظل كيرو';
         this.triggerImpactFrame('shadow-summon', bannerText, 0.24);
         this.cameraShake = Math.max(this.cameraShake, 0.38);
       },
       onFoundingSummonComplete: (meta) => {
-        const displayName = meta?.shadowNameAr ?? 'فاركون — ظل راو';
+        const displayName = meta?.shadowNameAr ?? 'فاركون — ظل كيرو';
         this.callbacks.onToast(`اكتمل استدعاء ${displayName}! يقاتل بجانبك الآن`);
         this.emitHud();
       },
@@ -17247,34 +17344,38 @@ export class RawCityEngine {
 
     const activeSummonSnap = this.shadows.getFoundingSummonSnapshot();
     const isExtractMode = activeSummonSnap?.mode === 'extract';
+    const gojoZoomActive = this.gojoInfinityCineTimer > 0 && !rescueActive && !activeSummonSnap && !bossGateCineActive && !secondGateCineActive;
     const targetFov =
       this.settings.fov +
-      (bossGateCineActive || secondGateCineActive
-        ? -4.5
-        : activeSummonSnap
-          ? isExtractMode
-            ? activeSummonSnap.elapsed >= 4.05 && activeSummonSnap.elapsed < 5.35
-              ? 8.0
-              : activeSummonSnap.elapsed < 1.25
-                ? -8.5
-                : 2.5
-            : activeSummonSnap.elapsed >= 4.75 && activeSummonSnap.elapsed < 6.2
-              ? 7.5
-              : activeSummonSnap.elapsed < 1.15
-                ? -8.0
-                : 2.0
-          : this.brooksCamBlend > 0.08
-            ? this.character.getBrooksComboState().stage === 'prep' ||
-              this.character.getBrooksComboState().stage === 'ignite'
-              ? -7.5 * this.brooksCamBlend
-              : 4.0 * this.brooksCamBlend
-            : this.animeCamBlend > 0.2
-              ? 9.5 * this.animeCamBlend
-              : this.movementState === 'run'
-                ? 5.5
-                : 0);
+      (gojoZoomActive
+        ? -14.5
+        : bossGateCineActive || secondGateCineActive
+          ? -4.5
+          : activeSummonSnap
+            ? isExtractMode
+              ? activeSummonSnap.elapsed >= 4.05 && activeSummonSnap.elapsed < 5.35
+                ? 8.0
+                : activeSummonSnap.elapsed < 1.25
+                  ? -8.5
+                  : 2.5
+              : activeSummonSnap.elapsed >= 4.75 && activeSummonSnap.elapsed < 6.2
+                ? 7.5
+                : activeSummonSnap.elapsed < 1.15
+                  ? -8.0
+                  : 2.0
+            : this.brooksCamBlend > 0.08
+              ? this.character.getBrooksComboState().stage === 'prep' ||
+                this.character.getBrooksComboState().stage === 'ignite'
+                ? -7.5 * this.brooksCamBlend
+                : 4.0 * this.brooksCamBlend
+              : this.animeCamBlend > 0.2
+                ? 9.5 * this.animeCamBlend
+                : this.movementState === 'run'
+                  ? 5.5
+                  : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 8, delta);
+      const fovDamp = gojoZoomActive ? 11 : this.gojoInfinityCineReturnTimer > 0 ? 6.5 : 8;
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, fovDamp, delta);
       this.camera.updateProjectionMatrix();
     }
 
@@ -17628,6 +17729,78 @@ export class RawCityEngine {
 
       this.camera.position.copy(this.currentCamPos);
       this.camera.lookAt(this.currentLookAt);
+    } else if (this.gojoInfinityCineTimer > 0) {
+      const hasFocus =
+        this.gojoInfinityCineSource === 'boss'
+          ? this.gojoBoss.getInfinityFocusWorldPositions(_gojoCineFacePos, _gojoCineHandPos)
+          : this.character.getInfinityFocusWorldPositions(_gojoCineFacePos, _gojoCineHandPos);
+      if (!hasFocus) {
+        this.gojoInfinityCineTimer = 0;
+      } else {
+        const yaw =
+          this.gojoInfinityCineSource === 'boss' ? this.gojoBoss.getYaw() : this.playerRotY;
+        const fwdX = Math.sin(yaw);
+        const fwdZ = Math.cos(yaw);
+        const rightArmDirX = -Math.cos(yaw);
+        const rightArmDirZ = Math.sin(yaw);
+        const p =
+          1 -
+          THREE.MathUtils.clamp(
+            this.gojoInfinityCineTimer / Math.max(0.1, this.gojoInfinityCineDuration),
+            0,
+            1,
+          );
+        const orbitSweep = Math.sin(p * Math.PI) * 0.14;
+        const zoomDist = THREE.MathUtils.lerp(
+          1.18,
+          0.88,
+          Math.sin(Math.min(1, p * 1.45) * Math.PI * 0.5),
+        );
+        const sideDist = 0.34 + orbitSweep;
+
+        _gojoCineFocusMid.lerpVectors(_gojoCineFacePos, _gojoCineHandPos, 0.42);
+        _camOrigin.copy(_gojoCineFacePos);
+        _camDesired.set(
+          _gojoCineFocusMid.x + fwdX * zoomDist + rightArmDirX * sideDist,
+          _gojoCineFocusMid.y + 0.03 + Math.sin(p * Math.PI) * 0.04,
+          _gojoCineFocusMid.z + fwdZ * zoomDist + rightArmDirZ * sideDist,
+        );
+        const minCineFloorY = this.inGojoVoidDomain
+          ? GOJO_VOID_FLOOR_Y
+          : this.inAstralDimension
+            ? ASTRAL_ARENA_CENTER.y
+            : this.inKPlusGateArena
+              ? K_PLUS_ARENA_FLOOR_Y
+              : this.inMuzanTunnel
+                ? MUZAN_TUNNEL_FLOOR_Y
+                : this.inRagnaArena
+                  ? RAGNA_ARENA_FLOOR_Y
+                  : this.inRandomGateWorld
+                    ? RANDOM_GATE_ARENA_CENTER.y
+                    : this.inSecondBossWorld
+                      ? SECOND_ARENA_CENTER.y
+                      : this.inBossArena
+                        ? ARENA_CENTER.y
+                        : GOJO_ARENA_FLOOR_Y;
+        if (_camDesired.y < minCineFloorY + 0.65) {
+          _camDesired.y = minCineFloorY + 0.65;
+        }
+        this.physics.clampCameraRay(_camOrigin, _camDesired, _camClamped, 0.22);
+
+        this.currentCamPos.x = THREE.MathUtils.damp(this.currentCamPos.x, _camClamped.x, 12.5, delta);
+        this.currentCamPos.y = THREE.MathUtils.damp(this.currentCamPos.y, _camClamped.y, 12.5, delta);
+        this.currentCamPos.z = THREE.MathUtils.damp(this.currentCamPos.z, _camClamped.z, 12.5, delta);
+        this.currentLookAt.x = THREE.MathUtils.damp(this.currentLookAt.x, _gojoCineFocusMid.x, 15, delta);
+        this.currentLookAt.y = THREE.MathUtils.damp(this.currentLookAt.y, _gojoCineFocusMid.y, 15, delta);
+        this.currentLookAt.z = THREE.MathUtils.damp(this.currentLookAt.z, _gojoCineFocusMid.z, 15, delta);
+
+        this.camera.position.copy(this.currentCamPos);
+        if (this.cameraShake > 0.005) {
+          this.camera.position.x += (Math.random() - 0.5) * this.cameraShake * 0.12;
+          this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.1;
+        }
+        this.camera.lookAt(this.currentLookAt);
+      }
     } else if (
       this.brooksCamBlend > 0.03 &&
       !(
@@ -17758,9 +17931,11 @@ export class RawCityEngine {
 
       this.physics.clampCameraRay(_camOrigin, _camDesired, _camClamped, 0.35);
 
-      this.currentCamPos.x = THREE.MathUtils.damp(this.currentCamPos.x, _camClamped.x, 14, delta);
-      this.currentCamPos.y = THREE.MathUtils.damp(this.currentCamPos.y, _camClamped.y, 14, delta);
-      this.currentCamPos.z = THREE.MathUtils.damp(this.currentCamPos.z, _camClamped.z, 14, delta);
+      const camDamp = this.gojoInfinityCineReturnTimer > 0 ? 6.0 : 14;
+      const lookDamp = this.gojoInfinityCineReturnTimer > 0 ? 6.8 : 16;
+      this.currentCamPos.x = THREE.MathUtils.damp(this.currentCamPos.x, _camClamped.x, camDamp, delta);
+      this.currentCamPos.y = THREE.MathUtils.damp(this.currentCamPos.y, _camClamped.y, camDamp, delta);
+      this.currentCamPos.z = THREE.MathUtils.damp(this.currentCamPos.z, _camClamped.z, camDamp, delta);
 
       if (firstTransformCamActive) {
         _camLookTarget.set(
@@ -17786,9 +17961,9 @@ export class RawCityEngine {
       } else {
         _camLookTarget.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z);
       }
-      this.currentLookAt.x = THREE.MathUtils.damp(this.currentLookAt.x, _camLookTarget.x, 16, delta);
-      this.currentLookAt.y = THREE.MathUtils.damp(this.currentLookAt.y, _camLookTarget.y, 16, delta);
-      this.currentLookAt.z = THREE.MathUtils.damp(this.currentLookAt.z, _camLookTarget.z, 16, delta);
+      this.currentLookAt.x = THREE.MathUtils.damp(this.currentLookAt.x, _camLookTarget.x, lookDamp, delta);
+      this.currentLookAt.y = THREE.MathUtils.damp(this.currentLookAt.y, _camLookTarget.y, lookDamp, delta);
+      this.currentLookAt.z = THREE.MathUtils.damp(this.currentLookAt.z, _camLookTarget.z, lookDamp, delta);
 
       this.camera.position.copy(this.currentCamPos);
       if (this.cameraShake > 0.005) {
@@ -17897,14 +18072,14 @@ export class RawCityEngine {
           }
         : this.inMuzanTunnel
           ? {
-              arabicName: 'النفق السري تحت RAW CITY',
+              arabicName: 'النفق السري تحت KIRO CITY',
               subtitle: 'عرين الحارس موزان (S-RANK) وباب بوابة K+ الضخم',
             }
           : this.inRagnaArena
             ? {
                 arabicName: 'عرين راغنا — الممر السري تحت الأرض',
                 subtitle: this.isRagnaAmbushLocked()
-                  ? 'كمين الممر القرمزي تحت RAW CITY'
+                  ? 'كمين الممر القرمزي تحت KIRO CITY'
                   : 'ميدان السلاسل والنصل الجحيمي',
               }
       : this.inAstralDimension
@@ -17931,7 +18106,7 @@ export class RawCityEngine {
               : this.playerPos.z >= 68
                 ? {
                     arabicName: 'الطريق الملكي · نحو CITY CONQUEST',
-                    subtitle: 'الممر المباشر بين RAW CITY ومدينة الغزو الملكية',
+                    subtitle: 'الممر المباشر بين KIRO CITY ومدينة الغزو الملكية',
                   }
                 : findDistrictAt(this.playerPos.x, this.playerPos.z);
     const headingRad = ((-this.cameraYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);

@@ -903,7 +903,7 @@ export class MilitaryBaseSystem {
   }
 
   /**
-   * Recruits an adult RAW CITY citizen into active military service.
+   * Recruits an adult KIRO CITY citizen into active military service.
    * Immediately consumes 1 weapon + 1 gear set from the depot and updates 3D armory visuals.
    */
   public recruitCitizen(
@@ -1567,7 +1567,7 @@ export class MilitaryBaseSystem {
   }
 
   /**
-   * Manual launch of a ballistic strike to exact player-selected coordinates in any city (RAW CITY, CITY CONQUEST, Base, or world sector).
+   * Manual launch of a ballistic strike to exact player-selected coordinates in any city (KIRO CITY, CITY CONQUEST, Base, or world sector).
    * Strictly manual — never triggers automatically.
    */
   public launchManualCoordinateStrike(
@@ -1676,7 +1676,7 @@ export class MilitaryBaseSystem {
   }
 
   /**
-   * Manual launch from the Missile Management Desk against a RAW CITY zone or active incoming threat.
+   * Manual launch from the Missile Management Desk against a KIRO CITY zone or active incoming threat.
    */
   public launchManualDefenseStrike(
     missileId: MilitaryMissileId,
@@ -1894,7 +1894,7 @@ export class MilitaryBaseSystem {
       this.state.alarmReasonAr = 'أمر إخلاء يدوي من غرفة القيادة — انتقال السكان للملاجئ الآمنة';
       this.state.alarmExpiresAtMs = Math.max(this.state.alarmExpiresAtMs, now + 45_000);
       this.callbacks.onAlarmSirenSfx();
-      this.appendLog('alarm', 'تفعيل الإخلاء المدني يدوياً', 'تم توجيه جميع مواطني RAW CITY إلى الملاجئ والبيوت.');
+      this.appendLog('alarm', 'تفعيل الإخلاء المدني يدوياً', 'تم توجيه جميع مواطني KIRO CITY إلى الملاجئ والبيوت.');
     } else {
       this.clearAlarm();
       this.appendLog('alarm', 'إنهاء حالة الإخلاء والعودة للحياة الطبيعية', 'تم إعلان الأمان داخل الأحياء.');

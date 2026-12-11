@@ -139,7 +139,7 @@ export const IntroCinematicOverlay: React.FC<IntroCinematicOverlayProps> = ({
         </div>
       </header>
 
-      {/* Finale 55-60s: RAW CITY – RISE OF THE HOOD + YOUR LEGEND BEGINS NOW. */}
+      {/* Finale 55-60s: KIRO CITY – RISE OF THE HOOD + YOUR LEGEND BEGINS NOW. */}
       {titleAlpha > 0.01 && (
         <div
           className="fixed inset-0 z-35 flex flex-col items-center justify-center px-4 pointer-events-none"
@@ -154,7 +154,7 @@ export const IntroCinematicOverlay: React.FC<IntroCinematicOverlayProps> = ({
               className="font-display text-2xl sm:text-5xl md:text-6xl font-black tracking-[0.06em] text-[#f5f0e8] uppercase text-balance leading-tight"
               style={{ textShadow: '0 4px 28px rgba(212, 163, 89, 0.44)' }}
             >
-              RAW CITY <span className="text-[#d4a359]">–</span> RISE OF THE HOOD
+              KIRO CITY <span className="text-[#d4a359]">–</span> RISE OF THE HOOD
             </h1>
             <div className="w-full flex items-center justify-center gap-3">
               <span className="h-px flex-1 max-w-20 bg-gradient-to-l from-[#d4a359] to-transparent" />
@@ -197,7 +197,7 @@ export const IntroCinematicOverlay: React.FC<IntroCinematicOverlayProps> = ({
         </div>
         <div className="flex-1 px-3 sm:px-8 flex items-center justify-between text-[11px] sm:text-xs text-[#b8ae9e]">
           <span dir="ltr" className="font-mono-tabular font-semibold tracking-[0.12em] text-[#d5ccbe] truncate">
-            RAW CITY – RISE OF THE HOOD
+            KIRO CITY – RISE OF THE HOOD
           </span>
           <span dir="ltr" className="font-mono-tabular tracking-widest text-[#d4a359] shrink-0">
             {formattedTime} / 01:00

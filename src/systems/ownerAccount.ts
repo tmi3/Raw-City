@@ -156,7 +156,7 @@ export function buildAdminOwnerCreatePayload(
   return {
     ownerUid: uid,
     email: OWNER_EMAIL,
-    displayName: (displayName || 'RAW CITY OWNER').trim().slice(0, 80) || 'RAW CITY OWNER',
+    displayName: (displayName || 'KIRO CITY OWNER').trim().slice(0, 80) || 'KIRO CITY OWNER',
     role: 'OWNER',
     isOwner: true,
     unlimitedCoins: true,
@@ -204,7 +204,7 @@ export async function syncOwnerAdminDocInFirestore(
         ),
       ),
     ).slice(0, 250);
-    const displayName = (user.displayName || 'RAW CITY OWNER').trim().slice(0, 80) || 'RAW CITY OWNER';
+    const displayName = (user.displayName || 'KIRO CITY OWNER').trim().slice(0, 80) || 'KIRO CITY OWNER';
 
     let snap;
     try {

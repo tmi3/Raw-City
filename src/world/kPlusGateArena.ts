@@ -857,7 +857,7 @@ export class KPlusGateArena {
         id: 'k-plus-gate-exit',
         kind: 'k_plus_gate_exit',
         labelAr: 'اضغط F · الخروج من بوابة K+',
-        sublabelAr: 'العودة إلى النفق السري تحت RAW CITY',
+        sublabelAr: 'العودة إلى النفق السري تحت KIRO CITY',
       };
     }
     return null;

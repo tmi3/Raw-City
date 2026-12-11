@@ -148,7 +148,7 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({
                 )}
               </div>
               <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#f4f1fb] truncate">
-                المهام اليومية · RAW CITY
+                المهام اليومية · KIRO CITY
               </h2>
             </div>
           </div>

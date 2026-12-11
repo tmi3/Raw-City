@@ -1,4 +1,4 @@
-# RAW CITY — Firestore Security Specification (Phase 0 TDD)
+# KIRO CITY — Firestore Security Specification (Phase 0 TDD)
 
 ## 1. Data Invariants
 1. **Strict Ownership**: Only an authenticated, email-verified user (`request.auth != null && request.auth.token.email_verified == true`) may read or write their own `/players/{playerId}` document where `playerId == request.auth.uid`.

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ActivePromptInfo } from '../types/game';
 import { CollisionWorld } from './physics';
 
-// Clear open Bosses Zone esplanade in North RAW CITY — zero guards, direct paved access
+// Clear open Bosses Zone esplanade in North KIRO CITY — zero guards, direct paved access
 export const RAGNA_ENTRANCE_POS = new THREE.Vector3(-28, 0, -56);
 export const RAGNA_SURFACE_RETURN_POS = new THREE.Vector3(-21.5, 0.12, -56);
 export const RAGNA_BEACON_WORLD = new THREE.Vector3(-28, 18, -56);
@@ -92,7 +92,7 @@ export class RagnaUndergroundArena {
     );
 
     // =========================================================================
-    // 1. CLEAR SURFACE ENTRANCE GATE IN RAW CITY
+    // 1. CLEAR SURFACE ENTRANCE GATE IN KIRO CITY
     // =========================================================================
     this.cityGroup.position.set(RAGNA_ENTRANCE_POS.x, 0, RAGNA_ENTRANCE_POS.z);
 
@@ -459,7 +459,7 @@ export class RagnaUndergroundArena {
       return {
         id: 'ragna-underground-exit',
         kind: 'ragna_arena_exit',
-        labelAr: 'الصعود والعودة إلى المدينة الخام',
+        labelAr: 'الصعود والعودة إلى مدينة كيرو',
         sublabelAr: 'مخرج الممر السري لعرين راغنا',
       };
     }

@@ -386,7 +386,7 @@ export class CityConquestBuilder {
     );
     const goldMat = this.goldTrimMat;
 
-    // Wide cobbled shoulder bed from RAW CITY South Gate (z=69) to CITY CONQUEST Main Gate (z=124)
+    // Wide cobbled shoulder bed from KIRO CITY South Gate (z=69) to CITY CONQUEST Main Gate (z=124)
     const shoulder = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(24, 0.04, 58)),
       cobbleApronMat,
@@ -404,7 +404,7 @@ export class CityConquestBuilder {
     forecourt.receiveShadow = true;
     this.connectingRoadGroup.add(forecourt);
 
-    // Clear 13.5m wide paved stone connecting highway straight from RAW CITY South Gate to CITY CONQUEST Main Gate
+    // Clear 13.5m wide paved stone connecting highway straight from KIRO CITY South Gate to CITY CONQUEST Main Gate
     const mainRoad = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(13.5, 0.06, 56)),
       roadStoneMat,
@@ -486,7 +486,7 @@ export class CityConquestBuilder {
     crownInst.instanceMatrix.needsUpdate = true;
     this.connectingRoadGroup.add(poleInst, headInst, trunkInst, crownInst);
 
-    // Subtle sky beacon spire above CITY CONQUEST Main Gate visible from RAW CITY skyline
+    // Subtle sky beacon spire above CITY CONQUEST Main Gate visible from KIRO CITY skyline
     const beaconMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xfbbf24,
@@ -579,7 +579,7 @@ export class CityConquestBuilder {
     const wallY = wallH * 0.5;
     const gateHalf = 7.0;
 
-    // Front Wall (local z=+72 -> world z=124 facing RAW CITY) with wide Main Gate opening (-7..+7)
+    // Front Wall (local z=+72 -> world z=124 facing KIRO CITY) with wide Main Gate opening (-7..+7)
     this.addBox(-41, wallY, 72, 68, wallH, 3.8, wallMat, physics, 'cc-wall-front-w');
     this.addBox(41, wallY, 72, 68, wallH, 3.8, wallMat, physics, 'cc-wall-front-e');
     // Decorative stone ablaq course + walkable top parapet deck along front wall

@@ -40,7 +40,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
         <div className="p-4 md:p-6 flex-1 flex flex-col gap-3 border-b md:border-b-0 md:border-l border-[#f5f0e8]/10">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#f5f0e8]">خريطة العالم المفتوح · RAW CITY و CITY CONQUEST</h2>
+              <h2 className="font-display text-lg font-bold text-[#f5f0e8]">خريطة العالم المفتوح · KIRO CITY و CITY CONQUEST</h2>
               <p className="text-xs text-[#9e9484]">المدينتان متصلتان بطريق ملكي مباشر · انقر للانتقال السريع</p>
             </div>
             <span className="text-xs font-mono-tabular text-[#d4a359]">
@@ -50,7 +50,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
 
           <div className="relative aspect-[184/366] w-full max-w-[195px] md:max-w-[265px] max-h-[40vh] md:max-h-[66vh] mx-auto bg-[#1e1a15] rounded-lg border border-[#f5f0e8]/10 overflow-hidden">
             <svg viewBox="0 0 184 366" className="w-full h-full">
-              {/* RAW CITY Perimeter */}
+              {/* KIRO CITY Perimeter */}
               <rect
                 x={toSvgX(-78)}
                 y={toSvgY(-76)}
@@ -111,7 +111,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 منطقة الزعماء وساحات التحدي
               </text>
 
-              {/* Connecting Royal Highway between RAW CITY South Gate (z=69) and CITY CONQUEST Main Gate (z=124) */}
+              {/* Connecting Royal Highway between KIRO CITY South Gate (z=69) and CITY CONQUEST Main Gate (z=124) */}
               <rect x={toSvgX(-7)} y={toSvgY(69)} width={14} height={56} fill="#2b2d31" />
               <rect x={toSvgX(-1.4)} y={toSvgY(69)} width={2.8} height={56} fill="#991b1b" fillOpacity={0.8} />
               <line x1={toSvgX(-7)} y1={toSvgY(69)} x2={toSvgX(-7)} y2={toSvgY(124)} stroke="#d97706" strokeWidth={0.9} />
@@ -557,7 +557,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                   <div className="flex flex-col min-w-0">
                     <span className="text-xs font-extrabold text-[#fef3c7] truncate">
                       {hud.inCityConquest
-                        ? 'انتقال سريع إلى RAW CITY'
+                        ? 'انتقال سريع إلى KIRO CITY'
                         : 'انتقال سريع إلى CITY CONQUEST'}
                     </span>
                     <span className="text-[10px] text-[#fde68a]/80 truncate">

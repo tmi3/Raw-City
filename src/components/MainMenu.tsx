@@ -95,7 +95,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
 
             <h1 className="font-title text-5xl sm:text-6xl font-extrabold uppercase tracking-[0.04em] leading-[0.95] text-[#f8f5ff] drop-shadow-[0_0_28px_rgba(168,85,247,0.45)]">
-              RAW{' '}
+              KIRO{' '}
               <span className="bg-gradient-to-r from-[#c084fc] via-[#a855f7] to-[#f43f5e] bg-clip-text text-transparent">
                 CITY
               </span>

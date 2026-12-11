@@ -1285,7 +1285,7 @@ async function startServer() {
       const mapFilePath =
         typeof req.body?.mapFilePath === 'string' && req.body.mapFilePath.trim()
           ? req.body.mapFilePath.trim()
-          : 'raw-city-map.json';
+          : 'kiro-city-map.json';
 
       const err = validateGitHubTarget({ repoOwner, repoName, branch, mapFilePath });
       if (err) {
@@ -1322,7 +1322,7 @@ async function startServer() {
       const repoOwner = (req.body?.repoOwner ?? store.github.repoOwner).trim();
       const repoName = (req.body?.repoName ?? store.github.repoName).trim();
       const branch = (req.body?.branch ?? store.github.branch ?? 'main').trim();
-      const mapFilePath = (req.body?.mapFilePath ?? store.github.mapFilePath ?? 'raw-city-map.json').trim();
+      const mapFilePath = (req.body?.mapFilePath ?? store.github.mapFilePath ?? 'kiro-city-map.json').trim();
 
       const err = validateGitHubTarget({ repoOwner, repoName, branch, mapFilePath });
       if (err) {
@@ -1425,7 +1425,7 @@ async function startServer() {
       const repoOwner = store.github.repoOwner;
       const repoName = store.github.repoName;
       const branch = store.github.branch || 'main';
-      const mapFilePath = store.github.mapFilePath || 'raw-city-map.json';
+      const mapFilePath = store.github.mapFilePath || 'kiro-city-map.json';
 
       const err = validateGitHubTarget({ repoOwner, repoName, branch, mapFilePath });
       if (err) {
@@ -1439,8 +1439,8 @@ async function startServer() {
       const summary =
         typeof req.body?.commitMessage === 'string' && req.body.commitMessage.trim()
           ? req.body.commitMessage.trim().slice(0, 140)
-          : `تحديث خريطة المدينة الخام (${targetMap.version} rev ${targetMap.revision})`;
-      const commitMessage = `[RAW CITY] ${actor.name} (${actor.role}): ${summary}`;
+          : `تحديث خريطة مدينة كيرو (${targetMap.version} rev ${targetMap.revision})`;
+      const commitMessage = `[KIRO CITY] ${actor.name} (${actor.role}): ${summary}`;
       const tokenHeader =
         typeof req.headers['x-github-token'] === 'string' ? req.headers['x-github-token'] : null;
 
@@ -1493,7 +1493,7 @@ async function startServer() {
     (_req, res) => {
       const store = getCollabStore();
       res.json({
-        format: 'raw-city-collab-bundle-v1',
+        format: 'kiro-city-collab-bundle-v1',
         exportedAt: Date.now(),
         projectSettings: store.projectSettings,
         github: store.github,
@@ -1563,18 +1563,19 @@ async function startServer() {
   // =========================================================================
 
   const downloadArtifacts: Record<string, { paths: string[]; mime: string; filename: string }> = {
-    'RAW-CITY-debug.apk': {
+    'KIRO-CITY-debug.apk': {
       paths: [
+        '/tmp/exports/KIRO-CITY-debug.apk',
         '/tmp/exports/RAW-CITY-debug.apk',
         path.resolve(process.cwd(), 'android/app/build/outputs/apk/debug/app-debug.apk'),
       ],
       mime: 'application/vnd.android.package-archive',
-      filename: 'RAW-CITY-debug.apk',
+      filename: 'KIRO-CITY-debug.apk',
     },
-    'RAW-CITY-source.zip': {
-      paths: ['/tmp/exports/RAW-CITY-source.zip'],
+    'KIRO-CITY-source.zip': {
+      paths: ['/tmp/exports/KIRO-CITY-source.zip', '/tmp/exports/RAW-CITY-source.zip'],
       mime: 'application/zip',
-      filename: 'RAW-CITY-source.zip',
+      filename: 'KIRO-CITY-source.zip',
     },
   };
 
@@ -1614,11 +1615,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`RAW CITY server listening on http://0.0.0.0:${PORT}`);
+    console.log(`KIRO CITY server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start RAW CITY server:', err);
+  console.error('Failed to start KIRO CITY server:', err);
   process.exit(1);
 });

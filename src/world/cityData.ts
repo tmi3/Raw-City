@@ -36,8 +36,8 @@ export const DISTRICTS: DistrictZone[] = [
   },
   {
     id: 'military-zone',
-    name: 'المنطقة العسكرية — RAW CITY',
-    arabicName: 'المنطقة العسكرية — RAW CITY',
+    name: 'المنطقة العسكرية — KIRO CITY',
+    arabicName: 'المنطقة العسكرية — KIRO CITY',
     subtitle: 'القاعدة العسكرية وغرفة قيادة الجيش ومستودع القذائف',
     minX: -24,
     maxX: 68,
@@ -187,7 +187,7 @@ export const LANDMARKS: LandmarkInfo[] = [
     name: 'ساحة العملاق النجمي — ASTRAL TITAN',
     arabicName: 'ساحة العملاق النجمي',
     districtId: 'bosses-zone',
-    description: 'ساحة قتال مفتوحة في شمال شرق RAW CITY حيث يقف ASTRAL TITAN (10,000,000 HP) أمام بوابته.',
+    description: 'ساحة قتال مفتوحة في شمال شرق KIRO CITY حيث يقف ASTRAL TITAN (10,000,000 HP) أمام بوابته.',
     position: { x: 79.5, y: 0, z: -56 },
     radius: 13,
   },
@@ -211,7 +211,7 @@ export const LANDMARKS: LandmarkInfo[] = [
   },
   {
     id: 'muzan-secret-tunnel',
-    name: 'النفق السري تحت RAW CITY — موزان (S-RANK)',
+    name: 'النفق السري تحت KIRO CITY — موزان (S-RANK)',
     arabicName: 'النفق السري · موزان (S-RANK)',
     districtId: 'bosses-zone',
     description: 'مدخل سري تحت الأرض في قلب منطقة الزعماء يحرسه موزان برتبة S-RANK أمام الباب الضخم المؤدي إلى بوابة K+.',

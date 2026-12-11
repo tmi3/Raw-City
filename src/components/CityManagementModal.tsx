@@ -143,7 +143,7 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-base sm:text-lg font-bold text-[#f5f0e8] truncate">
-                مكتب إدارة مدينة RAW CITY
+                مكتب إدارة مدينة KIRO CITY
               </h2>
               <p className="text-[11px] sm:text-xs text-[#a89f8f] font-mono-tabular truncate">
                 اليوم {life.cityDay} · {life.clockLabel} · {life.dailyPhaseAr}
@@ -161,12 +161,12 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
           </button>
         </div>
 
-        {/* Emergency Alert Strip (Only shown during live emergency in RAW CITY) */}
+        {/* Emergency Alert Strip (Only shown during live emergency in KIRO CITY) */}
         {life.isEmergency && (
           <div className="px-4 sm:px-6 py-2.5 bg-[#2b1216] border-b border-[#f43f5e]/40 flex items-center justify-between gap-2 text-xs text-[#ffe4e6]">
             <div className="flex items-center gap-2 font-bold">
               <AlertTriangle className="w-4 h-4 text-[#fb7185] shrink-0" />
-              <span>حالة طوارئ نشطة في RAW CITY · {life.emergencyReasonAr}</span>
+              <span>حالة طوارئ نشطة في KIRO CITY · {life.emergencyReasonAr}</span>
             </div>
             <span className="font-mono-tabular text-[11px] text-[#fda4af] shrink-0">
               محتمون: {life.fleeingOrShelteredCount}/{life.populationCount}
@@ -325,7 +325,7 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
                       سجل الإيرادات والمبالغ المضافة
                     </h3>
                     <p className="text-[11px] text-[#9e9484]">
-                      يتحدث تلقائياً مع كل عملية بيع أو ضريبة أو تحصيل أو نمو في RAW CITY
+                      يتحدث تلقائياً مع كل عملية بيع أو ضريبة أو تحصيل أو نمو في KIRO CITY
                     </p>
                   </div>
                   <input
@@ -731,7 +731,7 @@ export const CityManagementModal: React.FC<CityManagementModalProps> = ({
               <div>
                 <div className="flex items-center gap-2 mb-2.5">
                   <Store className="w-4 h-4 text-[#d4a359]" />
-                  <h3 className="text-sm font-bold text-[#f5f0e8]">المتاجر والأعمال التجارية في RAW CITY</h3>
+                  <h3 className="text-sm font-bold text-[#f5f0e8]">المتاجر والأعمال التجارية في KIRO CITY</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {life.shops.map((shop) => (

@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 
+export type GojoHandPoseMode =
+  | 'idle'
+  | 'infinity'
+  | 'void'
+  | 'blue'
+  | 'red'
+  | 'purple'
+  | 'melee';
+
 export interface GojoRig {
   root: THREE.Group;
   hips: THREE.Group;
@@ -7,8 +16,10 @@ export interface GojoRig {
   head: THREE.Group;
   leftShoulder: THREE.Group;
   leftElbow: THREE.Group;
+  leftHand: THREE.Group;
   rightShoulder: THREE.Group;
   rightElbow: THREE.Group;
+  rightHand: THREE.Group;
   leftHip: THREE.Group;
   leftKnee: THREE.Group;
   rightHip: THREE.Group;
@@ -29,14 +40,33 @@ export interface GojoRig {
     voidDomain?: number;
     timeSec?: number;
   }) => void;
+  setHandPose: (params: {
+    mode: GojoHandPoseMode;
+    infinityLevel?: number;
+    timeSec?: number;
+  }) => void;
   setFlash: (amount: number) => void;
   dispose: () => void;
+}
+
+interface GojoFingerJoints {
+  proximal: THREE.Group;
+  distal: THREE.Group;
+}
+
+interface GojoArticulatedHand {
+  handGroup: THREE.Group;
+  thumb: GojoFingerJoints;
+  index: GojoFingerJoints;
+  middle: GojoFingerJoints;
+  ring: GojoFingerJoints;
+  pinky: GojoFingerJoints;
 }
 
 /**
  * Generates luminous glowing Six Eyes iris texture (#38bdf8 / #bae6fd)
  */
-export function createSixEyesTexture(size = 192): THREE.CanvasTexture {
+export function createSixEyesTexture(size = 256): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -46,11 +76,12 @@ export function createSixEyesTexture(size = 192): THREE.CanvasTexture {
 
   ctx.clearRect(0, 0, size, size);
 
-  const irisGrad = ctx.createRadialGradient(c, c, r * 0.14, c, c, r);
-  irisGrad.addColorStop(0, '#0c4a6e');
-  irisGrad.addColorStop(0.28, '#38bdf8');
-  irisGrad.addColorStop(0.68, '#bae6fd');
-  irisGrad.addColorStop(0.88, '#0284c7');
+  const irisGrad = ctx.createRadialGradient(c, c, r * 0.12, c, c, r);
+  irisGrad.addColorStop(0, '#075985');
+  irisGrad.addColorStop(0.24, '#38bdf8');
+  irisGrad.addColorStop(0.56, '#e0f2fe');
+  irisGrad.addColorStop(0.76, '#7dd3fc');
+  irisGrad.addColorStop(0.9, '#0284c7');
   irisGrad.addColorStop(1, '#082f49');
   ctx.fillStyle = irisGrad;
   ctx.beginPath();
@@ -58,29 +89,36 @@ export function createSixEyesTexture(size = 192): THREE.CanvasTexture {
   ctx.fill();
 
   // Radial crystalline Six Eyes facets
-  ctx.strokeStyle = 'rgba(240, 249, 255, 0.72)';
-  ctx.lineWidth = Math.max(1.2, size * 0.012);
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
+  ctx.strokeStyle = 'rgba(240, 249, 255, 0.85)';
+  ctx.lineWidth = Math.max(1.4, size * 0.013);
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
     ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a) * r * 0.34, c + Math.sin(a) * r * 0.34);
-    ctx.lineTo(c + Math.cos(a) * r * 0.88, c + Math.sin(a) * r * 0.88);
+    ctx.moveTo(c + Math.cos(a) * r * 0.28, c + Math.sin(a) * r * 0.28);
+    ctx.lineTo(c + Math.cos(a) * r * 0.9, c + Math.sin(a) * r * 0.9);
     ctx.stroke();
   }
 
-  // Deep sky-blue pupil core
-  ctx.fillStyle = '#075985';
+  // Luminous inner sky-blue halo ring
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.92)';
+  ctx.lineWidth = Math.max(1.8, size * 0.016);
   ctx.beginPath();
-  ctx.arc(c, c, r * 0.24, 0, Math.PI * 2);
+  ctx.arc(c, c, r * 0.42, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Deep azure pupil core
+  ctx.fillStyle = '#0369a1';
+  ctx.beginPath();
+  ctx.arc(c, c, r * 0.21, 0, Math.PI * 2);
   ctx.fill();
 
-  // Specular highlight
+  // Crisp anime specular catchlights
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(c - r * 0.36, c - r * 0.3, r * 0.16, 0, Math.PI * 2);
+  ctx.arc(c - r * 0.34, c - r * 0.3, r * 0.17, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(c + r * 0.26, c + r * 0.28, r * 0.08, 0, Math.PI * 2);
+  ctx.arc(c + r * 0.28, c + r * 0.28, r * 0.09, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -94,7 +132,7 @@ export function createSixEyesTexture(size = 192): THREE.CanvasTexture {
  * - Spiky snow-white hair (#f3f6fc) with tousled fringe bangs (NO blindfold)
  * - Uncovered face with luminous azure Six Eyes (#38bdf8)
  * - Tight dark charcoal/black short-sleeve compression shirt (#14161b)
- * - Exposed muscular bare upper arms & forearms
+ * - Exposed muscular bare upper arms & forearms + articulated 5-finger hands
  * - Loose pale-grey hakama trousers (#cfd4dc) + tied black waist sash with hanging ribbons
  * - Dark slip-on martial shoes (#16181f)
  * - Unarmed (relies exclusively on Blue, Red, Hollow Purple, Infinity & Unlimited Void)
@@ -113,14 +151,14 @@ export function createGojoRig(): GojoRig {
     return m;
   };
 
-  const sixEyesTex = createSixEyesTexture(192);
+  const sixEyesTex = createSixEyesTexture(256);
   textures.push(sixEyesTex);
 
   const skinMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0xeacbb4,
-      roughness: 0.6,
-      metalness: 0.03,
+      roughness: 0.56,
+      metalness: 0.02,
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }),
@@ -129,7 +167,7 @@ export function createGojoRig(): GojoRig {
   const hairMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0xf3f6fc,
-      roughness: 0.45,
+      roughness: 0.44,
       metalness: 0.08,
       emissive: new THREE.Color(0xcbd5e1),
       emissiveIntensity: 0.14,
@@ -175,9 +213,9 @@ export function createGojoRig(): GojoRig {
   const scleraMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
-      roughness: 0.3,
-      emissive: new THREE.Color(0x94a3b8),
-      emissiveIntensity: 0.18,
+      roughness: 0.24,
+      emissive: new THREE.Color(0xbfe8ff),
+      emissiveIntensity: 0.28,
     }),
   );
 
@@ -186,8 +224,19 @@ export function createGojoRig(): GojoRig {
       map: sixEyesTex,
       emissiveMap: sixEyesTex,
       emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 1.45,
-      roughness: 0.15,
+      emissiveIntensity: 1.75,
+      roughness: 0.12,
+      toneMapped: false,
+    }),
+  );
+
+  const eyeGlowMat = regMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
       toneMapped: false,
     }),
   );
@@ -403,50 +452,62 @@ export function createGojoRig(): GojoRig {
   head.position.set(0, 0.615, 0.008);
   torso.add(head);
 
-  const cranium = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.132, 18, 16)), skinMat);
+  const cranium = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.132, 20, 18)), skinMat);
   cranium.scale.set(0.92, 1.08, 0.96);
   cranium.position.y = 0.085;
   cranium.castShadow = true;
   head.add(cranium);
 
-  const jaw = new THREE.Mesh(regGeo(new THREE.ConeGeometry(0.095, 0.12, 14)), skinMat);
+  const jaw = new THREE.Mesh(regGeo(new THREE.ConeGeometry(0.095, 0.12, 16)), skinMat);
   jaw.rotation.x = Math.PI;
   jaw.scale.set(0.88, 1.0, 0.8);
   jaw.position.set(0, 0.01, 0.016);
   head.add(jaw);
 
+  const nose = new THREE.Mesh(regGeo(new THREE.CapsuleGeometry(0.0075, 0.022, 5, 8)), skinMat);
+  nose.position.set(0, 0.055, 0.119);
+  nose.rotation.x = -0.22;
+  head.add(nose);
+
+  const eyeGlowPlanes: THREE.Mesh[] = [];
   for (const sx of [-1, 1] as const) {
     const ear = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.022, 8, 8)), skinMat);
     ear.scale.set(0.45, 1.15, 0.7);
     ear.position.set(sx * 0.12, 0.068, -0.008);
     head.add(ear);
 
-    const sclera = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(0.043, 0.024)), scleraMat);
-    sclera.position.set(sx * 0.044, 0.078, 0.119);
-    sclera.rotation.y = sx * 0.16;
+    const sclera = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(0.048, 0.027)), scleraMat);
+    sclera.position.set(sx * 0.043, 0.079, 0.119);
+    sclera.rotation.y = sx * 0.14;
     head.add(sclera);
 
-    const iris = new THREE.Mesh(regGeo(new THREE.CircleGeometry(0.012, 20)), eyeIrisMat);
-    iris.position.set(sx * 0.044, 0.078, 0.122);
-    iris.rotation.y = sx * 0.16;
+    const iris = new THREE.Mesh(regGeo(new THREE.CircleGeometry(0.0135, 24)), eyeIrisMat);
+    iris.position.set(sx * 0.043, 0.079, 0.1225);
+    iris.rotation.y = sx * 0.14;
     head.add(iris);
 
-    // Subtle upper lash line
-    const lash = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.046, 0.006, 0.008)), sashMat);
-    lash.position.set(sx * 0.044, 0.091, 0.12);
-    lash.rotation.set(0, sx * 0.16, sx * -0.06);
+    const eyeGlow = new THREE.Mesh(regGeo(new THREE.CircleGeometry(0.022, 18)), eyeGlowMat);
+    eyeGlow.position.set(sx * 0.043, 0.079, 0.124);
+    eyeGlow.rotation.y = sx * 0.14;
+    head.add(eyeGlow);
+    eyeGlowPlanes.push(eyeGlow);
+
+    // Crisp upper & subtle lower lash lines matching reference artwork
+    const lash = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.05, 0.0065, 0.008)), sashMat);
+    lash.position.set(sx * 0.043, 0.093, 0.121);
+    lash.rotation.set(0, sx * 0.14, sx * -0.07);
     head.add(lash);
 
     // White manga brows
-    const brow = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.048, 0.008, 0.012)), browMat);
-    brow.position.set(sx * 0.045, 0.104, 0.12);
-    brow.rotation.set(0, sx * 0.16, sx * -0.1);
+    const brow = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.05, 0.008, 0.012)), browMat);
+    brow.position.set(sx * 0.044, 0.106, 0.12);
+    brow.rotation.set(0, sx * 0.14, sx * -0.1);
     head.add(brow);
   }
 
   // Confident manga smirk line
   const mouth = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.038, 0.005, 0.008)), mouthMat);
-  mouth.position.set(0.004, 0.012, 0.112);
+  mouth.position.set(0.004, 0.014, 0.112);
   mouth.rotation.z = 0.08;
   head.add(mouth);
 
@@ -460,8 +521,8 @@ export function createGojoRig(): GojoRig {
       toneMapped: false,
     }),
   );
-  const sixEyesAura = new THREE.Mesh(regGeo(new THREE.RingGeometry(0.08, 0.16, 24)), sixEyesAuraMat);
-  sixEyesAura.position.set(0, 0.08, 0.135);
+  const sixEyesAura = new THREE.Mesh(regGeo(new THREE.RingGeometry(0.082, 0.155, 24)), sixEyesAuraMat);
+  sixEyesAura.position.set(0, 0.08, 0.136);
   sixEyesAura.visible = false;
   head.add(sixEyesAura);
 
@@ -498,9 +559,9 @@ export function createGojoRig(): GojoRig {
   // Forehead white bangs (leaving blue Six Eyes cleanly exposed)
   const bangs: Array<[number, number, number, number, number, number, number, number]> = [
     [-0.075, 0.175, 0.095, 2.75, -0.25, 0.22, 0.025, 0.115],
-    [-0.036, 0.185, 0.105, 2.72, -0.1, 0.09, 0.024, 0.11],
-    [0.0, 0.188, 0.108, 2.7, 0.0, 0.0, 0.026, 0.112],
-    [0.038, 0.185, 0.105, 2.72, 0.1, -0.09, 0.024, 0.11],
+    [-0.036, 0.185, 0.105, 2.72, -0.1, 0.09, 0.024, 0.105],
+    [0.0, 0.188, 0.108, 2.7, 0.0, 0.0, 0.026, 0.102],
+    [0.038, 0.185, 0.105, 2.72, 0.1, -0.09, 0.024, 0.105],
     [0.075, 0.175, 0.095, 2.75, 0.25, -0.22, 0.025, 0.115],
     [-0.105, 0.155, 0.062, 2.8, -0.45, 0.34, 0.023, 0.115],
     [0.105, 0.155, 0.062, 2.8, 0.45, -0.34, 0.023, 0.115],
@@ -521,8 +582,45 @@ export function createGojoRig(): GojoRig {
   ];
   for (const s of crownSpikes) addHairSpike(...s);
 
-  // ARMS — Tight short black sleeves + exposed muscular bare arms + open martial hands (UNARMED)
-  const buildArm = (side: 1 | -1) => {
+  // Shared finger segment builder for articulated hands
+  const buildFinger = (
+    parent: THREE.Group,
+    posX: number,
+    posY: number,
+    posZ: number,
+    radius: number,
+    proxLen: number,
+    distLen: number,
+  ): GojoFingerJoints => {
+    const proximal = new THREE.Group();
+    proximal.position.set(posX, posY, posZ);
+    parent.add(proximal);
+
+    const proxMesh = new THREE.Mesh(
+      regGeo(new THREE.CapsuleGeometry(radius, proxLen, 6, 8)),
+      skinMat,
+    );
+    proxMesh.position.y = -(proxLen * 0.5 + radius * 0.4);
+    proxMesh.castShadow = true;
+    proximal.add(proxMesh);
+
+    const distal = new THREE.Group();
+    distal.position.set(0, -(proxLen + radius * 0.75), 0);
+    proximal.add(distal);
+
+    const distMesh = new THREE.Mesh(
+      regGeo(new THREE.CapsuleGeometry(radius * 0.88, distLen, 6, 8)),
+      skinMat,
+    );
+    distMesh.position.y = -(distLen * 0.5 + radius * 0.35);
+    distMesh.castShadow = true;
+    distal.add(distMesh);
+
+    return { proximal, distal };
+  };
+
+  // ARMS — Tight short black sleeves + exposed muscular bare arms + articulated 5-finger hands (UNARMED)
+  const buildArm = (side: 1 | -1): { shoulder: THREE.Group; elbow: THREE.Group; hand: GojoArticulatedHand } => {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.265, 0.445, 0);
     torso.add(shoulder);
@@ -548,20 +646,38 @@ export function createGojoRig(): GojoRig {
     shoulder.add(elbow);
 
     const forearm = new THREE.Mesh(
-      regGeo(new THREE.CylinderGeometry(0.049, 0.039, 0.25, 12)),
+      regGeo(new THREE.CylinderGeometry(0.049, 0.036, 0.245, 12)),
       skinMat,
     );
-    forearm.position.y = -0.125;
+    forearm.position.y = -0.122;
     forearm.castShadow = true;
     elbow.add(forearm);
 
-    const hand = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.043, 10, 10)), skinMat);
-    hand.scale.set(0.9, 1.15, 0.96);
-    hand.position.y = -0.27;
-    hand.castShadow = true;
-    elbow.add(hand);
+    const handGroup = new THREE.Group();
+    handGroup.position.set(0, -0.248, 0);
+    elbow.add(handGroup);
 
-    return { shoulder, elbow };
+    const palmGeo = regGeo(new THREE.CapsuleGeometry(0.028, 0.038, 8, 12));
+    palmGeo.scale(0.66, 1.0, 1.24);
+    const palm = new THREE.Mesh(palmGeo, skinMat);
+    palm.position.set(0, -0.032, 0.002);
+    palm.castShadow = true;
+    handGroup.add(palm);
+
+    // Thumb + 4 articulated fingers arranged anatomically front (+Z) to back (-Z)
+    const thumb = buildFinger(handGroup, -side * 0.012, -0.022, 0.034, 0.0085, 0.022, 0.02);
+    thumb.proximal.rotation.set(-0.38, 0, -side * 0.35);
+
+    const index = buildFinger(handGroup, 0, -0.066, 0.024, 0.0072, 0.032, 0.026);
+    const middle = buildFinger(handGroup, 0, -0.068, 0.008, 0.0074, 0.036, 0.028);
+    const ring = buildFinger(handGroup, 0, -0.066, -0.008, 0.007, 0.032, 0.024);
+    const pinky = buildFinger(handGroup, 0, -0.062, -0.023, 0.0062, 0.024, 0.02);
+
+    return {
+      shoulder,
+      elbow,
+      hand: { handGroup, thumb, index, middle, ring, pinky },
+    };
   };
 
   const leftArm = buildArm(1);
@@ -569,7 +685,7 @@ export function createGojoRig(): GojoRig {
 
   // Hand Technique Orbs (Blue on right hand, Red on left hand, Purple centered in front)
   const blueOrbGroup = new THREE.Group();
-  blueOrbGroup.position.set(0, -0.34, 0.08);
+  blueOrbGroup.position.set(0, -0.35, 0.09);
   blueOrbGroup.visible = false;
   const blueCore = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.16, 16, 14)), blueMat);
   const blueRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.24, 0.018, 8, 24)), blueMat);
@@ -577,7 +693,7 @@ export function createGojoRig(): GojoRig {
   rightArm.elbow.add(blueOrbGroup);
 
   const redOrbGroup = new THREE.Group();
-  redOrbGroup.position.set(0, -0.34, 0.08);
+  redOrbGroup.position.set(0, -0.35, 0.09);
   redOrbGroup.visible = false;
   const redCore = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.15, 16, 14)), redMat);
   const redRing = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.23, 0.018, 8, 24)), redMat);
@@ -642,6 +758,78 @@ export function createGojoRig(): GojoRig {
   const leftLeg = buildLeg(1);
   const rightLeg = buildLeg(-1);
 
+  const setHandPose = (params: {
+    mode: GojoHandPoseMode;
+    infinityLevel?: number;
+    timeSec?: number;
+  }) => {
+    const t = params.timeSec ?? 0;
+    const infLvl = Math.max(0, params.infinityLevel ?? 1);
+    const applyRelaxedPose = (hand: GojoArticulatedHand, side: 1 | -1, curlAmt: number) => {
+      hand.handGroup.rotation.set(0, 0, 0);
+      hand.thumb.proximal.rotation.set(-0.35 + curlAmt * 0.25, 0, -side * (0.28 + curlAmt * 0.25));
+      hand.thumb.distal.rotation.set(0, 0, -side * (0.35 + curlAmt * 0.55));
+      const fingers = [hand.index, hand.middle, hand.ring, hand.pinky];
+      for (let i = 0; i < fingers.length; i++) {
+        const f = fingers[i];
+        const wave = Math.sin(t * 2.4 + i * 0.45) * 0.05;
+        f.proximal.rotation.set(0, 0, -side * (curlAmt + i * 0.08 + wave));
+        f.distal.rotation.set(0, 0, -side * (curlAmt * 1.15 + i * 0.06));
+      }
+    };
+
+    if (params.mode === 'infinity' || params.mode === 'void') {
+      // Right hand performs Gojo's iconic Limitless / Infinity two-finger crossed sign
+      const rh = rightArm.hand;
+      const pulse = Math.sin(t * 7.2) * 0.08;
+      const flexWave = Math.sin(t * 4.8);
+      // Turn palm toward camera / face side so fingers & knuckles read clearly
+      rh.handGroup.rotation.set(0.18, -0.58, -0.14 + pulse * 0.4);
+
+      // Thumb curled inward over ring finger knuckle
+      rh.thumb.proximal.rotation.set(-0.2, 0.48, -0.78 - pulse * 0.4);
+      rh.thumb.distal.rotation.set(0, 0.35, -0.95);
+
+      // Index & Middle fingers extended upright and crossing dynamically for Infinity seal
+      rh.index.proximal.rotation.set(0.24 + flexWave * 0.06, 0.14, 0.06 + pulse * 0.35);
+      rh.index.distal.rotation.set(0.16, 0.08, -0.05 + pulse * 0.25);
+
+      rh.middle.proximal.rotation.set(-0.22 - flexWave * 0.06, -0.14, -0.08 - pulse * 0.35);
+      rh.middle.distal.rotation.set(-0.14, -0.05, -0.12);
+
+      // Ring & Pinky tightly curled into palm with living subtle motion
+      rh.ring.proximal.rotation.set(0.06, 0, -1.45 - Math.sin(t * 6.5) * 0.08);
+      rh.ring.distal.rotation.set(0, 0, -1.48);
+      rh.pinky.proximal.rotation.set(-0.08, 0, -1.52 - Math.cos(t * 6.5) * 0.08);
+      rh.pinky.distal.rotation.set(0, 0, -1.5);
+
+      // Left hand focuses Limitless energy with expressive open/tense fingers
+      const lh = leftArm.hand;
+      lh.handGroup.rotation.set(0.12, 0.25, 0.08);
+      lh.thumb.proximal.rotation.set(-0.3, 0, 0.35);
+      lh.thumb.distal.rotation.set(0, 0, 0.55);
+      lh.index.proximal.rotation.set(0.08, 0, 0.12 + pulse * 0.5);
+      lh.index.distal.rotation.set(0, 0, 0.18);
+      lh.middle.proximal.rotation.set(0, 0, 0.22 + pulse * 0.4);
+      lh.middle.distal.rotation.set(0, 0, 0.28);
+      lh.ring.proximal.rotation.set(0, 0, 0.72 + infLvl * 0.12);
+      lh.ring.distal.rotation.set(0, 0, 0.85);
+      lh.pinky.proximal.rotation.set(0, 0, 0.88 + infLvl * 0.12);
+      lh.pinky.distal.rotation.set(0, 0, 0.95);
+    } else if (params.mode === 'blue' || params.mode === 'red' || params.mode === 'purple') {
+      applyRelaxedPose(rightArm.hand, -1, 0.16);
+      applyRelaxedPose(leftArm.hand, 1, 0.16);
+      rightArm.hand.handGroup.rotation.set(0.1, -0.25, -0.1);
+      leftArm.hand.handGroup.rotation.set(0.1, 0.25, 0.1);
+    } else if (params.mode === 'melee') {
+      applyRelaxedPose(rightArm.hand, -1, 1.38);
+      applyRelaxedPose(leftArm.hand, 1, 1.38);
+    } else {
+      applyRelaxedPose(rightArm.hand, -1, 0.42);
+      applyRelaxedPose(leftArm.hand, 1, 0.42);
+    }
+  };
+
   const setTechniqueVisuals = (params: {
     blue?: number;
     red?: number;
@@ -692,9 +880,16 @@ export function createGojoRig(): GojoRig {
       voidHalo.rotation.z = t * 1.6;
     }
 
+    const eyeBoost = Math.min(1.5, inf * 0.65 + vd * 0.85 + p * 0.35);
+    eyeIrisMat.emissiveIntensity = 1.75 + eyeBoost * 1.1 + (inf > 0.4 ? Math.sin(t * 12) * 0.18 : 0);
+    eyeGlowMat.opacity = Math.min(0.72, 0.22 + eyeBoost * 0.34);
+    for (const eg of eyeGlowPlanes) {
+      eg.scale.setScalar(1 + eyeBoost * 0.25);
+    }
+
     sixEyesAura.visible = b + r + p + inf + vd > 0.1;
     if (sixEyesAura.visible) {
-      sixEyesAuraMat.opacity = Math.min(0.6, 0.2 + (inf + vd + p) * 0.2);
+      sixEyesAuraMat.opacity = Math.min(0.65, 0.22 + (inf + vd + p) * 0.22);
       sixEyesAura.rotation.z = t * 3;
     }
 
@@ -734,8 +929,10 @@ export function createGojoRig(): GojoRig {
     head,
     leftShoulder: leftArm.shoulder,
     leftElbow: leftArm.elbow,
+    leftHand: leftArm.hand.handGroup,
     rightShoulder: rightArm.shoulder,
     rightElbow: rightArm.elbow,
+    rightHand: rightArm.hand.handGroup,
     leftHip: leftLeg.hip,
     leftKnee: leftLeg.knee,
     rightHip: rightLeg.hip,
@@ -749,6 +946,7 @@ export function createGojoRig(): GojoRig {
     sixEyesAura,
     auraRing,
     setTechniqueVisuals,
+    setHandPose,
     setFlash,
     dispose,
   };

@@ -855,7 +855,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       raw.descriptionAr ??
       catalogMatch?.descriptionAr ??
       (raw.id === 'basic-hoodie'
-        ? 'أبسط سترة قطنية سوداء في المدينة الخام. تمنح حماية ودفئاً أساسياً دون قدرات خاصة.'
+        ? 'أبسط سترة قطنية سوداء في مدينة كيرو. تمنح حماية ودفئاً أساسياً دون قدرات خاصة.'
         : raw.id === 'basic-sword'
           ? 'سيف فولاذي بسيط بمقبض جلدي. يسبب ضرراً أساسياً منخفضاً ويمتلك طعنة فولاذية خفيفة.'
           : raw.description ?? ''),
@@ -3167,7 +3167,7 @@ export function parseAndMigrateSaveBackup(
       fromLegacy: rawVer < CURRENT_SAVE_SCHEMA_VERSION,
     };
   } catch {
-    return { ok: false, errorAr: 'تعذر قراءة الملف. تأكد أنه ملف JSON صحيح من المدينة الخام.' };
+    return { ok: false, errorAr: 'تعذر قراءة الملف. تأكد أنه ملف JSON صحيح من مدينة كيرو.' };
   }
 }
 
