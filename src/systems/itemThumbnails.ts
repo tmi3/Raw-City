@@ -798,6 +798,36 @@ export function getItemImageUrl(itemId: string): string {
   const existing = cache.get(itemId);
   if (existing) return existing;
 
+  if (itemId === 'gojo-shadow-m-rank') return getShadowImageUrl('m-rank-gojo', 'M+', 0x38bdf8);
+  if (itemId === 'muzan-shadow-k-plus') return getShadowImageUrl('muzan-guard', 'K+', 0xe11d48);
+  if (itemId === 'ragna-shadow-m-plus') return getShadowImageUrl('ragna-boss', 'M+', 0xf43f5e);
+  if (itemId === 'toji-shadow') return getShadowImageUrl('toji-boss', 'K', 0xe11d48);
+  if (itemId === 'sasuke-shadow-k-plus') return getShadowImageUrl('sasuke-boss', 'K', 0x38bdf8);
+  if (itemId === 'k-plus-shadow') return getShadowImageUrl('k-plus-boss', 'K+', 0xf43f5e);
+  if (itemId === 'elemental-monster-shadow') return getShadowImageUrl('elemental-monster', 'S', 0x38bdf8);
+  if (itemId === 'astral-titan-shadow') return getShadowImageUrl('astral-titan', 'K', 0xa855f7);
+  if (itemId === 'darkness-king-shadow' || itemId.startsWith('darkness-king-shadow-')) {
+    return getShadowImageUrl('darkness-king', 'SS', 0xa855f7);
+  }
+  if (itemId === 'varkon-shadow' || itemId.startsWith('varkon-shadow-')) {
+    return getShadowImageUrl('varkon-boss', 'S', 0xa855f7);
+  }
+  if (itemId.startsWith('shadow-war-boss-destruction')) {
+    return getShadowImageUrl('war-boss-destruction', 'S', 0xff5a1f);
+  }
+  if (itemId.startsWith('shadow-war-boss-hunter')) {
+    return getShadowImageUrl('war-boss-hunter', 'S', 0xf43f5e);
+  }
+  if (itemId.startsWith('shadow-war-boss-darkness')) {
+    return getShadowImageUrl('war-boss-darkness', 'S', 0xa855f7);
+  }
+  if (itemId.startsWith('shadow-giant-')) {
+    return getShadowImageUrl(itemId, 'S', 0x8b5cf6);
+  }
+  if (itemId.startsWith('shadow-enemy-')) {
+    return getShadowImageUrl(itemId, 'S', 0x6366f1);
+  }
+
   const [canvas, ctx] = makeCtx();
 
   switch (itemId) {
@@ -2174,15 +2204,19 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
 
   // Glowing twin eyes
   ctx.fillStyle =
-    sourceId === 'muzan-guard'
-      ? '#fb7185'
-      : sourceId === 'toji-boss'
-        ? '#e11d48'
-        : sourceId === 'ragna-boss'
-          ? '#fb7185'
-          : sourceId === 'sasuke-boss'
-            ? '#ef4444'
-            : '#e9d5ff';
+    sourceId === 'm-rank-gojo'
+      ? '#38bdf8'
+      : sourceId === 'muzan-guard' || sourceId === 'k-plus-boss'
+        ? '#fb7185'
+        : sourceId === 'toji-boss'
+          ? '#e11d48'
+          : sourceId === 'ragna-boss'
+            ? '#fb7185'
+            : sourceId === 'sasuke-boss'
+              ? '#ef4444'
+              : sourceId === 'elemental-monster'
+                ? '#38bdf8'
+                : '#e9d5ff';
   ctx.shadowColor = hex;
   ctx.shadowBlur = 10;
   ctx.beginPath();

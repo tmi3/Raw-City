@@ -2976,6 +2976,15 @@ export default function App() {
           }}
           onToggleEquip={handleToggleEquip}
           onUpgradeItem={(itemId) => engineRef.current?.upgradeEquipmentItem(itemId)}
+          onSellShadow={(shadowId) => {
+            const res = engineRef.current?.sellShadow(shadowId, true) ?? {
+              ok: false,
+              coinsEarned: 0,
+              messageAr: 'تعذر بيع الظل حالياً.',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
           onClaimMission={(missionId) => engineRef.current?.claimMissionReward(missionId)}
           onClose={() => {
             setActiveShop(null);
@@ -3131,6 +3140,10 @@ export default function App() {
           onToggleEquip={handleToggleEquip}
           onUseItem={handleUseItem}
           onSellItem={handleSellItem}
+          onAutoAssignShadows={() => {
+            engineRef.current?.autoAssignShadows();
+            performSave(true, true);
+          }}
           onClose={() => {
             setShowInventory(false);
             if (screen === 'playing' && !isPaused) {
@@ -3404,6 +3417,7 @@ export default function App() {
           equippedShadowId={hud.equippedShadowId}
           coins={hud.coins}
           shadowShards={hud.shadowShards}
+          playerLevel={hud.level}
           inventory={hud.inventory}
           infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
@@ -3423,6 +3437,14 @@ export default function App() {
           onUpgradeShadow={(shadowId) => {
             engineRef.current?.upgradeShadow(shadowId);
             performSave(true, true);
+          }}
+          onAutoAssign={() => {
+            const res = engineRef.current?.autoAssignShadows() ?? {
+              ok: false,
+              messageAr: 'المحرك غير جاهز بعد',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
           }}
           onUpgradeNebulaWing={(shadowId) => {
             const res = engineRef.current?.upgradeNebulaWingRankWithShards(shadowId) ?? {

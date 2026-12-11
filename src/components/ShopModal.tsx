@@ -21,9 +21,11 @@ import {
   ShoppingCart,
   Sparkles,
   Sword,
+  Tag,
   Utensils,
   X,
 } from 'lucide-react';
+import { getShadowEffectivePower, getShadowRankIndex, SHADOW_SELL_VALUES_BY_RANK } from '../world/shadows';
 import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import {
@@ -74,6 +76,7 @@ interface ShopModalProps {
   onTeleportToHouse?: (houseId: HouseId) => void;
   onToggleEquip: (itemId: string) => void;
   onUpgradeItem: (itemId: string) => void;
+  onSellShadow?: (shadowId: string) => { ok: boolean; coinsEarned: number; messageAr: string } | void;
   onClaimMission: (missionId: string) => void;
   onClose: () => void;
 }
@@ -105,7 +108,7 @@ const UNIFIED_STORE_SECTIONS: Array<{
   { shopType: 'hoodie', labelAr: 'السيوف والهودي', keeperNameAr: 'الأستاذ كريم' },
   { shopType: 'food', labelAr: 'الطعام والمشروبات', keeperNameAr: 'المعلم أبو صبحي' },
   { shopType: 'clothing', labelAr: 'الأزياء والملابس', keeperNameAr: 'السيدة سلمى' },
-  { shopType: 'shadows', labelAr: 'ركن الظلال (مغلق)', keeperNameAr: 'أمين الظلال زيد' },
+  { shopType: 'shadows', labelAr: 'ركن الظلال', keeperNameAr: 'أمين الظلال زيد' },
   { shopType: 'houses', labelAr: 'العقارات والبيوت', keeperNameAr: 'المهندس سامر' },
 ];
 
@@ -245,6 +248,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onTeleportToHouse,
   onToggleEquip,
   onUpgradeItem,
+  onSellShadow,
   onClaimMission,
   onClose,
 }) => {
@@ -299,9 +303,38 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return ids.map((id) => ITEM_CATALOG[id]).filter(Boolean);
   }, [activeShopType, inventory]);
 
+  const sellableShadows = useMemo(() => {
+    const bagIds = new Set(inventory.map((it) => it.id));
+    return shadows.map((s) => ({
+      shadow: s,
+      sellPrice: SHADOW_SELL_VALUES_BY_RANK[s.rank] ?? 500,
+      effectivePower: getShadowEffectivePower(s),
+      inBag: bagIds.has(s.id),
+    }));
+  }, [shadows, inventory]);
+
   const sidebarEntries = useMemo<SidebarEntry[]>(() => {
     if (activeShopType === 'shadows') {
-      return [{ id: 'all', label: 'الظلال محفوظة', count: shadows.length }];
+      const entries: SidebarEntry[] = [
+        { id: 'all', label: 'كل الظلال', count: sellableShadows.length },
+      ];
+      const kCount = sellableShadows.filter(
+        ({ shadow }) => shadow.rank === 'M+' || shadow.rank === 'K+' || shadow.rank === 'K',
+      ).length;
+      const ssCount = sellableShadows.filter(
+        ({ shadow }) => shadow.rank === 'SSS' || shadow.rank === 'SS' || shadow.rank === 'S',
+      ).length;
+      const abCount = sellableShadows.filter(
+        ({ shadow }) => shadow.rank === 'A' || shadow.rank === 'B',
+      ).length;
+      const ceCount = sellableShadows.filter(
+        ({ shadow }) => shadow.rank === 'C' || shadow.rank === 'D' || shadow.rank === 'E',
+      ).length;
+      if (kCount > 0) entries.push({ id: 'rank-k', label: 'رتب M+ / K+ / K', count: kCount });
+      if (ssCount > 0) entries.push({ id: 'rank-ss-s', label: 'رتب SSS / SS / S', count: ssCount });
+      if (abCount > 0) entries.push({ id: 'rank-a-b', label: 'رتب A / B', count: abCount });
+      if (ceCount > 0) entries.push({ id: 'rank-c-e', label: 'رتب C / D / E', count: ceCount });
+      return entries;
     }
 
     const entries: SidebarEntry[] = [
@@ -342,7 +375,51 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
 
     return entries;
-  }, [baseShopItems, activeShopType, missions, shadows.length]);
+  }, [baseShopItems, activeShopType, missions, sellableShadows]);
+
+  const filteredShadows = useMemo(() => {
+    if (activeShopType !== 'shadows') return [];
+    let list = [...sellableShadows];
+    if (sidebarFilter === 'rank-k') {
+      list = list.filter(({ shadow }) => shadow.rank === 'M+' || shadow.rank === 'K+' || shadow.rank === 'K');
+    } else if (sidebarFilter === 'rank-ss-s') {
+      list = list.filter(({ shadow }) => shadow.rank === 'SSS' || shadow.rank === 'SS' || shadow.rank === 'S');
+    } else if (sidebarFilter === 'rank-a-b') {
+      list = list.filter(({ shadow }) => shadow.rank === 'A' || shadow.rank === 'B');
+    } else if (sidebarFilter === 'rank-c-e') {
+      list = list.filter(({ shadow }) => shadow.rank === 'C' || shadow.rank === 'D' || shadow.rank === 'E');
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        ({ shadow }) =>
+          shadow.nameAr.toLowerCase().includes(q) ||
+          shadow.nameEn.toLowerCase().includes(q) ||
+          shadow.rankAr.toLowerCase().includes(q) ||
+          shadow.roleAr.toLowerCase().includes(q),
+      );
+    }
+
+    if (sortMode === 'price-asc') {
+      list.sort((a, b) => a.sellPrice - b.sellPrice);
+    } else if (sortMode === 'price-desc') {
+      list.sort((a, b) => b.sellPrice - a.sellPrice);
+    } else if (sortMode === 'rarity-desc') {
+      list.sort(
+        (a, b) =>
+          getShadowRankIndex(b.shadow.rank) - getShadowRankIndex(a.shadow.rank) ||
+          b.effectivePower - a.effectivePower,
+      );
+    } else {
+      list.sort(
+        (a, b) =>
+          b.effectivePower - a.effectivePower ||
+          getShadowRankIndex(b.shadow.rank) - getShadowRankIndex(a.shadow.rank),
+      );
+    }
+    return list;
+  }, [activeShopType, sellableShadows, sidebarFilter, searchQuery, sortMode]);
 
   const filteredItems = useMemo(() => {
     if (activeShopType === 'shadows' || sidebarFilter === 'missions') return [];
@@ -383,18 +460,33 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   }, [activeShopType, baseShopItems, sidebarFilter, searchQuery, sortMode, inventory]);
 
   useEffect(() => {
-    if (activeShopType === 'shadows' || filteredItems.length === 0) {
+    if (activeShopType === 'shadows') {
+      if (filteredShadows.length === 0) {
+        setSelectedId(null);
+        return;
+      }
+      if (!selectedId || !filteredShadows.some((entry) => entry.shadow.id === selectedId)) {
+        setSelectedId(filteredShadows[0].shadow.id);
+      }
+      return;
+    }
+    if (filteredItems.length === 0) {
       setSelectedId(null);
       return;
     }
     if (!selectedId || !filteredItems.some((i) => i.id === selectedId)) {
       setSelectedId(filteredItems[0].id);
     }
-  }, [activeShopType, filteredItems, selectedId]);
+  }, [activeShopType, filteredItems, filteredShadows, selectedId]);
 
   useEffect(() => {
     setBuyQuantity(1);
   }, [selectedId]);
+
+  const selectedShadowEntry =
+    activeShopType === 'shadows'
+      ? filteredShadows.find((entry) => entry.shadow.id === selectedId) ?? filteredShadows[0] ?? null
+      : null;
 
   const selectedItem =
     activeShopType !== 'shadows'
@@ -856,21 +948,117 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 {/* Equal Product / Shadow Cards Grid */}
                 <div className="flex-1 lg:overflow-y-auto overflow-x-hidden p-3 sm:p-4">
                   {activeShopType === 'shadows' ? (
-                    <div className="min-h-[300px] flex flex-col items-center justify-center text-center p-6 gap-3 rounded-2xl bg-[#120d21] border border-[#8b5cf6]/35">
-                      <div className="w-14 h-14 rounded-2xl bg-[#1c1333] border border-[#a855f7]/50 flex items-center justify-center">
-                        <Lock className="w-7 h-7 text-[#c084fc]" />
+                    <div className="flex flex-col gap-3">
+                      <div className="px-4 py-3 rounded-2xl bg-gradient-to-l from-[#1a102b] to-[#110c1f] border border-[#8b5cf6]/40 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Ghost className="w-5 h-5 text-[#c084fc] shrink-0" />
+                          <div className="flex flex-col">
+                            <span className="text-xs sm:text-sm font-extrabold text-[#f5f3ff]">
+                              متجر الظلال مفتوح · شراء الظلال متوقف حالياً
+                            </span>
+                            <span className="text-[11px] text-[#c4b5fd]">
+                              يمكنك بيع الظلال الموجودة في حقيبتك مقابل العملات، بينما تبقى جميع ظلالك ورتبك وتطويراتك الأخرى محفوظة.
+                            </span>
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-lg bg-[#0b0815] border border-[#7c3aed]/35 text-[11px] font-mono-tabular font-bold text-[#e9d5ff] shrink-0">
+                          ظلال الحقيبة: {shadows.length}
+                        </span>
                       </div>
-                      <h3 className="font-display text-base sm:text-lg font-extrabold text-[#f5f3ff]">
-                        تم إلغاء بيع وشراء الظلال في جميع المتاجر
-                      </h3>
-                      <p className="text-xs sm:text-sm text-[#c4b5fd] max-w-md leading-relaxed">
-                        تم إيقاف بيع الظلال نهائياً في كل المتاجر ومراكز التطوير. تبقى جميع ظلالك
-                        الموجودة في المخزون محفوظة بالكامل مع رتبها وتطويراتها، ويمكنك الحصول على
-                        ظلال جديدة عبر القتال والاستخراج (F).
-                      </p>
-                      <div className="px-3.5 py-2 rounded-xl bg-[#0b0815] border border-[#7c3aed]/30 text-xs font-mono-tabular font-bold text-[#e9d5ff]">
-                        الظلال المحفوظة في مخزونك حالياً: {shadows.length} ظل
-                      </div>
+
+                      {filteredShadows.length === 0 ? (
+                        <div className="min-h-[240px] flex flex-col items-center justify-center text-center p-6 gap-2.5 rounded-2xl bg-[#100c1b] border border-[#7c3aed]/25">
+                          <Ghost className="w-10 h-10 text-[#6d5f8d]" />
+                          <p className="text-sm sm:text-base font-bold text-[#f5f3ff]">
+                            {shadows.length === 0
+                              ? 'لا توجد ظلال في حقيبتك للبيع حالياً'
+                              : 'لا توجد ظلال مطابقة لبحثك'}
+                          </p>
+                          <p className="text-xs text-[#9c90b8] max-w-md leading-relaxed">
+                            شراء الظلال من المتجر متوقف — يمكنك استخراج ظلال جديدة بهزيمة الأعداء والزعماء والضغط على (F) ثم بيعها هنا أو من الحقيبة.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                          {filteredShadows.map(({ shadow, sellPrice, effectivePower }) => {
+                            const isSelected = selectedShadowEntry?.shadow.id === shadow.id;
+                            return (
+                              <div
+                                key={shadow.id}
+                                data-testid={`shop-shadow-card-${shadow.id}`}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setSelectedId(shadow.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setSelectedId(shadow.id);
+                                  }
+                                }}
+                                className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                                  isSelected
+                                    ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
+                                    : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
+                                }`}
+                              >
+                                <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                                  {!imgErrors[shadow.id] ? (
+                                    <img
+                                      src={getItemImageUrl(shadow.id)}
+                                      alt={shadow.nameAr}
+                                      referrerPolicy="no-referrer"
+                                      onError={() =>
+                                        setImgErrors((prev) => ({ ...prev, [shadow.id]: true }))
+                                      }
+                                      className="w-20 h-20 object-contain rounded-lg"
+                                    />
+                                  ) : (
+                                    <Ghost className="w-9 h-9 text-[#a855f7]" />
+                                  )}
+
+                                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#1a1033]/95 border border-[#a855f7]/50 text-[10px] font-extrabold text-[#e9d5ff]">
+                                    {shadow.rank}
+                                  </span>
+                                  <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#38bdf8]/45 text-[10px] font-mono-tabular font-bold text-[#bae6fd]">
+                                    Lv {shadow.level}
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-col gap-0.5 min-w-0">
+                                  <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                                    {shadow.nameAr}
+                                  </h3>
+                                  <span className="text-[11px] truncate font-semibold text-[#c4b5fd] font-mono-tabular">
+                                    هجوم {effectivePower.toLocaleString('en-US')} · {shadow.rankAr}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
+                                  <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                                    <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+                                    <span>{sellPrice.toLocaleString('en-US')}</span>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    data-testid={`shop-sell-shadow-${shadow.id}`}
+                                    disabled={!onSellShadow}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedId(shadow.id);
+                                      onSellShadow?.(shadow.id);
+                                    }}
+                                    className="flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 bg-gradient-to-l from-[#b45309] to-[#d97706] hover:from-[#d97706] hover:to-[#f59e0b] text-white cursor-pointer"
+                                  >
+                                    <Tag className="w-3 h-3 shrink-0" />
+                                    <span>بيع</span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   ) : filteredItems.length === 0 ? (
                     <div className="min-h-[260px] flex flex-col items-center justify-center text-center p-6 gap-3">
@@ -1084,15 +1272,112 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {/* Zone 3: Selected Item / Shadow Details Sidebar */}
               <aside className="lg:w-[320px] xl:w-[345px] shrink-0 bg-[#0d0a17] border-t lg:border-t-0 lg:border-r border-[#7c3aed]/25 p-4 sm:p-5 lg:overflow-y-auto overflow-x-hidden flex flex-col justify-between gap-4">
                 {activeShopType === 'shadows' ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-8">
-                    <Ghost className="w-11 h-11 text-[#8b5cf6]" />
-                    <p className="text-sm font-extrabold text-[#f5f3ff]">
-                      قسم بيع الظلال مغلق
-                    </p>
-                    <p className="text-xs text-[#9c90b8] leading-relaxed">
-                      يمكنك إدارة ظلالك وتطويرها من قائمة الظلال (U) أو بيت تطوير الظلال دون بيع أي ظل.
-                    </p>
-                  </div>
+                  selectedShadowEntry ? (
+                    <>
+                      <div className="flex flex-col gap-3.5">
+                        <div className="text-center flex flex-col gap-1">
+                          <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#f8f6ff] leading-snug">
+                            {selectedShadowEntry.shadow.nameAr}
+                          </h3>
+                          <div className="text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                            <span className="text-[#c084fc]">
+                              {selectedShadowEntry.shadow.rankAr}
+                            </span>
+                            <span className="text-[#5e5378]" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-[#7dd3fc] font-mono-tabular">
+                              Lv {selectedShadowEntry.shadow.level}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-2xl bg-[#080610] border border-[#8b5cf6]/35 p-3 flex items-center justify-center shadow-[0_0_28px_rgba(109,40,217,0.22)]">
+                          {!imgErrors[selectedShadowEntry.shadow.id] ? (
+                            <img
+                              src={getItemImageUrl(selectedShadowEntry.shadow.id)}
+                              alt={selectedShadowEntry.shadow.nameAr}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setImgErrors((prev) => ({
+                                  ...prev,
+                                  [selectedShadowEntry.shadow.id]: true,
+                                }))
+                              }
+                              className="w-full h-full object-contain rounded-xl"
+                            />
+                          ) : (
+                            <Ghost className="w-14 h-14 text-[#a855f7]" />
+                          )}
+                        </div>
+
+                        <p className="text-xs sm:text-[13px] text-[#d4cae8] leading-relaxed text-center">
+                          {selectedShadowEntry.shadow.roleAr}
+                        </p>
+
+                        <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
+                          <div className="flex justify-between items-center">
+                            <span className="text-[#9c90b8]">الضرر الفعلي</span>
+                            <span className="font-mono-tabular font-bold text-[#fde68a]">
+                              {selectedShadowEntry.effectivePower.toLocaleString('en-US')}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-[#9c90b8]">الصحة القصوى</span>
+                            <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                              {selectedShadowEntry.shadow.maxHp.toLocaleString('en-US')} HP
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-[#9c90b8]">سعر البيع من الحقيبة</span>
+                            <span className="font-mono-tabular font-bold text-[#facc15]">
+                              {selectedShadowEntry.sellPrice.toLocaleString('en-US')} د.س
+                            </span>
+                          </div>
+                        </div>
+
+                        {selectedShadowEntry.shadow.abilities &&
+                          selectedShadowEntry.shadow.abilities.length > 0 && (
+                            <div className="pt-2.5 border-t border-[#7c3aed]/20 flex flex-col gap-1 text-[11px] text-[#b8b0cc]">
+                              {selectedShadowEntry.shadow.abilities.map((ab) => (
+                                <div key={ab} className="flex items-start gap-1.5">
+                                  <span className="text-[#38bdf8]">•</span>
+                                  <span>{ab}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                      </div>
+
+                      <div className="pt-3 border-t border-[#7c3aed]/25 flex flex-col gap-2">
+                        <div className="px-3 py-2 rounded-xl bg-[#140e22] border border-[#7c3aed]/25 text-[11px] text-[#b8b0cc] text-center">
+                          شراء الظلال متوقف في المتجر · يمكنك بيع هذا الظل من حقيبتك أدناه
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="shop-detail-sell-shadow-btn"
+                          disabled={!onSellShadow}
+                          onClick={() => onSellShadow?.(selectedShadowEntry.shadow.id)}
+                          className="w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 bg-gradient-to-l from-[#b45309] via-[#d97706] to-[#f59e0b] hover:brightness-110 text-white shadow-[0_4px_18px_rgba(217,119,6,0.35)] transition-all cursor-pointer"
+                        >
+                          <Tag className="w-4 h-4" />
+                          <span>
+                            بيع الظل ({selectedShadowEntry.sellPrice.toLocaleString('en-US')} د.س)
+                          </span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-8">
+                      <Ghost className="w-11 h-11 text-[#8b5cf6]" />
+                      <p className="text-sm font-extrabold text-[#f5f3ff]">
+                        ركن الظلال مفتوح للبيع
+                      </p>
+                      <p className="text-xs text-[#9c90b8] leading-relaxed">
+                        اختر ظلاً من حقيبتك لبيعه مقابل العملات، بينما يبقى شراء الظلال من المتجر متوقفاً.
+                      </p>
+                    </div>
+                  )
                 ) : selectedItem ? (
                   <>
                     <div className="flex flex-col gap-3.5">

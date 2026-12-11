@@ -42,7 +42,7 @@ type KPlusMoveState =
   | 'rift_dash_windup'
   | 'rift_dash_strike';
 
-interface KPlusOverlordRig {
+export interface KPlusOverlordRig {
   root: THREE.Group;
   hips: THREE.Group;
   torso: THREE.Group;
@@ -102,7 +102,7 @@ function createKPlusFloorSealTexture(size = 512): THREE.CanvasTexture {
   return tex;
 }
 
-function buildKPlusOverlordRig(): KPlusOverlordRig {
+export function buildKPlusOverlordRig(): KPlusOverlordRig {
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];

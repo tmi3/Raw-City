@@ -891,6 +891,26 @@ const UNIQUE_EQUIPMENT_CATEGORIES = new Set<GameItem['category']>([
   'shoes',
 ]);
 
+function isUniqueShadowBagId(itemId: string): boolean {
+  return (
+    itemId === 'varkon-shadow' ||
+    itemId.startsWith('varkon-shadow-') ||
+    itemId === 'darkness-king-shadow' ||
+    itemId.startsWith('darkness-king-shadow-') ||
+    itemId === 'astral-titan-shadow' ||
+    itemId === 'gojo-shadow-m-rank' ||
+    itemId === 'muzan-shadow-k-plus' ||
+    itemId === 'ragna-shadow-m-plus' ||
+    itemId === 'toji-shadow' ||
+    itemId === 'sasuke-shadow-k-plus' ||
+    itemId === 'k-plus-shadow' ||
+    itemId === 'elemental-monster-shadow' ||
+    itemId.startsWith('shadow-war-boss-') ||
+    itemId.startsWith('shadow-enemy-') ||
+    itemId.startsWith('shadow-giant-')
+  );
+}
+
 /**
  * Deduplicates inventory entries by item ID so restoring backups or syncing saves
  * never creates duplicate swords, hoodies, or stackable resources while always
@@ -902,13 +922,14 @@ export function deduplicateInventoryItems(items: GameItem[]): GameItem[] {
 
   for (const item of items) {
     if (!item || typeof item.id !== 'string' || item.id.length === 0) continue;
+    const isUnique = UNIQUE_EQUIPMENT_CATEGORIES.has(item.category) || isUniqueShadowBagId(item.id);
     const existing = byId.get(item.id);
     if (!existing) {
       const cloned: GameItem = {
         ...item,
         stats: { ...item.stats },
         specialAbility: item.specialAbility ? { ...item.specialAbility } : null,
-        quantity: UNIQUE_EQUIPMENT_CATEGORIES.has(item.category)
+        quantity: isUnique
           ? 1
           : Math.max(1, Math.min(9999, Math.floor(item.quantity ?? 1))),
       };
@@ -945,7 +966,7 @@ export function deduplicateInventoryItems(items: GameItem[]): GameItem[] {
         ? { maxHpBonusPct: Math.max(existing.stats.maxHpBonusPct ?? 0, item.stats.maxHpBonusPct ?? 0) }
         : {}),
     };
-    if (!UNIQUE_EQUIPMENT_CATEGORIES.has(existing.category)) {
+    if (!isUnique) {
       const addQty = Math.max(1, Math.floor(item.quantity ?? 1));
       existing.quantity = Math.min(9999, Math.max(1, Math.floor(existing.quantity ?? 1)) + addQty);
     } else {

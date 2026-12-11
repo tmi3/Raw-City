@@ -29,6 +29,8 @@ import {
   XP_BOOST_2X_10M_ID,
 } from '../world/items';
 
+import { SHADOW_SELL_VALUES_BY_RANK } from '../world/shadows';
+
 interface InventoryModalProps {
   inventory: GameItem[];
   equipped: EquippedGear;
@@ -43,6 +45,7 @@ interface InventoryModalProps {
   onToggleEquip: (itemId: string) => void;
   onUseItem: (itemId: string) => void;
   onSellItem: (itemId: string) => void;
+  onAutoAssignShadows?: () => void;
   onClose: () => void;
 }
 
@@ -113,6 +116,26 @@ function getCategoryIcon(id: FilterTab): React.ReactNode {
   }
 }
 
+function isShadowBagItem(item: GameItem): boolean {
+  return (
+    item.id === 'varkon-shadow' ||
+    item.id.startsWith('varkon-shadow-') ||
+    item.id === 'darkness-king-shadow' ||
+    item.id.startsWith('darkness-king-shadow-') ||
+    item.id === 'astral-titan-shadow' ||
+    item.id === 'gojo-shadow-m-rank' ||
+    item.id === 'muzan-shadow-k-plus' ||
+    item.id === 'ragna-shadow-m-plus' ||
+    item.id === 'toji-shadow' ||
+    item.id === 'sasuke-shadow-k-plus' ||
+    item.id === 'k-plus-shadow' ||
+    item.id === 'elemental-monster-shadow' ||
+    item.id.startsWith('shadow-war-boss-') ||
+    item.id.startsWith('shadow-enemy-') ||
+    item.id.startsWith('shadow-giant-')
+  );
+}
+
 function getShortStatSummary(item: GameItem): string {
   const parts: string[] = [];
   if (item.stats.damage !== undefined) {
@@ -131,6 +154,24 @@ function getShortStatSummary(item: GameItem): string {
   return parts.slice(0, 2).join(' · ');
 }
 
+function getEffectiveSellPrice(item: GameItem): number {
+  if (item.sellPrice > 0) return item.sellPrice;
+  if (!isShadowBagItem(item)) return item.sellPrice;
+  const r = item.rarityAr ?? '';
+  if (r.includes('M+')) return SHADOW_SELL_VALUES_BY_RANK['M+'];
+  if (r.includes('K+')) return SHADOW_SELL_VALUES_BY_RANK['K+'];
+  if (r.includes('K')) return SHADOW_SELL_VALUES_BY_RANK.K;
+  if (r.includes('SSS')) return SHADOW_SELL_VALUES_BY_RANK.SSS;
+  if (r.includes('SS')) return SHADOW_SELL_VALUES_BY_RANK.SS;
+  if (r.includes('S')) return SHADOW_SELL_VALUES_BY_RANK.S;
+  if (r.includes('A')) return SHADOW_SELL_VALUES_BY_RANK.A;
+  if (r.includes('B')) return SHADOW_SELL_VALUES_BY_RANK.B;
+  if (r.includes('C')) return SHADOW_SELL_VALUES_BY_RANK.C;
+  if (r.includes('D')) return SHADOW_SELL_VALUES_BY_RANK.D;
+  if (r.includes('E')) return SHADOW_SELL_VALUES_BY_RANK.E;
+  return 500;
+}
+
 export const InventoryModal: React.FC<InventoryModalProps> = ({
   inventory,
   equipped,
@@ -145,6 +186,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onToggleEquip,
   onUseItem,
   onSellItem,
+  onAutoAssignShadows,
   onClose,
 }) => {
   const hasUnlimitedCoins = isOwner || infiniteCoins;
@@ -417,6 +459,18 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   </select>
                   <ChevronDown className="w-4 h-4 text-[#a79bc2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+
+                {onAutoAssignShadows && (
+                  <button
+                    type="button"
+                    data-testid="inventory-auto-assign-btn"
+                    onClick={onAutoAssignShadows}
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-gradient-to-l from-[#0284c7] to-[#7e22ce] hover:brightness-110 border border-[#38bdf8]/50 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#fde047]" />
+                    <span>AUTO ASSIGN</span>
+                  </button>
+                )}
               </div>
 
               {/* Equal Cards Grid */}
@@ -439,17 +493,20 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       const active = selectedItem?.id === item.id;
                       const eq = isEquipped(item);
                       const equipable = isEquipableCategory(item.category);
+                      const isShadowItem = isShadowBagItem(item);
                       const actionLabel = equipable
                         ? eq
                           ? 'إزالة'
                           : 'تجهيز'
-                        : item.category === 'food'
-                          ? 'تناول'
-                          : item.id === RAGNA_TOKEN_ID
-                            ? 'تفعيل ×2'
-                            : item.id === MUZAN_TOKEN_ID
-                              ? 'للمتجر'
-                              : 'استخدام';
+                        : isShadowItem
+                          ? 'استدعاء'
+                          : item.category === 'food'
+                            ? 'تناول'
+                            : item.id === RAGNA_TOKEN_ID
+                              ? 'تفعيل ×2'
+                              : item.id === MUZAN_TOKEN_ID
+                                ? 'للمتجر'
+                                : 'استخدام';
 
                       return (
                         <div
@@ -497,6 +554,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                               </span>
                             )}
 
+                            {isShadowItem && (
+                              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#1e1b4b] border border-[#38bdf8]/65 text-[10px] font-bold text-[#bae6fd]">
+                                ظل مستخرج
+                              </span>
+                            )}
+
                             {(item.powerMultiplier ?? 1) > 1 && (
                               <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#4c0519] border border-[#f43f5e]/75 text-[10px] font-mono-tabular font-extrabold text-[#fda4af]">
                                 ×{item.powerMultiplier}
@@ -522,11 +585,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           {/* Bottom Row: Sell Price & Action Button */}
                           <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
                             <div
-                              title={`سعر البيع: ${item.sellPrice.toLocaleString('en-US')} د.س`}
+                              title={`سعر البيع: ${getEffectiveSellPrice(item).toLocaleString('en-US')} د.س`}
                               className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0"
                             >
                               <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
-                              <span>{item.sellPrice.toLocaleString('en-US')}</span>
+                              <span>{getEffectiveSellPrice(item).toLocaleString('en-US')}</span>
                             </div>
 
                             <button
@@ -800,15 +863,17 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                               <>
                                 <Sparkles className="w-4 h-4" />
                                 <span>
-                                  {selectedItem.id === RAGNA_TOKEN_ID
-                                    ? 'تفعيل رمز راغنا (مضاعفة ×2)'
-                                    : selectedItem.id === COINS_BOOST_2X_10M_ID
-                                      ? 'تفعيل تعزيز ×2 عملات (10 د)'
-                                      : selectedItem.id === XP_BOOST_2X_10M_ID
-                                        ? 'تفعيل تعزيز ×2 XP (10 د)'
-                                        : selectedItem.id === S_RANK_CHEST_RARE_ID
-                                          ? 'فتح صندوق S-RANK النادر'
-                                          : 'استخدام'}
+                                  {isShadowBagItem(selectedItem)
+                                    ? 'استدعاء / إخفاء الظل'
+                                    : selectedItem.id === RAGNA_TOKEN_ID
+                                      ? 'تفعيل رمز راغنا (مضاعفة ×2)'
+                                      : selectedItem.id === COINS_BOOST_2X_10M_ID
+                                        ? 'تفعيل تعزيز ×2 عملات (10 د)'
+                                        : selectedItem.id === XP_BOOST_2X_10M_ID
+                                          ? 'تفعيل تعزيز ×2 XP (10 د)'
+                                          : selectedItem.id === S_RANK_CHEST_RARE_ID
+                                            ? 'فتح صندوق S-RANK النادر'
+                                            : 'استخدام'}
                                 </span>
                               </>
                             )}
@@ -817,12 +882,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`inventory-sell-${selectedItem.id}`}
                           onClick={() => onSellItem(selectedItem.id)}
                           className="w-full min-h-[42px] py-2 px-4 rounded-xl text-xs font-bold bg-[#140f22] hover:bg-[#1e1633] text-[#fde68a] border border-[#8b5cf6]/30 flex items-center justify-center gap-2 transition-colors cursor-pointer"
                         >
                           <Tag className="w-3.5 h-3.5 text-[#facc15]" />
                           <span>
-                            بيع ({selectedItem.sellPrice.toLocaleString('en-US')} د.س)
+                            بيع ({getEffectiveSellPrice(selectedItem).toLocaleString('en-US')} د.س)
                           </span>
                         </button>
                       </>

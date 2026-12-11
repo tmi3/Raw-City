@@ -25,10 +25,18 @@ import {
   ASTRAL_TITAN_SHADOW_ID,
   ASTRAL_TITAN_SOURCE_ID,
   DARKNESS_KING_SOURCE_ID,
+  ELEMENTAL_BOSS_SOURCE_ID,
+  ELEMENTAL_SHADOW_ID,
+  getMaxActiveShadowsForLevel,
   getNebulaWingHealStats,
   getNebulaWingNextRankUpgrade,
   getShadowRankIndex,
   getShadowUpgradeCoinCost,
+  GOJO_BOSS_SOURCE_ID,
+  GOJO_SHADOW_BASE_ATTACK,
+  GOJO_SHADOW_ID,
+  K_PLUS_BOSS_SOURCE_ID,
+  K_PLUS_SHADOW_ID,
   MAX_ACTIVE_SHADOWS,
   MUZAN_BOSS_SOURCE_ID,
   MUZAN_SHADOW_BASE_ATTACK,
@@ -52,12 +60,14 @@ interface ShadowsModalProps {
   equippedShadowId: string | null;
   coins: number;
   shadowShards: number;
+  playerLevel?: number;
   inventory?: GameItem[];
   infiniteCoins?: boolean;
   isOwner?: boolean;
   onToggleSummon: (shadowId: string) => void;
   onEquipShadow: (shadowId: string) => void;
   onUpgradeShadow: (shadowId: string) => void;
+  onAutoAssign?: () => { ok: boolean; messageAr: string };
   onUpgradeNebulaWing?: (shadowId: string) => { ok: boolean; messageAr: string };
   onUnlockSasukeShadow?: () => { ok: boolean; messageAr: string };
   onClose: () => void;
@@ -83,18 +93,25 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
   equippedShadowId,
   coins,
   shadowShards,
+  playerLevel = 1,
   inventory = [],
   infiniteCoins = true,
   isOwner = false,
   onToggleSummon,
   onEquipShadow,
   onUpgradeShadow,
+  onAutoAssign,
   onUpgradeNebulaWing,
   onUnlockSasukeShadow,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'owned' | 'shop'>('owned');
   const [shopFeedback, setShopFeedback] = useState<{ ok: boolean; messageAr: string } | null>(null);
+  const [autoAssignFeedback, setAutoAssignFeedback] = useState<{ ok: boolean; messageAr: string } | null>(null);
+  const maxActiveForLevel = Math.min(
+    MAX_ACTIVE_SHADOWS,
+    getMaxActiveShadowsForLevel(playerLevel),
+  );
 
   const sasukeSwordCount = inventory
     .filter((i) => i.id === SASUKE_SWORD_ID)
@@ -158,9 +175,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
               <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#f5f0e8]">
                 جيش الظلال · KIRO SHADOWS
               </h2>
-              <span className="text-xs text-[#a5b4fc]">
-                المستدعون: {summonedShadowIds.length} / {Math.max(shadows.length, MAX_ACTIVE_SHADOWS)} · زر
-                (G) يستدعي أو يُخفي جميع الظلال معاً
+              <span className="text-xs text-[#a5b4fc]" data-testid="shadows-cap-summary">
+                المستدعون: {summonedShadowIds.length} / {maxActiveForLevel} (المستوى {playerLevel} · الحد العام {MAX_ACTIVE_SHADOWS}) · زر (G) للاستدعاء/الإخفاء
               </span>
             </div>
           </div>
@@ -220,15 +236,71 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
             </button>
           </div>
 
-          <span className="text-[11px] font-bold text-[#94a3b8]">
-            {hasSasukeShadowOwned
-              ? 'Sasuke Shadow K+ مملوك ✓'
-              : `المتطلبات: سيف ${sasukeSwordCount}/${SASUKE_SHADOW_SWORD_REQ} · شارينغان ${sharinganEyeCount}/${SASUKE_SHADOW_EYE_REQ}`}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {onAutoAssign && activeTab === 'owned' && (
+              <button
+                type="button"
+                data-testid="shadows-auto-assign-btn"
+                disabled={shadows.length === 0}
+                onClick={() => {
+                  const res = onAutoAssign();
+                  setAutoAssignFeedback(res);
+                }}
+                title={`اختيار وتجهيز أقوى ${maxActiveForLevel} ظلال من حقيبتك دون تكرار`}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                  shadows.length > 0
+                    ? 'bg-gradient-to-l from-[#0284c7] via-[#6d28d9] to-[#7e22ce] hover:brightness-110 text-white border border-[#38bdf8]/60 shadow-[0_0_14px_rgba(56,189,248,0.28)] cursor-pointer'
+                    : 'bg-[#161a2d] text-[#64748b] border border-[#f5f0e8]/10 cursor-not-allowed'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5 text-[#fde047]" />
+                <span>AUTO ASSIGN</span>
+                <span className="px-1.5 py-0.5 rounded bg-[#090d1c]/70 text-[10px] font-mono-tabular text-[#bae6fd]">
+                  أقوى {maxActiveForLevel}
+                </span>
+              </button>
+            )}
+
+            <span className="text-[11px] font-bold text-[#94a3b8]">
+              {hasSasukeShadowOwned
+                ? 'Sasuke Shadow K+ مملوك ✓'
+                : `المتطلبات: سيف ${sasukeSwordCount}/${SASUKE_SHADOW_SWORD_REQ} · شارينغان ${sharinganEyeCount}/${SASUKE_SHADOW_EYE_REQ}`}
+            </span>
+          </div>
         </div>
 
         {/* Body */}
         <div className="p-5 overflow-y-auto flex flex-col gap-5">
+          {activeTab === 'owned' && (
+            <div className="px-3.5 py-2 rounded-xl bg-[#0b1020] border border-[#6366f1]/30 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#cbd5e1]">
+              <span>
+                حد الظلال حسب مستواك (<strong className="text-[#7dd3fc]">Lv {playerLevel}</strong>):{' '}
+                <strong className="text-[#fde047] font-mono-tabular">{maxActiveForLevel} ظلال</strong>
+              </span>
+              <span className="text-[#94a3b8] font-mono-tabular">
+                Lv 1–9: 4 · Lv 10–14: 5 · Lv 15–19: 6 · Lv 20+: 8
+              </span>
+            </div>
+          )}
+
+          {activeTab === 'owned' && autoAssignFeedback && (
+            <div
+              className={`px-4 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                autoAssignFeedback.ok
+                  ? 'bg-[#113324] border-[#4ade80]/55 text-[#bbf7d0]'
+                  : 'bg-[#36141a] border-[#fb7185]/55 text-[#fecdd3]'
+              }`}
+            >
+              <span>{autoAssignFeedback.messageAr}</span>
+              <button
+                type="button"
+                onClick={() => setAutoAssignFeedback(null)}
+                className="text-[11px] opacity-80 hover:opacity-100 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+          )}
           {activeTab === 'shop' ? (
             <div className="flex flex-col gap-4">
               {shopFeedback && (
@@ -445,6 +517,15 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const effectiveAttackPower = Math.round(
                   shadow.attackPower * Math.max(1, shadow.powerMultiplier ?? 1),
                 );
+                const isGojoShadow =
+                  shadow.id === GOJO_SHADOW_ID ||
+                  shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID;
+                const isKPlusShadow =
+                  shadow.id === K_PLUS_SHADOW_ID ||
+                  shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID;
+                const isElementalShadow =
+                  shadow.id === ELEMENTAL_SHADOW_ID ||
+                  shadow.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID;
                 const isSasukeShadow =
                   shadow.id === SASUKE_SHADOW_ID ||
                   shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID;
@@ -457,6 +538,9 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   !isRagnaShadow &&
                   !isTojiShadow &&
                   !isMuzanShadow &&
+                  !isGojoShadow &&
+                  !isKPlusShadow &&
+                  !isElementalShadow &&
                   !isAstralTitanShadow &&
                   !isSasukeShadow &&
                   !isDarknessKingShadow &&
@@ -468,6 +552,9 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   isRagnaShadow ||
                   isTojiShadow ||
                   isMuzanShadow ||
+                  isGojoShadow ||
+                  isKPlusShadow ||
+                  isElementalShadow ||
                   isAstralTitanShadow ||
                   isSasukeShadow ||
                   isFoundingShadow ||
@@ -495,51 +582,57 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   <div
                     key={shadow.id}
                     className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors ${
-                      isRagnaShadow || isMuzanShadow
-                        ? 'bg-gradient-to-bl from-[#380714] via-[#1c0811] to-[#11131a] border-[#f43f5e] shadow-[0_0_20px_rgba(244,63,94,0.35)]'
-                        : isAstralTitanShadow
-                          ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
-                          : isRankK
-                            ? 'bg-gradient-to-bl from-[#2c071b] via-[#1c0f36] to-[#241808] border-[#facc15]/85'
-                            : isDarknessKingShadow
-                              ? 'bg-[#210d2e] border-[#f43f5e]/75'
-                              : isSRankCombat
-                                ? 'bg-[#1a1026] border-[#f43f5e]/75'
-                                : isFoundingShadow || isWarBossShadow
-                                  ? 'bg-[#171232] border-[#a855f7]/75'
-                                  : isRescueSupport
-                                    ? 'bg-[#0e1b2e] border-[#38bdf8]/65'
-                                    : isEquipped
-                                      ? 'bg-[#121c38] border-[#38bdf8]/65'
-                                      : isSummoned
-                                        ? 'bg-[#121a36] border-[#60a5fa]/55'
-                                        : 'bg-[#111526] border-[#f5f0e8]/12'
+                      isGojoShadow
+                        ? 'bg-gradient-to-bl from-[#082f49] via-[#13193b] to-[#0a0f1e] border-[#38bdf8] shadow-[0_0_20px_rgba(56,189,248,0.35)]'
+                        : isRagnaShadow || isMuzanShadow || isKPlusShadow
+                          ? 'bg-gradient-to-bl from-[#380714] via-[#1c0811] to-[#11131a] border-[#f43f5e] shadow-[0_0_20px_rgba(244,63,94,0.35)]'
+                          : isAstralTitanShadow
+                            ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
+                            : isRankK
+                              ? 'bg-gradient-to-bl from-[#2c071b] via-[#1c0f36] to-[#241808] border-[#facc15]/85'
+                              : isDarknessKingShadow
+                                ? 'bg-[#210d2e] border-[#f43f5e]/75'
+                                : isSRankCombat
+                                  ? 'bg-[#1a1026] border-[#f43f5e]/75'
+                                  : isFoundingShadow || isWarBossShadow || isElementalShadow
+                                    ? 'bg-[#171232] border-[#a855f7]/75'
+                                    : isRescueSupport
+                                      ? 'bg-[#0e1b2e] border-[#38bdf8]/65'
+                                      : isEquipped
+                                        ? 'bg-[#121c38] border-[#38bdf8]/65'
+                                        : isSummoned
+                                          ? 'bg-[#121a36] border-[#60a5fa]/55'
+                                          : 'bg-[#111526] border-[#f5f0e8]/12'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
                           className={`w-11 h-11 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden ${
-                            isRagnaShadow || isMuzanShadow
-                              ? 'bg-[#2c0713] border-[#f43f5e] text-[#ffe4e6]'
-                              : isAstralTitanShadow
-                                ? 'bg-[#1d052b] border-[#f43f5e] text-[#f5d0fe]'
-                                : isRankK
-                                  ? 'bg-[#4c0519] border-[#facc15] text-[#fef08a]'
-                                  : isDarknessKingShadow
-                                    ? 'bg-[#3b0d2c] border-[#f43f5e]/85 text-[#fecdd3]'
-                                    : isSRankCombat
-                                      ? 'bg-[#361124] border-[#f43f5e]/80 text-[#fecdd3]'
-                                      : isFoundingShadow || isWarBossShadow
-                                        ? 'bg-[#281347] border-[#a855f7]/80 text-[#e9d5ff]'
-                                        : isRescueSupport
-                                          ? 'bg-[#0f2942] border-[#38bdf8]/75 text-[#7dd3fc]'
-                                          : isGiantShadow
-                                            ? 'bg-[#1f1645] border-[#8b5cf6]/70 text-[#ddd6fe]'
-                                            : 'bg-[#141f3f] border-[#3b82f6]/55 text-[#93c5fd]'
+                            isGojoShadow
+                              ? 'bg-[#082f49] border-[#38bdf8] text-[#7dd3fc]'
+                              : isRagnaShadow || isMuzanShadow || isKPlusShadow
+                                ? 'bg-[#2c0713] border-[#f43f5e] text-[#ffe4e6]'
+                                : isAstralTitanShadow
+                                  ? 'bg-[#1d052b] border-[#f43f5e] text-[#f5d0fe]'
+                                  : isRankK
+                                    ? 'bg-[#4c0519] border-[#facc15] text-[#fef08a]'
+                                    : isDarknessKingShadow
+                                      ? 'bg-[#3b0d2c] border-[#f43f5e]/85 text-[#fecdd3]'
+                                      : isSRankCombat
+                                        ? 'bg-[#361124] border-[#f43f5e]/80 text-[#fecdd3]'
+                                        : isFoundingShadow || isWarBossShadow || isElementalShadow
+                                          ? 'bg-[#281347] border-[#a855f7]/80 text-[#e9d5ff]'
+                                          : isRescueSupport
+                                            ? 'bg-[#0f2942] border-[#38bdf8]/75 text-[#7dd3fc]'
+                                            : isGiantShadow
+                                              ? 'bg-[#1f1645] border-[#8b5cf6]/70 text-[#ddd6fe]'
+                                              : 'bg-[#141f3f] border-[#3b82f6]/55 text-[#93c5fd]'
                           }`}
                         >
-                          {isRagnaShadow || isMuzanShadow ? (
+                          {isGojoShadow ? (
+                            <Crown className="w-5 h-5 text-[#38bdf8]" />
+                          ) : isRagnaShadow || isMuzanShadow || isKPlusShadow ? (
                             <Skull className="w-5 h-5 text-[#fb7185]" />
                           ) : isAstralTitanShadow ? (
                             <img
@@ -560,13 +653,15 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                             {(isAnyBossShadow || isSRankCombat || isRankK || isRankKPlus || isRankMPlus) && (
                               <Crown
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                  isRagnaShadow || isMuzanShadow || isRankMPlus || isRankKPlus
-                                    ? 'text-[#fb7185]'
-                                    : isRankK
-                                      ? 'text-[#facc15]'
-                                      : isDarknessKingShadow || isSRankCombat
-                                        ? 'text-[#fb7185]'
-                                        : 'text-[#c084fc]'
+                                  isGojoShadow
+                                    ? 'text-[#38bdf8]'
+                                    : isRagnaShadow || isMuzanShadow || isKPlusShadow || isRankMPlus || isRankKPlus
+                                      ? 'text-[#fb7185]'
+                                      : isRankK
+                                        ? 'text-[#facc15]'
+                                        : isDarknessKingShadow || isSRankCombat
+                                          ? 'text-[#fb7185]'
+                                          : 'text-[#c084fc]'
                                 }`}
                               />
                             )}
@@ -617,9 +712,27 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                       </div>
                     )}
 
+                    {isGojoShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#082f49] border border-[#38bdf8]/65 text-[11px] text-[#e0f2fe] font-bold">
+                        GOJO SHADOW M+ · مضمون 100% · ضرر أساسي {GOJO_SHADOW_BASE_ATTACK.toLocaleString('en-US')} · تقنيات BLUE / RED / HOLLOW PURPLE
+                      </div>
+                    )}
+
                     {isMuzanShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#2d0715] border border-[#fb7185]/65 text-[11px] text-[#ffe4e6] font-bold">
                         MUZAN SHADOW K+ · مضمون 100% · ضرر أساسي {MUZAN_SHADOW_BASE_ATTACK.toLocaleString('en-US')} · قدرة DEMONIC EXPANSION
+                      </div>
+                    )}
+
+                    {isKPlusShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#2d0715] border border-[#f43f5e]/60 text-[11px] text-[#ffe4e6] font-bold">
+                        ظل سيد بوابة K+ · الإمبراطور القرمزي · نصل الصدع السيادي
+                      </div>
+                    )}
+
+                    {isElementalShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#0c233a] border border-[#38bdf8]/55 text-[11px] text-[#bae6fd] font-bold">
+                        ظل وحش العناصر الأربعة · {shadow.roleAr}
                       </div>
                     )}
 

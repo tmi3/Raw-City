@@ -39,8 +39,9 @@ import { createElementalMonsterRig, ElementalMonsterRig } from './elementalMonst
 import { MuzanTunnelGuardBoss } from './muzanTunnelGuard';
 import { createMuzanGuardRig, MuzanGuardRig } from './muzanGuardModel';
 import { GojoBoss } from './gojoBoss';
+import { createGojoRig, GojoRig } from './gojoModel';
 import { MUZAN_TUNNEL_FLOOR_Y, MuzanTunnelArena } from './muzanTunnelArena';
-import { K_PLUS_ARENA_FLOOR_Y, KPlusGateArena } from './kPlusGateArena';
+import { buildKPlusOverlordRig, K_PLUS_ARENA_FLOOR_Y, KPlusGateArena, KPlusOverlordRig } from './kPlusGateArena';
 import { AstralTitanBoss, ASTRAL_TITAN_SOURCE_ID } from './astralTitanBoss';
 import { AstralTitanRig, buildAstralTitanRig } from './astralTitanModel';
 import { ASTRAL_ARENA_CENTER, ASTRAL_ARENA_RADIUS } from './astralPortalArena';
@@ -50,8 +51,22 @@ import { RagnaUndergroundArena } from './ragnaArena';
 import { createTojiRig, TojiRig } from './tojiModel';
 import { WarBossId, WarMonsterType } from '../types/game';
 
-export const MAX_ACTIVE_SHADOWS = 16;
-export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 50;
+export const MAX_ACTIVE_SHADOWS = 8;
+
+export function getMaxActiveShadowsForLevel(playerLevel: number): number {
+  const lvl = Number.isFinite(playerLevel) ? Math.floor(playerLevel) : 1;
+  if (lvl >= 20) return 8;
+  if (lvl >= 15) return 6;
+  if (lvl >= 10) return 5;
+  return 4;
+}
+
+export function getShadowEffectivePower(
+  shadow: Pick<ShadowCompanion, 'attackPower' | 'powerMultiplier'>,
+): number {
+  return Math.round((shadow.attackPower || 0) * Math.max(1, shadow.powerMultiplier ?? 1));
+}
+export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 100;
 export const UPGRADE_TO_S_SHARD_COST = 10;
 export const MERGE_SHADOW_SHARD_COST = 20;
 export const MIN_MERGED_SHADOW_POWER = 1000;
@@ -148,10 +163,20 @@ export const TOJI_SHADOW_MAX_HP = 180_000;
 export const TOJI_SHADOW_MAX_LEVEL = 10;
 export const MUZAN_SHADOW_ID = 'muzan-shadow-k-plus';
 export const MUZAN_BOSS_SOURCE_ID = 'muzan-guard';
-export const MUZAN_SHADOW_BASE_ATTACK = 1_500_000;
+export const MUZAN_SHADOW_BASE_ATTACK = 800_000;
 export const MUZAN_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
 export const MUZAN_SHADOW_MAX_HP = 450_000;
 export const MUZAN_SHADOW_MAX_LEVEL = 10;
+export const GOJO_SHADOW_ID = 'gojo-shadow-m-rank';
+export const GOJO_BOSS_SOURCE_ID = 'm-rank-gojo';
+export const GOJO_SHADOW_BASE_ATTACK = 1_000_000;
+export const GOJO_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
+export const GOJO_SHADOW_MAX_HP = 500_000;
+export const GOJO_SHADOW_MAX_LEVEL = 10;
+export const K_PLUS_SHADOW_ID = 'k-plus-shadow';
+export const K_PLUS_BOSS_SOURCE_ID = 'k-plus-boss';
+export const ELEMENTAL_SHADOW_ID = 'elemental-monster-shadow';
+export const ELEMENTAL_BOSS_SOURCE_ID = 'elemental-monster';
 export const GIANT_MAIN_SHADOW_ID = 'shadow-giant-main';
 export const GIANT_MAIN_SOURCE_ID = 'giant-main';
 export const GIANT_SMALL_SHADOW_ID = 'shadow-giant-small';
@@ -193,6 +218,10 @@ export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
       shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ||
+      shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID ||
+      shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID ||
+      shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID ||
+      shadow.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID ||
       shadow.id === VARKON_SHADOW_ID ||
       shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
       shadow.id === DARKNESS_KING_SHADOW_ID ||
@@ -200,7 +229,11 @@ export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
       shadow.id === ASTRAL_TITAN_SHADOW_ID ||
       shadow.id === RAGNA_SHADOW_ID ||
       shadow.id === TOJI_SHADOW_ID ||
-      shadow.id === MUZAN_SHADOW_ID,
+      shadow.id === MUZAN_SHADOW_ID ||
+      shadow.id === GOJO_SHADOW_ID ||
+      shadow.id === SASUKE_SHADOW_ID ||
+      shadow.id === K_PLUS_SHADOW_ID ||
+      shadow.id === ELEMENTAL_SHADOW_ID,
   );
 }
 
@@ -717,7 +750,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 78,
     maxHp: 720,
     maxAttempts: 1,
-    successChancePct: 80,
+    successChancePct: 100,
     accentHex: 0xa855f7,
   },
   [DARKNESS_KING_SOURCE_ID]: {
@@ -732,7 +765,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 185,
     maxHp: 2400,
     maxAttempts: 1,
-    successChancePct: 75,
+    successChancePct: 100,
     accentHex: 0xa855f7,
   },
   'war-boss-destruction': {
@@ -762,7 +795,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 6000,
     maxHp: 2400,
     maxAttempts: 1,
-    successChancePct: 70,
+    successChancePct: 100,
     accentHex: 0xf43f5e,
   },
   'war-boss-darkness': {
@@ -777,7 +810,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 6000,
     maxHp: 2800,
     maxAttempts: 1,
-    successChancePct: 50,
+    successChancePct: 100,
     accentHex: 0xa855f7,
   },
   [ASTRAL_TITAN_SOURCE_ID]: {
@@ -839,6 +872,66 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0xe11d48,
+  },
+  [GOJO_BOSS_SOURCE_ID]: {
+    id: GOJO_SHADOW_ID,
+    sourceEnemyId: GOJO_BOSS_SOURCE_ID,
+    nameEn: 'GOJO SHADOW M+',
+    nameAr: 'ظل غوجو M+ (GOJO SHADOW M+)',
+    roleAr: 'الأقوى بلا منازع · تقنيات Blue و Red و Hollow Purple وقدرة INFINITY',
+    rank: 'M+',
+    rankAr: getRankLabelAr('M+'),
+    isBossShadow: true,
+    attackPower: GOJO_SHADOW_BASE_ATTACK,
+    maxHp: GOJO_SHADOW_MAX_HP,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0x38bdf8,
+  },
+  [SASUKE_BOSS_SOURCE_ID]: {
+    id: SASUKE_SHADOW_ID,
+    sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
+    nameEn: 'Sasuke Shadow K+',
+    nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
+    roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
+    rank: 'K',
+    rankAr: getRankLabelAr('K'),
+    isBossShadow: true,
+    attackPower: SASUKE_SHADOW_BASE_ATTACK,
+    maxHp: 65000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0x38bdf8,
+  },
+  [K_PLUS_BOSS_SOURCE_ID]: {
+    id: K_PLUS_SHADOW_ID,
+    sourceEnemyId: K_PLUS_BOSS_SOURCE_ID,
+    nameEn: 'KAELOR SHADOW K+',
+    nameAr: 'ظل سيد بوابة K+',
+    roleAr: 'الإمبراطور القرمزي · نصل الصدع السيادي وهالة K+',
+    rank: 'K+',
+    rankAr: getRankLabelAr('K+'),
+    isBossShadow: true,
+    attackPower: 220_000,
+    maxHp: 160_000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xf43f5e,
+  },
+  [ELEMENTAL_BOSS_SOURCE_ID]: {
+    id: ELEMENTAL_SHADOW_ID,
+    sourceEnemyId: ELEMENTAL_BOSS_SOURCE_ID,
+    nameEn: 'ELEMENTAL MONSTER SHADOW',
+    nameAr: 'ظل وحش العناصر الأربعة',
+    roleAr: 'سيد العناصر الأربعة · النار والماء والريح والصاعقة',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
+    isBossShadow: true,
+    attackPower: 12_000,
+    maxHp: 24_000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0x38bdf8,
   },
 };
 
@@ -1111,11 +1204,17 @@ export function getShadowUpgradeCoinCost(
   shadow: Pick<ShadowCompanion, 'sourceEnemyId' | 'level'>,
 ): number {
   const lvl = Math.max(1, shadow.level || 1);
+  if (shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
+    return 15_000 * lvl;
+  }
   if (shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
     return 15_000 * lvl;
   }
   if (shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
     return 12_000 * lvl;
+  }
+  if (shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID) {
+    return 10_000 * lvl;
   }
   if (shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
     return 8_000 * lvl;
@@ -1253,6 +1352,8 @@ interface SummonedShadowRig {
   ragnaRig?: RagnaRig;
   tojiRig?: TojiRig;
   muzanRig?: MuzanGuardRig;
+  gojoRig?: GojoRig;
+  kPlusRig?: KPlusOverlordRig;
   muzanEntranceTimer?: number;
   muzanEntranceBurstFired?: boolean;
   auraRing: THREE.Mesh;
@@ -1435,6 +1536,7 @@ export interface ShadowExtractOutcome {
   startedFoundingExtraction?: boolean;
   failedFoundingGateExtraction?: boolean;
   foundingSequenceId?: string;
+  extractedShadow?: ShadowCompanion;
   feedback: ShadowExtractionFeedback | null;
 }
 
@@ -1460,6 +1562,7 @@ function getTargetShadowHeight(shadow: ShadowCompanion): number {
   if (shadow.id === DARKNESS_KING_SHADOW_ID || src === DARKNESS_KING_SOURCE_ID) return 2.7;
   if (shadow.id === VARKON_SHADOW_ID || src === VARKON_BOSS_SOURCE_ID) return 2.68;
   if (src === 'war-boss-destruction') return 2.64;
+  if (shadow.id === K_PLUS_SHADOW_ID || src === K_PLUS_BOSS_SOURCE_ID) return 2.62;
   if (shadow.id === GIANT_MAIN_SHADOW_ID || src === GIANT_MAIN_SOURCE_ID) return 2.62;
   if (src === 'war-boss-darkness') return 2.6;
   if (src === 'elemental-monster' || src.includes('elemental')) return 2.58;
@@ -1467,6 +1570,7 @@ function getTargetShadowHeight(shadow: ShadowCompanion): number {
   if (shadow.id === RAGNA_SHADOW_ID || src === RAGNA_BOSS_SOURCE_ID) return 2.54;
   if (src === 'war-boss-hunter') return 2.48;
   if (shadow.id === GIANT_SMALL_SHADOW_ID || src === GIANT_SMALL_SOURCE_ID) return 2.46;
+  if (shadow.id === GOJO_SHADOW_ID || src === GOJO_BOSS_SOURCE_ID) return 2.42;
   if (
     shadow.id === MUZAN_SHADOW_ID ||
     src === MUZAN_BOSS_SOURCE_ID ||
@@ -1672,8 +1776,18 @@ export class ShadowSystem {
   private retiredStarterIds = new Set<string>();
   private soldShadowIds = new Set<string>();
   private shadowInstanceSeq = 1;
+  private currentPlayerLevel = 1;
   private varkonFirstClearAttemptUsed = false;
   private bossExtractionAttempts = new Map<string, number>();
+
+  public setPlayerLevel(playerLevel: number): void {
+    this.currentPlayerLevel = Math.max(1, Math.floor(playerLevel || 1));
+  }
+
+  public getActiveShadowLimit(playerLevel?: number): number {
+    const lvl = playerLevel !== undefined ? playerLevel : this.currentPlayerLevel;
+    return Math.min(MAX_ACTIVE_SHADOWS, getMaxActiveShadowsForLevel(lvl));
+  }
 
   private remnants: ActiveRemnant[] = [];
   private summonedRigs: SummonedShadowRig[] = [];
@@ -1896,12 +2010,20 @@ export class ShadowSystem {
         shadow.id === RAGNA_SHADOW_ID ||
         shadow.id === TOJI_SHADOW_ID ||
         shadow.id === MUZAN_SHADOW_ID ||
+        shadow.id === GOJO_SHADOW_ID ||
+        shadow.id === SASUKE_SHADOW_ID ||
+        shadow.id === K_PLUS_SHADOW_ID ||
+        shadow.id === ELEMENTAL_SHADOW_ID ||
         shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
         shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID ||
         shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ||
+        shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID ||
+        shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID ||
+        shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID ||
+        shadow.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId.startsWith('war-boss-'),
     );
   }
@@ -1918,9 +2040,8 @@ export class ShadowSystem {
     return false;
   }
 
-  public getBossExtractionChancePct(sourceEnemyId: string): number {
-    const attempts = this.bossExtractionAttempts.get(sourceEnemyId) ?? 0;
-    return attempts < 2 ? 100 : BOSS_REPEAT_EXTRACTION_CHANCE_PCT;
+  public getBossExtractionChancePct(_sourceEnemyId: string): number {
+    return 100;
   }
 
   public loadFromSave(
@@ -1932,9 +2053,11 @@ export class ShadowSystem {
     inBossArena: boolean,
     retiredStarterIds: string[] = [],
     bossExtractionAttempts?: Record<string, number>,
+    playerLevel = 1,
   ): void {
     this.clearAllRemnants();
     this.disposeDismissingRigs();
+    this.setPlayerLevel(playerLevel);
     this.retiredStarterIds = new Set(retiredStarterIds);
     this.soldShadowIds.clear();
     this.bossExtractionAttempts.clear();
@@ -2016,7 +2139,7 @@ export class ShadowSystem {
         });
       } else if (s.id === MUZAN_SHADOW_ID || s.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(MUZAN_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
-        const minMuzanAtk = MUZAN_SHADOW_BASE_ATTACK + (clampedLvl - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
+        const muzanAtk = MUZAN_SHADOW_BASE_ATTACK + (clampedLvl - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
         const preservedMaxHp = Math.max(MUZAN_SHADOW_MAX_HP, Math.round(s.maxHp || MUZAN_SHADOW_MAX_HP));
         cleanShadows.push({
           ...s,
@@ -2030,7 +2153,7 @@ export class ShadowSystem {
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: Math.max(minMuzanAtk, Math.round(s.attackPower || minMuzanAtk)),
+          attackPower: muzanAtk,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0xe11d48,
@@ -2039,8 +2162,37 @@ export class ShadowSystem {
             ? { powerMultiplier: Math.round(s.powerMultiplier) }
             : {}),
           abilities: [
-            'مخالب وسياط الجسد والذراعين (1,500,000 ضرر أساسي)',
+            'مخالب وسياط الجسد والذراعين (800,000 ضرر أساسي)',
             'DEMONIC EXPANSION · انفجار قرمزي كل ثالث ضربة',
+            'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+          ],
+        });
+      } else if (s.id === GOJO_SHADOW_ID || s.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
+        const clampedLvl = Math.max(1, Math.min(GOJO_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
+        const gojoAtk = GOJO_SHADOW_BASE_ATTACK + (clampedLvl - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
+        const preservedMaxHp = Math.max(GOJO_SHADOW_MAX_HP, Math.round(s.maxHp || GOJO_SHADOW_MAX_HP));
+        cleanShadows.push({
+          ...s,
+          id: GOJO_SHADOW_ID,
+          sourceEnemyId: GOJO_BOSS_SOURCE_ID,
+          nameEn: 'GOJO SHADOW M+',
+          nameAr: 'ظل غوجو M+ (GOJO SHADOW M+)',
+          roleAr: 'الأقوى بلا منازع · تقنيات Blue و Red و Hollow Purple وقدرة INFINITY',
+          rank: 'M+',
+          rankAr: getRankLabelAr('M+'),
+          kind: 'extracted',
+          isBossShadow: true,
+          level: clampedLvl,
+          attackPower: gojoAtk,
+          maxHp: preservedMaxHp,
+          hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
+          accentHex: 0x38bdf8,
+          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
+            ? { powerMultiplier: Math.round(s.powerMultiplier) }
+            : {}),
+          abilities: [
+            'تقنيات اللانهاية BLUE و RED (1,000,000 ضرر أساسي)',
+            'HOLLOW PURPLE · انفجار فراغي كل ثالث ضربة',
             'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
           ],
         });
@@ -2131,7 +2283,7 @@ export class ShadowSystem {
           rank: 'K',
           rankAr: getRankLabelAr('K'),
           kind: 'extracted',
-          isBossShadow: false,
+          isBossShadow: true,
           attackPower: preservedAttack,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
@@ -2179,12 +2331,13 @@ export class ShadowSystem {
       }
       mergedSummoned.push(id);
     }
+    const maxActive = this.getActiveShadowLimit();
     for (const addId of addedStarterIds) {
-      if (!mergedSummoned.includes(addId) && mergedSummoned.length < MAX_ACTIVE_SHADOWS) {
+      if (!mergedSummoned.includes(addId) && mergedSummoned.length < maxActive) {
         mergedSummoned.push(addId);
       }
     }
-    this.summonedIds = mergedSummoned.slice(0, MAX_ACTIVE_SHADOWS);
+    this.summonedIds = mergedSummoned.slice(0, maxActive);
 
     if (equippedShadowId && seenIds.has(equippedShadowId)) {
       this.equippedShadowId = equippedShadowId;
@@ -2206,11 +2359,15 @@ export class ShadowSystem {
   public ensureRescueSupportReady(playerPos: THREE.Vector3, inBossArena: boolean): void {
     if (!this.ownedShadows.some((s) => s.id === STARTER_SUPPORT_SHADOW_ID)) return;
     if (!this.summonedIds.includes(STARTER_SUPPORT_SHADOW_ID)) {
-      if (this.summonedIds.length >= MAX_ACTIVE_SHADOWS) {
+      const maxActive = this.getActiveShadowLimit();
+      if (this.summonedIds.length >= maxActive) {
         const dropIdx = this.summonedIds.findIndex((id) => id !== STARTER_S_SHADOW_ID);
         if (dropIdx !== -1) {
           const [dropped] = this.summonedIds.splice(dropIdx, 1);
           this.queueRigDismissal(dropped);
+        } else {
+          const dropped = this.summonedIds.shift();
+          if (dropped) this.queueRigDismissal(dropped);
         }
       }
       this.summonedIds.push(STARTER_SUPPORT_SHADOW_ID);
@@ -2221,11 +2378,15 @@ export class ShadowSystem {
   public ensureSRankCombatReady(playerPos: THREE.Vector3, inBossArena: boolean): void {
     if (!this.ownedShadows.some((s) => s.id === STARTER_S_SHADOW_ID)) return;
     if (!this.summonedIds.includes(STARTER_S_SHADOW_ID)) {
-      if (this.summonedIds.length >= MAX_ACTIVE_SHADOWS) {
+      const maxActive = this.getActiveShadowLimit();
+      if (this.summonedIds.length >= maxActive) {
         const dropIdx = this.summonedIds.findIndex((id) => id !== STARTER_SUPPORT_SHADOW_ID);
         if (dropIdx !== -1) {
           const [dropped] = this.summonedIds.splice(dropIdx, 1);
           this.queueRigDismissal(dropped);
+        } else {
+          const dropped = this.summonedIds.pop();
+          if (dropped) this.queueRigDismissal(dropped);
         }
       }
       this.summonedIds.unshift(STARTER_S_SHADOW_ID);
@@ -2462,7 +2623,12 @@ export class ShadowSystem {
     }
 
     owned.level += 1;
-    if (owned.id === RAGNA_SHADOW_ID || owned.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
+    if (owned.id === GOJO_SHADOW_ID || owned.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
+      owned.attackPower =
+        GOJO_SHADOW_BASE_ATTACK + (owned.level - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
+      owned.maxHp += 40_000;
+      owned.hp = owned.maxHp;
+    } else if (owned.id === RAGNA_SHADOW_ID || owned.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
       owned.attackPower = Math.max(
         owned.attackPower + RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
         RAGNA_SHADOW_BASE_ATTACK + (owned.level - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
@@ -2470,10 +2636,8 @@ export class ShadowSystem {
       owned.maxHp += 35_000;
       owned.hp = owned.maxHp;
     } else if (owned.id === MUZAN_SHADOW_ID || owned.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
-      owned.attackPower = Math.max(
-        owned.attackPower + MUZAN_SHADOW_LEVEL_ATTACK_BONUS,
-        MUZAN_SHADOW_BASE_ATTACK + (owned.level - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS,
-      );
+      owned.attackPower =
+        MUZAN_SHADOW_BASE_ATTACK + (owned.level - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
       owned.maxHp += 40_000;
       owned.hp = owned.maxHp;
     } else if (owned.id === TOJI_SHADOW_ID || owned.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
@@ -2835,7 +2999,8 @@ export class ShadowSystem {
     this.ownedShadows.push(companion);
     this.equippedShadowId = companion.id;
     if (!this.summonedIds.includes(companion.id)) {
-      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+      const maxActive = this.getActiveShadowLimit();
+      if (this.summonedIds.length < maxActive) {
         this.summonedIds.push(companion.id);
       } else {
         const replaced = this.summonedIds.pop();
@@ -2899,7 +3064,8 @@ export class ShadowSystem {
     this.ownedShadows.push(companion);
     this.equippedShadowId = companion.id;
     if (!this.summonedIds.includes(companion.id)) {
-      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+      const maxActive = this.getActiveShadowLimit();
+      if (this.summonedIds.length < maxActive) {
         this.summonedIds.push(companion.id);
       } else {
         const replaced = this.summonedIds.pop();
@@ -2915,6 +3081,24 @@ export class ShadowSystem {
     };
   }
 
+  public hasGojoShadow(): boolean {
+    return this.ownedShadows.some(
+      (s) => s.id === GOJO_SHADOW_ID || s.sourceEnemyId === GOJO_BOSS_SOURCE_ID,
+    );
+  }
+
+  public hasOwnedShadowBySource(sourceEnemyId: string): boolean {
+    const tpl = SHADOW_TEMPLATES[sourceEnemyId];
+    return this.ownedShadows.some(
+      (s) => s.sourceEnemyId === sourceEnemyId || (tpl ? s.id === tpl.id : false),
+    );
+  }
+
+  public getOwnedShadowById(id: string): ShadowCompanion | null {
+    const match = this.ownedShadows.find((s) => s.id === id);
+    return match ? { ...match } : null;
+  }
+
   public hasMuzanShadow(): boolean {
     return this.ownedShadows.some(
       (s) => s.id === MUZAN_SHADOW_ID || s.sourceEnemyId === MUZAN_BOSS_SOURCE_ID,
@@ -2922,8 +3106,7 @@ export class ShadowSystem {
   }
 
   /**
-   * Grants MUZAN SHADOW K+ guaranteed (100%) on Muzan defeat (never duplicated).
-   * Does not auto-summon behind the victory modal so the player's first summon plays its special entrance.
+   * Grants MUZAN SHADOW K+ guaranteed (100%) (used only if called directly; boss defeats now require EXTRACT).
    */
   public grantMuzanShadowFree(): {
     granted: boolean;
@@ -2951,7 +3134,7 @@ export class ShadowSystem {
       accentHex: 0xe11d48,
       specialEntrancePlayed: false,
       abilities: [
-        'مخالب وسياط الجسد والذراعين (1,500,000 ضرر أساسي)',
+        'مخالب وسياط الجسد والذراعين (800,000 ضرر أساسي)',
         'DEMONIC EXPANSION · انفجار قرمزي كل ثالث ضربة',
         'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
       ],
@@ -3022,7 +3205,7 @@ export class ShadowSystem {
       rank: 'K',
       rankAr: getRankLabelAr('K'),
       kind: 'extracted',
-      isBossShadow: false,
+      isBossShadow: true,
       attackPower: SASUKE_SHADOW_BASE_ATTACK,
       hp: 65000,
       maxHp: 65000,
@@ -3040,7 +3223,8 @@ export class ShadowSystem {
     this.ownedShadows.push(companion);
     this.equippedShadowId = companion.id;
     if (!this.summonedIds.includes(companion.id)) {
-      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+      const maxActive = this.getActiveShadowLimit();
+      if (this.summonedIds.length < maxActive) {
         this.summonedIds.push(companion.id);
       } else {
         const replaced = this.summonedIds.pop();
@@ -3069,23 +3253,59 @@ export class ShadowSystem {
   } {
     return {
       ok: false,
-      messageAr: 'تم إلغاء بيع وشراء الظلال في جميع المتاجر نهائياً — احصل على الظلال عبر القتال والاستخراج.',
+      messageAr: 'تم إيقاف شراء الظلال من المتجر — يمكنك الحصول عليها عبر القتال والاستخراج أو بيع ما في حقيبتك.',
     };
   }
 
   public sellShadow(
-    _shadowId: string,
-    _options?: { confirmProtectedBossSale?: boolean },
+    shadowId: string,
+    playerPos?: THREE.Vector3,
+    inBossArena = false,
   ): {
     ok: boolean;
     coinsEarned: number;
     soldShadow?: ShadowCompanion;
     messageAr: string;
   } {
+    const idx = this.ownedShadows.findIndex((s) => s.id === shadowId);
+    if (idx === -1) {
+      return {
+        ok: false,
+        coinsEarned: 0,
+        messageAr: 'الظل المحدد غير موجود في حقيبة الظلال.',
+      };
+    }
+
+    const owned = this.ownedShadows[idx];
+    const coinsEarned = SHADOW_SELL_VALUES_BY_RANK[owned.rank] ?? 500;
+    this.ownedShadows.splice(idx, 1);
+
+    if (owned.id === STARTER_S_SHADOW_ID || owned.id === STARTER_SUPPORT_SHADOW_ID) {
+      this.retiredStarterIds.add(owned.id);
+    }
+
+    const wasSummoned = this.summonedIds.includes(shadowId);
+    if (wasSummoned) {
+      this.summonedIds = this.summonedIds.filter((id) => id !== shadowId);
+      this.queueRigDismissal(shadowId);
+    }
+
+    if (this.equippedShadowId === shadowId) {
+      const nextBest = [...this.ownedShadows].sort(
+        (a, b) => getShadowEffectivePower(b) - getShadowEffectivePower(a),
+      )[0];
+      this.equippedShadowId = nextBest?.id ?? null;
+    }
+
+    if (wasSummoned && playerPos) {
+      this.rebuildSummonedRigs(playerPos, inBossArena);
+    }
+
     return {
-      ok: false,
-      coinsEarned: 0,
-      messageAr: 'تم إلغاء بيع الظلال نهائياً — تبقى جميع ظلالك ورتبها وتطويراتها محفوظة.',
+      ok: true,
+      coinsEarned,
+      soldShadow: { ...owned },
+      messageAr: `تم بيع ${owned.nameAr} من الحقيبة مقابل ${coinsEarned.toLocaleString('en-US')} د.س`,
     };
   }
 
@@ -3249,7 +3469,19 @@ export class ShadowSystem {
     this.summonStageLight.intensity = 0;
     this.summonStageLight.visible = false;
     for (const rig of this.summonedRigs) {
-      if (rig.foundingRig || rig.darknessRig || rig.warBossRig || rig.astralRig) {
+      if (
+        rig.foundingRig ||
+        rig.darknessRig ||
+        rig.warBossRig ||
+        rig.astralRig ||
+        rig.gojoRig ||
+        rig.kPlusRig ||
+        rig.ragnaRig ||
+        rig.tojiRig ||
+        rig.muzanRig ||
+        rig.sasukeRig ||
+        rig.elementalRig
+      ) {
         rig.root.visible = true;
         rig.root.scale.setScalar(1);
         this.setBossRigFade(rig, 1);
@@ -3295,13 +3527,14 @@ export class ShadowSystem {
     const template = SHADOW_TEMPLATES[sourceEnemyId];
     if (!template) return false;
 
-    // Prevent duplicate remnant at exact same boss defeat
-    if (
-      template.isBossShadow &&
-      ((template.sourceEnemyId === VARKON_BOSS_SOURCE_ID && this.hasVarkonRemnant()) ||
-        (template.sourceEnemyId === DARKNESS_KING_SOURCE_ID && this.hasDarknessKingRemnant()))
-    ) {
-      return false;
+    // Prevent duplicate remnant or duplicate boss shadow
+    if (template.isBossShadow) {
+      if (
+        this.hasOwnedShadowBySource(sourceEnemyId) ||
+        this.remnants.some((r) => r.template.sourceEnemyId === sourceEnemyId)
+      ) {
+        return false;
+      }
     }
 
     // For non-boss enemies, replace stale remnant for the same enemy instance (or sourceEnemyId if no instanceKey)
@@ -3366,10 +3599,8 @@ export class ShadowSystem {
 
     this.root.add(group);
 
-    // Boss extraction progression: 1st = 100%, 2nd = 100%, 3rd+ = BOSS_REPEAT_EXTRACTION_CHANCE_PCT
-    const bossChance = template.isBossShadow
-      ? this.getBossExtractionChancePct(template.sourceEnemyId)
-      : template.successChancePct;
+    // Every boss shadow extraction is 100% guaranteed using EXTRACT
+    const bossChance = template.isBossShadow ? 100 : template.successChancePct;
 
     this.remnants.push({
       id: `remnant-${this.remnantSeq++}`,
@@ -3380,7 +3611,89 @@ export class ShadowSystem {
       attemptsRemaining: template.maxAttempts,
       maxAttempts: template.maxAttempts,
       successChancePct: bossChance,
-      lifeRemaining: template.isBossShadow || inBossArena ? 9999 : 21.0,
+      lifeRemaining: template.isBossShadow || inBossArena ? 99999 : 21.0,
+      group,
+      outerRing,
+      innerRing,
+      coreMesh,
+      plumes,
+      moteAngles,
+    });
+
+    return true;
+  }
+
+  /**
+   * Spawns a 100%-guaranteed extractable remnant for any defeated boss if not already owned.
+   */
+  public spawnBossRemnant(
+    sourceEnemyId: string,
+    pos: THREE.Vector3,
+    inBossArena: boolean,
+  ): boolean {
+    const template = SHADOW_TEMPLATES[sourceEnemyId];
+    if (!template) return false;
+    if (this.hasOwnedShadowBySource(sourceEnemyId)) return false;
+    if (this.remnants.some((r) => r.template.sourceEnemyId === sourceEnemyId)) return false;
+
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y + 0.05, pos.z);
+    const scaleMult = 2.05;
+
+    const isCyanBoss = sourceEnemyId === GOJO_BOSS_SOURCE_ID || sourceEnemyId === SASUKE_BOSS_SOURCE_ID;
+    const outerRing = new THREE.Mesh(
+      this.outerRingGeo,
+      isCyanBoss ? this.ringBlueMat : this.ringPurpleMat,
+    );
+    outerRing.scale.setScalar(scaleMult);
+    group.add(outerRing);
+
+    const innerRing = new THREE.Mesh(
+      this.innerRingGeo,
+      isCyanBoss ? this.ringPurpleMat : this.ringBlueMat,
+    );
+    innerRing.position.y = 0.03;
+    innerRing.scale.setScalar(scaleMult);
+    group.add(innerRing);
+
+    const coreMesh = new THREE.Mesh(
+      this.coreOrbGeo,
+      isCyanBoss ? this.blueGlowMat : this.purpleGlowMat,
+    );
+    coreMesh.position.y = 1.45;
+    coreMesh.scale.setScalar(1.65);
+    group.add(coreMesh);
+
+    const plumes: THREE.Mesh[] = [];
+    const moteAngles: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(
+        this.moteGeo,
+        i % 2 === 0 ? this.blueGlowMat : this.purpleGlowMat,
+      );
+      const ang = (i / 10) * Math.PI * 2;
+      moteAngles.push(ang);
+      m.position.set(
+        Math.cos(ang) * 0.62 * scaleMult,
+        0.28 + (i % 3) * 0.28,
+        Math.sin(ang) * 0.62 * scaleMult,
+      );
+      group.add(m);
+      plumes.push(m);
+    }
+
+    this.root.add(group);
+
+    this.remnants.push({
+      id: `remnant-${this.remnantSeq++}`,
+      instanceKey: `${sourceEnemyId}-boss-remnant`,
+      template,
+      position: pos.clone(),
+      inBossArena,
+      attemptsRemaining: 1,
+      maxAttempts: 1,
+      successChancePct: 100,
+      lifeRemaining: 99999,
       group,
       outerRing,
       innerRing,
@@ -3395,13 +3708,13 @@ export class ShadowSystem {
   /**
    * Spawns the mandatory Founding Titan Shadow Extraction remnant immediately
    * upon Founding Titan defeat so the player must extract its shadow before
-   * the ceiling & wall giants descend. Works on both first clear and replays
-   * with guaranteed success to prevent any arena progression softlock.
+   * the ceiling & wall giants descend. Works with 100% guaranteed success (never duplicated).
    */
   public spawnFoundingBossInvasionRemnant(
     pos: THREE.Vector3,
     _isFirstBossClear: boolean,
   ): boolean {
+    if (this.hasOwnedShadowBySource(VARKON_BOSS_SOURCE_ID)) return false;
     const template = SHADOW_TEMPLATES[VARKON_BOSS_SOURCE_ID];
     if (!template) return false;
 
@@ -3459,7 +3772,7 @@ export class ShadowSystem {
       inBossArena: true,
       attemptsRemaining: 1,
       maxAttempts: 1,
-      successChancePct: this.getBossExtractionChancePct(VARKON_BOSS_SOURCE_ID),
+      successChancePct: 100,
       lifeRemaining: 99999,
       group,
       outerRing,
@@ -3473,6 +3786,7 @@ export class ShadowSystem {
   }
 
   public spawnDarknessBossRemnant(pos: THREE.Vector3): boolean {
+    if (this.hasOwnedShadowBySource(DARKNESS_KING_SOURCE_ID)) return false;
     const template = SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID];
     if (!template) return false;
 
@@ -3529,7 +3843,7 @@ export class ShadowSystem {
       inBossArena: true,
       attemptsRemaining: 1,
       maxAttempts: 1,
-      successChancePct: this.getBossExtractionChancePct(DARKNESS_KING_SOURCE_ID),
+      successChancePct: 100,
       lifeRemaining: 99999,
       group,
       outerRing,
@@ -3867,31 +4181,30 @@ export class ShadowSystem {
       const existingCopies = this.ownedShadows.filter(
         (s) => s.sourceEnemyId === tpl.sourceEnemyId || s.id === tpl.id,
       );
-      const copyNumber = existingCopies.length + 1;
       const isDuplicateCopy = existingCopies.length > 0;
-      const uniqueId = isDuplicateCopy
-        ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
-        : tpl.id;
-
-      // Always create a new independent boss shadow copy with original identity, appearance, rank & abilities
-      const companion: ShadowCompanion = {
-        id: uniqueId,
-        sourceEnemyId: tpl.sourceEnemyId,
-        nameEn: tpl.nameEn,
-        nameAr: tpl.nameAr,
-        roleAr: tpl.roleAr,
-        rank: tpl.rank,
-        rankAr: tpl.rankAr,
-        kind: 'extracted',
-        isBossShadow: true,
-        attackPower: tpl.attackPower,
-        hp: tpl.maxHp,
-        maxHp: tpl.maxHp,
-        level: 1,
-        extractedAt: Date.now(),
-        accentHex: tpl.accentHex,
-      };
-      this.ownedShadows.push(companion);
+      const companion: ShadowCompanion = isDuplicateCopy
+        ? existingCopies[0]
+        : {
+            id: tpl.id,
+            sourceEnemyId: tpl.sourceEnemyId,
+            nameEn: tpl.nameEn,
+            nameAr: tpl.nameAr,
+            roleAr: tpl.roleAr,
+            rank: tpl.rank,
+            rankAr: tpl.rankAr,
+            kind: 'extracted',
+            isBossShadow: true,
+            attackPower: tpl.attackPower,
+            hp: tpl.maxHp,
+            maxHp: tpl.maxHp,
+            level: 1,
+            extractedAt: Date.now(),
+            accentHex: tpl.accentHex,
+          };
+      if (!isDuplicateCopy) {
+        this.soldShadowIds.delete(companion.id);
+        this.ownedShadows.push(companion);
+      }
 
       // Enforce max 1 active summoned copy per boss sourceEnemyId
       const alreadyHasActiveCopy = this.hasActiveBossCopySummoned(
@@ -3901,7 +4214,8 @@ export class ShadowSystem {
       if (!alreadyHasActiveCopy) {
         this.equippedShadowId = companion.id;
         if (!this.summonedIds.includes(companion.id)) {
-          if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+          const maxActive = this.getActiveShadowLimit();
+          if (this.summonedIds.length < maxActive) {
             this.summonedIds.push(companion.id);
           } else {
             const dropIdx = this.summonedIds.findIndex((id) => {
@@ -3911,6 +4225,9 @@ export class ShadowSystem {
             if (dropIdx !== -1) {
               const [dropped] = this.summonedIds.splice(dropIdx, 1);
               this.queueRigDismissal(dropped);
+            } else {
+              const dropped = this.summonedIds.shift();
+              if (dropped) this.queueRigDismissal(dropped);
             }
             this.summonedIds.push(companion.id);
           }
@@ -3932,7 +4249,7 @@ export class ShadowSystem {
         playerPos,
         playerRotY,
         isDuplicateCopy,
-        copyNumber,
+        1,
         cinematicTargetId,
       );
 
@@ -3944,9 +4261,7 @@ export class ShadowSystem {
         rank: companion.rank,
         rankAr: companion.rankAr,
         isBossShadow: true,
-        messageAr: isDuplicateCopy
-          ? `أَنهَض! استخرجت نسخة #${copyNumber} من ${companion.nameAr} وحُفظت في جيش ظلالك!`
-          : `أَنهَض! انضم ${companion.nameAr} (${companion.nameEn}) إلى جيش ظلالك!`,
+        messageAr: `أَنهَض! انضم ${companion.nameAr} (${companion.nameEn}) إلى الحقيبة وقائمة الظلال!`,
       };
       this.lastFeedback = feedback;
       this.feedbackTimer = 6.8;
@@ -3956,6 +4271,7 @@ export class ShadowSystem {
         success: true,
         startedFoundingExtraction: true,
         foundingSequenceId: seqId,
+        extractedShadow: { ...companion },
         feedback,
       };
     }
@@ -3968,36 +4284,87 @@ export class ShadowSystem {
 
     remnant.attemptsRemaining = Math.max(0, remnant.attemptsRemaining - 1);
     const roll = Math.random() * 100;
-    const succeeded = remnant.successChancePct >= 100 || roll <= remnant.successChancePct;
+    const succeeded = tpl.isBossShadow || remnant.successChancePct >= 100 || roll <= remnant.successChancePct;
 
     if (succeeded) {
       combatVfx.spawnShadowExtractBurst(remnant.position, true, tpl.isBossShadow);
 
-      const existingSameId = this.ownedShadows.some(
+      const existingMatch = this.ownedShadows.find(
         (s) => s.id === tpl.id || s.sourceEnemyId === tpl.sourceEnemyId,
       );
+      const existingSameId = Boolean(existingMatch);
 
-      const newId = existingSameId
-        ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
-        : tpl.id;
-      const companion: ShadowCompanion = {
-        id: newId,
-        sourceEnemyId: tpl.sourceEnemyId,
-        nameEn: tpl.nameEn,
-        nameAr: tpl.nameAr,
-        roleAr: tpl.roleAr,
-        rank: tpl.rank,
-        rankAr: tpl.rankAr,
-        kind: tpl.isBossShadow ? 'extracted' : undefined,
-        isBossShadow: tpl.isBossShadow,
-        attackPower: tpl.attackPower,
-        hp: tpl.maxHp,
-        maxHp: tpl.maxHp,
-        level: 1,
-        extractedAt: Date.now(),
-        accentHex: tpl.accentHex,
-      };
-      this.ownedShadows.push(companion);
+      let companion: ShadowCompanion;
+      if (tpl.isBossShadow && existingMatch) {
+        companion = existingMatch;
+      } else {
+        const newId = existingSameId
+          ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
+          : tpl.id;
+        const bossAbilities: string[] | undefined =
+          tpl.sourceEnemyId === GOJO_BOSS_SOURCE_ID
+            ? [
+                'تقنيات اللانهاية BLUE و RED (1,000,000 ضرر أساسي)',
+                'HOLLOW PURPLE · انفجار فراغي كل ثالث ضربة',
+                'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+              ]
+            : tpl.sourceEnemyId === MUZAN_BOSS_SOURCE_ID
+              ? [
+                  'مخالب وسياط الجسد والذراعين (800,000 ضرر أساسي)',
+                  'DEMONIC EXPANSION · انفجار قرمزي كل ثالث ضربة',
+                  'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+                ]
+              : tpl.sourceEnemyId === RAGNA_BOSS_SOURCE_ID
+                ? [
+                    'ضربات السيف العملاق المتصدع والسلاسل (1,000,000 ضرر أساسي)',
+                    'قابل للتطوير حتى المستوى +10 (بدون تكلفة دمج أو شراء)',
+                    'إعصار السلاسل القرمزية كل ثالث ضربة',
+                  ]
+                : tpl.sourceEnemyId === TOJI_BOSS_SOURCE_ID
+                  ? [
+                      'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
+                      'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+                      'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
+                    ]
+                  : tpl.sourceEnemyId === SASUKE_BOSS_SOURCE_ID
+                    ? [
+                        'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي بدون تطوير)',
+                        'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
+                        'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
+                      ]
+                    : tpl.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID
+                      ? [
+                          'نصل الصدع القرمزي السيادي (220,000 ضرر أساسي)',
+                          'صدمة الصدع الملكي كل ثالث ضربة',
+                        ]
+                      : tpl.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID
+                        ? [
+                            'قوى العناصر الأربعة المتكاملة',
+                            'صاعقة البرق الكاسحة',
+                          ]
+                        : undefined;
+        companion = {
+          id: newId,
+          sourceEnemyId: tpl.sourceEnemyId,
+          nameEn: tpl.nameEn,
+          nameAr: tpl.nameAr,
+          roleAr: tpl.roleAr,
+          rank: tpl.rank,
+          rankAr: tpl.rankAr,
+          kind: tpl.isBossShadow ? 'extracted' : undefined,
+          isBossShadow: tpl.isBossShadow,
+          attackPower: tpl.attackPower,
+          hp: tpl.maxHp,
+          maxHp: tpl.maxHp,
+          level: 1,
+          extractedAt: Date.now(),
+          accentHex: tpl.accentHex,
+          ...(tpl.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ? { specialEntrancePlayed: false } : {}),
+          ...(bossAbilities ? { abilities: bossAbilities } : {}),
+        };
+        this.soldShadowIds.delete(companion.id);
+        this.ownedShadows.push(companion);
+      }
 
       const blockedBySameBossLimit =
         companion.isBossShadow &&
@@ -4009,18 +4376,19 @@ export class ShadowSystem {
 
       // Automatically summon newly extracted shadow if allowed & under active companion cap
       if (!blockedBySameBossLimit && !this.summonedIds.includes(companion.id)) {
-        if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+        const maxActive = this.getActiveShadowLimit();
+        if (this.summonedIds.length < maxActive) {
           this.summonedIds.push(companion.id);
-        } else if (companion.isBossShadow) {
+        } else if (companion.isBossShadow && maxActive > 0) {
+          const replaced = this.summonedIds[this.summonedIds.length - 1];
+          if (replaced) this.queueRigDismissal(replaced);
           this.summonedIds[this.summonedIds.length - 1] = companion.id;
         }
       }
       this.rebuildSummonedRigs(playerPos, inBossArena);
 
       const messageAr = tpl.isBossShadow
-        ? existingSameId
-          ? `تم استخراج نسخة جديدة من ${tpl.nameAr} وحفظها بشكل دائم!`
-          : `انضم ${tpl.nameAr} (${tpl.nameEn}) إلى جيش ظلالك بشكل دائم!`
+        ? `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى الحقيبة وقائمة الظلال!`
         : existingSameId
           ? `تم استخراج نسخة جديدة من ${tpl.nameAr} (${tpl.rankAr}) — يمكنك دمجها في بيت تطوير الظلال!`
           : `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى رفاق الظل!`;
@@ -4038,7 +4406,7 @@ export class ShadowSystem {
       };
       this.lastFeedback = feedback;
       this.feedbackTimer = 4.2;
-      return { attempted: true, success: true, feedback };
+      return { attempted: true, success: true, extractedShadow: { ...companion }, feedback };
     }
 
     // Extraction failed
@@ -4080,15 +4448,26 @@ export class ShadowSystem {
     const tpl = SHADOW_TEMPLATES[bossId];
     if (!tpl) return null;
 
-    const existingSame = this.ownedShadows.some(
+    const existing = this.ownedShadows.find(
       (s) => s.id === tpl.id || s.sourceEnemyId === tpl.sourceEnemyId,
     );
-    const uniqueId = existingSame
-      ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
-      : tpl.id;
+    if (existing) {
+      this.lastFeedback = {
+        key: this.feedbackSeq++,
+        success: true,
+        nameAr: existing.nameAr,
+        nameEn: existing.nameEn,
+        rank: existing.rank,
+        rankAr: existing.rankAr,
+        isBossShadow: true,
+        messageAr: `${existing.nameAr} موجود بالفعل في الحقيبة وقائمة الظلال!`,
+      };
+      this.feedbackTimer = 4.2;
+      return { ...existing };
+    }
 
     const companion: ShadowCompanion = {
-      id: uniqueId,
+      id: tpl.id,
       sourceEnemyId: tpl.sourceEnemyId,
       nameEn: tpl.nameEn,
       nameAr: tpl.nameAr,
@@ -4104,6 +4483,7 @@ export class ShadowSystem {
       extractedAt: Date.now(),
       accentHex: tpl.accentHex,
     };
+    this.soldShadowIds.delete(companion.id);
     this.ownedShadows.push(companion);
 
     const blockedBySameBossLimit = this.hasActiveBossCopySummoned(
@@ -4111,7 +4491,8 @@ export class ShadowSystem {
       companion.id,
     );
     if (!blockedBySameBossLimit && !this.summonedIds.includes(companion.id)) {
-      if (this.summonedIds.length < MAX_ACTIVE_SHADOWS) {
+      const maxActive = this.getActiveShadowLimit();
+      if (this.summonedIds.length < maxActive) {
         this.summonedIds.push(companion.id);
       }
       this.equippedShadowId = companion.id;
@@ -4126,10 +4507,10 @@ export class ShadowSystem {
       rank: companion.rank,
       rankAr: companion.rankAr,
       isBossShadow: true,
-      messageAr: `أَنهَض! استخرجت ${companion.nameAr} إلى جيش ظلالك بشكل دائم!`,
+      messageAr: `أَنهَض! استخرجت ${companion.nameAr} وأُضيف إلى الحقيبة وقائمة الظلال!`,
     };
     this.feedbackTimer = 5.2;
-    return companion;
+    return { ...companion };
   }
 
   private findSafeFoundingSpawnPos(
@@ -4273,7 +4654,11 @@ export class ShadowSystem {
     playerRotY = 0,
     physics?: CollisionWorld,
     bossArena?: BossArenaSystem,
+    playerLevel?: number,
   ): ShadowToggleOutcome {
+    if (playerLevel !== undefined) {
+      this.setPlayerLevel(playerLevel);
+    }
     const owned = this.ownedShadows.find((s) => s.id === shadowId);
     if (!owned) {
       return { ok: false, summoned: false, messageAr: 'هذا الظل غير مملوك بعد' };
@@ -4310,11 +4695,12 @@ export class ShadowSystem {
       };
     }
 
-    if (this.summonedIds.length >= MAX_ACTIVE_SHADOWS) {
+    const maxActive = this.getActiveShadowLimit(playerLevel);
+    if (this.summonedIds.length >= maxActive) {
       return {
         ok: false,
         summoned: false,
-        messageAr: `الحد الأقصى للظلال المستدعاة هو ${MAX_ACTIVE_SHADOWS} — قم بإلغاء استدعاء ظل أولاً`,
+        messageAr: `الحد الأقصى للظلال في مستواك (${this.currentPlayerLevel}) هو ${maxActive} ظلال — قم بإرجاع ظل أولاً`,
       };
     }
 
@@ -4379,7 +4765,11 @@ export class ShadowSystem {
     playerRotY = 0,
     physics?: CollisionWorld,
     bossArena?: BossArenaSystem,
+    playerLevel?: number,
   ): ShadowToggleOutcome {
+    if (playerLevel !== undefined) {
+      this.setPlayerLevel(playerLevel);
+    }
     if (this.ownedShadows.length === 0) {
       return {
         ok: false,
@@ -4427,7 +4817,8 @@ export class ShadowSystem {
       };
     }
 
-    if (this.summonedIds.length >= MAX_ACTIVE_SHADOWS) {
+    const maxActive = this.getActiveShadowLimit(playerLevel);
+    while (this.summonedIds.length >= maxActive) {
       const dropId = this.summonedIds.shift();
       if (dropId) this.queueRigDismissal(dropId);
     }
@@ -4473,7 +4864,11 @@ export class ShadowSystem {
     playerRotY = 0,
     physics?: CollisionWorld,
     bossArena?: BossArenaSystem,
+    playerLevel?: number,
   ): ShadowToggleOutcome {
+    if (playerLevel !== undefined) {
+      this.setPlayerLevel(playerLevel);
+    }
     if (this.ownedShadows.length === 0) {
       return {
         ok: false,
@@ -4510,18 +4905,19 @@ export class ShadowSystem {
       };
     }
 
-    // Summon owned shadows together while strictly allowing AT MOST ONE active copy per boss
+    // Summon owned shadows up to player level cap while strictly preventing duplicate copies
+    const maxActive = this.getActiveShadowLimit(playerLevel);
     const nextSummoned: string[] = [];
     const seenBossSources = new Set<string>();
     const equippedBoss = this.equippedShadowId
       ? this.ownedShadows.find((s) => s.id === this.equippedShadowId && this.isBossShadowCompanion(s))
       : undefined;
-    if (equippedBoss) {
+    if (equippedBoss && nextSummoned.length < maxActive) {
       nextSummoned.push(equippedBoss.id);
       seenBossSources.add(equippedBoss.sourceEnemyId);
     }
     for (const s of this.ownedShadows) {
-      if (nextSummoned.length >= MAX_ACTIVE_SHADOWS) break;
+      if (nextSummoned.length >= maxActive) break;
       if (nextSummoned.includes(s.id)) continue;
       if (this.isBossShadowCompanion(s)) {
         if (seenBossSources.has(s.sourceEnemyId)) continue;
@@ -4534,7 +4930,19 @@ export class ShadowSystem {
     this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
     this.repositionRigsNearPlayer(playerPos, inBossArena, playerRotY);
     for (const r of this.summonedRigs) {
-      if (r.foundingRig || r.darknessRig || r.warBossRig || r.astralRig) {
+      if (
+        r.foundingRig ||
+        r.darknessRig ||
+        r.warBossRig ||
+        r.astralRig ||
+        r.gojoRig ||
+        r.kPlusRig ||
+        r.ragnaRig ||
+        r.tojiRig ||
+        r.muzanRig ||
+        r.sasukeRig ||
+        r.elementalRig
+      ) {
         r.root.visible = true;
         this.setBossRigFade(r, 1);
         r.emergeTimer = 0.52;
@@ -4550,7 +4958,119 @@ export class ShadowSystem {
     return {
       ok: true,
       summoned: true,
-      messageAr: `تم استدعاء الظلال (${this.summonedIds.length}) للقتال بجانبك!`,
+      messageAr: `تم استدعاء الظلال (${this.summonedIds.length}/${maxActive}) للقتال بجانبك!`,
+    };
+  }
+
+  public autoAssignBestShadows(
+    playerPos: THREE.Vector3,
+    inBossArena: boolean,
+    playerRotY = 0,
+    playerLevel?: number,
+    bagShadowIds?: Set<string>,
+  ): {
+    ok: boolean;
+    assignedIds: string[];
+    maxAllowed: number;
+    messageAr: string;
+  } {
+    if (playerLevel !== undefined) {
+      this.setPlayerLevel(playerLevel);
+    }
+    const maxAllowed = this.getActiveShadowLimit(playerLevel);
+
+    if (this.ownedShadows.length === 0) {
+      return {
+        ok: false,
+        assignedIds: [],
+        maxAllowed,
+        messageAr: 'لا توجد ظلال في حقيبتك لتجهيزها تلقائياً — اهزم الأعداء أو الزعماء واستخرج ظلهم (F)',
+      };
+    }
+
+    if (this.foundingSummonActive) {
+      return {
+        ok: false,
+        assignedIds: [...this.summonedIds],
+        maxAllowed,
+        messageAr: 'طقوس استدعاء الظل قيد التنفيذ بالفعل — انتظر اكتمالها',
+      };
+    }
+
+    const candidates =
+      bagShadowIds && bagShadowIds.size > 0
+        ? [
+            ...this.ownedShadows.filter((s) => bagShadowIds.has(s.id)),
+            ...this.ownedShadows.filter((s) => !bagShadowIds.has(s.id)),
+          ]
+        : [...this.ownedShadows];
+
+    const ranked = [...candidates].sort((a, b) => {
+      const powerDiff = getShadowEffectivePower(b) - getShadowEffectivePower(a);
+      if (powerDiff !== 0) return powerDiff;
+      const rankDiff = getShadowRankIndex(b.rank) - getShadowRankIndex(a.rank);
+      if (rankDiff !== 0) return rankDiff;
+      const levelDiff = (b.level || 1) - (a.level || 1);
+      if (levelDiff !== 0) return levelDiff;
+      return (b.maxHp || 0) - (a.maxHp || 0);
+    });
+
+    const selectedIds: string[] = [];
+    const seenIds = new Set<string>();
+    const seenSources = new Set<string>();
+
+    for (const s of ranked) {
+      if (selectedIds.length >= maxAllowed) break;
+      if (!s || !s.id || seenIds.has(s.id)) continue;
+      const sourceKey = (s.sourceEnemyId || s.nameEn || s.id).trim().toLowerCase();
+      if (seenSources.has(sourceKey)) continue;
+      seenIds.add(s.id);
+      seenSources.add(sourceKey);
+      selectedIds.push(s.id);
+    }
+
+    const prevSummoned = [...this.summonedIds];
+    for (const prevId of prevSummoned) {
+      if (!seenIds.has(prevId)) {
+        this.queueRigDismissal(prevId);
+      }
+    }
+
+    this.summonedIds = selectedIds;
+    this.equippedShadowId = selectedIds[0] ?? this.equippedShadowId;
+
+    this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+    this.repositionRigsNearPlayer(playerPos, inBossArena, playerRotY);
+    for (const r of this.summonedRigs) {
+      if (
+        r.foundingRig ||
+        r.darknessRig ||
+        r.warBossRig ||
+        r.astralRig ||
+        r.gojoRig ||
+        r.kPlusRig ||
+        r.ragnaRig ||
+        r.tojiRig ||
+        r.muzanRig ||
+        r.sasukeRig ||
+        r.elementalRig
+      ) {
+        r.root.visible = true;
+        this.setBossRigFade(r, 1);
+        r.emergeTimer = 0.52;
+      }
+    }
+
+    const muzanOwned = this.ownedShadows.find((s) => s.id === MUZAN_SHADOW_ID);
+    if (muzanOwned && selectedIds.includes(MUZAN_SHADOW_ID)) {
+      this.activateMuzanSummonEntranceIfFirst(muzanOwned);
+    }
+
+    return {
+      ok: true,
+      assignedIds: [...selectedIds],
+      maxAllowed,
+      messageAr: `AUTO ASSIGN: تم تجهيز أقوى ${selectedIds.length} / ${maxAllowed} ظلال تلقائياً دون تكرار!`,
     };
   }
 
@@ -4573,6 +5093,8 @@ export class ShadowSystem {
     rig.ragnaRig?.dispose();
     rig.tojiRig?.dispose();
     rig.muzanRig?.dispose();
+    rig.gojoRig?.dispose();
+    rig.kPlusRig?.dispose();
   }
 
   private disposeDismissingRigs(): void {
@@ -4762,6 +5284,83 @@ export class ShadowSystem {
 
   private buildShadowRig(shadow: ShadowCompanion, spawnPos: THREE.Vector3, inArena: boolean): SummonedShadowRig {
     const targetHeight = getTargetShadowHeight(shadow);
+
+    // Dedicated GOJO SHADOW M+ rig preserving Six Eyes, white hair, black hakama, Infinity & Hollow Purple
+    if (shadow.id === GOJO_SHADOW_ID || shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const gojoRig = createGojoRig();
+      gojoRig.auraRing.visible = false;
+      gojoRig.setTechniqueVisuals({ infinity: 1.0, timeSec: 0 });
+      gojoRig.setHandPose({ mode: 'infinity', infinityLevel: 1.0, timeSec: 0 });
+      const norm = normalizeShadowModelScale(gojoRig.root, targetHeight, 0.015);
+      const fadeEntries = this.captureFadeEntries(gojoRig.root);
+      root.add(gojoRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: gojoRig.root,
+        leftArm: gojoRig.leftShoulder,
+        rightArm: gojoRig.rightShoulder,
+        leftLeg: gojoRig.leftHip,
+        rightLeg: gojoRig.rightHip,
+        gojoRig,
+        fadeEntries,
+        shadowAura,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.24,
+        attackCounter: 0,
+        swingTimer: 0,
+        emergeTimer: 0.44,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
+
+    // Dedicated K+ Overlord Sovereign rig preserving crimson crown halo, obsidian armor & K+ greatsword
+    if (shadow.id === K_PLUS_SHADOW_ID || shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const kPlusRig = buildKPlusOverlordRig();
+      const norm = normalizeShadowModelScale(kPlusRig.root, targetHeight, 0.018);
+      const fadeEntries = this.captureFadeEntries(kPlusRig.root);
+      root.add(kPlusRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: kPlusRig.root,
+        leftArm: kPlusRig.leftShoulder,
+        rightArm: kPlusRig.rightShoulder,
+        leftLeg: kPlusRig.leftHip,
+        rightLeg: kPlusRig.rightHip,
+        kPlusRig,
+        fadeEntries,
+        shadowAura,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.28,
+        attackCounter: 0,
+        swingTimer: 0,
+        emergeTimer: 0.46,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
 
     // Dedicated MUZAN SHADOW K+ rig preserving Muzan's authentic human silhouette + whips
     if (shadow.id === MUZAN_SHADOW_ID || shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
@@ -5821,7 +6420,12 @@ export class ShadowSystem {
         continue;
       }
       const playerInAnyArena =
-        hooks.inBossArena || Boolean(hooks.inSecondBossWorld) || Boolean(hooks.inAstralDimension);
+        hooks.inBossArena ||
+        Boolean(hooks.inSecondBossWorld) ||
+        Boolean(hooks.inAstralDimension) ||
+        Boolean(hooks.inRagnaArena) ||
+        Boolean(hooks.inMuzanTunnel) ||
+        Boolean(hooks.inKPlusGateArena);
       r.group.visible =
         r.inBossArena === playerInAnyArena &&
         !hooks.inRandomGateWorld &&
@@ -7106,6 +7710,8 @@ export class ShadowSystem {
         const isRagnaShadow = Boolean(rig.ragnaRig);
         const isTojiShadow = Boolean(rig.tojiRig);
         const isMuzanShadow = Boolean(rig.muzanRig);
+        const isGojoShadow = Boolean(rig.gojoRig);
+        const isKPlusShadow = Boolean(rig.kPlusRig);
         const reachBase = combatGojoVoidTarget
           ? 2.85
           : combatKPlusBoss && hooks.kPlusGateArena
@@ -7135,7 +7741,18 @@ export class ShadowSystem {
                             : combatWarTarget
                               ? 3.1
                               : 2.3;
-        const reach = reachBase + (isRankKDarkness || isSasukeShadow || isAstralShadow || isRagnaShadow || isTojiShadow || isMuzanShadow ? 0.95 : 0);
+        const reach =
+          reachBase +
+          (isRankKDarkness ||
+          isSasukeShadow ||
+          isAstralShadow ||
+          isRagnaShadow ||
+          isTojiShadow ||
+          isMuzanShadow ||
+          isGojoShadow ||
+          isKPlusShadow
+            ? 0.95
+            : 0);
 
         const desiredYaw = Math.atan2(dx, dz);
         let yDiff = desiredYaw - rig.yaw;
@@ -7174,21 +7791,25 @@ export class ShadowSystem {
         if ((!rig.sCombatExtra || rig.sCombatExtra.dodgeTimer <= 0) && distT > reach) {
           const stepSpd = isTojiShadow
             ? 10.6
-            : isMuzanShadow
-              ? 9.8
-              : isRagnaShadow
-                ? 9.6
-                : isSasukeShadow
-                  ? 8.9
-                  : isRankKDarkness
-                    ? 8.6
-                    : isAstralShadow
-                      ? 8.3
-                      : rig.sCombatExtra
-                        ? 8.2
-                        : rig.data.isBossShadow
-                          ? 7.0
-                          : 5.9;
+            : isGojoShadow
+              ? 10.2
+              : isMuzanShadow
+                ? 9.8
+                : isRagnaShadow
+                  ? 9.6
+                  : isKPlusShadow
+                    ? 9.0
+                    : isSasukeShadow
+                      ? 8.9
+                      : isRankKDarkness
+                        ? 8.6
+                        : isAstralShadow
+                          ? 8.3
+                          : rig.sCombatExtra
+                            ? 8.2
+                            : rig.data.isBossShadow
+                              ? 7.0
+                              : 5.9;
           const nx = rig.position.x + Math.sin(rig.yaw) * stepSpd * dt;
           const nz = rig.position.z + Math.cos(rig.yaw) * stepSpd * dt;
           if (
@@ -7225,6 +7846,8 @@ export class ShadowSystem {
           const isRagnaChainFinisher = isRagnaShadow && rig.attackCounter % 3 === 0;
           const isTojiFlashFinisher = isTojiShadow && rig.attackCounter % 3 === 0;
           const isMuzanDemonicExpansion = isMuzanShadow && rig.attackCounter % 3 === 0;
+          const isGojoHollowPurple = isGojoShadow && rig.attackCounter % 3 === 0;
+          const isKPlusFinisher = isKPlusShadow && rig.attackCounter % 3 === 0;
           const isFoundingHeavySlam = Boolean(rig.foundingRig) && rig.attackCounter % 3 === 0;
 
           if (rig.sCombatExtra) {
@@ -7233,6 +7856,10 @@ export class ShadowSystem {
             rig.attackCooldown = isFinisher ? 1.38 : 0.72;
             rig.swingTimer = isFinisher ? 0.42 : 0.3;
             hooks.onSRankSlashSound?.(rig.sCombatExtra.comboIndex);
+          } else if (isGojoShadow) {
+            rig.attackCooldown = isGojoHollowPurple ? 0.78 : 0.56;
+            rig.swingTimer = isGojoHollowPurple ? 0.42 : 0.32;
+            hooks.onSRankSlashSound?.((rig.attackCounter - 1) % 3);
           } else if (isMuzanShadow) {
             rig.attackCooldown = isMuzanDemonicExpansion ? 0.78 : 0.56;
             rig.swingTimer = isMuzanDemonicExpansion ? 0.42 : 0.32;
@@ -7244,6 +7871,10 @@ export class ShadowSystem {
           } else if (isRagnaShadow) {
             rig.attackCooldown = isRagnaChainFinisher ? 0.85 : 0.68;
             rig.swingTimer = isRagnaChainFinisher ? 0.4 : 0.34;
+            hooks.onSRankSlashSound?.((rig.attackCounter - 1) % 3);
+          } else if (isKPlusShadow) {
+            rig.attackCooldown = isKPlusFinisher ? 0.85 : 0.65;
+            rig.swingTimer = isKPlusFinisher ? 0.4 : 0.32;
             hooks.onSRankSlashSound?.((rig.attackCounter - 1) % 3);
           } else if (isSasukeShadow) {
             rig.attackCooldown = isSasukeChidoriFinisher ? 0.84 : 0.66;
@@ -7267,56 +7898,79 @@ export class ShadowSystem {
           const warBossComboStep = ((rig.attackCounter - 1) % 3) + 1;
           const tokenMult = Math.max(1, rig.data.powerMultiplier ?? 1);
           // Apply RAGNA TOKEN powerMultiplier (×2) across every summoned shadow cleanly
-          const rawBaseAtk = isMuzanShadow
-            ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.65 : 1.0))
-            : isTojiShadow
-              ? Math.round(Math.max(TOJI_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isTojiFlashFinisher ? 1.42 : 1.0))
-              : isRagnaShadow
-                ? Math.round(Math.max(RAGNA_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isRagnaChainFinisher ? 1.35 : 1.0))
-                : isSasukeShadow
-                  ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
-                  : isWarBossShadow
-                    ? getWarBossShadowComboDamage(rig.data.level)
-                    : rig.sCombatExtra
-                      ? Math.round(rig.data.attackPower * (rig.sCombatExtra.comboIndex === 2 ? 1.32 : 0.92))
-                      : isAstralEclipseFinisher
-                        ? Math.round(rig.data.attackPower * 1.45)
-                        : isRankKFinisher
-                          ? Math.round(rig.data.attackPower * 1.65)
-                          : isFoundingHeavySlam
-                            ? Math.round(rig.data.attackPower * 1.22)
-                            : rig.data.attackPower;
+          const rawBaseAtk = isGojoShadow
+            ? Math.round(Math.max(GOJO_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isGojoHollowPurple ? 1.65 : 1.0))
+            : isMuzanShadow
+              ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.65 : 1.0))
+              : isTojiShadow
+                ? Math.round(Math.max(TOJI_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isTojiFlashFinisher ? 1.42 : 1.0))
+                : isRagnaShadow
+                  ? Math.round(Math.max(RAGNA_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isRagnaChainFinisher ? 1.35 : 1.0))
+                  : isKPlusShadow
+                    ? Math.round(rig.data.attackPower * (isKPlusFinisher ? 1.5 : 1.0))
+                    : isSasukeShadow
+                      ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
+                      : isWarBossShadow
+                        ? getWarBossShadowComboDamage(rig.data.level)
+                        : rig.sCombatExtra
+                          ? Math.round(rig.data.attackPower * (rig.sCombatExtra.comboIndex === 2 ? 1.32 : 0.92))
+                          : isAstralEclipseFinisher
+                            ? Math.round(rig.data.attackPower * 1.45)
+                            : isRankKFinisher
+                              ? Math.round(rig.data.attackPower * 1.65)
+                              : isFoundingHeavySlam
+                                ? Math.round(rig.data.attackPower * 1.22)
+                                : rig.data.attackPower;
           const baseAtk = Math.round(rawBaseAtk * tokenMult);
-          const hitLabel = isMuzanShadow
-            ? isMuzanDemonicExpansion
-              ? 'MUZAN SHADOW K+ · DEMONIC EXPANSION!'
-              : `${rig.data.nameAr} · سياط الدم`
-            : isTojiShadow
-              ? isTojiFlashFinisher
-                ? `${rig.data.nameAr} · الوميض والطلقة القاضية!`
-                : `${rig.data.nameAr} · الرمح المقلوب`
-              : isRagnaShadow
-                ? isRagnaChainFinisher
-                  ? `${rig.data.nameAr} · إعصار السلاسل!`
-                  : `${rig.data.nameAr} · النصل القرمزي`
-                : isSasukeShadow
-                  ? isSasukeChidoriFinisher
-                    ? 'Sasuke Shadow K+ · تشيدوري!'
-                    : 'Sasuke Shadow K+ · كوساناغي'
-                  : isAstralShadow
-                    ? isAstralEclipseFinisher
-                      ? `${rig.data.nameAr} · ASTRAL EYE!`
-                      : `${rig.data.nameAr} · سيف الطاقة`
-                    : isRankKFinisher
-                      ? `${rig.data.nameAr} · دمار K`
-                      : isFoundingHeavySlam
-                        ? `${rig.data.nameAr} · سحق أسطوري`
-                        : isWarBossShadow
-                          ? `${rig.data.nameAr} · كومبو ${warBossComboStep}`
-                          : rig.data.nameAr;
+          const hitLabel = isGojoShadow
+            ? isGojoHollowPurple
+              ? 'GOJO SHADOW M+ · HOLLOW PURPLE!'
+              : (rig.attackCounter ?? 0) % 2 === 0
+                ? `${rig.data.nameAr} · تقنية RED`
+                : `${rig.data.nameAr} · تقنية BLUE`
+            : isMuzanShadow
+              ? isMuzanDemonicExpansion
+                ? 'MUZAN SHADOW K+ · DEMONIC EXPANSION!'
+                : `${rig.data.nameAr} · سياط الدم`
+              : isTojiShadow
+                ? isTojiFlashFinisher
+                  ? `${rig.data.nameAr} · الوميض والطلقة القاضية!`
+                  : `${rig.data.nameAr} · الرمح المقلوب`
+                : isRagnaShadow
+                  ? isRagnaChainFinisher
+                    ? `${rig.data.nameAr} · إعصار السلاسل!`
+                    : `${rig.data.nameAr} · النصل القرمزي`
+                  : isKPlusShadow
+                    ? isKPlusFinisher
+                      ? `${rig.data.nameAr} · صدع K+`
+                      : `${rig.data.nameAr} · نصل قرمزي`
+                    : isSasukeShadow
+                      ? isSasukeChidoriFinisher
+                        ? 'Sasuke Shadow K+ · تشيدوري!'
+                        : 'Sasuke Shadow K+ · كوساناغي'
+                      : isAstralShadow
+                        ? isAstralEclipseFinisher
+                          ? `${rig.data.nameAr} · ASTRAL EYE!`
+                          : `${rig.data.nameAr} · سيف الطاقة`
+                        : isRankKFinisher
+                          ? `${rig.data.nameAr} · دمار K`
+                          : isFoundingHeavySlam
+                            ? `${rig.data.nameAr} · سحق أسطوري`
+                            : isWarBossShadow
+                              ? `${rig.data.nameAr} · كومبو ${warBossComboStep}`
+                              : rig.data.nameAr;
 
           const spawnImpactVfx = (pos: THREE.Vector3, heavySlash: boolean) => {
-            if (isMuzanShadow) {
+            if (isGojoShadow) {
+              if (isGojoHollowPurple) {
+                hooks.combatVfx.spawnGojoHollowPurple(pos);
+                hooks.combatVfx.spawnGojoInfinityPulse(rig.position);
+              } else if ((rig.attackCounter ?? 0) % 2 === 0) {
+                hooks.combatVfx.spawnGojoRedBlast(pos);
+              } else {
+                hooks.combatVfx.spawnGojoBlueVortex(pos);
+              }
+            } else if (isMuzanShadow) {
               if (isMuzanDemonicExpansion) {
                 hooks.combatVfx.spawnDemonicExpansion(pos, 5.2);
               } else {
@@ -7331,6 +7985,11 @@ export class ShadowSystem {
               hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, true);
               if (isRagnaChainFinisher) {
                 hooks.combatVfx.spawnBossShockwave(pos, 0xf43f5e, 5.2);
+              }
+            } else if (isKPlusShadow) {
+              hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, isKPlusFinisher);
+              if (isKPlusFinisher) {
+                hooks.combatVfx.spawnBossShockwave(pos, 0xf43f5e, 4.6);
               }
             } else if (isSasukeShadow) {
               hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, isSasukeChidoriFinisher);
@@ -7359,6 +8018,8 @@ export class ShadowSystem {
                 isRagnaChainFinisher ||
                 isTojiFlashFinisher ||
                 isMuzanDemonicExpansion ||
+                isGojoHollowPurple ||
+                isKPlusFinisher ||
                 isFoundingHeavySlam,
             );
             spawnImpactVfx(_targetTmp, isHeavyShadowHit);
@@ -8177,6 +8838,110 @@ export class ShadowSystem {
             THREE.MathUtils.damp(aRig.rightShoulder.rotation.z, 0.22, 9, dt),
           );
           aRig.rightElbow.rotation.x = THREE.MathUtils.damp(aRig.rightElbow.rotation.x, -0.22, 9, dt);
+        }
+      } else if (rig.gojoRig) {
+        const gRig = rig.gojoRig;
+        const isPurpleStrike = rig.swingTimer > 0 && (rig.attackCounter ?? 0) % 3 === 0;
+        const isRedStrike = rig.swingTimer > 0 && !isPurpleStrike && (rig.attackCounter ?? 0) % 2 === 0;
+        const isBlueStrike = rig.swingTimer > 0 && !isPurpleStrike && (rig.attackCounter ?? 0) % 2 === 1;
+        gRig.setTechniqueVisuals({
+          infinity: 1.0,
+          purple: isPurpleStrike ? 1.15 : 0,
+          red: isRedStrike ? 1.0 : 0,
+          blue: isBlueStrike ? 1.0 : 0,
+          timeSec: elapsed,
+        });
+        gRig.setHandPose({
+          mode: isPurpleStrike ? 'purple' : isRedStrike ? 'red' : isBlueStrike ? 'blue' : 'infinity',
+          infinityLevel: 1.0,
+          timeSec: elapsed,
+        });
+        if (moveSpeed > 0.25) {
+          rig.walkPhase += dt * 11.4;
+          const sw = Math.sin(rig.walkPhase) * 0.56;
+          gRig.hips.position.y = 0.96 + Math.abs(Math.sin(rig.walkPhase)) * 0.045;
+          gRig.torso.rotation.set(0.18, 0, 0);
+          gRig.leftHip.rotation.x = sw;
+          gRig.rightHip.rotation.x = -sw;
+          gRig.leftKnee.rotation.x = Math.max(0, -sw * 0.72);
+          gRig.rightKnee.rotation.x = Math.max(0, sw * 0.72);
+          if (rig.swingTimer <= 0) {
+            gRig.leftShoulder.rotation.set(-0.2 - sw * 0.35, 0, 0.18);
+            gRig.leftElbow.rotation.x = -0.3;
+            gRig.rightShoulder.rotation.set(-0.2 + sw * 0.35, 0, -0.18);
+            gRig.rightElbow.rotation.x = -0.3;
+          }
+        } else {
+          const b = Math.sin(elapsed * 2.4 + i);
+          gRig.hips.position.y = 0.96 + b * 0.016;
+          gRig.torso.rotation.set(0.04, 0, 0);
+          gRig.leftHip.rotation.x = THREE.MathUtils.damp(gRig.leftHip.rotation.x, 0, 10, dt);
+          gRig.rightHip.rotation.x = THREE.MathUtils.damp(gRig.rightHip.rotation.x, 0, 10, dt);
+          gRig.leftKnee.rotation.x = 0.04;
+          gRig.rightKnee.rotation.x = 0.04;
+          if (rig.swingTimer <= 0) {
+            gRig.leftShoulder.rotation.set(-0.18 + b * 0.03, 0, 0.16);
+            gRig.leftElbow.rotation.x = -0.36;
+            gRig.rightShoulder.rotation.set(-0.52 - b * 0.03, 0, -0.14);
+            gRig.rightElbow.rotation.x = -0.45;
+          }
+        }
+        if (rig.swingTimer > 0) {
+          const dur = isPurpleStrike ? 0.42 : 0.32;
+          const sp = Math.min(1, 1 - rig.swingTimer / dur);
+          const dir = (rig.attackCounter ?? 0) % 2 === 0 ? 1 : -1;
+          if (isPurpleStrike) {
+            gRig.torso.rotation.set(-0.1, 0, 0);
+            gRig.rightShoulder.rotation.set(-1.35 + sp * 0.35, 0, -0.12);
+            gRig.leftShoulder.rotation.set(-1.35 + sp * 0.35, 0, 0.12);
+            gRig.rightElbow.rotation.x = -0.12;
+            gRig.leftElbow.rotation.x = -0.12;
+          } else {
+            gRig.torso.rotation.y = dir * (-0.38 + sp * 0.92);
+            gRig.rightShoulder.rotation.set(-1.3 + sp * 1.1, dir * 0.25, -0.2);
+            gRig.leftShoulder.rotation.set(-0.55, 0, 0.22);
+            gRig.rightElbow.rotation.x = -0.16;
+          }
+        } else {
+          gRig.torso.rotation.y = THREE.MathUtils.damp(gRig.torso.rotation.y, 0, 10, dt);
+        }
+      } else if (rig.kPlusRig) {
+        const kRig = rig.kPlusRig;
+        kRig.haloRing.rotation.z += dt * (rig.swingTimer > 0 ? 3.2 : 1.15);
+        if (moveSpeed > 0.25) {
+          rig.walkPhase += dt * 9.0;
+          const sw = Math.sin(rig.walkPhase) * 0.48;
+          kRig.hips.position.y = 1.48 + Math.abs(Math.sin(rig.walkPhase)) * 0.08;
+          kRig.leftHip.rotation.x = sw;
+          kRig.rightHip.rotation.x = -sw;
+          kRig.torso.rotation.set(0.14, 0, 0);
+          kRig.leftShoulder.rotation.set(-sw * 0.42, 0, 0.16);
+          if (rig.swingTimer <= 0) {
+            kRig.rightShoulder.rotation.set(sw * 0.42, 0, -0.16);
+          }
+        } else {
+          const b = Math.sin(elapsed * 2.2 + i);
+          kRig.hips.position.y = 1.48 + b * 0.03;
+          kRig.leftHip.rotation.x = THREE.MathUtils.damp(kRig.leftHip.rotation.x, 0, 10, dt);
+          kRig.rightHip.rotation.x = THREE.MathUtils.damp(kRig.rightHip.rotation.x, 0, 10, dt);
+          kRig.torso.rotation.set(0.04, 0, 0);
+          kRig.leftShoulder.rotation.set(0.08, 0, 0.16);
+          if (rig.swingTimer <= 0) {
+            kRig.rightShoulder.rotation.set(-0.18, 0, -0.16);
+          }
+        }
+        if (rig.swingTimer > 0) {
+          const isFinisher = (rig.attackCounter ?? 0) % 3 === 0;
+          const dur = isFinisher ? 0.4 : 0.32;
+          const sp = Math.min(1, 1 - rig.swingTimer / dur);
+          kRig.torso.rotation.y = sp < 0.35 ? -0.45 : THREE.MathUtils.lerp(-0.45, 0.55, (sp - 0.35) / 0.65);
+          kRig.rightShoulder.rotation.set(
+            sp < 0.35 ? -1.85 : THREE.MathUtils.lerp(-1.85, 0.72, (sp - 0.35) / 0.65),
+            0,
+            -0.25,
+          );
+        } else {
+          kRig.torso.rotation.y = THREE.MathUtils.damp(kRig.torso.rotation.y, 0, 10, dt);
         }
       } else {
         if (moveSpeed > 0.25) {

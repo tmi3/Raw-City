@@ -7,6 +7,22 @@ import { RAGNA_TOKEN_ID } from '../world/items';
 import { createRagnaRig, createRagnaTokenMesh, createRagnaWeaponMesh } from '../world/ragnaModel';
 import { RAGNA_SHADOW_ID } from '../world/shadows';
 
+function isShadowRewardItem(itemId: string): boolean {
+  return (
+    itemId === 'gojo-shadow-m-rank' ||
+    itemId === 'muzan-shadow-k-plus' ||
+    itemId === 'ragna-shadow-m-plus' ||
+    itemId === 'toji-shadow' ||
+    itemId === 'sasuke-shadow-k-plus' ||
+    itemId === 'k-plus-shadow' ||
+    itemId === 'elemental-monster-shadow' ||
+    itemId === 'astral-titan-shadow' ||
+    itemId === 'darkness-king-shadow' ||
+    itemId === 'varkon-shadow' ||
+    itemId.startsWith('shadow-')
+  );
+}
+
 interface RagnaReward3DPreviewProps {
   itemId: string;
   obtained: boolean;
@@ -486,7 +502,12 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                       {drop.obtained ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#163a2a] border border-[#6bd498]/40 text-xs font-bold text-[#6bd498]">
                           <CheckCircle2 className="w-4 h-4" />
-                          تمت الإضافة تلقائياً
+                          تمت الإضافة
+                        </span>
+                      ) : isShadowRewardItem(drop.item.id) ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#111c3a] border border-[#38bdf8]/55 text-xs font-bold text-[#7dd3fc]">
+                          <Sparkles className="w-4 h-4" />
+                          متاح عبر EXTRACT (100%)
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#232022] border border-[#f5f0e8]/12 text-xs font-medium text-[#9e9484]">

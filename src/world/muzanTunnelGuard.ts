@@ -7,7 +7,7 @@ import type { GojoDomainOverride } from './gojoVoidArena';
 export const MUZAN_ARENA_CENTER = { x: 0, y: -304, z: -1258 } as const;
 export const MUZAN_ARENA_RADIUS = 6.2;
 export const MUZAN_ARENA_FLOOR_Y = -304;
-export const MUZAN_BOSS_MAX_HP = 320_000;
+export const MUZAN_BOSS_MAX_HP = 250_000_000;
 export const MUZAN_XP_REWARD = 5000;
 export const MUZAN_SHADOW_SHARDS_REWARD = 20;
 export const MUZAN_BOOST_DURATION_SEC = 600;

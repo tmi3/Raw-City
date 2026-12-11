@@ -115,7 +115,7 @@ export const WAR_BOSS_SPECS: Record<WarBossId, WarBossSpec> = {
     moveSpeed: 8.6,
     rewardCoins: 5000,
     rewardWeaponId: WAR_HUNTER_SCYTHE_ID,
-    extractionChancePct: 70,
+    extractionChancePct: 100,
     accentHex: 0xf43f5e,
   },
   'war-boss-darkness': {
@@ -129,7 +129,7 @@ export const WAR_BOSS_SPECS: Record<WarBossId, WarBossSpec> = {
     moveSpeed: 5.8,
     rewardCoins: 6500,
     rewardWeaponId: WAR_DARKNESS_BLADE_ID,
-    extractionChancePct: 50,
+    extractionChancePct: 100,
     accentHex: 0xa855f7,
   },
 };
@@ -1574,7 +1574,7 @@ export class KingdomWarSystem {
         return {
           id: `war-extract-${rem.bossId}`,
           kind: 'war_commander',
-          labelAr: `اضغط F · استخراج ظل ${spec.nameAr} (${rem.chancePct}% · محاولة واحدة)`,
+          labelAr: `اضغط F · استخراج ظل ${spec.nameAr} (مضمون 100%)`,
           sublabelAr: 'ظل زعيم حرب أسطوري',
         };
       }
@@ -2344,13 +2344,31 @@ export class KingdomWarSystem {
       cb.onGrantBossReward(b.spec.id, b.spec.rewardCoins, b.spec.rewardWeaponId, b.spec.nameAr);
     }
 
-    // Automatically grant each War Boss shadow directly into the player's inventory on defeat (no manual extraction, no duplicates)
-    if (!this.state.bossExtractionAttemptedIds.includes(b.spec.id)) {
-      this.state.bossExtractionAttemptedIds.push(b.spec.id);
+    // Spawn an extractable shadow remnant (100% guaranteed using EXTRACT; never auto-added on defeat)
+    const canExtract =
+      !this.state.bossExtractionAttemptedIds.includes(b.spec.id) &&
+      !this.remnants.some((r) => r.bossId === b.spec.id);
+    if (canExtract) {
+      const group = new THREE.Group();
+      group.position.set(b.pos.x, b.pos.y + 0.08, b.pos.z);
+      const ring = new THREE.Mesh(this.remnantRingGeo, this.remnantMat);
+      ring.scale.setScalar(1.45);
+      const core = new THREE.Mesh(this.remnantGeo, this.remnantMat);
+      core.position.y = 1.25;
+      group.add(ring, core);
+      this.root.add(group);
+      this.remnants.push({
+        bossId: b.spec.id,
+        pos: b.pos.clone(),
+        group,
+        ring,
+        core,
+        chancePct: 100,
+      });
+      this.activeBannerAr = `تم القضاء على ${b.spec.nameAr}! اقترب واضغط F (EXTRACT) لاستخراج ظله (مضمون 100%)!`;
+    } else {
+      this.activeBannerAr = `تم القضاء على ${b.spec.nameAr}!`;
     }
-    cb.onExtractBossShadow(b.spec.id, true, 100, b.spec.nameAr);
-
-    this.activeBannerAr = `تم القضاء على ${b.spec.nameAr}! حصلت تلقائياً على ظله في مخزون الظلال!`;
     this.activeBannerTimer = 5.0;
 
     if (this.state.phase === 'occupied' && b.districtId) {

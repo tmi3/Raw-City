@@ -50,6 +50,7 @@ import {
   RescuePhase,
   RescueStateSnapshot,
   SaveData,
+  ShadowCompanion,
   ShadowRank,
   ShopType,
   SoldierTacticalOrder,
@@ -299,22 +300,39 @@ import { createAstralEyeTexture } from './astralTitanModel';
 import {
   ASTRAL_TITAN_SHADOW_ID,
   buildDeveloperTestShadows,
+  DARKNESS_KING_SHADOW_ID,
   DARKNESS_KING_SHARD_REWARD,
+  ELEMENTAL_BOSS_SOURCE_ID,
+  ELEMENTAL_SHADOW_ID,
   FOUNDER_GIANT_SHARD_REWARD,
   getNebulaWingHealStats,
+  GIANT_MAIN_SHADOW_ID,
   GIANT_MAIN_SOURCE_ID,
+  GIANT_SMALL_SHADOW_ID,
   GIANT_SMALL_SOURCE_ID,
+  GOJO_BOSS_SOURCE_ID,
+  GOJO_SHADOW_BASE_ATTACK,
+  GOJO_SHADOW_ID,
   isNebulaWingShadow,
+  K_PLUS_BOSS_SOURCE_ID,
+  K_PLUS_SHADOW_ID,
+  MUZAN_BOSS_SOURCE_ID,
   MUZAN_SHADOW_BASE_ATTACK,
   MUZAN_SHADOW_ID,
   RAGNA_BOSS_SOURCE_ID,
   RAGNA_SHADOW_ID,
+  SASUKE_BOSS_SOURCE_ID,
   SASUKE_SHADOW_EYE_REQ,
+  SASUKE_SHADOW_ID,
   SASUKE_SHADOW_SWORD_REQ,
+  SHADOW_SELL_VALUES_BY_RANK,
   SHADOW_SHOP_CATALOG,
+  SHADOW_TEMPLATES,
   ShadowSystem,
+  TOJI_BOSS_SOURCE_ID,
   TOJI_SHADOW_ID,
   VARKON_BOSS_SOURCE_ID,
+  VARKON_SHADOW_ID,
 } from './shadows';
 import {
   ArsenalChestObject,
@@ -1981,13 +1999,18 @@ export class RawCityEngine {
       onExtractBossShadow: (bossId, success, chancePct, nameAr) => {
         if (success) {
           const extracted = this.shadows.addExtractedWarBossShadow(bossId, this.playerPos);
-          if (extracted?.rank === 'S') {
-            this.recordDailyMetric('extract_shadow_s', 1);
-          } else if (extracted?.rank === 'K+') {
-            this.recordDailyMetric('extract_shadow_k_plus', 1);
+          if (extracted) {
+            this.syncExtractedShadowToInventory(extracted);
+            if (extracted.rank === 'S') {
+              this.recordDailyMetric('extract_shadow_s', 1);
+            } else if (extracted.rank === 'K+') {
+              this.recordDailyMetric('extract_shadow_k_plus', 1);
+            }
           }
           this.audio.playShadowExtractSuccess(true);
-          this.callbacks.onToast(`نجح استخراج ظل ${nameAr} بنسبة ${chancePct}%!`);
+          this.callbacks.onToast(
+            `نجح استخراج ظل ${nameAr} بنسبة ${chancePct}% وإضافته إلى الحقيبة وقائمة الظلال!`,
+          );
         } else {
           this.audio.playShadowExtractFail();
           this.callbacks.onToast(
@@ -3077,6 +3100,7 @@ export class RawCityEngine {
       this.inBossArena,
       Array.isArray(save.retiredStarterShadowIds) ? save.retiredStarterShadowIds : [],
       save.bossExtractionAttempts,
+      this.level,
     );
     // If Astral Titan was previously defeated without extracting the shadow yet, keep remnant available!
     if (
@@ -4054,6 +4078,7 @@ export class RawCityEngine {
       this.level += 1;
       leveledUp = true;
     }
+    this.shadows.setPlayerLevel(this.level);
     if (
       this.level >= 5 &&
       !this.inBossArena &&
@@ -4163,10 +4188,19 @@ export class RawCityEngine {
         : '100% مضمون · هودي توجي نادر (قابل للتطوير)',
     });
 
-    // 3. TOJI SHADOW (100% guaranteed, upgradable Lv.1..10, prevent duplicate)
+    // 3. TOJI SHADOW (100% guaranteed via EXTRACT — NEVER auto-added!)
     const hadShadow = this.shadows.hasTojiShadow();
-    if (!hadShadow) {
-      this.shadows.grantTojiShadowFree(this.playerPos, false, this.playerRotY);
+    const tojiDefeatPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : this.tojiInvasion.position
+    ).clone();
+    tojiDefeatPos.y = Math.max(0.08, tojiDefeatPos.y);
+    const spawnedTojiRemnant = !hadShadow
+      ? this.shadows.spawnBossRemnant(TOJI_BOSS_SOURCE_ID, tojiDefeatPos, false)
+      : false;
+    if (spawnedTojiRemnant) {
+      this.audio.playShadowRemnantAppear();
     }
     const tojiShadowItem: GameItem = {
       id: TOJI_SHADOW_ID,
@@ -4175,8 +4209,9 @@ export class RawCityEngine {
       rarity: 'Legendary',
       rarityAr: 'رتبة K · قاتل السحرة',
       category: 'other',
-      description: 'Guaranteed TOJI SHADOW from stopping the TOJI INVASION (upgradable).',
-      descriptionAr: 'ظل توجي الحصري من حدث غزو TOJI — قابل للتطوير حتى المستوى 10.',
+      description: 'Guaranteed TOJI SHADOW via EXTRACT (F) from TOJI INVASION (upgradable).',
+      descriptionAr:
+        'ظل توجي الحصري من حدث غزو TOJI — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
       buyPrice: 0,
       sellPrice: 0,
       quantity: 1,
@@ -4186,15 +4221,12 @@ export class RawCityEngine {
       },
       specialAbility: null,
     };
-    if (!hadShadow) {
-      this.callbacks.onItemCollected(tojiShadowItem, 1);
-    }
     dropEntries.push({
       item: tojiShadowItem,
-      obtained: !hadShadow,
+      obtained: hadShadow,
       chanceLabelAr: hadShadow
         ? '100% مضمون · مملوك مسبقاً'
-        : '100% مضمون · ظل TOJI قابل للتطوير',
+        : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
     });
 
     const rewards: BossVictoryRewards = {
@@ -4202,9 +4234,10 @@ export class RawCityEngine {
       isFirstClear: true,
       titleAr: 'هزيمة TOJI — إيقاف الغزو الأسطوري!',
       accentTheme: 'crimson',
-      shadowRewardNameAr: 'TOJI SHADOW (ظل توجي · قابل للتطوير)',
-      footerSummaryAr:
-        'توقف الغزو فوراً وعاد السكان بأمان — جميع الأضرار في الأسوار والمباني قابلة للإصلاح عبر قسم BUILD & REPAIR داخل القاعدة العسكرية.',
+      shadowRewardNameAr: 'TOJI SHADOW (ظل توجي · قابل للاستخراج 100%)',
+      footerSummaryAr: spawnedTojiRemnant
+        ? 'توقف الغزو فوراً وعاد السكان بأمان — اقترب من بقايا ظل توجي واضغط F (EXTRACT) لاستخراجه وإضافته إلى الحقيبة وقائمة الظلال!'
+        : 'توقف الغزو فوراً وعاد السكان بأمان — جميع الأضرار في الأسوار والمباني قابلة للإصلاح عبر قسم BUILD & REPAIR داخل القاعدة العسكرية.',
       guaranteedCoins: 0,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
@@ -4218,7 +4251,9 @@ export class RawCityEngine {
 
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
-      'تمت هزيمة TOJI وإيقاف الغزو للأبد! (+3,500 XP · +10 شظايا · TOJI SHADOW · TOJI CURSED SWORD · TOJI HOODIE)',
+      spawnedTojiRemnant
+        ? 'تمت هزيمة TOJI وإيقاف الغزو للأبد! اقترب من بقايا الظل واضغط F (EXTRACT) لاستخراج TOJI SHADOW (مضمون 100%)!'
+        : 'تمت هزيمة TOJI وإيقاف الغزو للأبد! (+3,500 XP · +10 شظايا · TOJI CURSED SWORD · TOJI HOODIE)',
     );
     this.callbacks.onProgressChanged(true);
     this.emitHud();
@@ -5123,9 +5158,20 @@ export class RawCityEngine {
     this.recordDailyMetric('complete_gates', 1);
     this.recordDailyMetric('collect_resources', 4);
 
-    // 100% Guaranteed MUZAN SHADOW (K+ rank, non-duplicating, special entrance on first summon)
+    // 100% Guaranteed MUZAN SHADOW via EXTRACT (K+ rank, non-duplicating, NEVER auto-added!)
     const hadMuzanShadow = this.shadows.hasMuzanShadow();
-    const muzanShadowOutcome = this.shadows.grantMuzanShadowFree();
+    const muzanRemnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+    muzanRemnantPos.y = MUZAN_TUNNEL_FLOOR_Y;
+    const spawnedMuzanRemnant = !hadMuzanShadow
+      ? this.shadows.spawnBossRemnant(MUZAN_BOSS_SOURCE_ID, muzanRemnantPos, true)
+      : false;
+    if (spawnedMuzanRemnant) {
+      this.audio.playShadowRemnantAppear();
+    }
     const muzanShadowPreviewItem: GameItem = {
       id: MUZAN_SHADOW_ID,
       name: 'MUZAN SHADOW (K+)',
@@ -5134,9 +5180,9 @@ export class RawCityEngine {
       rarityAr: 'رتبة K+ · DEMONIC EXPANSION',
       category: 'other',
       description:
-        'Guaranteed K+ Rank Muzan Shadow with DEMONIC EXPANSION ability and 1,500,000 base damage (upgradable).',
+        'Guaranteed K+ Rank Muzan Shadow via EXTRACT (100%) with DEMONIC EXPANSION ability and 800,000 base damage (upgradable).',
       descriptionAr:
-        'ظل موزان المضمون برتبة K+ وبشكله البشري، قابل للتطوير بضرر أساسي 1,500,000 وقدرة DEMONIC EXPANSION.',
+        'ظل موزان المضمون برتبة K+ — يُستخرج عبر EXTRACT (100%) ويُضاف للحقيبة وقائمة الظلال بضرر أساسي 800,000 وقدرة DEMONIC EXPANSION.',
       buyPrice: 0,
       sellPrice: 0,
       quantity: 1,
@@ -5155,10 +5201,10 @@ export class RawCityEngine {
       },
       {
         item: muzanShadowPreviewItem,
-        obtained: !hadMuzanShadow || muzanShadowOutcome.granted,
+        obtained: hadMuzanShadow,
         chanceLabelAr: hadMuzanShadow
           ? '100% مضمون · مملوك مسبقاً (رتبة K+ · قابل للتطوير)'
-          : '100% مضمون · رتبة K+ · DEMONIC EXPANSION · دخول خاص بأول استدعاء',
+          : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
       },
       {
         item: { ...COINS_BOOST_2X_10M_ITEM },
@@ -5182,9 +5228,10 @@ export class RawCityEngine {
       isFirstClear,
       titleAr: 'هزيمة الحارس موزان (S-RANK) — انفتح الطريق نحو بوابة K+!',
       accentTheme: 'crimson',
-      shadowRewardNameAr: 'MUZAN SHADOW (رتبة K+ · DEMONIC EXPANSION)',
-      footerSummaryAr:
-        'انفتح الباب الضخم المؤدي إلى بوابة K+! حصلت على 5,000 XP، وMUZAN TOKEN، وظل موزان (K+)، وتعزيزات ×2، وصندوق S-RANK النادر، وسيعود موزان للظهور تلقائياً لاحقاً.',
+      shadowRewardNameAr: 'MUZAN SHADOW (رتبة K+ · مضمون 100% عبر EXTRACT)',
+      footerSummaryAr: spawnedMuzanRemnant
+        ? 'انفتح الباب الضخم المؤدي إلى بوابة K+! اقترب من بقايا ظل موزان واضغط F (EXTRACT) لاستخراجه وإضافته إلى الحقيبة وقائمة الظلال (ضرر أساسي 800,000).'
+        : 'انفتح الباب الضخم المؤدي إلى بوابة K+! حصلت على 5,000 XP، وMUZAN TOKEN، وتعزيزات ×2، وصندوق S-RANK النادر، وسيعود موزان للظهور تلقائياً لاحقاً.',
       guaranteedCoins: 0,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
@@ -5200,7 +5247,9 @@ export class RawCityEngine {
 
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
-      `هزمت موزان! +${xpEarned.toLocaleString('en-US')} XP · +1 MUZAN TOKEN · ظل موزان K+ · +${shadowShardsEarned} شظايا · تعزيزات ×2 وصندوق S-RANK!`,
+      spawnedMuzanRemnant
+        ? `هزمت موزان! اقترب واضغط F (EXTRACT) لاستخراج ظل موزان K+ (مضمون 100% · ضرر 800,000) · +1 MUZAN TOKEN!`
+        : `هزمت موزان! +${xpEarned.toLocaleString('en-US')} XP · +1 MUZAN TOKEN · +${shadowShardsEarned} شظايا · تعزيزات ×2 وصندوق S-RANK!`,
     );
     this.callbacks.onProgressChanged(true);
     this.emitHud();
@@ -5363,6 +5412,39 @@ export class RawCityEngine {
     const addedChest = this.addItemToInventory(S_RANK_CHEST_RARE_ITEM, 1);
     this.callbacks.onItemCollected(addedChest, 1);
 
+    const hadKPlusShadow = this.shadows.hasOwnedShadowBySource(K_PLUS_BOSS_SOURCE_ID);
+    const kPlusRemnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+    kPlusRemnantPos.y = K_PLUS_ARENA_FLOOR_Y;
+    const spawnedKPlusRemnant = !hadKPlusShadow
+      ? this.shadows.spawnBossRemnant(K_PLUS_BOSS_SOURCE_ID, kPlusRemnantPos, true)
+      : false;
+    if (spawnedKPlusRemnant) {
+      this.audio.playShadowRemnantAppear();
+    }
+    const kPlusTpl = SHADOW_TEMPLATES[K_PLUS_BOSS_SOURCE_ID];
+    const kPlusShadowPreview: GameItem = {
+      id: K_PLUS_SHADOW_ID,
+      name: kPlusTpl.nameEn,
+      nameAr: kPlusTpl.nameAr,
+      rarity: 'Legendary',
+      rarityAr: kPlusTpl.rankAr,
+      category: 'other',
+      description: 'K+ Gate Boss shadow — guaranteed 100% extraction via EXTRACT (F).',
+      descriptionAr: 'ظل سيد بوابة K+ — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
+      buyPrice: 0,
+      sellPrice: 0,
+      quantity: 1,
+      stats: {
+        damage: kPlusTpl.attackPower,
+        weightKg: 0,
+      },
+      specialAbility: null,
+    };
+
     this.recordDailyMetric('defeat_bosses', 1);
     this.recordDailyMetric('complete_gates', 1);
     this.recordDailyMetric('collect_resources', 1);
@@ -5372,8 +5454,9 @@ export class RawCityEngine {
       isFirstClear: false,
       titleAr: 'انتصار على سيد بوابة K+ · الإمبراطور القرمزي!',
       accentTheme: 'crimson',
-      footerSummaryAr:
-        'هزمت زعيم بوابة K+ المنفصل! سيعاد ظهوره تلقائياً بعد بضع ثوانٍ إن أردت القتال مجدداً.',
+      footerSummaryAr: spawnedKPlusRemnant
+        ? 'هزمت زعيم بوابة K+ المنفصل! اقترب من بقايا ظله واضغط F (EXTRACT) لاستخراجه بنسبة 100%!'
+        : 'هزمت زعيم بوابة K+ المنفصل! سيعاد ظهوره تلقائياً بعد بضع ثوانٍ إن أردت القتال مجدداً.',
       guaranteedCoins: grantedCoins,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
@@ -5390,12 +5473,21 @@ export class RawCityEngine {
           obtained: true,
           chanceLabelAr: 'مكافأة نصر بوابة K+ · أُضيف للمخزون',
         },
+        {
+          item: kPlusShadowPreview,
+          obtained: hadKPlusShadow,
+          chanceLabelAr: hadKPlusShadow
+            ? '100% مضمون · مملوك مسبقاً'
+            : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
+        },
       ],
     };
 
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
-      `انتصرت على سيد بوابة K+! +${grantedCoins.toLocaleString('en-US')} د.س · +${xpEarned} XP · +${K_PLUS_BOSS_SHARDS_REWARD} شظية ظل`,
+      spawnedKPlusRemnant
+        ? `انتصرت على سيد بوابة K+! اقترب واضغط F (EXTRACT) لاستخراج ظله (مضمون 100%)!`
+        : `انتصرت على سيد بوابة K+! +${grantedCoins.toLocaleString('en-US')} د.س · +${xpEarned} XP · +${K_PLUS_BOSS_SHARDS_REWARD} شظية ظل`,
     );
     this.callbacks.onProgressChanged(true);
     this.emitHud();
@@ -5437,10 +5529,19 @@ export class RawCityEngine {
         : '100% مضمون · سيف مجاني وقابل للتطوير',
     });
 
-    // 2. RAGNA SHADOW M+: Free boss-only drop (1,000,000 base attack, upgradable, prevent duplicates)
+    // 2. RAGNA SHADOW M+: Guaranteed 100% via EXTRACT (NEVER auto-added!)
     const alreadyOwnedShadow = this.shadows.hasRagnaShadow();
-    if (!alreadyOwnedShadow) {
-      this.shadows.grantRagnaShadowFree(this.playerPos, true, this.playerRotY);
+    const ragnaRemnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+    ragnaRemnantPos.y = Math.max(defeatPos.y, ragnaRemnantPos.y);
+    const spawnedRagnaRemnant = !alreadyOwnedShadow
+      ? this.shadows.spawnBossRemnant(RAGNA_BOSS_SOURCE_ID, ragnaRemnantPos, true)
+      : false;
+    if (spawnedRagnaRemnant) {
+      this.audio.playShadowRemnantAppear();
     }
     const ragnaShadowRewardItem: GameItem = {
       id: RAGNA_SHADOW_ID,
@@ -5449,10 +5550,10 @@ export class RawCityEngine {
       rarity: 'Legendary',
       rarityAr: 'رتبة M+ · هجين مطلق',
       category: 'other',
-      description: 'Free boss-only RAGNA SHADOW M+ with 1,000,000 base damage (upgradable).',
+      description: 'RAGNA SHADOW M+ with 1,000,000 base damage — guaranteed 100% extraction via EXTRACT (F).',
       descriptionAr: alreadyOwnedShadow
-        ? 'ظل راغنا رتبة M+ (ضرر أساسي 1,000,000 · قابل للتطوير) — مملوك مسبقاً (مُنع التكرار)'
-        : 'ظل مجاني حصري من راغنا · ضرر أساسي 1,000,000 وقابل للتطوير (أُضيف للظلال)',
+        ? 'ظل راغنا رتبة M+ (ضرر أساسي 1,000,000 · قابل للتطوير) — مملوك مسبقاً'
+        : 'ظل راغنا M+ (ضرر أساسي 1,000,000) — اقترب واضغط F (EXTRACT) لاستخراجه وإضافته للحقيبة وقائمة الظلال.',
       buyPrice: 0,
       sellPrice: 0,
       quantity: 1,
@@ -5462,15 +5563,12 @@ export class RawCityEngine {
       },
       specialAbility: null,
     };
-    if (!alreadyOwnedShadow) {
-      this.callbacks.onItemCollected(ragnaShadowRewardItem, 1);
-    }
     dropEntries.push({
       item: ragnaShadowRewardItem,
-      obtained: !alreadyOwnedShadow,
+      obtained: alreadyOwnedShadow,
       chanceLabelAr: alreadyOwnedShadow
         ? '100% مضمون · مملوك مسبقاً (مُنع التكرار)'
-        : '100% مضمون · ظل مجاني رتبة M+ وقابل للتطوير',
+        : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
     });
 
     // 3. RAGNA TOKEN: 5% drop rate, stackable consumable (doubles x2 one sword or one shadow)
@@ -5496,8 +5594,9 @@ export class RawCityEngine {
       isFirstClear,
       titleAr: 'هزيمة الزعيم السري · RAGNA',
       accentTheme: 'crimson',
-      footerSummaryAr:
-        'تمت إضافة المكافآت المستحقة تلقائياً إلى الحقيبة والظلال بدون تكاليف دمج أو شراء مع منع التكرار — وعاد راغنا للظهور فوراً!',
+      footerSummaryAr: spawnedRagnaRemnant
+        ? 'اقترب من بقايا ظل راغنا واضغط F (EXTRACT) لاستخراج RAGNA SHADOW M+ بنسبة 100% وإضافته للحقيبة وقائمة الظلال!'
+        : 'تمت إضافة المكافآت المستحقة تلقائياً إلى الحقيبة بدون تكاليف دمج أو شراء مع منع التكرار — وعاد راغنا للظهور فوراً!',
       guaranteedCoins: totalCoinsGranted,
       bonusCoinsWon: false,
       bonusCoins10kWon: false,
@@ -5513,11 +5612,13 @@ export class RawCityEngine {
 
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
-      tokenDropped
-        ? 'انتصرت على راغنا وحصلت على RAGNA TOKEN (5%) مع مكافآتك المجانية! عاد راغنا للظهور فوراً!'
-        : !alreadyOwnedSword || !alreadyOwnedShadow
-          ? 'انتصرت على راغنا! أُضيفت مكافآتك المجانية (RAGNA SHADOW M+ و RAGNA SWORD) وعاد الزعيم فوراً!'
-          : `انتصرت على راغنا مجدداً! (+${guaranteedCoins.toLocaleString('en-US')} د.س · +${shadowShardsEarned} شظية ظل) — عاد راغنا فوراً!`,
+      spawnedRagnaRemnant
+        ? 'انتصرت على راغنا! اقترب من بقايا ظله واضغط F (EXTRACT) لاستخراج RAGNA SHADOW M+ (مضمون 100%)!'
+        : tokenDropped
+          ? 'انتصرت على راغنا وحصلت على RAGNA TOKEN (5%) مع مكافآتك المجانية! عاد راغنا للظهور فوراً!'
+          : !alreadyOwnedSword
+            ? 'انتصرت على راغنا! أُضيف RAGNA SWORD وعاد الزعيم فوراً!'
+            : `انتصرت على راغنا مجدداً! (+${guaranteedCoins.toLocaleString('en-US')} د.س · +${shadowShardsEarned} شظية ظل) — عاد راغنا فوراً!`,
     );
 
     // Immediate respawn upon defeat at full 50,000,000 HP
@@ -7381,16 +7482,102 @@ export class RawCityEngine {
     this.militaryBase.setExternalEvacuatedCount(this.rawCityLife.getFleeingOrShelteredCount());
   }
 
+  private isShadowBagItem(item: Pick<GameItem, 'id'>): boolean {
+    if (
+      item.id === VARKON_SHADOW_ID ||
+      item.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
+      item.id === DARKNESS_KING_SHADOW_ID ||
+      item.id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`) ||
+      item.id === ASTRAL_TITAN_SHADOW_ID ||
+      item.id === GOJO_SHADOW_ID ||
+      item.id === MUZAN_SHADOW_ID ||
+      item.id === RAGNA_SHADOW_ID ||
+      item.id === TOJI_SHADOW_ID ||
+      item.id === SASUKE_SHADOW_ID ||
+      item.id === K_PLUS_SHADOW_ID ||
+      item.id === ELEMENTAL_SHADOW_ID ||
+      item.id === GIANT_MAIN_SHADOW_ID ||
+      item.id === GIANT_SMALL_SHADOW_ID ||
+      item.id.startsWith('shadow-war-boss-') ||
+      item.id.startsWith('shadow-enemy-') ||
+      item.id.startsWith('shadow-giant-')
+    ) {
+      return true;
+    }
+    return this.shadows.getOwnedShadowById(item.id) !== null;
+  }
+
+  private syncExtractedShadowToInventory(shadow: ShadowCompanion | null | undefined): void {
+    if (!shadow) return;
+    const effectiveDmg = Math.round(shadow.attackPower * Math.max(1, shadow.powerMultiplier ?? 1));
+    const sellPrice = SHADOW_SELL_VALUES_BY_RANK[shadow.rank] ?? 500;
+    const descAr = `ظل مستخرج (${shadow.rankAr}) · ضرر أساسي ${shadow.attackPower.toLocaleString('en-US')} — محفوظ في الحقيبة وقائمة الظلال.`;
+    const existing = this.inventory.find((i) => i.id === shadow.id);
+    if (existing) {
+      existing.category = 'other';
+      existing.quantity = 1;
+      existing.name = shadow.nameEn;
+      existing.nameAr = shadow.nameAr;
+      existing.rarity = 'Legendary';
+      existing.rarityAr = shadow.rankAr;
+      existing.description = shadow.roleAr;
+      existing.descriptionAr = descAr;
+      existing.sellPrice = sellPrice;
+      existing.stats = { ...existing.stats, damage: effectiveDmg, weightKg: 0 };
+      if ((shadow.powerMultiplier ?? 1) > 1) {
+        existing.powerMultiplier = shadow.powerMultiplier;
+      }
+      this.hudInventoryDirty = true;
+      return;
+    }
+    const shadowBagItem: GameItem = {
+      id: shadow.id,
+      name: shadow.nameEn,
+      nameAr: shadow.nameAr,
+      rarity: 'Legendary',
+      rarityAr: shadow.rankAr,
+      category: 'other',
+      description: shadow.roleAr,
+      descriptionAr: descAr,
+      buyPrice: 0,
+      sellPrice,
+      quantity: 1,
+      stats: {
+        damage: effectiveDmg,
+        weightKg: 0,
+      },
+      ...((shadow.powerMultiplier ?? 1) > 1 ? { powerMultiplier: shadow.powerMultiplier } : {}),
+      specialAbility: null,
+    };
+    this.inventory.unshift(shadowBagItem);
+    this.hudInventoryDirty = true;
+    this.callbacks.onItemCollected(shadowBagItem, 1);
+  }
+
   public extractNearestShadow(): boolean {
     this.audio.resume();
-    const inAnyBossWorld = this.inBossArena || this.inSecondBossWorld || this.inAstralDimension;
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
     const outcome = this.shadows.attemptExtractNearest(
       this.playerPos,
       inAnyBossWorld,
       this.combatVfx,
       this.playerRotY,
     );
-    if (!outcome.attempted) return false;
+    if (!outcome.attempted) {
+      if (!inAnyBossWorld && this.war.attemptExtractNearestBossRemnant(this.playerPos, this.getWarCallbacks())) {
+        this.markActiveGameplayInput();
+        this.emitHud();
+        return true;
+      }
+      return false;
+    }
     this.markActiveGameplayInput();
 
     if (outcome.startedFoundingExtraction) {
@@ -7425,6 +7612,9 @@ export class RawCityEngine {
     }
 
     if (outcome.success) {
+      if (outcome.extractedShadow) {
+        this.syncExtractedShadowToInventory(outcome.extractedShadow);
+      }
       const extractedRank = outcome.feedback?.rank;
       if (extractedRank === 'S') {
         this.recordDailyMetric('extract_shadow_s', 1);
@@ -7448,7 +7638,14 @@ export class RawCityEngine {
 
   public toggleSummonShadow(shadowId: string): boolean {
     this.audio.resume();
-    const inAnyBossWorld = this.inBossArena || this.inSecondBossWorld;
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
     const res = this.shadows.toggleSummon(
       shadowId,
       this.playerPos,
@@ -7456,6 +7653,7 @@ export class RawCityEngine {
       this.playerRotY,
       this.physics,
       this.inBossArena ? this.bossArena : undefined,
+      this.level,
     );
     if (res.ok) {
       if (res.startedFoundingSummon) {
@@ -7511,6 +7709,10 @@ export class RawCityEngine {
       if (!this.hasInfiniteCoins()) {
         this.coins -= res.cost;
       }
+      const updatedShadow = this.shadows.getOwnedShadowById(shadowId);
+      if (updatedShadow && this.inventory.some((i) => i.id === shadowId)) {
+        this.syncExtractedShadowToInventory(updatedShadow);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
@@ -7530,6 +7732,9 @@ export class RawCityEngine {
     if (res.ok) {
       if (!IS_DEVELOPER_TEST_MODE) {
         this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
+      if (res.updated && this.inventory.some((i) => i.id === shadowId)) {
+        this.syncExtractedShadowToInventory(res.updated);
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playUpgradeSuccess();
@@ -7551,6 +7756,9 @@ export class RawCityEngine {
     if (res.ok) {
       if (!IS_DEVELOPER_TEST_MODE) {
         this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
+      }
+      if (res.updated && this.inventory.some((i) => i.id === shadowId)) {
+        this.syncExtractedShadowToInventory(res.updated);
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playUpgradeSuccess();
@@ -7579,6 +7787,14 @@ export class RawCityEngine {
       if (!IS_DEVELOPER_TEST_MODE) {
         this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
       }
+      const secInvIdx = this.inventory.findIndex((i) => i.id === secondaryId);
+      if (secInvIdx !== -1) {
+        this.inventory.splice(secInvIdx, 1);
+        this.hudInventoryDirty = true;
+      }
+      if (res.merged && this.inventory.some((i) => i.id === primaryId)) {
+        this.syncExtractedShadowToInventory(res.merged);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.audio.playShadowExtractSuccess(true);
       this.callbacks.onProgressChanged(true);
@@ -7602,6 +7818,9 @@ export class RawCityEngine {
       if (!IS_DEVELOPER_TEST_MODE) {
         this.shadowShards = Math.max(0, this.shadowShards - res.shardsSpent);
       }
+      if (res.evolved && this.inventory.some((i) => i.id === shadowId)) {
+        this.syncExtractedShadowToInventory(res.evolved);
+      }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.unlockedAchievements.add('ach-shadow-rank-k');
       this.audio.playShadowExtractSuccess(true);
@@ -7614,16 +7833,98 @@ export class RawCityEngine {
     return { ok: res.ok, messageAr: res.messageAr };
   }
 
+  public autoAssignShadows(): {
+    ok: boolean;
+    assignedIds: string[];
+    maxAllowed: number;
+    messageAr: string;
+  } {
+    this.audio.resume();
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
+    const bagShadowIds = new Set<string>();
+    for (const item of this.inventory) {
+      if (this.isShadowBagItem(item)) {
+        bagShadowIds.add(item.id);
+      }
+    }
+    const res = this.shadows.autoAssignBestShadows(
+      this.playerPos,
+      inAnyBossWorld,
+      this.playerRotY,
+      this.level,
+      bagShadowIds,
+    );
+    if (res.ok) {
+      this.audio.playShadowExtractSuccess(false);
+      this.callbacks.onProgressChanged(true);
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+    return res;
+  }
+
   public sellShadow(
-    _shadowId: string,
-    _confirmProtectedBossSale = false,
+    shadowId: string,
+    _confirmProtectedBossSale = true,
   ): { ok: boolean; coinsEarned: number; messageAr: string } {
     this.audio.resume();
-    const messageAr = 'تم إلغاء بيع الظلال نهائياً — تبقى جميع ظلالك ورتبها وتطويراتها محفوظة.';
-    this.audio.playPenaltyWarning();
-    this.callbacks.onToast(messageAr);
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
+    const res = this.shadows.sellShadow(shadowId, this.playerPos, inAnyBossWorld);
+    if (!res.ok) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.messageAr);
+      this.emitHud();
+      return { ok: false, coinsEarned: 0, messageAr: res.messageAr };
+    }
+
+    this.coins += res.coinsEarned;
+    const invIdx = this.inventory.findIndex((i) => i.id === shadowId);
+    if (invIdx !== -1) {
+      this.inventory.splice(invIdx, 1);
+      this.hudInventoryDirty = true;
+    }
+
+    let gateGuardChanged = false;
+    if (this.masterGateGuardShadowIds[0] === shadowId) {
+      this.masterGateGuardShadowIds[0] = null;
+      gateGuardChanged = true;
+    }
+    if (this.masterGateGuardShadowIds[1] === shadowId) {
+      this.masterGateGuardShadowIds[1] = null;
+      gateGuardChanged = true;
+    }
+    if (gateGuardChanged) {
+      this.cachedGateGuardIdsHud = [
+        this.masterGateGuardShadowIds[0],
+        this.masterGateGuardShadowIds[1],
+      ];
+      this.playerHouses.syncGateGuards(
+        this.shadows.getOwnedShadows(),
+        this.masterGateGuardShadowIds,
+      );
+    }
+
+    this.audio.playCoin();
+    this.callbacks.onToast(res.messageAr);
     this.emitHud();
-    return { ok: false, coinsEarned: 0, messageAr };
+    this.callbacks.onProgressChanged(true);
+    return { ok: true, coinsEarned: res.coinsEarned, messageAr: res.messageAr };
   }
 
   private consumeInventoryItemCount(itemId: string, countToDeduct: number): void {
@@ -7676,7 +7977,13 @@ export class RawCityEngine {
 
     const grantRes = this.shadows.grantSasukeShadowFromShop(
       this.playerPos,
-      this.inBossArena || this.inSecondBossWorld,
+      this.inGojoVoidDomain ||
+        this.inBossArena ||
+        this.inSecondBossWorld ||
+        this.inAstralDimension ||
+        this.inRagnaArena ||
+        this.inMuzanTunnel ||
+        this.inKPlusGateArena,
       this.playerRotY,
     );
     if (!grantRes.ok || !this.shadows.hasSasukeShadow()) {
@@ -7692,6 +7999,7 @@ export class RawCityEngine {
       this.consumeInventoryItemCount(SASUKE_SWORD_ID, SASUKE_SHADOW_SWORD_REQ);
       this.consumeInventoryItemCount(SHARINGAN_EYE_ID, SASUKE_SHADOW_EYE_REQ);
     }
+    this.syncExtractedShadowToInventory(this.shadows.getOwnedShadowById(SASUKE_SHADOW_ID));
 
     this.unlockedAchievements.add('ach-sasuke-shadow');
     this.unlockedAchievements.add('ach-shadow-rank-k');
@@ -7704,7 +8012,8 @@ export class RawCityEngine {
 
   public buyShadowFromShop(_sourceEnemyId: string): { ok: boolean; messageAr: string } {
     this.audio.resume();
-    const msg = 'تم إلغاء بيع وشراء الظلال في جميع المتاجر نهائياً — احصل على الظلال عبر القتال والاستخراج.';
+    const msg =
+      'تم إيقاف شراء الظلال من المتجر — يمكنك الحصول عليها عبر القتال والاستخراج أو بيع ما في حقيبتك.';
     this.audio.playPenaltyWarning();
     this.callbacks.onToast(msg);
     this.emitHud();
@@ -7727,13 +8036,21 @@ export class RawCityEngine {
 
   public toggleSummonEquippedShadow(): boolean {
     this.audio.resume();
-    const inAnyBossWorld = this.inBossArena || this.inSecondBossWorld;
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
     const res = this.shadows.toggleSummonEquippedShadow(
       this.playerPos,
       inAnyBossWorld,
       this.playerRotY,
       this.physics,
       this.inBossArena ? this.bossArena : undefined,
+      this.level,
     );
     if (res.ok) {
       if (res.startedFoundingSummon) {
@@ -7768,13 +8085,21 @@ export class RawCityEngine {
 
   public toggleSummonAllShadows(): boolean {
     this.audio.resume();
-    const inAnyBossWorld = this.inBossArena || this.inSecondBossWorld;
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
     const res = this.shadows.toggleSummonAllShadows(
       this.playerPos,
       inAnyBossWorld,
       this.playerRotY,
       this.physics,
       this.inBossArena ? this.bossArena : undefined,
+      this.level,
     );
     if (res.ok) {
       if (res.dismissedFoundingTitan) {
@@ -8337,6 +8662,9 @@ export class RawCityEngine {
     }
     if (!IS_DEVELOPER_TEST_MODE && tokenIdx !== -1) {
       this.consumeOne(tokenIdx);
+    }
+    if (res.updated && this.inventory.some((i) => i.id === targetId)) {
+      this.syncExtractedShadowToInventory(res.updated);
     }
     this.audio.playUpgradeSuccess();
     this.triggerImpactFrame('shadow-summon', 'مضاعفة قوة الظل ×2!', 0.24);
@@ -9097,6 +9425,11 @@ export class RawCityEngine {
       this.callbacks.onToast(
         'MUZAN TOKEN: اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف',
       );
+      return;
+    }
+
+    if (this.isShadowBagItem(item)) {
+      this.toggleSummonShadow(item.id);
     }
   }
 
@@ -9104,6 +9437,23 @@ export class RawCityEngine {
     const idx = this.inventory.findIndex((i) => i.id === itemId);
     if (idx === -1) return;
     const item = this.inventory[idx];
+
+    if (this.isShadowBagItem(item)) {
+      if (this.shadows.getOwnedShadowById(item.id)) {
+        this.sellShadow(item.id, true);
+        return;
+      }
+      const fallbackPrice = item.sellPrice > 0 ? item.sellPrice : 500;
+      this.audio.resume();
+      this.coins += fallbackPrice;
+      this.audio.playCoin();
+      this.inventory.splice(idx, 1);
+      this.hudInventoryDirty = true;
+      this.callbacks.onToast(`تم بيع ${item.nameAr} من الحقيبة مقابل ${fallbackPrice.toLocaleString('en-US')} د.س`);
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
 
     if (item.id === MUZAN_TOKEN_ID) {
       this.audio.playPenaltyWarning();
@@ -12832,6 +13182,43 @@ export class RawCityEngine {
       chanceLabelAr: 'نسبة السقوط 15% لكل عين',
     });
 
+    const hadSasukeShadow = this.shadows.hasSasukeShadow();
+    const sasukeRemnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+    sasukeRemnantPos.y = Math.max(0.08, sasukeRemnantPos.y);
+    const spawnedSasukeRemnant = !hadSasukeShadow
+      ? this.shadows.spawnBossRemnant(SASUKE_BOSS_SOURCE_ID, sasukeRemnantPos, false)
+      : false;
+    if (spawnedSasukeRemnant) {
+      this.audio.playShadowRemnantAppear();
+    }
+    const sasukeTpl = SHADOW_TEMPLATES[SASUKE_BOSS_SOURCE_ID];
+    dropEntries.push({
+      item: {
+        id: SASUKE_SHADOW_ID,
+        name: sasukeTpl.nameEn,
+        nameAr: sasukeTpl.nameAr,
+        rarity: 'Legendary',
+        rarityAr: sasukeTpl.rankAr,
+        category: 'other',
+        description: 'Sasuke Shadow K+ — guaranteed 100% extraction via EXTRACT (F).',
+        descriptionAr:
+          'ظل ساسكي +K — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
+        buyPrice: 0,
+        sellPrice: 0,
+        quantity: 1,
+        stats: { damage: sasukeTpl.attackPower, weightKg: 0 },
+        specialAbility: null,
+      },
+      obtained: hadSasukeShadow,
+      chanceLabelAr: hadSasukeShadow
+        ? '100% مضمون · مملوك مسبقاً'
+        : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
+    });
+
     const guaranteedCoins = 1500;
     const xpEarned = 450;
     this.sasukeClearCount += 1;
@@ -12847,9 +13234,11 @@ export class RawCityEngine {
     if (dropRoll.swordDropped) obtainedSummary.push('سيف ساسكي');
     if (dropRoll.eyesDropped > 0) obtainedSummary.push('عين الشارينغان');
     this.callbacks.onToast(
-      obtainedSummary.length > 0
-        ? `هزمت ساسكي أوتشيها! حصلت على: ${obtainedSummary.join(' + ')}`
-        : `هزمت ساسكي أوتشيها! (+${grantedSasukeCoins.toLocaleString('en-US')} د.س · حاول مجدداً لإسقاط السيف أو الشارينغان)`,
+      spawnedSasukeRemnant
+        ? 'هزمت ساسكي أوتشيها! اقترب من بقايا ظله واضغط F (EXTRACT) لاستخراج Sasuke Shadow K+ (مضمون 100%)!'
+        : obtainedSummary.length > 0
+          ? `هزمت ساسكي أوتشيها! حصلت على: ${obtainedSummary.join(' + ')}`
+          : `هزمت ساسكي أوتشيها! (+${grantedSasukeCoins.toLocaleString('en-US')} د.س · حاول مجدداً لإسقاط السيف أو الشارينغان)`,
     );
 
     this.callbacks.onProgressChanged(true);
@@ -12871,8 +13260,9 @@ export class RawCityEngine {
       dropEntries,
       titleAr: 'هزيمة ساسكي أوتشيها · SASUKE UCHIHA',
       accentTheme: 'crimson',
-      footerSummaryAr:
-        'اجمع سيف ساسكي (7%) و3 عيون شارينغان (15% لكل عين) لفتح Sasuke Shadow K+ من متجر الظلال!',
+      footerSummaryAr: spawnedSasukeRemnant
+        ? 'اقترب من بقايا ظل ساسكي واضغط F (EXTRACT) لاستخراجه بنسبة 100% وإضافته للحقيبة وقائمة الظلال!'
+        : 'اجمع سيف ساسكي (7%) و3 عيون شارينغان (15% لكل عين) لفتح Sasuke Shadow K+ أو استخرجه مباشرة!',
     };
     this.callbacks.onBossVictory(rewards);
   }
@@ -12918,6 +13308,20 @@ export class RawCityEngine {
     this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري · سقوط M-RANK GOJO!', 0.34);
     this.cameraShake = Math.max(this.cameraShake, 0.56);
 
+    const hadGojoShadow = this.shadows.hasGojoShadow();
+    const gojoRemnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+    gojoRemnantPos.y = GOJO_ARENA_FLOOR_Y;
+    const spawnedGojoRemnant = !hadGojoShadow
+      ? this.shadows.spawnBossRemnant(GOJO_BOSS_SOURCE_ID, gojoRemnantPos, false)
+      : false;
+    if (spawnedGojoRemnant) {
+      this.audio.playShadowRemnantAppear();
+    }
+
     const guaranteedCoins = 500_000;
     const xpEarned = 6_000;
     this.gojoClearCount += 1;
@@ -12953,18 +13357,43 @@ export class RawCityEngine {
       this.recordDailyMetric('collect_resources', 1);
     }
 
+    const gojoTpl = SHADOW_TEMPLATES[GOJO_BOSS_SOURCE_ID];
     const dropEntries: BossRewardDropEntry[] = [
       {
         item: { ...GOJO_OUTFIT_ITEM },
         obtained: true,
         chanceLabelAr: alreadyOwnedOutfit ? 'مفتوح وموجود في حقيبتك' : 'فتح دائم مضمون 100%',
       },
+      {
+        item: {
+          id: GOJO_SHADOW_ID,
+          name: gojoTpl.nameEn,
+          nameAr: gojoTpl.nameAr,
+          rarity: 'Legendary',
+          rarityAr: gojoTpl.rankAr,
+          category: 'other',
+          description: 'GOJO SHADOW M+ (1,000,000 base damage) — guaranteed 100% extraction via EXTRACT (F).',
+          descriptionAr:
+            'ظل غوجو M+ بضرر أساسي 1,000,000 — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
+          buyPrice: 0,
+          sellPrice: 0,
+          quantity: 1,
+          stats: { damage: GOJO_SHADOW_BASE_ATTACK, weightKg: 0 },
+          specialAbility: null,
+        },
+        obtained: hadGojoShadow,
+        chanceLabelAr: hadGojoShadow
+          ? '100% مضمون · مملوك مسبقاً'
+          : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
+      },
     ];
 
     this.callbacks.onToast(
-      newlyUnlockedInfinity
-        ? 'هزمت M-RANK GOJO! حصلت على 6,000 XP و500,000 عملة وطقم GOJO الكامل وقدرة INFINITY (Z)!'
-        : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
+      spawnedGojoRemnant
+        ? 'هزمت M-RANK GOJO! اقترب واضغط F (EXTRACT) لاستخراج GOJO SHADOW (مضمون 100% · ضرر 1,000,000)!'
+        : newlyUnlockedInfinity
+          ? 'هزمت M-RANK GOJO! حصلت على 6,000 XP و500,000 عملة وطقم GOJO الكامل وقدرة INFINITY (Z)!'
+          : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
     );
 
     this.callbacks.onProgressChanged(true);
@@ -12986,8 +13415,9 @@ export class RawCityEngine {
       dropEntries,
       titleAr: 'هزيمة M-RANK GOJO · غوجو ساتورو',
       accentTheme: 'cyan',
-      footerSummaryAr:
-        'تم فتح قدرة INFINITY للاعب (الزر Z · مدة 30ث · ضرر ×2 · Cooldown 60ث) وطقم GOJO OUTFIT الكامل في الحقيبة، وسيُعاد إحياء غوجو تلقائياً للمواجهة مجدداً.',
+      footerSummaryAr: spawnedGojoRemnant
+        ? 'اقترب من بقايا ظل غوجو واضغط F (EXTRACT) لاستخراجه بنسبة 100% وإضافته للحقيبة وقائمة الظلال (ضرر أساسي 1,000,000)!'
+        : 'تم فتح قدرة INFINITY للاعب (الزر Z · مدة 30ث · ضرر ×2 · Cooldown 60ث) وطقم GOJO OUTFIT الكامل في الحقيبة، وسيُعاد إحياء غوجو تلقائياً للمواجهة مجدداً.',
     };
     this.callbacks.onBossVictory(rewards);
   }
@@ -13033,6 +13463,16 @@ export class RawCityEngine {
     this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري · سقوط وحش العناصر!', 0.34);
     this.cameraShake = Math.max(this.cameraShake, 0.56);
 
+    const hadElementalShadow = this.shadows.hasOwnedShadowBySource(ELEMENTAL_BOSS_SOURCE_ID);
+    const elemRemnantPos = worldDefeatPos.clone();
+    elemRemnantPos.y = Math.max(0.08, elemRemnantPos.y);
+    const spawnedElemRemnant = !hadElementalShadow
+      ? this.shadows.spawnBossRemnant(ELEMENTAL_BOSS_SOURCE_ID, elemRemnantPos, false)
+      : false;
+    if (spawnedElemRemnant) {
+      this.audio.playShadowRemnantAppear();
+    }
+
     const dropRoll = rollElementalMonsterDrops();
     const dropEntries: BossRewardDropEntry[] = [];
 
@@ -13049,6 +13489,30 @@ export class RawCityEngine {
       chanceLabelAr: 'احتمال السقوط 5% · تكلفة الدمـج 800,000 عملة',
     });
 
+    const elemTpl = SHADOW_TEMPLATES[ELEMENTAL_BOSS_SOURCE_ID];
+    dropEntries.push({
+      item: {
+        id: ELEMENTAL_SHADOW_ID,
+        name: elemTpl.nameEn,
+        nameAr: elemTpl.nameAr,
+        rarity: 'Legendary',
+        rarityAr: elemTpl.rankAr,
+        category: 'other',
+        description: 'Elemental Monster Shadow — guaranteed 100% extraction via EXTRACT (F).',
+        descriptionAr:
+          'ظل وحش العناصر الأربعة — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
+        buyPrice: 0,
+        sellPrice: 0,
+        quantity: 1,
+        stats: { damage: elemTpl.attackPower, weightKg: 0 },
+        specialAbility: null,
+      },
+      obtained: hadElementalShadow,
+      chanceLabelAr: hadElementalShadow
+        ? '100% مضمون · مملوك مسبقاً'
+        : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
+    });
+
     const effectiveElementalXp =
       this.xpBoost2xRemainingSec > 0 ? ELEMENTAL_XP_REWARD * 2 : ELEMENTAL_XP_REWARD;
     this.elementalClearCount += 1;
@@ -13057,9 +13521,11 @@ export class RawCityEngine {
     if (dropRoll.swordDropped) this.recordDailyMetric('collect_resources', 1);
 
     this.callbacks.onToast(
-      dropRoll.swordDropped
-        ? `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! وسقط سيف ELEMENTAL SWORD النادر!`
-        : `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! يعاد ظهوره تلقائياً بعد 5 ثوانٍ.`,
+      spawnedElemRemnant
+        ? `هزمت وحش العناصر الأربعة! اقترب واضغط F (EXTRACT) لاستخراج ظله (مضمون 100%)!`
+        : dropRoll.swordDropped
+          ? `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! وسقط سيف ELEMENTAL SWORD النادر!`
+          : `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! يعاد ظهوره تلقائياً بعد 5 ثوانٍ.`,
     );
 
     this.callbacks.onProgressChanged(true);
@@ -13081,8 +13547,9 @@ export class RawCityEngine {
       dropEntries,
       titleAr: 'هزيمة وحش العناصر الأربعة · ELEMENTAL MONSTER',
       accentTheme: 'cyan',
-      footerSummaryAr:
-        'حصلت على 1,000 XP لهذه الهزيمة (مع منع التكرار)، واحتمال سقوط نصل العناصر 5% بتكلفة دمج 800,000 عملة، ويعاد ظهور الوحش تلقائياً بلا حدود!',
+      footerSummaryAr: spawnedElemRemnant
+        ? 'اقترب من بقايا ظل وحش العناصر واضغط F (EXTRACT) لاستخراجه بنسبة 100% وإضافته للحقيبة وقائمة الظلال!'
+        : 'حصلت على 1,000 XP لهذه الهزيمة (مع منع التكرار)، واحتمال سقوط نصل العناصر 5% بتكلفة دمج 800,000 عملة، ويعاد ظهور الوحش تلقائياً بلا حدود!',
     };
     this.callbacks.onBossVictory(rewards);
   }
@@ -15295,10 +15762,18 @@ export class RawCityEngine {
         );
         if (spawned) {
           this.audio.playShadowRemnantAppear();
+          this.callbacks.onToast(
+            'سقط العملاق المؤسس! اقترب من جثته واستخرج ظله (F) لتنهار جدران السقف!',
+          );
+        } else {
+          this.foundingShadowExtractedForRun = true;
+          this.giantInvasionSinkProgress = 1;
+          this.firstGuardian.setPostDefeatSink(1);
+          if (!this.giantInvasionTriggeredForRun) {
+            this.giantInvasionTriggeredForRun = true;
+            this.giantInvasion.startSequence(this.bossArena, this.giantCallbacks);
+          }
         }
-        this.callbacks.onToast(
-          'سقط العملاق المؤسس! اقترب من جثته واستخرج ظله (F) لتنهار جدران السقف!',
-        );
         this.emitHud();
       }
     }
@@ -17151,6 +17626,7 @@ export class RawCityEngine {
         : undefined,
       onAstralExtractionComplete: (companion) => {
         this.astralTitanShadowExtracted = true;
+        this.syncExtractedShadowToInventory(companion);
         this.unlockedAchievements.add('ach-astral-titan-shadow');
         if (companion.rank === 'S') {
           this.recordDailyMetric('extract_shadow_s', 1);
@@ -17159,7 +17635,7 @@ export class RawCityEngine {
         }
         this.audio.playShadowExtractSuccess(true);
         this.callbacks.onToast(
-          `أَنهَض! تمت إضافة ${companion.nameAr} إلى مخزون الظلال وحفظه بشكل دائم!`,
+          `أَنهَض! تمت إضافة ${companion.nameAr} إلى الحقيبة وقائمة الظلال وحفظه بشكل دائم!`,
         );
         this.callbacks.onProgressChanged(true);
         this.emitHud();
@@ -17319,6 +17795,7 @@ export class RawCityEngine {
       },
       onFoundingExtractionComplete: () => {
         this.foundingShadowExtractedForRun = true;
+        this.syncExtractedShadowToInventory(this.shadows.getOwnedShadowById(VARKON_SHADOW_ID));
         this.giantInvasionSinkProgress = 1;
         this.firstGuardian.setPostDefeatSink(1);
         if (this.inBossArena && !this.giantInvasionTriggeredForRun) {
