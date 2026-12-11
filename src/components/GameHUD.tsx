@@ -10,6 +10,7 @@ import {
   DoorOpen,
   Eye,
   Ghost,
+  Gift,
   Hammer,
   Home,
   Landmark,
@@ -64,6 +65,7 @@ interface GameHUDProps {
   onOpenDailyMissions?: () => void;
   onOpenShadows: () => void;
   onQuickSummonShadow: () => void;
+  onOpenRedeemCodes?: () => void;
   onOpenSettings: () => void;
   onInteractWorld: () => void;
   onExtractShadow: () => void;
@@ -107,6 +109,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onOpenDailyMissions,
   onOpenShadows,
   onQuickSummonShadow,
+  onOpenRedeemCodes,
   onOpenSettings,
   onInteractWorld,
   onExtractShadow,
@@ -713,6 +716,61 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   </div>
                 </div>
 
+                {((hud.lifelongCoinBonusPct ?? 0) > 0 ||
+                  (hud.powerBoost50RemainingSec ?? 0) > 0 ||
+                  (hud.damageBoost25RemainingSec ?? 0) > 0 ||
+                  (hud.luckBoost2xRemainingSec ?? 0) > 0 ||
+                  (hud.coinsBoost2xRemainingSec ?? 0) > 0 ||
+                  (hud.xpBoost2xRemainingSec ?? 0) > 0 ||
+                  (hud.temporaryInfinityRemainingSec ?? 0) > 0 ||
+                  (hud.temporaryGojoOutfitRemainingSec ?? 0) > 0) && (
+                  <div
+                    data-testid="active-redeem-boosts-hud"
+                    className="flex flex-wrap gap-1 max-w-[230px]"
+                  >
+                    {(hud.lifelongCoinBonusPct ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#1c1306]/88 border border-[#fbbf24]/50 text-[9px] font-bold text-[#fde68a]">
+                        +{hud.lifelongCoinBonusPct}% عملات
+                      </span>
+                    )}
+                    {(hud.powerBoost50RemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#1b0d2c]/88 border border-[#c084fc]/55 text-[9px] font-bold text-[#f3e8ff]">
+                        +50% قوة {Math.ceil((hud.powerBoost50RemainingSec ?? 0) / 60)}د
+                      </span>
+                    )}
+                    {(hud.damageBoost25RemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#2b0912]/88 border border-[#f43f5e]/55 text-[9px] font-bold text-[#ffe4e6]">
+                        +25% ضرر {Math.ceil((hud.damageBoost25RemainingSec ?? 0) / 60)}د
+                      </span>
+                    )}
+                    {(hud.luckBoost2xRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#0a2219]/88 border border-[#34d399]/55 text-[9px] font-bold text-[#a7f3d0]">
+                        ×2 حظ {Math.ceil((hud.luckBoost2xRemainingSec ?? 0) / 60)}د
+                      </span>
+                    )}
+                    {(hud.coinsBoost2xRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#211807]/88 border border-[#facc15]/55 text-[9px] font-bold text-[#fef08a]">
+                        ×2 عملات {Math.ceil((hud.coinsBoost2xRemainingSec ?? 0) / 60)}د
+                      </span>
+                    )}
+                    {(hud.xpBoost2xRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#0a1b2e]/88 border border-[#38bdf8]/55 text-[9px] font-bold text-[#bae6fd]">
+                        ×2 لفل {Math.ceil((hud.xpBoost2xRemainingSec ?? 0) / 60)}د
+                      </span>
+                    )}
+                    {(hud.temporaryInfinityRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#0c263f]/88 border border-[#38bdf8]/60 text-[9px] font-bold text-[#e0f2fe]">
+                        لانهائية {Math.ceil((hud.temporaryInfinityRemainingSec ?? 0) / 60)}د
+                      </span>
+                    )}
+                    {(hud.temporaryGojoOutfitRemainingSec ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#180d2d]/88 border border-[#a855f7]/60 text-[9px] font-bold text-[#e9d5ff]">
+                        غوجو {Math.ceil((hud.temporaryGojoOutfitRemainingSec ?? 0) / 3600)}س
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {hud.isOwnerAccount && onOpenOwnerAdmin && (
                   <button
                     type="button"
@@ -820,6 +878,19 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   <kbd className="hidden sm:inline text-[9.5px] font-mono-tabular text-[#b7aad6]">I</kbd>
                 </button>
 
+                {onOpenRedeemCodes && (
+                  <button
+                    type="button"
+                    data-testid="hud-redeem-btn"
+                    onClick={onOpenRedeemCodes}
+                    title="استبدال كود الهدايا"
+                    className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#190c2b]/88 backdrop-blur-sm hover:bg-[#2a1447] border border-[#fbbf24]/50 text-[10.5px] sm:text-[11px] font-bold text-[#fde68a] shadow-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
+                    <span>🎁 استبدال كود</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   data-testid="hud-map-btn"
@@ -873,6 +944,23 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                             {hud.dailyMissions?.completedCount ?? 0}/10
                           </span>
                         )}
+                      </button>
+                    )}
+
+                    {onOpenRedeemCodes && (
+                      <button
+                        type="button"
+                        data-testid="play-menu-redeem-codes"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenRedeemCodes();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg bg-[#1b0e30]/85 hover:bg-[#2b174d] border border-[#fbbf24]/35 text-xs font-bold text-[#fde68a] flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Gift className="w-3.5 h-3.5 text-[#fbbf24]" />
+                          <span>🎁 استبدال كود</span>
+                        </span>
                       </button>
                     )}
 
@@ -2060,6 +2148,18 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     )}
                   </span>
                   <ScrollText className="w-4 h-4 text-[#fbbf24]" />
+                </button>
+              )}
+
+              {onOpenRedeemCodes && (
+                <button
+                  type="button"
+                  data-testid="pause-menu-redeem-codes"
+                  onClick={onOpenRedeemCodes}
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-[#1a0f2e] hover:bg-[#2a1747] text-[#fde68a] border border-[#fbbf24]/45 text-sm font-bold rounded-lg transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span>🎁 استبدال كود</span>
+                  <Gift className="w-4 h-4 text-[#fbbf24]" />
                 </button>
               )}
 

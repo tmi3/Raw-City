@@ -23,9 +23,12 @@ import { EquippedGear, GameItem, ItemCategory } from '../types/game';
 import {
   COINS_BOOST_2X_10M_ID,
   getEffectiveSwordDamage,
+  LUCKY_BOX_K_ID,
+  LUCKY_BOX_SSS_ID,
   MUZAN_TOKEN_ID,
   RAGNA_TOKEN_ID,
   S_RANK_CHEST_RARE_ID,
+  UPGRADE_TOKEN_ID,
   XP_BOOST_2X_10M_ID,
 } from '../world/items';
 
@@ -132,7 +135,8 @@ function isShadowBagItem(item: GameItem): boolean {
     item.id === 'elemental-monster-shadow' ||
     item.id.startsWith('shadow-war-boss-') ||
     item.id.startsWith('shadow-enemy-') ||
-    item.id.startsWith('shadow-giant-')
+    item.id.startsWith('shadow-giant-') ||
+    item.id.startsWith('redeem-')
   );
 }
 
@@ -504,9 +508,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             ? 'تناول'
                             : item.id === RAGNA_TOKEN_ID
                               ? 'تفعيل ×2'
-                              : item.id === MUZAN_TOKEN_ID
-                                ? 'للمتجر'
-                                : 'استخدام';
+                              : item.id === UPGRADE_TOKEN_ID
+                                ? 'تطوير مجاني'
+                                : item.id === LUCKY_BOX_K_ID || item.id === LUCKY_BOX_SSS_ID
+                                  ? 'فتح الصندوق'
+                                  : item.id === MUZAN_TOKEN_ID
+                                    ? 'للمتجر'
+                                    : 'استخدام';
 
                       return (
                         <div
@@ -867,13 +875,19 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                                     ? 'استدعاء / إخفاء الظل'
                                     : selectedItem.id === RAGNA_TOKEN_ID
                                       ? 'تفعيل رمز راغنا (مضاعفة ×2)'
-                                      : selectedItem.id === COINS_BOOST_2X_10M_ID
-                                        ? 'تفعيل تعزيز ×2 عملات (10 د)'
-                                        : selectedItem.id === XP_BOOST_2X_10M_ID
-                                          ? 'تفعيل تعزيز ×2 XP (10 د)'
-                                          : selectedItem.id === S_RANK_CHEST_RARE_ID
-                                            ? 'فتح صندوق S-RANK النادر'
-                                            : 'استخدام'}
+                                      : selectedItem.id === UPGRADE_TOKEN_ID
+                                        ? 'تطوير مجاني +1 للمعدات المرتداة'
+                                        : selectedItem.id === LUCKY_BOX_K_ID
+                                          ? 'فتح صندوق حظ K'
+                                          : selectedItem.id === LUCKY_BOX_SSS_ID
+                                            ? 'فتح صندوق حظ SSS'
+                                            : selectedItem.id === COINS_BOOST_2X_10M_ID
+                                              ? 'تفعيل تعزيز ×2 عملات (10 د)'
+                                              : selectedItem.id === XP_BOOST_2X_10M_ID
+                                                ? 'تفعيل تعزيز ×2 XP (10 د)'
+                                                : selectedItem.id === S_RANK_CHEST_RARE_ID
+                                                  ? 'فتح صندوق S-RANK النادر'
+                                                  : 'استخدام'}
                                 </span>
                               </>
                             )}

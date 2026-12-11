@@ -2135,15 +2135,15 @@ export function getItemImageUrl(itemId: string): string {
     }
     case 'weak-e-hoodie':
       drawBackdrop(ctx, '#1e242c');
-      drawHoodie(ctx, '#475569', '#334155', '#94a3b8');
+      drawHoodie(ctx, '#475569', '#334155', false);
       break;
     case 'weak-e-sword':
       drawBackdrop(ctx, '#1c2128');
-      drawSword(ctx, '#94a3b8', '#64748b', '#475569');
+      drawSword(ctx, '#94a3b8', '#64748b', '#475569', false);
       break;
     case 'exclusive-royal-hoodie':
       drawBackdrop(ctx, '#240b3d');
-      drawHoodie(ctx, '#2e1065', '#f59e0b', '#fbbf24');
+      drawHoodie(ctx, '#2e1065', '#f59e0b', true);
       break;
     case 'upgrade-token': {
       drawBackdrop(ctx, '#26143b');

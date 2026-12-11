@@ -25,9 +25,11 @@ export interface ElementalMonsterDropRoll {
 
 export function rollElementalMonsterDrops(
   rng: () => number = Math.random,
+  luckMultiplier = 1,
 ): ElementalMonsterDropRoll {
+  const safeLuck = Number.isFinite(luckMultiplier) && luckMultiplier > 1 ? luckMultiplier : 1;
   return {
-    swordDropped: rng() < ELEMENTAL_SWORD_DROP_RATE,
+    swordDropped: rng() < Math.min(1, ELEMENTAL_SWORD_DROP_RATE * safeLuck),
   };
 }
 

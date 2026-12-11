@@ -1783,9 +1783,15 @@ export class ShadowSystem {
   private varkonFirstClearAttemptUsed = false;
   private bossExtractionAttempts = new Map<string, number>();
   private globalShadowPowerMultiplier = 1;
+  private luckMultiplier = 1;
 
   public setGlobalShadowPowerMultiplier(mult: number): void {
     this.globalShadowPowerMultiplier =
+      typeof mult === 'number' && Number.isFinite(mult) && mult >= 1 ? mult : 1;
+  }
+
+  public setLuckMultiplier(mult: number): void {
+    this.luckMultiplier =
       typeof mult === 'number' && Number.isFinite(mult) && mult >= 1 ? mult : 1;
   }
 
@@ -4312,7 +4318,8 @@ export class ShadowSystem {
       const nextAttempts = prevAttempts + 1;
       this.bossExtractionAttempts.set(tpl.sourceEnemyId, nextAttempts);
 
-      const chancePct = prevAttempts < 2 ? 100 : remnant.successChancePct;
+      const effectiveChancePct = Math.min(100, remnant.successChancePct * this.luckMultiplier);
+      const chancePct = prevAttempts < 2 ? 100 : effectiveChancePct;
       const succeeded = chancePct >= 100 || Math.random() * 100 <= chancePct;
 
       if (!succeeded) {
@@ -4442,8 +4449,9 @@ export class ShadowSystem {
     }
 
     remnant.attemptsRemaining = Math.max(0, remnant.attemptsRemaining - 1);
+    const effectiveChancePct = Math.min(100, remnant.successChancePct * this.luckMultiplier);
     const roll = Math.random() * 100;
-    const succeeded = tpl.isBossShadow || remnant.successChancePct >= 100 || roll <= remnant.successChancePct;
+    const succeeded = tpl.isBossShadow || effectiveChancePct >= 100 || roll <= effectiveChancePct;
 
     if (succeeded) {
       combatVfx.spawnShadowExtractBurst(remnant.position, true, tpl.isBossShadow);
@@ -9495,7 +9503,7 @@ export class ShadowSystem {
         isBossShadow: r.template.isBossShadow,
         attemptsRemaining: r.attemptsRemaining,
         maxAttempts: r.maxAttempts,
-        successChancePct: r.successChancePct,
+        successChancePct: Math.min(100, Math.round(r.successChancePct * this.luckMultiplier)),
         alreadyOwned: this.ownedShadows.some(
           (s) => s.id === r.template.id || s.sourceEnemyId === r.template.sourceEnemyId,
         ),

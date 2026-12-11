@@ -26,10 +26,12 @@ export interface SasukeBossDropRoll {
 
 export function rollSasukeBossDrops(
   rng: () => number = Math.random,
+  luckMultiplier = 1,
 ): SasukeBossDropRoll {
-  const swordDropped = rng() < SASUKE_SWORD_DROP_RATE;
-  const developedSwordDropped = rng() < SASUKE_DEVELOPED_SWORD_DROP_RATE;
-  const eyeDropped = rng() < SHARINGAN_EYE_DROP_RATE;
+  const safeLuck = Number.isFinite(luckMultiplier) && luckMultiplier > 1 ? luckMultiplier : 1;
+  const swordDropped = rng() < Math.min(1, SASUKE_SWORD_DROP_RATE * safeLuck);
+  const developedSwordDropped = rng() < Math.min(1, SASUKE_DEVELOPED_SWORD_DROP_RATE * safeLuck);
+  const eyeDropped = rng() < Math.min(1, SHARINGAN_EYE_DROP_RATE * safeLuck);
   return {
     swordDropped,
     developedSwordDropped,

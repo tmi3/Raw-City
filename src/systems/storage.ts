@@ -50,6 +50,8 @@ import {
   DARKNESS_KING_HOODIE_MAX_HP,
   getAllShopItems,
   getLevelGatedSwordSpec,
+  GOJO_OUTFIT_ID,
+  GOJO_OUTFIT_ITEM,
   ITEM_CATALOG,
   MUZAN_TOKEN_ID,
   MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL,
@@ -73,8 +75,19 @@ import {
 } from '../world/randomGates';
 import {
   createCanonicalStarterShadows,
+  getMaxActiveShadowsForLevel,
+  GIANT_MAIN_SOURCE_ID,
+  GIANT_SMALL_SOURCE_ID,
+  SHADOW_RANK_LABELS,
+  SHADOW_SELL_VALUES_BY_RANK,
   STARTER_S_SHADOW_ID,
   STARTER_SUPPORT_SHADOW_ID,
+  TOJI_BOSS_SOURCE_ID,
+  TOJI_SHADOW_BASE_ATTACK,
+  TOJI_SHADOW_ID,
+  TOJI_SHADOW_LEVEL_ATTACK_BONUS,
+  TOJI_SHADOW_MAX_HP,
+  TOJI_SHADOW_MAX_LEVEL,
   VARKON_BOSS_SOURCE_ID,
   VARKON_SHADOW_ID,
 } from '../world/shadows';
@@ -966,6 +979,7 @@ function isUniqueShadowBagId(itemId: string): boolean {
     itemId === 'sasuke-shadow-k-plus' ||
     itemId === 'k-plus-shadow' ||
     itemId === 'elemental-monster-shadow' ||
+    itemId.startsWith('redeem-') ||
     itemId.startsWith('shadow-war-boss-') ||
     itemId.startsWith('shadow-enemy-') ||
     itemId.startsWith('shadow-giant-')
@@ -2441,6 +2455,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     rawCityLifeScore +
     militaryBaseScore +
     dailyMissionsScore +
+    (save.redeemState?.redeemedCodes?.length ?? 0) * 100 +
     Math.min(save.playTimeSeconds ?? 0, 360000) * 0.5
   );
 }
@@ -3259,5 +3274,281 @@ export function parseAndMigrateSaveBackup(
     return { ok: false, errorAr: 'تعذر قراءة الملف. تأكد أنه ملف JSON صحيح من مدينة كيرو.' };
   }
 }
+
+export function applyRedeemRewardToSaveData(
+  inputSave: SaveData | null | undefined,
+  entry: RedeemCodeHistoryEntry,
+): { save: SaveData; applied: boolean } {
+  const base = normalizeSaveData(inputSave) ?? createFreshSave();
+  const redeemState = normalizeRedeemState(base.redeemState);
+  const normalizedCode = entry.code.trim().toUpperCase();
+
+  if (redeemState.redeemedCodes.includes(normalizedCode)) {
+    return { save: base, applied: false };
+  }
+
+  const nowMs = Date.now();
+  const reward = entry.reward;
+  const nextInventory = base.inventory.map((it) => ({
+    ...it,
+    stats: { ...it.stats },
+    specialAbility: it.specialAbility ? { ...it.specialAbility } : null,
+  }));
+  const nextShadows = (base.shadows ?? []).map((s) => ({ ...s }));
+  const nextSummonedIds = [...(base.summonedShadowIds ?? [])];
+  let nextEquippedShadowId = base.equippedShadowId ?? null;
+  let nextCoins = base.coins + Math.max(0, Math.floor(reward.coins ?? 0));
+  let nextShards = (base.shadowShards ?? 0) + Math.max(0, Math.floor(reward.shadowShards ?? 0));
+  let nextCoinsBoost2xSec = base.coinsBoost2xRemainingSec ?? 0;
+  let nextXpBoost2xSec = base.xpBoost2xRemainingSec ?? 0;
+  const nextOwnedHouses = new Set<HouseId>(base.ownedHouses ?? []);
+  let nextActiveHomeId: ActiveHomeId = base.activeHomeId ?? 'default';
+
+  if (typeof reward.coinsBoost2xSec === 'number' && reward.coinsBoost2xSec > 0) {
+    nextCoinsBoost2xSec = Math.min(86_400, nextCoinsBoost2xSec + Math.floor(reward.coinsBoost2xSec));
+  }
+  if (typeof reward.xpBoost2xSec === 'number' && reward.xpBoost2xSec > 0) {
+    nextXpBoost2xSec = Math.min(86_400, nextXpBoost2xSec + Math.floor(reward.xpBoost2xSec));
+  }
+  if (typeof reward.luckBoost2xSec === 'number' && reward.luckBoost2xSec > 0) {
+    redeemState.luckBoost2xRemainingSec = Math.min(
+      86_400,
+      redeemState.luckBoost2xRemainingSec + Math.floor(reward.luckBoost2xSec),
+    );
+  }
+  if (typeof reward.powerBoost50Sec === 'number' && reward.powerBoost50Sec > 0) {
+    redeemState.powerBoost50RemainingSec = Math.min(
+      86_400,
+      redeemState.powerBoost50RemainingSec + Math.floor(reward.powerBoost50Sec),
+    );
+  }
+  if (typeof reward.damageBoost25Sec === 'number' && reward.damageBoost25Sec > 0) {
+    redeemState.damageBoost25RemainingSec = Math.min(
+      86_400,
+      redeemState.damageBoost25RemainingSec + Math.floor(reward.damageBoost25Sec),
+    );
+  }
+  if (typeof reward.lifelongCoinBonusPct === 'number' && reward.lifelongCoinBonusPct > 0) {
+    redeemState.lifelongCoinBonusPct = Math.min(
+      500,
+      redeemState.lifelongCoinBonusPct + Math.floor(reward.lifelongCoinBonusPct),
+    );
+  }
+
+  if (Array.isArray(reward.items)) {
+    for (const grantItem of reward.items) {
+      const tpl = ITEM_CATALOG[grantItem.itemId];
+      if (!tpl) continue;
+      const qty = Math.max(1, Math.floor(grantItem.quantity || 1));
+      nextInventory.push(
+        normalizeSavedItem({
+          ...tpl,
+          stats: { ...tpl.stats },
+          specialAbility: tpl.specialAbility ? { ...tpl.specialAbility } : null,
+          quantity: qty,
+        }),
+      );
+    }
+  }
+
+  if (reward.houseId === 'master-house') {
+    nextOwnedHouses.add('master-house');
+    if (nextActiveHomeId === 'default') {
+      nextActiveHomeId = 'master-house';
+    }
+  }
+
+  if (
+    typeof reward.temporaryInfinitySec === 'number' &&
+    reward.temporaryInfinitySec > 0 &&
+    !base.infinityAbilityUnlocked
+  ) {
+    const baseMs = Math.max(nowMs, redeemState.temporaryInfinityExpiresAtMs || 0);
+    redeemState.temporaryInfinityExpiresAtMs = baseMs + Math.floor(reward.temporaryInfinitySec) * 1000;
+  }
+
+  if (
+    typeof reward.temporaryGojoOutfitSec === 'number' &&
+    reward.temporaryGojoOutfitSec > 0 &&
+    !base.infinityAbilityUnlocked &&
+    (base.gojoClearCount ?? 0) <= 0
+  ) {
+    const alreadyHadOutfit = nextInventory.some((it) => it.id === GOJO_OUTFIT_ID);
+    const hasTempTimer = redeemState.temporaryGojoOutfitExpiresAtMs > nowMs;
+    if (!alreadyHadOutfit || hasTempTimer) {
+      const baseMs = Math.max(nowMs, redeemState.temporaryGojoOutfitExpiresAtMs || 0);
+      redeemState.temporaryGojoOutfitExpiresAtMs =
+        baseMs + Math.floor(reward.temporaryGojoOutfitSec) * 1000;
+      if (!alreadyHadOutfit) {
+        nextInventory.unshift(
+          normalizeSavedItem({
+            ...GOJO_OUTFIT_ITEM,
+            stats: { ...GOJO_OUTFIT_ITEM.stats },
+            specialAbility: GOJO_OUTFIT_ITEM.specialAbility
+              ? { ...GOJO_OUTFIT_ITEM.specialAbility }
+              : null,
+            quantity: 1,
+          }),
+        );
+      }
+    }
+  }
+
+  if (reward.shadowGrant) {
+    const grant = reward.shadowGrant;
+    let grantedShadow: ShadowCompanion;
+
+    if (grant.templateKey === 'toji') {
+      const existingIdx = nextShadows.findIndex(
+        (s) => s.id === TOJI_SHADOW_ID || s.sourceEnemyId === TOJI_BOSS_SOURCE_ID,
+      );
+      if (existingIdx !== -1) {
+        const existing = nextShadows[existingIdx];
+        existing.level = Math.min(TOJI_SHADOW_MAX_LEVEL, (existing.level || 1) + 2);
+        existing.attackPower = Math.max(
+          existing.attackPower,
+          TOJI_SHADOW_BASE_ATTACK + (existing.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS,
+        );
+        existing.powerMultiplier = Math.max(2, (existing.powerMultiplier ?? 1) + 1);
+        existing.hp = existing.maxHp;
+        grantedShadow = existing;
+      } else {
+        grantedShadow = {
+          id: TOJI_SHADOW_ID,
+          sourceEnemyId: TOJI_BOSS_SOURCE_ID,
+          nameEn: 'TOJI SHADOW',
+          nameAr: 'ظل توجي (TOJI SHADOW)',
+          roleAr: 'صياد اللعنات السريع · الرمح المقلوب والوميض القرمزي (قابل للتطوير)',
+          rank: 'K',
+          rankAr: 'الرتبة K · صياد اللعنات',
+          kind: 'extracted',
+          isBossShadow: true,
+          attackPower: TOJI_SHADOW_BASE_ATTACK,
+          hp: TOJI_SHADOW_MAX_HP,
+          maxHp: TOJI_SHADOW_MAX_HP,
+          level: 1,
+          extractedAt: nowMs,
+          accentHex: 0xe11d48,
+          abilities: [
+            'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
+            'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+            'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
+          ],
+        };
+        nextShadows.push(grantedShadow);
+        nextEquippedShadowId = grantedShadow.id;
+        const maxActive = getMaxActiveShadowsForLevel(base.level ?? 1);
+        if (!nextSummonedIds.includes(grantedShadow.id) && nextSummonedIds.length < maxActive) {
+          nextSummonedIds.push(grantedShadow.id);
+        }
+      }
+    } else {
+      const isTitanSss = grant.templateKey === 'attack_titan_sss';
+      const sourcePoolByS: readonly string[] = ['enemy-citadel-1', 'enemy-modern-1', 'enemy-hama-1'];
+      const sourceEnemyId = isTitanSss
+        ? VARKON_BOSS_SOURCE_ID
+        : grant.rank === 'SSS'
+          ? GIANT_MAIN_SOURCE_ID
+          : grant.rank === 'SS'
+            ? GIANT_SMALL_SOURCE_ID
+            : sourcePoolByS[Math.abs(grant.variantIndex) % sourcePoolByS.length];
+      let uniqueId =
+        grant.shadowId || `redeem-${grant.rank.toLowerCase()}-${nowMs.toString(36)}`;
+      while (nextShadows.some((s) => s.id === uniqueId)) {
+        uniqueId = `${uniqueId}-${Math.floor(Math.random() * 1000)}`;
+      }
+      grantedShadow = {
+        id: uniqueId,
+        sourceEnemyId,
+        nameEn: grant.nameEn,
+        nameAr: grant.nameAr,
+        roleAr: isTitanSss
+          ? 'العملاق المهاجم المطلق رتبة SSS · ضرر هائل 100,000 للضربة'
+          : `ظل مستدعى من رتبة ${grant.rank}`,
+        rank: grant.rank,
+        rankAr: SHADOW_RANK_LABELS[grant.rank] ?? `رتبة ${grant.rank}`,
+        kind: isTitanSss ? 'extracted' : 's-combat',
+        isBossShadow: isTitanSss,
+        attackPower: Math.max(100, Math.round(grant.attackPower)),
+        hp: Math.max(1000, Math.round(grant.hp)),
+        maxHp: Math.max(1000, Math.round(grant.hp)),
+        level: 1,
+        extractedAt: nowMs,
+        accentHex: isTitanSss
+          ? 0xa855f7
+          : grant.rank === 'SSS'
+            ? 0xf43f5e
+            : grant.rank === 'SS'
+              ? 0x9333ea
+              : 0x38bdf8,
+        abilities: isTitanSss
+          ? [
+              'سحق العملاق المهاجم SSS (100,000 ضرر أساسي للضربة)',
+              'هالة ظل ملكية متوهجة وقدرة تحمل عالية',
+            ]
+          : [`هجمات ظل رتبة ${grant.rank} بقوة ${grant.attackPower.toLocaleString('en-US')}`],
+      };
+      nextShadows.push(grantedShadow);
+      if (!nextEquippedShadowId) {
+        nextEquippedShadowId = grantedShadow.id;
+      }
+      const maxActive = getMaxActiveShadowsForLevel(base.level ?? 1);
+      if (!nextSummonedIds.includes(grantedShadow.id) && nextSummonedIds.length < maxActive) {
+        nextSummonedIds.push(grantedShadow.id);
+      }
+    }
+
+    const effectiveDmg = Math.round(
+      grantedShadow.attackPower * Math.max(1, grantedShadow.powerMultiplier ?? 1),
+    );
+    const sellPrice = SHADOW_SELL_VALUES_BY_RANK[grantedShadow.rank] ?? 500;
+    nextInventory.push({
+      id: grantedShadow.id,
+      name: grantedShadow.nameEn,
+      nameAr: grantedShadow.nameAr,
+      rarity: 'Legendary',
+      rarityAr: grantedShadow.rankAr,
+      category: 'other',
+      description: grantedShadow.roleAr,
+      descriptionAr: `ظل (${grantedShadow.rankAr}) · ضرر أساسي ${grantedShadow.attackPower.toLocaleString('en-US')} — محفوظ في الحقيبة وقائمة الظلال.`,
+      sellPrice,
+      quantity: 1,
+      stats: { damage: effectiveDmg, weightKg: 0 },
+      specialAbility: null,
+      ...(grantedShadow.powerMultiplier && grantedShadow.powerMultiplier > 1
+        ? { powerMultiplier: grantedShadow.powerMultiplier }
+        : {}),
+    });
+  }
+
+  redeemState.redeemedCodes = [...redeemState.redeemedCodes, normalizedCode].slice(0, 64);
+  redeemState.redeemHistory = [
+    entry,
+    ...(redeemState.redeemHistory ?? []).filter((h) => h.code !== normalizedCode),
+  ].slice(0, 64);
+
+  const dedupedInv = deduplicateInventoryItems(nextInventory);
+  const nextSave: SaveData = {
+    ...base,
+    coins: Math.max(0, nextCoins),
+    shadowShards: Math.max(0, nextShards),
+    coinsBoost2xRemainingSec: nextCoinsBoost2xSec,
+    xpBoost2xRemainingSec: nextXpBoost2xSec,
+    inventory: dedupedInv,
+    shadows: deduplicateShadows(nextShadows),
+    summonedShadowIds: Array.from(new Set(nextSummonedIds)),
+    equippedShadowId: nextEquippedShadowId,
+    ownedHouses: Array.from(nextOwnedHouses),
+    activeHomeId: nextActiveHomeId,
+    redeemState,
+    lastSavedAt: nowMs,
+  };
+
+  return {
+    save: normalizeSaveData(nextSave) ?? nextSave,
+    applied: true,
+  };
+}
+
 
 

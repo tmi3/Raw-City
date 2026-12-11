@@ -6,6 +6,7 @@ import {
   Code2,
   Compass,
   Crown,
+  Gift,
   Loader2,
   LogIn,
   LogOut,
@@ -32,6 +33,7 @@ interface MainMenuProps {
   onSignOutGoogle: () => void;
   onContinue: () => void;
   onNewGame: () => void;
+  onOpenRedeemCodes: () => void;
   onOpenPrivateMap: () => void;
   onOpenDeveloperStudio: () => void;
   onOpenSettings: () => void;
@@ -49,6 +51,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onSignOutGoogle,
   onContinue,
   onNewGame,
+  onOpenRedeemCodes,
   onOpenDeveloperStudio,
   onOpenSettings,
 }) => {
@@ -249,6 +252,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </div>
               )
             )}
+
+            <button
+              type="button"
+              dir="rtl"
+              data-testid="menu-redeem-codes-btn"
+              onClick={onOpenRedeemCodes}
+              className="group min-h-[46px] w-full flex items-center justify-between px-5 py-3 rounded-lg bg-[#160b29]/92 hover:bg-[#231240]/95 text-[#fde68a] font-bold text-sm border border-[#fbbf24]/45 hover:border-[#fbbf24]/80 shadow-[0_4px_20px_rgba(5,3,9,0.55)] transition-[transform,border-color,background-color] duration-150 hover:translate-x-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbbf24] cursor-pointer"
+            >
+              <span className="flex items-center gap-3">
+                <Gift className="w-4 h-4 text-[#fbbf24]" />
+                <span>🎁 استبدال كود</span>
+              </span>
+              <span className="font-title text-[10px] tracking-[0.14em] uppercase text-[#e9d5ff]/85">
+                REDEEM
+              </span>
+            </button>
 
             <button
               type="button"

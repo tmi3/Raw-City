@@ -21,6 +21,7 @@ import { PlayerHomeModal } from './components/PlayerHomeModal';
 import { PlayingHudLayer } from './components/PlayingHudLayer';
 import { PreBossGiftModal } from './components/PreBossGiftModal';
 import { PrivateMapModal } from './components/PrivateMapModal';
+import { RedeemCodesModal } from './components/RedeemCodesModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShadowEvolutionModal } from './components/ShadowEvolutionModal';
 import { ShadowsModal } from './components/ShadowsModal';
@@ -53,6 +54,12 @@ import {
   loginGoogleOwner,
   saveRemotePrivateProgress,
 } from './systems/collabApi';
+import {
+  fetchFirestoreRedeemedCodeIds,
+  fetchServerRedeemHistory,
+  normalizeClientRedeemCode,
+  submitRedeemCode,
+} from './systems/redeemApi';
 import { auth, isFirebaseConfigured, isOfflineError, isQuotaExceededError } from './systems/firebase';
 import {
   getVerifiedOwnerFirebaseIdToken,
@@ -62,6 +69,7 @@ import {
   syncOwnerAdminDocInFirestore,
 } from './systems/ownerAccount';
 import {
+  applyRedeemRewardToSaveData,
   archiveLocalBackupSave,
   chooseSafestSave,
   clearActiveSessionIfBelongsToUid,
@@ -83,6 +91,7 @@ import {
   loadSettings,
   markIntroSeen,
   normalizePrivateSave,
+  normalizeRedeemState,
   normalizeSettings,
   parseAndMigrateSaveBackup,
   persistPrivateSaveData,
@@ -101,6 +110,7 @@ import {
   HudSnapshot,
   LandmarkInfo,
   NpcDialogueData,
+  RedeemCodeHistoryEntry,
   SaveData,
   ShopType,
   TEMPORARY_ALL_PLAYERS_LEVEL_35,
@@ -237,6 +247,13 @@ const INITIAL_HUD: HudSnapshot = {
   gojoBeaconScreen: null,
   playerInfinity: null,
   unlimitedVoidOverlay: null,
+  luckBoost2xRemainingSec: 0,
+  powerBoost50RemainingSec: 0,
+  damageBoost25RemainingSec: 0,
+  lifelongCoinBonusPct: 0,
+  temporaryInfinityRemainingSec: 0,
+  temporaryGojoOutfitRemainingSec: 0,
+  redeemedCodes: [],
 };
 
 type ActiveWorldSession =
@@ -312,6 +329,9 @@ export default function App() {
   const [showSoldierControl, setShowSoldierControl] = useState(false);
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [showRagnaTokenModal, setShowRagnaTokenModal] = useState(false);
+  const [showRedeemModal, setShowRedeemModal] = useState(false);
+  const [accountRedeemedCodes, setAccountRedeemedCodes] = useState<string[]>([]);
+  const [accountRedeemHistory, setAccountRedeemHistory] = useState<RedeemCodeHistoryEntry[]>([]);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
@@ -363,6 +383,7 @@ export default function App() {
       showSoldierControl ||
       showPreBossGift ||
       showRagnaTokenModal ||
+      showRedeemModal ||
       bossRewards,
   );
   const anyModalOpenRef = useRef(anyModalOpen);
@@ -995,6 +1016,67 @@ export default function App() {
     };
   }, [applySyncedSettings, handleGoogleOwnerCollabLogin, runInitialReconcileForIdentity, showSaveToast]);
 
+  // Sync per-account Redeem Code history when signed into Firebase
+  useEffect(() => {
+    if (!cloudUser) {
+      setAccountRedeemedCodes([]);
+      setAccountRedeemHistory([]);
+      return;
+    }
+    let cancelled = false;
+    const syncRedeemHistory = async () => {
+      const saveForUid =
+        existingSaveRef.current && !isForeignFirebaseUid(existingSaveRef.current.playerId, cloudUser.uid)
+          ? existingSaveRef.current
+          : loadSaveDataForUid(cloudUser.uid);
+      const localRedeem = normalizeRedeemState(saveForUid?.redeemState);
+      const codeSet = new Set<string>(localRedeem.redeemedCodes);
+      const historyMap = new Map<string, RedeemCodeHistoryEntry>();
+      for (const h of localRedeem.redeemHistory ?? []) {
+        const clean = normalizeClientRedeemCode(h.code);
+        if (clean) historyMap.set(clean, { ...h, code: clean });
+      }
+
+      try {
+        const fbUser = auth?.currentUser;
+        if (fbUser && fbUser.uid === cloudUser.uid) {
+          const idToken = await fbUser.getIdToken();
+          const serverRes = await fetchServerRedeemHistory(idToken);
+          for (const c of serverRes.redeemedCodes) {
+            const clean = normalizeClientRedeemCode(c);
+            if (clean) codeSet.add(clean);
+          }
+          for (const h of serverRes.history) {
+            const clean = normalizeClientRedeemCode(h.code);
+            if (clean) historyMap.set(clean, { ...h, code: clean });
+          }
+        }
+      } catch {
+        // Keep local / Firestore records when server history request is unreachable
+      }
+
+      try {
+        const fsCodes = await fetchFirestoreRedeemedCodeIds(cloudUser.uid);
+        for (const c of fsCodes) {
+          const clean = normalizeClientRedeemCode(c);
+          if (clean) codeSet.add(clean);
+        }
+      } catch {
+        // Ignore Firestore read errors here
+      }
+
+      if (cancelled) return;
+      setAccountRedeemedCodes(Array.from(codeSet));
+      setAccountRedeemHistory(
+        Array.from(historyMap.values()).sort((a, b) => (b.redeemedAt || 0) - (a.redeemedAt || 0)),
+      );
+    };
+    void syncRedeemHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUser]);
+
   const performSave = useCallback(
     (silent = false, immediateCloud = !silent) => {
       if (!engineRef.current) return;
@@ -1489,6 +1571,7 @@ export default function App() {
           showPrivateMapModal ||
           showDeveloperStudio ||
           showOwnerAdmin ||
+          showRedeemModal ||
           bossRewards,
       );
       if (e.code === 'KeyM' && !modalBlocking) {
@@ -1510,7 +1593,12 @@ export default function App() {
         setShowShadows(next);
         engineRef.current?.setMode(next || isPaused ? 'paused' : 'playing');
       } else if (e.code === 'Escape') {
-        if (showOwnerAdmin) {
+        if (showRedeemModal) {
+          setShowRedeemModal(false);
+          if (screen === 'playing') {
+            engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+          }
+        } else if (showOwnerAdmin) {
           setShowOwnerAdmin(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showDeveloperStudio) {
@@ -1594,6 +1682,7 @@ export default function App() {
     showPrivateMapModal,
     showDeveloperStudio,
     showOwnerAdmin,
+    showRedeemModal,
     showMap,
     showInventory,
     showDailyMissions,
@@ -1744,6 +1833,7 @@ export default function App() {
     setShowCityConquestCommand(false);
     setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
+    setShowRedeemModal(false);
     setBossRewards(null);
     setIsPaused(false);
     setIntroMuted(false);
@@ -1796,6 +1886,7 @@ export default function App() {
     setShowCityManagement(false);
     setShowMilitaryBase(false);
     setShowPreBossGift(false);
+    setShowRedeemModal(false);
     setBossRewards(null);
     setScreen('playing');
   }, [existingSave, stableLocalPlayerId]);
@@ -1896,6 +1987,7 @@ export default function App() {
     setShowCityConquestCommand(false);
     setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
+    setShowRedeemModal(false);
     setBossRewards(null);
     setScreen('playing');
   }, [showSaveToast, stableLocalPlayerId]);
@@ -1994,6 +2086,7 @@ export default function App() {
       setShowCityConquestCommand(false);
       setShowCityConquestEconomy(false);
       setShowPreBossGift(false);
+      setShowRedeemModal(false);
       setBossRewards(null);
       setScreen('playing');
       showSaveToast(
@@ -2047,6 +2140,7 @@ export default function App() {
       setShowCityConquestCommand(false);
       setShowCityConquestEconomy(false);
       setShowPreBossGift(false);
+      setShowRedeemModal(false);
       setBossRewards(null);
       setScreen('playing');
       showSaveToast(`وضع الاختبار الحي (مراجعة #${draft.revision}) — لا يؤثر على الحفظ الفردي`);
@@ -2074,6 +2168,7 @@ export default function App() {
     setShowCityConquestCommand(false);
     setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
+    setShowRedeemModal(false);
     setBossRewards(null);
     engineRef.current?.setMode('playing');
   }, []);
@@ -2109,6 +2204,7 @@ export default function App() {
     setShowCityConquestCommand(false);
     setShowCityConquestEconomy(false);
     setShowPreBossGift(false);
+    setShowRedeemModal(false);
     setBossRewards(null);
     setScreen('menu');
     engineRef.current?.setMode('menu');
@@ -2337,6 +2433,7 @@ export default function App() {
           setShowCityConquestEconomy(false);
           setShowPreBossGift(false);
           setShowRagnaTokenModal(false);
+          setShowRedeemModal(false);
           setBossRewards(null);
           setScreen('menu');
         }
@@ -2589,6 +2686,110 @@ export default function App() {
     engineRef.current?.toggleSummonAllShadows();
     performSave(true, true);
   }, [performSave]);
+
+  const handleOpenRedeemCodes = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowDailyMissions(false);
+    setShowShadows(false);
+    setShowRedeemModal(true);
+    if (screenRef.current === 'playing') {
+      engineRef.current?.setMode('paused');
+    }
+  }, []);
+
+  const handleSubmitRedeemCode = useCallback(
+    async (rawCode: string): Promise<{ ok: boolean; messageAr: string }> => {
+      const identity = cloudUserRef.current;
+      const uid = identity?.uid;
+      const existingCodeSet = new Set<string>(accountRedeemedCodes);
+      if (uid) {
+        if (
+          screenRef.current === 'playing' &&
+          activeWorldSessionRef.current.kind === 'offline' &&
+          !isForeignFirebaseUid(existingSaveRef.current?.playerId, uid)
+        ) {
+          for (const c of hudRef.current.redeemedCodes ?? []) {
+            existingCodeSet.add(normalizeClientRedeemCode(c));
+          }
+        }
+        const localForUid =
+          existingSaveRef.current && !isForeignFirebaseUid(existingSaveRef.current.playerId, uid)
+            ? existingSaveRef.current
+            : loadSaveDataForUid(uid);
+        for (const c of localForUid?.redeemState?.redeemedCodes ?? []) {
+          existingCodeSet.add(normalizeClientRedeemCode(c));
+        }
+      }
+
+      const res = await submitRedeemCode({
+        identity,
+        firebaseUser: auth?.currentUser,
+        code: rawCode,
+        existingRedeemedCodes: Array.from(existingCodeSet),
+      });
+
+      if (!res.ok || !res.entry) {
+        if (res.errorCode === 'ALREADY_REDEEMED') {
+          const clean = normalizeClientRedeemCode(rawCode);
+          if (clean) {
+            setAccountRedeemedCodes((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+          }
+        }
+        return { ok: false, messageAr: res.messageAr };
+      }
+
+      const entry = res.entry;
+      const normalizedCode = normalizeClientRedeemCode(entry.code);
+      setAccountRedeemedCodes((prev) =>
+        normalizedCode && !prev.includes(normalizedCode) ? [...prev, normalizedCode] : prev,
+      );
+      setAccountRedeemHistory((prev) => [
+        entry,
+        ...prev.filter((h) => normalizeClientRedeemCode(h.code) !== normalizedCode),
+      ]);
+
+      if (screenRef.current === 'playing' && engineRef.current) {
+        const appliedRes = engineRef.current.applyRedeemReward(entry);
+        performSave(true, true);
+        return {
+          ok: appliedRes.applied || res.ok,
+          messageAr: appliedRes.applied ? res.messageAr : appliedRes.messageAr,
+        };
+      }
+
+      if (uid && !IS_DEVELOPER_TEST_MODE) {
+        const baseSave =
+          (existingSaveRef.current && !isForeignFirebaseUid(existingSaveRef.current.playerId, uid)
+            ? existingSaveRef.current
+            : loadSaveDataForUid(uid)) ?? {
+            ...createFreshSave(),
+            playerId: uid,
+          };
+        const { save: updatedSave, applied } = applyRedeemRewardToSaveData(baseSave, entry);
+        if (applied) {
+          const stamped: SaveData = {
+            ...updatedSave,
+            playerId: uid,
+            settings: updatedSave.settings ?? settingsRef.current,
+          };
+          persistSaveData(stamped, { allowOverwriteWithDefault: true });
+          setExistingSave(stamped);
+          if (
+            identity?.emailVerified &&
+            isFirebaseConfigured &&
+            needsInitialReconcileUidRef.current !== uid
+          ) {
+            cloudCoordinatorRef.current?.scheduleSave(stamped, 'manual', true);
+          }
+        }
+      }
+
+      showSaveToast(res.messageAr);
+      return { ok: true, messageAr: res.messageAr };
+    },
+    [accountRedeemedCodes, performSave, showSaveToast],
+  );
 
   const handleOpenSettings = useCallback(() => setShowSettings(true), []);
   const handleInteractWorld = useCallback(() => engineRef.current?.interactWorld(), []);
@@ -2860,6 +3061,7 @@ export default function App() {
           onSignOutGoogle={handleSignOutGoogle}
           onContinue={handleContinue}
           onNewGame={handleNewGame}
+          onOpenRedeemCodes={handleOpenRedeemCodes}
           onOpenPrivateMap={() => setShowPrivateMapModal(true)}
           onOpenDeveloperStudio={() => setShowDeveloperStudio(true)}
           onOpenSettings={() => setShowSettings(true)}
@@ -2896,6 +3098,7 @@ export default function App() {
           onOpenDailyMissions={handleOpenDailyMissions}
           onOpenShadows={handleOpenShadows}
           onQuickSummonShadow={handleQuickSummonShadow}
+          onOpenRedeemCodes={handleOpenRedeemCodes}
           onOpenSettings={handleOpenSettings}
           onInteractWorld={handleInteractWorld}
           onExtractShadow={handleExtractShadow}
@@ -3899,6 +4102,77 @@ export default function App() {
           onClose={() => setShowSettings(false)}
         />
       )}
+
+      {showRedeemModal && (() => {
+        const uid = cloudUser?.uid;
+        const uidSave =
+          uid && existingSave && !isForeignFirebaseUid(existingSave.playerId, uid)
+            ? existingSave
+            : uid
+              ? loadSaveDataForUid(uid)
+              : null;
+        const normSaveRedeem = normalizeRedeemState(uidSave?.redeemState);
+        const nowMs = Date.now();
+        const combinedCodes = Array.from(
+          new Set<string>([
+            ...accountRedeemedCodes,
+            ...(screen === 'playing' && uid && !isForeignFirebaseUid(existingSave?.playerId, uid)
+              ? hud.redeemedCodes ?? []
+              : []),
+            ...normSaveRedeem.redeemedCodes,
+          ]),
+        );
+        const activeBonuses =
+          screen === 'playing'
+            ? {
+                coinsBoost2xRemainingSec: hud.coinsBoost2xRemainingSec ?? 0,
+                xpBoost2xRemainingSec: hud.xpBoost2xRemainingSec ?? 0,
+                luckBoost2xRemainingSec: hud.luckBoost2xRemainingSec ?? 0,
+                powerBoost50RemainingSec: hud.powerBoost50RemainingSec ?? 0,
+                damageBoost25RemainingSec: hud.damageBoost25RemainingSec ?? 0,
+                lifelongCoinBonusPct: hud.lifelongCoinBonusPct ?? 0,
+                temporaryInfinityRemainingSec: hud.temporaryInfinityRemainingSec ?? 0,
+                temporaryGojoOutfitRemainingSec: hud.temporaryGojoOutfitRemainingSec ?? 0,
+              }
+            : {
+                coinsBoost2xRemainingSec: uidSave?.coinsBoost2xRemainingSec ?? 0,
+                xpBoost2xRemainingSec: uidSave?.xpBoost2xRemainingSec ?? 0,
+                luckBoost2xRemainingSec: normSaveRedeem.luckBoost2xRemainingSec,
+                powerBoost50RemainingSec: normSaveRedeem.powerBoost50RemainingSec,
+                damageBoost25RemainingSec: normSaveRedeem.damageBoost25RemainingSec,
+                lifelongCoinBonusPct: normSaveRedeem.lifelongCoinBonusPct,
+                temporaryInfinityRemainingSec: Math.max(
+                  0,
+                  Math.ceil((normSaveRedeem.temporaryInfinityExpiresAtMs - nowMs) / 1000),
+                ),
+                temporaryGojoOutfitRemainingSec: Math.max(
+                  0,
+                  Math.ceil((normSaveRedeem.temporaryGojoOutfitExpiresAtMs - nowMs) / 1000),
+                ),
+              };
+        return (
+          <RedeemCodesModal
+            cloudUser={cloudUser}
+            cloudAuthBusy={cloudAuthBusy}
+            isFirebaseConfigured={isFirebaseConfigured}
+            redeemedCodes={combinedCodes}
+            redeemHistory={
+              accountRedeemHistory.length > 0
+                ? accountRedeemHistory
+                : normSaveRedeem.redeemHistory ?? []
+            }
+            activeBonuses={activeBonuses}
+            onSignInGoogle={handleSignInGoogle}
+            onSubmitCode={handleSubmitRedeemCode}
+            onClose={() => {
+              setShowRedeemModal(false);
+              if (screen === 'playing' && !isPaused) {
+                engineRef.current?.setMode('playing');
+              }
+            }}
+          />
+        );
+      })()}
 
       {showPrivateMapModal && (
         <PrivateMapModal

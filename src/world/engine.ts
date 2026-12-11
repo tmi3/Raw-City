@@ -47,6 +47,7 @@ import {
   MovementState,
   NpcDialogueData,
   NpcHealthBarSnapshot,
+  RedeemCodeHistoryEntry,
   RescuePhase,
   RescueStateSnapshot,
   SaveData,
@@ -70,7 +71,7 @@ import {
   recordDailyMissionMetric,
   syncDailyMissionActivePlaySeconds,
 } from '../systems/dailyMissions';
-import { CURRENT_SAVE_SCHEMA_VERSION } from '../systems/storage';
+import { CURRENT_SAVE_SCHEMA_VERSION, normalizeRedeemState } from '../systems/storage';
 import { KingdomDefenseSystem } from './kingdomDefense';
 import {
   COMMANDER_SUMMON_COST,
@@ -172,6 +173,8 @@ import {
   ITEM_CATALOG,
   JASMINE_TONIC_ID,
   KATANA_SWORD_ID,
+  LUCKY_BOX_K_ID,
+  LUCKY_BOX_SSS_ID,
   MUZAN_TOKEN_ID,
   MUZAN_TOKEN_ITEM,
   MUZAN_TWIN_BLADES_ID,
@@ -198,6 +201,8 @@ import {
   TOJI_CURSED_SWORD_ITEM,
   TOJI_HOODIE_ID,
   TOJI_HOODIE_ITEM,
+  UPGRADE_TOKEN_ID,
+  UPGRADE_TOKEN_ITEM,
   VOID_DESTROYER_SHOP_NOTIFICATION,
   VOID_DESTROYER_SWORD_ID,
   XP_BOOST_2X_10M_ID,
@@ -766,6 +771,15 @@ export class RawCityEngine {
   private kPlusDefeatLock = false;
   private coinsBoost2xRemainingSec = 0;
   private xpBoost2xRemainingSec = 0;
+  private luckBoost2xRemainingSec = 0;
+  private powerBoost50RemainingSec = 0;
+  private damageBoost25RemainingSec = 0;
+  private lifelongCoinBonusPct = 0;
+  private temporaryInfinityExpiresAtMs = 0;
+  private temporaryGojoOutfitExpiresAtMs = 0;
+  private redeemedCodes: string[] = [];
+  private redeemHistory: RedeemCodeHistoryEntry[] = [];
+  private redeemTimerHudAccum = 0;
   private unlockedAchievements = new Set<string>();
   private darknessRunRewardClaimed = false;
   private claimedBossShardRewardIds = new Set<string>();
@@ -2949,6 +2963,21 @@ export class RawCityEngine {
       typeof save.xpBoost2xRemainingSec === 'number' && Number.isFinite(save.xpBoost2xRemainingSec)
         ? Math.max(0, save.xpBoost2xRemainingSec)
         : 0;
+    const normRedeem = normalizeRedeemState(save.redeemState);
+    const nowMsOnLoad = Date.now();
+    this.redeemedCodes = [...normRedeem.redeemedCodes];
+    this.redeemHistory = [...(normRedeem.redeemHistory ?? [])];
+    this.luckBoost2xRemainingSec = normRedeem.luckBoost2xRemainingSec;
+    this.powerBoost50RemainingSec = normRedeem.powerBoost50RemainingSec;
+    this.damageBoost25RemainingSec = normRedeem.damageBoost25RemainingSec;
+    this.lifelongCoinBonusPct = normRedeem.lifelongCoinBonusPct;
+    this.temporaryInfinityExpiresAtMs =
+      normRedeem.temporaryInfinityExpiresAtMs > nowMsOnLoad ? normRedeem.temporaryInfinityExpiresAtMs : 0;
+    this.temporaryGojoOutfitExpiresAtMs =
+      normRedeem.temporaryGojoOutfitExpiresAtMs > nowMsOnLoad ? normRedeem.temporaryGojoOutfitExpiresAtMs : 0;
+    this.redeemTimerHudAccum = 0;
+    this.shadows.setGlobalShadowPowerMultiplier(this.powerBoost50RemainingSec > 0 ? 1.5 : 1);
+    this.shadows.setLuckMultiplier(this.luckBoost2xRemainingSec > 0 ? 2 : 1);
     this.muzanDefeatLock = false;
     this.kPlusDefeatLock = false;
     this.muzanGuard.resetToDormant();
@@ -3049,8 +3078,10 @@ export class RawCityEngine {
       : this.isOwnerAccount
         ? syncOwnerCatalogInventory(this.inventory).inventory
         : syncShopCatalogInventory(this.inventory).inventory;
+    const hasPermanentGojo = this.gojoClearCount > 0 || this.infinityAbilityUnlocked;
+    const hasTempGojoOutfit = this.temporaryGojoOutfitExpiresAtMs > Date.now();
     if (
-      (this.gojoClearCount > 0 || this.infinityAbilityUnlocked) &&
+      (hasPermanentGojo || hasTempGojoOutfit) &&
       !this.inventory.some((i) => i.id === GOJO_OUTFIT_ID)
     ) {
       this.inventory.unshift({
@@ -3059,10 +3090,16 @@ export class RawCityEngine {
         specialAbility: GOJO_OUTFIT_ITEM.specialAbility ? { ...GOJO_OUTFIT_ITEM.specialAbility } : null,
         quantity: 1,
       });
+    } else if (!hasPermanentGojo && !hasTempGojoOutfit && normRedeem.temporaryGojoOutfitExpiresAtMs > 0) {
+      this.inventory = this.inventory.filter((i) => i.id !== GOJO_OUTFIT_ID);
     }
     this.hudInventoryDirty = true;
+    const rawHoodieId = save.equipped?.hoodieId ?? null;
     this.equipped = {
-      hoodieId: save.equipped?.hoodieId ?? null,
+      hoodieId:
+        rawHoodieId === GOJO_OUTFIT_ID && !hasPermanentGojo && !hasTempGojoOutfit
+          ? null
+          : rawHoodieId,
       shirtId: save.equipped?.shirtId ?? null,
       pantsId: save.equipped?.pantsId ?? null,
       shoesId: save.equipped?.shoesId ?? null,
@@ -3304,6 +3341,18 @@ export class RawCityEngine {
       muzanGuardClearCount: this.muzanGuardClearCount,
       coinsBoost2xRemainingSec: Math.max(0, Math.round(this.coinsBoost2xRemainingSec)),
       xpBoost2xRemainingSec: Math.max(0, Math.round(this.xpBoost2xRemainingSec)),
+      redeemState: {
+        redeemedCodes: [...this.redeemedCodes],
+        redeemHistory: [...this.redeemHistory],
+        luckBoost2xRemainingSec: Math.max(0, Math.round(this.luckBoost2xRemainingSec)),
+        powerBoost50RemainingSec: Math.max(0, Math.round(this.powerBoost50RemainingSec)),
+        damageBoost25RemainingSec: Math.max(0, Math.round(this.damageBoost25RemainingSec)),
+        lifelongCoinBonusPct: Math.max(0, Math.round(this.lifelongCoinBonusPct)),
+        temporaryInfinityExpiresAtMs:
+          this.temporaryInfinityExpiresAtMs > Date.now() ? this.temporaryInfinityExpiresAtMs : 0,
+        temporaryGojoOutfitExpiresAtMs:
+          this.temporaryGojoOutfitExpiresAtMs > Date.now() ? this.temporaryGojoOutfitExpiresAtMs : 0,
+      },
       unlockedAchievements: Array.from(this.unlockedAchievements).slice(0, 100),
       inventory: this.inventory.map((i) => ({
         ...i,
@@ -3392,7 +3441,9 @@ export class RawCityEngine {
       if (hasSword && it.stats.swordDamagePct) pct += it.stats.swordDamagePct;
     }
     const infinityDmgMult = this.playerInfinityActiveTimer > 0 ? 2 : 1;
-    return (1 + pct / 100) * infinityDmgMult;
+    const powerBoostMult = this.powerBoost50RemainingSec > 0 ? 1.5 : 1;
+    const damageBoostMult = this.damageBoost25RemainingSec > 0 ? 1.25 : 1;
+    return (1 + pct / 100) * infinityDmgMult * powerBoostMult * damageBoostMult;
   }
 
   private getSpecialEnergyMultiplier(): number {
@@ -4060,7 +4111,9 @@ export class RawCityEngine {
 
   private grantEarnedCoins(baseAmount: number): number {
     if (baseAmount <= 0) return 0;
-    const effective = this.coinsBoost2xRemainingSec > 0 ? Math.round(baseAmount * 2) : Math.round(baseAmount);
+    const coins2x = this.coinsBoost2xRemainingSec > 0 ? 2 : 1;
+    const lifelongMult = 1 + Math.max(0, this.lifelongCoinBonusPct) / 100;
+    const effective = Math.round(baseAmount * coins2x * lifelongMult);
     this.coins += effective;
     return effective;
   }
@@ -5572,7 +5625,7 @@ export class RawCityEngine {
     });
 
     // 3. RAGNA TOKEN: 5% drop rate, stackable consumable (doubles x2 one sword or one shadow)
-    const tokenDropped = rollRagnaTokenDrop();
+    const tokenDropped = rollRagnaTokenDrop(Math.random, this.luckBoost2xRemainingSec > 0 ? 2 : 1);
     if (tokenDropped) {
       const addedToken = this.addItemToInventory(RAGNA_TOKEN_ITEM, 1);
       this.callbacks.onItemCollected(addedToken, 1);
@@ -7500,7 +7553,8 @@ export class RawCityEngine {
       item.id === GIANT_SMALL_SHADOW_ID ||
       item.id.startsWith('shadow-war-boss-') ||
       item.id.startsWith('shadow-enemy-') ||
-      item.id.startsWith('shadow-giant-')
+      item.id.startsWith('shadow-giant-') ||
+      item.id.startsWith('redeem-')
     ) {
       return true;
     }
@@ -9397,6 +9451,95 @@ export class RawCityEngine {
       return;
     }
 
+    if (item.id === UPGRADE_TOKEN_ID) {
+      const candidatePool: Array<GameItem | null> = [
+        this.getEquippedSword(),
+        this.getEquippedHoodie(),
+        ...this.inventory.filter((it) => it.category === 'sword'),
+        ...this.inventory.filter((it) => it.category === 'hoodie'),
+      ];
+      const target = candidatePool.find(
+        (cand): cand is GameItem => Boolean(cand && getUpgradePreview(cand).canUpgrade),
+      );
+      if (!target) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast('لا يوجد سيف أو سترة قابلة للتطوير حالياً (جهّز قطعة قابلة للتطوير)');
+        return;
+      }
+      const preview = getUpgradePreview(target);
+      const nextLvl = Math.min(preview.maxLevel, preview.level + 1);
+      target.upgradeLevel = nextLvl;
+      target.maxUpgradeLevel = preview.maxLevel;
+      if (target.category === 'sword') {
+        target.stats.damage = preview.nextStat;
+        this.recordDailyMetric('upgrade_weapons', 1);
+      } else {
+        target.stats.defense = preview.nextStat;
+      }
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.unlockedAchievements.add('ach-first-upgrade');
+      this.hudInventoryDirty = true;
+      this.syncPlayerDerivedStats(true);
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(
+        `تم استخدام توكن التطوير! ترقية ${target.nameAr} مجاناً إلى +${nextLvl} (${preview.statLabelAr}: ${preview.nextStat.toLocaleString('en-US')})`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (item.id === LUCKY_BOX_K_ID || item.id === LUCKY_BOX_SSS_ID) {
+      const isBoxK = item.id === LUCKY_BOX_K_ID;
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.recordDailyMetric('open_chests', 1);
+      const luckMult = this.luckBoost2xRemainingSec > 0 ? 2 : 1;
+      const jackpot = Math.random() < Math.min(0.65, (isBoxK ? 0.28 : 0.22) * luckMult);
+      const baseCoins = isBoxK ? (jackpot ? 55_000 : 25_000) : jackpot ? 85_000 : 45_000;
+      const earnedCoins = IS_DEVELOPER_TEST_MODE ? 0 : this.grantEarnedCoins(baseCoins);
+      const earnedShards = isBoxK ? (jackpot ? 45 : 25) : jackpot ? 65 : 35;
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards += earnedShards;
+      }
+      const xpBase = isBoxK ? 600 : 1_000;
+      const earnedXp = this.xpBoost2xRemainingSec > 0 ? xpBase * 2 : xpBase;
+      this.grantXp(xpBase, true);
+
+      const boxPool: GameItem[] = isBoxK
+        ? [
+            UPGRADE_TOKEN_ITEM,
+            COINS_BOOST_2X_10M_ITEM,
+            XP_BOOST_2X_10M_ITEM,
+            ALEPPO_WHETSTONE_ITEM,
+          ]
+        : [
+            UPGRADE_TOKEN_ITEM,
+            COINS_BOOST_2X_10M_ITEM,
+            XP_BOOST_2X_10M_ITEM,
+            DAMASCUS_SILK_ITEM,
+          ];
+      const bonusRoll = boxPool[Math.floor(Math.random() * boxPool.length)] ?? UPGRADE_TOKEN_ITEM;
+      const bonusQty = bonusRoll.id === UPGRADE_TOKEN_ID ? (isBoxK ? 2 : 3) : 1;
+      const bonusAdded = this.addItemToInventory(bonusRoll, bonusQty);
+      this.callbacks.onItemCollected(bonusAdded, bonusQty);
+
+      let extraSummary = `${bonusQty}× ${bonusRoll.nameAr}`;
+      if (jackpot) {
+        const ragnaAdded = this.addItemToInventory(RAGNA_TOKEN_ITEM, 1);
+        this.callbacks.onItemCollected(ragnaAdded, 1);
+        extraSummary += ` + ${RAGNA_TOKEN_ITEM.nameAr}`;
+      }
+      this.recordDailyMetric('collect_resources', jackpot ? 2 : 1);
+      this.audio.playChestOpen();
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(
+        `فتحت ${item.nameAr}! +${earnedCoins.toLocaleString('en-US')} د.س · +${earnedShards} شظية ظل · +${earnedXp} XP · ${extraSummary}`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
     if (item.id === MUZAN_TOKEN_ID) {
       this.callbacks.onToast(
         'MUZAN TOKEN: اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف',
@@ -9407,6 +9550,141 @@ export class RawCityEngine {
     if (this.isShadowBagItem(item)) {
       this.toggleSummonShadow(item.id);
     }
+  }
+
+  public applyRedeemReward(entry: RedeemCodeHistoryEntry): { applied: boolean; messageAr: string } {
+    const normalizedCode = entry.code.trim().toUpperCase();
+    if (this.redeemedCodes.includes(normalizedCode)) {
+      return {
+        applied: false,
+        messageAr: `تم استخدام الكود ${normalizedCode} مسبقاً على هذا الحساب.`,
+      };
+    }
+
+    this.audio.resume();
+    const nowMs = Date.now();
+    const reward = entry.reward;
+
+    if (typeof reward.coins === 'number' && reward.coins > 0) {
+      this.coins += Math.floor(reward.coins);
+    }
+    if (typeof reward.shadowShards === 'number' && reward.shadowShards > 0) {
+      this.shadowShards += Math.floor(reward.shadowShards);
+    }
+    if (typeof reward.coinsBoost2xSec === 'number' && reward.coinsBoost2xSec > 0) {
+      this.coinsBoost2xRemainingSec = Math.min(
+        86_400,
+        this.coinsBoost2xRemainingSec + Math.floor(reward.coinsBoost2xSec),
+      );
+    }
+    if (typeof reward.xpBoost2xSec === 'number' && reward.xpBoost2xSec > 0) {
+      this.xpBoost2xRemainingSec = Math.min(
+        86_400,
+        this.xpBoost2xRemainingSec + Math.floor(reward.xpBoost2xSec),
+      );
+    }
+    if (typeof reward.luckBoost2xSec === 'number' && reward.luckBoost2xSec > 0) {
+      this.luckBoost2xRemainingSec = Math.min(
+        86_400,
+        this.luckBoost2xRemainingSec + Math.floor(reward.luckBoost2xSec),
+      );
+      this.shadows.setLuckMultiplier(this.luckBoost2xRemainingSec > 0 ? 2 : 1);
+    }
+    if (typeof reward.powerBoost50Sec === 'number' && reward.powerBoost50Sec > 0) {
+      this.powerBoost50RemainingSec = Math.min(
+        86_400,
+        this.powerBoost50RemainingSec + Math.floor(reward.powerBoost50Sec),
+      );
+      this.shadows.setGlobalShadowPowerMultiplier(this.powerBoost50RemainingSec > 0 ? 1.5 : 1);
+    }
+    if (typeof reward.damageBoost25Sec === 'number' && reward.damageBoost25Sec > 0) {
+      this.damageBoost25RemainingSec = Math.min(
+        86_400,
+        this.damageBoost25RemainingSec + Math.floor(reward.damageBoost25Sec),
+      );
+    }
+    if (typeof reward.lifelongCoinBonusPct === 'number' && reward.lifelongCoinBonusPct > 0) {
+      this.lifelongCoinBonusPct = Math.min(
+        500,
+        this.lifelongCoinBonusPct + Math.floor(reward.lifelongCoinBonusPct),
+      );
+    }
+
+    if (Array.isArray(reward.items)) {
+      for (const grantItem of reward.items) {
+        const tpl = ITEM_CATALOG[grantItem.itemId];
+        if (!tpl) continue;
+        const qty = Math.max(1, Math.floor(grantItem.quantity || 1));
+        const added = this.addItemToInventory(tpl, qty);
+        this.callbacks.onItemCollected(added, qty);
+      }
+    }
+
+    if (reward.houseId === 'master-house') {
+      this.ownedHouses.add('master-house');
+      if (this.activeHomeId === 'default') {
+        this.activeHomeId = 'master-house';
+      }
+      this.playerHouses.setOwnershipState(Array.from(this.ownedHouses));
+      this.autoFillEmptyMasterGateGuards();
+      this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
+    }
+
+    if (
+      typeof reward.temporaryInfinitySec === 'number' &&
+      reward.temporaryInfinitySec > 0 &&
+      !this.infinityAbilityUnlocked
+    ) {
+      const baseMs = Math.max(nowMs, this.temporaryInfinityExpiresAtMs || 0);
+      this.temporaryInfinityExpiresAtMs = baseMs + Math.floor(reward.temporaryInfinitySec) * 1000;
+    }
+
+    if (
+      typeof reward.temporaryGojoOutfitSec === 'number' &&
+      reward.temporaryGojoOutfitSec > 0 &&
+      !this.infinityAbilityUnlocked &&
+      this.gojoClearCount <= 0
+    ) {
+      const alreadyHadOutfit = this.inventory.some((it) => it.id === GOJO_OUTFIT_ID);
+      const hasTempTimer = this.temporaryGojoOutfitExpiresAtMs > nowMs;
+      if (!alreadyHadOutfit || hasTempTimer) {
+        const baseMs = Math.max(nowMs, this.temporaryGojoOutfitExpiresAtMs || 0);
+        this.temporaryGojoOutfitExpiresAtMs = baseMs + Math.floor(reward.temporaryGojoOutfitSec) * 1000;
+        if (!alreadyHadOutfit) {
+          const addedGojo = this.addItemToInventory(GOJO_OUTFIT_ITEM, 1);
+          this.callbacks.onItemCollected(addedGojo, 1);
+        }
+      }
+    }
+
+    if (reward.shadowGrant) {
+      const res = this.shadows.grantRedeemedShadow(
+        reward.shadowGrant,
+        this.playerPos,
+        this.inBossArena,
+        this.playerRotY,
+      );
+      this.syncExtractedShadowToInventory(res.shadow);
+      this.autoFillEmptyMasterGateGuards();
+      this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
+    }
+
+    this.redeemedCodes = [...this.redeemedCodes, normalizedCode].slice(0, 64);
+    this.redeemHistory = [
+      entry,
+      ...this.redeemHistory.filter((h) => h.code !== normalizedCode),
+    ].slice(0, 64);
+
+    this.hudInventoryDirty = true;
+    this.playerHouses.syncFridgeInventory(this.inventory);
+    this.syncCharacterEquipment();
+    this.syncPlayerDerivedStats(true);
+    this.audio.playUpgradeSuccess();
+    const messageAr = `تم استبدال الكود ${normalizedCode}: ${reward.summaryAr}`;
+    this.callbacks.onToast(messageAr);
+    this.emitHud();
+    this.callbacks.onProgressChanged(true);
+    return { applied: true, messageAr };
   }
 
   public sellInventoryItem(itemId: string): void {
@@ -9963,7 +10241,8 @@ export class RawCityEngine {
   }
 
   public triggerPlayerInfinity(): void {
-    if (!IS_DEVELOPER_TEST_MODE && !this.infinityAbilityUnlocked) return;
+    const hasTempInfinity = this.temporaryInfinityExpiresAtMs > Date.now();
+    if (!IS_DEVELOPER_TEST_MODE && !this.infinityAbilityUnlocked && !hasTempInfinity) return;
     if (
       this.mode !== 'playing' ||
       this.hp <= 0 ||
@@ -11763,8 +12042,15 @@ export class RawCityEngine {
     const hoodieSwordBonus = (this.getEquippedHoodie()?.stats.swordDamagePct ?? 0) / 100;
     const baseThunder = Math.max(125, swordDmg * 3.8 + this.level * 12);
     const infinityMult = this.playerInfinityActiveTimer > 0 ? 2 : 1;
+    const powerBoostMult = this.powerBoost50RemainingSec > 0 ? 1.5 : 1;
+    const damageBoostMult = this.damageBoost25RemainingSec > 0 ? 1.25 : 1;
     const finalDamage = Math.round(
-      baseThunder * this.getSpecialEnergyMultiplier() * (1 + hoodieSwordBonus * 0.5) * infinityMult,
+      baseThunder *
+        this.getSpecialEnergyMultiplier() *
+        (1 + hoodieSwordBonus * 0.5) *
+        infinityMult *
+        powerBoostMult *
+        damageBoostMult,
     );
     const labelAr = 'صاعقة الحارس!';
     let thunderHitSomething = false;
@@ -13135,7 +13421,7 @@ export class RawCityEngine {
     this.triggerImpactFrame('boss-defeat', 'انتصار أسطوري · سقوط ساسكي أوتشيها!', 0.28);
     this.cameraShake = Math.max(this.cameraShake, 0.52);
 
-    const dropRoll = rollSasukeBossDrops();
+    const dropRoll = rollSasukeBossDrops(Math.random, this.luckBoost2xRemainingSec > 0 ? 2 : 1);
     const dropEntries: BossRewardDropEntry[] = [];
 
     if (dropRoll.swordDropped) {
@@ -13449,7 +13735,7 @@ export class RawCityEngine {
       this.audio.playShadowRemnantAppear();
     }
 
-    const dropRoll = rollElementalMonsterDrops();
+    const dropRoll = rollElementalMonsterDrops(Math.random, this.luckBoost2xRemainingSec > 0 ? 2 : 1);
     const dropEntries: BossRewardDropEntry[] = [];
 
     if (dropRoll.swordDropped) {
@@ -15629,6 +15915,77 @@ export class RawCityEngine {
         this.callbacks.onProgressChanged(false);
         this.emitHud();
       }
+    }
+    let redeemHudDirty = false;
+    if (this.luckBoost2xRemainingSec > 0) {
+      this.luckBoost2xRemainingSec = Math.max(0, this.luckBoost2xRemainingSec - delta);
+      if (this.luckBoost2xRemainingSec <= 0) {
+        this.shadows.setLuckMultiplier(1);
+        this.callbacks.onToast('انتهت مدة تعزيز ×2 حظ!');
+        this.callbacks.onProgressChanged(false);
+        redeemHudDirty = true;
+      }
+    }
+    if (this.powerBoost50RemainingSec > 0) {
+      this.powerBoost50RemainingSec = Math.max(0, this.powerBoost50RemainingSec - delta);
+      if (this.powerBoost50RemainingSec <= 0) {
+        this.shadows.setGlobalShadowPowerMultiplier(1);
+        this.callbacks.onToast('انتهت مدة تعزيز +50% قوة اللاعب والظلال!');
+        this.callbacks.onProgressChanged(false);
+        redeemHudDirty = true;
+      }
+    }
+    if (this.damageBoost25RemainingSec > 0) {
+      this.damageBoost25RemainingSec = Math.max(0, this.damageBoost25RemainingSec - delta);
+      if (this.damageBoost25RemainingSec <= 0) {
+        this.callbacks.onToast('انتهت مدة تعزيز +25% ضرر!');
+        this.callbacks.onProgressChanged(false);
+        redeemHudDirty = true;
+      }
+    }
+    const nowRedeemMs = Date.now();
+    if (this.temporaryInfinityExpiresAtMs > 0 && nowRedeemMs >= this.temporaryInfinityExpiresAtMs) {
+      this.temporaryInfinityExpiresAtMs = 0;
+      if (!this.infinityAbilityUnlocked) {
+        this.callbacks.onToast('انتهت مدة اللانهائية المؤقتة (ساعة واحدة)');
+      }
+      this.callbacks.onProgressChanged(false);
+      redeemHudDirty = true;
+    }
+    if (this.temporaryGojoOutfitExpiresAtMs > 0 && nowRedeemMs >= this.temporaryGojoOutfitExpiresAtMs) {
+      this.temporaryGojoOutfitExpiresAtMs = 0;
+      if (!this.infinityAbilityUnlocked && this.gojoClearCount <= 0) {
+        this.inventory = this.inventory.filter((it) => it.id !== GOJO_OUTFIT_ID);
+        if (this.equipped.hoodieId === GOJO_OUTFIT_ID) {
+          this.equipped.hoodieId = null;
+          this.syncCharacterEquipment();
+          this.syncPlayerDerivedStats(true);
+        }
+        this.hudInventoryDirty = true;
+        this.callbacks.onToast('انتهت مدة لبس غوجو المؤقت (24 ساعة)');
+      }
+      this.callbacks.onProgressChanged(false);
+      redeemHudDirty = true;
+    }
+    const hasAnyActiveRedeemTimer =
+      this.coinsBoost2xRemainingSec > 0 ||
+      this.xpBoost2xRemainingSec > 0 ||
+      this.luckBoost2xRemainingSec > 0 ||
+      this.powerBoost50RemainingSec > 0 ||
+      this.damageBoost25RemainingSec > 0 ||
+      this.temporaryInfinityExpiresAtMs > nowRedeemMs ||
+      this.temporaryGojoOutfitExpiresAtMs > nowRedeemMs;
+    if (hasAnyActiveRedeemTimer) {
+      this.redeemTimerHudAccum += delta;
+      if (this.redeemTimerHudAccum >= 1) {
+        this.redeemTimerHudAccum = 0;
+        redeemHudDirty = true;
+      }
+    } else {
+      this.redeemTimerHudAccum = 0;
+    }
+    if (redeemHudDirty) {
+      this.emitHud();
     }
     this.camera.getWorldDirection(_camForward);
     this.audio.updateSpatialListener(this.camera.position, _camForward, this.camera.up);
@@ -19295,7 +19652,10 @@ export class RawCityEngine {
       hoodieAbilityCooldownRemaining: Number(this.hoodieAbilityCooldownRemaining.toFixed(1)),
       hoodieAbilityCooldownTotal: activeHoodieAbility?.cooldownSec ?? this.hoodieAbilityCooldownTotal,
       playerInfinity: {
-        unlocked: this.infinityAbilityUnlocked || IS_DEVELOPER_TEST_MODE,
+        unlocked:
+          this.infinityAbilityUnlocked ||
+          this.temporaryInfinityExpiresAtMs > Date.now() ||
+          IS_DEVELOPER_TEST_MODE,
         activeRemainingSec: Number(this.playerInfinityActiveTimer.toFixed(1)),
         activeTotalSec: 30,
         cooldownRemainingSec: Number(this.playerInfinityCooldownTimer.toFixed(1)),
@@ -19367,6 +19727,19 @@ export class RawCityEngine {
       militaryBase: this.militaryBase.getHudSnapshot(this.playerPos, includeMilitaryDetails),
       tojiInvasion: this.tojiInvasion.getHudSnapshot(this.playerPos, this.camera, w, h),
       dailyMissions: buildDailyMissionsHudSnapshot(this.dailyMissionsState, Date.now()),
+      luckBoost2xRemainingSec: Math.ceil(this.luckBoost2xRemainingSec),
+      powerBoost50RemainingSec: Math.ceil(this.powerBoost50RemainingSec),
+      damageBoost25RemainingSec: Math.ceil(this.damageBoost25RemainingSec),
+      lifelongCoinBonusPct: Math.round(this.lifelongCoinBonusPct),
+      temporaryInfinityRemainingSec: Math.max(
+        0,
+        Math.ceil((this.temporaryInfinityExpiresAtMs - Date.now()) / 1000),
+      ),
+      temporaryGojoOutfitRemainingSec: Math.max(
+        0,
+        Math.ceil((this.temporaryGojoOutfitExpiresAtMs - Date.now()) / 1000),
+      ),
+      redeemedCodes: [...this.redeemedCodes],
     });
   }
 

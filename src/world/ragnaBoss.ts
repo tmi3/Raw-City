@@ -13,8 +13,12 @@ import type { GojoDomainOverride } from './gojoVoidArena';
 export const RAGNA_BOSS_MAX_HP = 50_000_000;
 export const RAGNA_TOKEN_DROP_RATE = 0.05;
 
-export function rollRagnaTokenDrop(rng: () => number = Math.random): boolean {
-  return rng() < RAGNA_TOKEN_DROP_RATE;
+export function rollRagnaTokenDrop(
+  rng: () => number = Math.random,
+  luckMultiplier = 1,
+): boolean {
+  const safeLuck = Number.isFinite(luckMultiplier) && luckMultiplier > 1 ? luckMultiplier : 1;
+  return rng() < Math.min(1, RAGNA_TOKEN_DROP_RATE * safeLuck);
 }
 
 export interface RagnaBossCallbacks {
