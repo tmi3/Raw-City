@@ -51,6 +51,7 @@ import {
   SWIFT_SHOES_ID,
   TOJI_CURSED_SWORD_ID,
   TOJI_HOODIE_ID,
+  TOTSUKA_SWORD_ID,
   VOID_DESTROYER_SWORD_ID,
 } from './items';
 import { createSixEyesTexture } from './gojoModel';
@@ -97,7 +98,8 @@ export type SwordSpecialAnimId =
   | 'ragna-heaven-inversion'
   | 'toji-inverted-spear'
   | 'muzan-crimson-twin-storm'
-  | 'elemental-lightning-thunder';
+  | 'elemental-lightning-thunder'
+  | 'totsuka-sealing-slash';
 
 export interface CharacterAnimResult {
   footstep: boolean;
@@ -2992,6 +2994,7 @@ export class PlayerCharacter {
       TOJI_CURSED_SWORD_ID,
       ELEMENTAL_SWORD_ID,
       MUZAN_TWIN_BLADES_ID,
+      TOTSUKA_SWORD_ID,
     ]) {
       const m = createSwordModelById(sId, equipMaterials, this.geometriesToDispose);
       m.visible = false;
@@ -3816,6 +3819,7 @@ export class PlayerCharacter {
     if (this.swordEquippedId === TOJI_CURSED_SWORD_ID) return 4;
     if (this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID) return 4;
     if (this.swordEquippedId === ELEMENTAL_SWORD_ID) return 4;
+    if (this.swordEquippedId === TOTSUKA_SWORD_ID) return 4;
     if (this.swordEquippedId === VOID_DESTROYER_SWORD_ID) return 2;
     return 3;
   }
@@ -3852,6 +3856,7 @@ export class PlayerCharacter {
     const isTojiSword = this.swordEquippedId === TOJI_CURSED_SWORD_ID;
     const isSasukeDev = this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID;
     const isElemental = this.swordEquippedId === ELEMENTAL_SWORD_ID;
+    const isTotsuka = this.swordEquippedId === TOTSUKA_SWORD_ID;
     this.comboStep = step;
     this.isAttacking = true;
     this.activeSpecial = null;
@@ -3864,7 +3869,7 @@ export class PlayerCharacter {
         ? step === 4
           ? 0.38
           : 0.26
-        : isElemental
+        : isElemental || isTotsuka
           ? step === 4
             ? 0.44
             : 0.3
@@ -3895,7 +3900,7 @@ export class PlayerCharacter {
     this.bufferedAttack = false;
     this.comboResetTimer = isInfinity || isMuzanTwin
       ? 1.5
-      : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev || isElemental
+      : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev || isElemental || isTotsuka
         ? 1.25
         : 1.05;
   }
@@ -3926,7 +3931,8 @@ export class PlayerCharacter {
                 : abilityId === 'odo-sovereign-slash' ||
                     abilityId === 'iron-chain-tempest' ||
                     abilityId === 'dimension-cutter-rift' ||
-                    abilityId === 'ragna-heaven-inversion'
+                    abilityId === 'ragna-heaven-inversion' ||
+                    abilityId === 'totsuka-sealing-slash'
                   ? 1.15
                   : abilityId === 'guardian-execution'
                     ? 1.05
@@ -6085,7 +6091,8 @@ export class PlayerCharacter {
         this.activeSpecial === 'shadow-phantom-strike' ||
         this.activeSpecial === 'darkness-abyss-rend' ||
         this.activeSpecial === 'sasuke-amaterasu-chidori' ||
-        this.activeSpecial === 'ragna-heaven-inversion'
+        this.activeSpecial === 'ragna-heaven-inversion' ||
+        this.activeSpecial === 'totsuka-sealing-slash'
       ) {
         if (t < 0.28) {
           const w = t / 0.28;
@@ -6464,7 +6471,8 @@ export class PlayerCharacter {
           this.swordEquippedId === INFINITY_SWORD_ID ||
           this.swordEquippedId === MUZAN_TWIN_BLADES_ID ||
           this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID ||
-          this.swordEquippedId === ELEMENTAL_SWORD_ID
+          this.swordEquippedId === ELEMENTAL_SWORD_ID ||
+          this.swordEquippedId === TOTSUKA_SWORD_ID
         ) {
           this.visualRoot.rotation.y = 0;
         }

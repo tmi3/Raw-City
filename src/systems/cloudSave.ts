@@ -1,6 +1,12 @@
 import {
+  getRedirectResult,
+  GoogleAuthProvider,
+  linkWithPopup,
+  linkWithRedirect,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -77,6 +83,7 @@ import {
   syncOwnerCatalogInventory,
 } from '../world/items';
 import {
+  clampUtf8String,
   isVerifiedCloudOwnerIdentity,
   isVerifiedFirebaseOwner,
   OWNER_FULL_PERMISSIONS,
@@ -111,6 +118,8 @@ export interface CloudUserIdentity {
   providerId: string | null;
   googleVerifiedEmail: string | null;
   isVerifiedOwner: boolean;
+  isAnonymous?: boolean;
+  hasGoogleLinked?: boolean;
 }
 
 export interface CloudSaveFlags {
@@ -204,14 +213,18 @@ export function toCloudUserIdentity(user: User): CloudUserIdentity {
   const googleVerifiedEmail = googleProviderInfo?.email ?? user.email ?? null;
   const base = {
     uid: user.uid,
-    displayName: (user.displayName || user.email?.split('@')[0] || 'لاعب مدينة كيرو')
-      .trim()
-      .slice(0, 80),
+    displayName: clampUtf8String(
+      user.displayName || user.email?.split('@')[0],
+      80,
+      'لاعب مدينة كيرو',
+    ),
     email: user.email ?? null,
     emailVerified: Boolean(user.emailVerified),
     photoURL: user.photoURL ?? null,
     providerId,
     googleVerifiedEmail,
+    isAnonymous: Boolean(user.isAnonymous),
+    hasGoogleLinked: Boolean(googleProviderInfo),
   };
   return {
     ...base,
@@ -383,6 +396,7 @@ function boundRandomGates(
   playerSeedHint?: string,
   gojoState?: { gojoClearCount: number; infinityAbilityUnlocked: boolean },
   redeemState?: RedeemSaveState,
+  itachiState?: { itachiClearCount: number },
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -426,6 +440,11 @@ function boundRandomGates(
       temporaryInfinityExpiresAtMs: cleanRedeem.temporaryInfinityExpiresAtMs,
       temporaryGojoOutfitExpiresAtMs: cleanRedeem.temporaryGojoOutfitExpiresAtMs,
     });
+  }
+  if (itachiState) {
+    out.__itachiState = {
+      itachiClearCount: toSafeInt(itachiState.itachiClearCount, 0, 0, 100000),
+    };
   }
   return out;
 }
@@ -521,7 +540,7 @@ export function buildMutableCloudSavePayload(
     lastSavedAt: toSafeInt(normalized.lastSavedAt || Date.now(), Date.now(), 0),
     updatedAt: updatedAtValue,
     version: toSafeInt(normalized.version, CURRENT_SAVE_SCHEMA_VERSION, 1, 100),
-    currentDistrict: (normalized.currentDistrict || 'باب السلام وساحة الياسمين').slice(0, 120),
+    currentDistrict: clampUtf8String(normalized.currentDistrict, 120, 'باب السلام وساحة الياسمين'),
     playTimeSeconds: toSafeNum(normalized.playTimeSeconds, 0, 0),
     level: toSafeInt(normalized.level, 1, 1, 10000),
     xp: toSafeNum(normalized.xp, 0, 0),
@@ -651,6 +670,9 @@ export function buildMutableCloudSavePayload(
         infinityAbilityUnlocked: Boolean(normalized.infinityAbilityUnlocked),
       },
       normalized.redeemState,
+      {
+        itachiClearCount: normalized.itachiClearCount ?? 0,
+      },
     ),
   };
 }
@@ -843,6 +865,13 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
         ? gs.gojoClearCount
         : (rawDoc.gojoClearCount as number | undefined);
     })(),
+    itachiClearCount: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      const is = rg?.__itachiState as Record<string, unknown> | undefined;
+      return typeof is?.itachiClearCount === 'number'
+        ? is.itachiClearCount
+        : (rawDoc.itachiClearCount as number | undefined);
+    })(),
     infinityAbilityUnlocked: (() => {
       const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
       const gs = rg?.__gojoState as Record<string, unknown> | undefined;
@@ -974,6 +1003,7 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__playerBoosts;
       delete clone.__dailyMissions;
       delete clone.__gojoState;
+      delete clone.__itachiState;
       delete clone.__redeemState;
       return clone as unknown as RandomGateSaveState;
     })(),
@@ -1073,6 +1103,92 @@ export function subscribeToCloudAuth(
   });
 }
 
+export function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+interface CapacitorFirebaseAuthPluginLike {
+  signInWithGoogle?: () => Promise<{
+    credential?: {
+      idToken?: string | null;
+      accessToken?: string | null;
+    } | null;
+  }>;
+}
+
+interface CapacitorBridgeLike {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+  Plugins?: {
+    FirebaseAuthentication?: CapacitorFirebaseAuthPluginLike;
+  };
+}
+
+export function isCapacitorNativePlatform(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (globalThis as { Capacitor?: CapacitorBridgeLike }).Capacitor;
+  if (cap?.isNativePlatform?.() === true) return true;
+  const protocol = window.location?.protocol ?? '';
+  return protocol === 'capacitor:' || protocol === 'ionic:';
+}
+
+function getCapacitorFirebaseAuthPlugin(): CapacitorFirebaseAuthPluginLike | null {
+  const g = globalThis as {
+    Capacitor?: CapacitorBridgeLike;
+    CapacitorFirebaseAuthentication?: CapacitorFirebaseAuthPluginLike;
+  };
+  if (g.Capacitor?.Plugins?.FirebaseAuthentication?.signInWithGoogle) {
+    return g.Capacitor.Plugins.FirebaseAuthentication;
+  }
+  if (g.CapacitorFirebaseAuthentication?.signInWithGoogle) {
+    return g.CapacitorFirebaseAuthentication;
+  }
+  return null;
+}
+
+function createCodedAuthError(code: string, message: string): Error & { code: string } {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
+}
+
+function isPopupFallbackError(error: unknown): boolean {
+  const code =
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code.toLowerCase()
+      : '';
+  return (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  );
+}
+
+function isDuplicateCredentialError(error: unknown): boolean {
+  const code =
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code.toLowerCase()
+      : '';
+  return code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use';
+}
+
+function hasLinkedGoogleProvider(user: User | null | undefined): boolean {
+  if (!user || user.isAnonymous) return false;
+  return Array.isArray(user.providerData)
+    ? user.providerData.some((p) => p.providerId === 'google.com')
+    : false;
+}
+
 export function formatGoogleAuthError(error: unknown): {
   cancelled: boolean;
   code: string;
@@ -1088,11 +1204,34 @@ export function formatGoogleAuthError(error: unknown): {
   const rawMsg = error instanceof Error ? error.message : String(error ?? '');
   const combined = `${code} ${rawMsg}`.toLowerCase();
 
+  if (combined.includes('cancelled-popup-request')) {
+    return {
+      cancelled: true,
+      code: code || 'auth/cancelled-popup-request',
+      messageAr: '',
+    };
+  }
+
   if (
     combined.includes('popup-closed-by-user') ||
-    combined.includes('cancelled-popup-request')
+    combined.includes('user-cancelled') ||
+    combined.includes('redirect-cancelled-by-user')
   ) {
-    return { cancelled: true, code, messageAr: '' };
+    return {
+      cancelled: true,
+      code: code || 'auth/popup-closed-by-user',
+      messageAr:
+        'تم إغلاق نافذة Google قبل إتمام الربط. إذا أُغلقت تلقائياً تأكد من السماح بالنوافذ المنبثقة وإضافة النطاق في Firebase Auth.',
+    };
+  }
+
+  if (combined.includes('capacitor-native-plugin-missing')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/capacitor-native-plugin-missing',
+      messageAr:
+        'تطبيق Android المثبت يفتقد ربط تسجيل الدخول الأصلي (ملف google-services.json وإضافة @capacitor-firebase/authentication وبصمة SHA-1/SHA-256). افتح اللعبة من المتصفح أو أكمل إعداد Android في Firebase.',
+    };
   }
 
   if (combined.includes('unauthorized-domain')) {
@@ -1104,8 +1243,8 @@ export function formatGoogleAuthError(error: unknown): {
       cancelled: false,
       code: code || 'auth/unauthorized-domain',
       messageAr: host
-        ? `النطاق (${host}) غير مصرح به في Firebase Auth — أضفه إلى Authorized domains أو اربط مشروع Firebase جديداً للتطبيق.`
-        : 'النطاق الحالي غير مصرح به في إعدادات Firebase Auth.',
+        ? `النطاق الحالي (${host}) غير مضاف في Authorized domains داخل Firebase Auth — أضفه في لوحة Firebase لتفعيل ربط Google.`
+        : 'النطاق الحالي غير مصرح به في إعدادات Authorized domains داخل Firebase Auth.',
     };
   }
 
@@ -1113,7 +1252,45 @@ export function formatGoogleAuthError(error: unknown): {
     return {
       cancelled: false,
       code: code || 'auth/popup-blocked',
-      messageAr: 'حظر المتصفح نافذة تسجيل الدخول المنبثقة — يرجى السماح بالنوافذ المنبثقة ثم المحاولة مجدداً.',
+      messageAr: isEmbeddedIframe()
+        ? 'المتصفح حظر النافذة المنبثقة لربط Google داخل الإطار المدمج — اسمح بالنوافذ المنبثقة أو افتح اللعبة في تبويب مستقل.'
+        : 'حظر المتصفح نافذة تسجيل الدخول المنبثقة — يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم المحاولة مجدداً.',
+    };
+  }
+
+  if (combined.includes('operation-not-supported-in-this-environment')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/operation-not-supported-in-this-environment',
+      messageAr:
+        'هذا المتصفح أو العرض المدمج لا يدعم نافذة مصادقة Google أو ملفات تعريف الارتباط اللازمة — افتح اللعبة مباشرة في Chrome أو Safari.',
+    };
+  }
+
+  if (combined.includes('web-storage-unsupported')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/web-storage-unsupported',
+      messageAr:
+        'المتصفح يحظر التخزين المحلي أو الكوكيز اللازمة لمصادقة Google (تحقق من وضع التصفح الخفي أو إعدادات الخصوصية).',
+    };
+  }
+
+  if (combined.includes('credential-already-in-use') || combined.includes('email-already-in-use')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/credential-already-in-use',
+      messageAr:
+        'حساب Google هذا مرتبط مسبقاً بحساب لاعب آخر. تم منع إنشاء حساب مكرر حفاظاً على بياناتك.',
+    };
+  }
+
+  if (combined.includes('account-exists-with-different-credential')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/account-exists-with-different-credential',
+      messageAr:
+        'البريد الإلكتروني لحساب Google مسجّل مسبقاً بطريقة دخول مختلفة في Firebase.',
     };
   }
 
@@ -1121,7 +1298,38 @@ export function formatGoogleAuthError(error: unknown): {
     return {
       cancelled: false,
       code: code || 'auth/operation-not-allowed',
-      messageAr: 'تسجيل الدخول عبر Google غير مفعّل في مشروع Firebase الحالي.',
+      messageAr:
+        'مزوّد تسجيل الدخول عبر Google غير مفعّل في مشروع Firebase الحالي (Sign-in providers).',
+    };
+  }
+
+  if (
+    combined.includes('invalid-api-key') ||
+    combined.includes('app-not-authorized') ||
+    combined.includes('unauthorized-continue-uri') ||
+    combined.includes('invalid-continue-uri')
+  ) {
+    return {
+      cancelled: false,
+      code: code || 'auth/app-not-authorized',
+      messageAr:
+        'إعدادات OAuth Client ID أو Redirect URI أو مفتاح التطبيق غير متطابقة في Google Cloud Console / Firebase.',
+    };
+  }
+
+  if (combined.includes('too-many-requests')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/too-many-requests',
+      messageAr: 'تم إرسال محاولات متكررة بسرعة — انتظر قليلاً ثم أعد المحاولة.',
+    };
+  }
+
+  if (combined.includes('user-disabled')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/user-disabled',
+      messageAr: 'تم تعطيل هذا الحساب في إعدادات Firebase Auth.',
     };
   }
 
@@ -1133,21 +1341,238 @@ export function formatGoogleAuthError(error: unknown): {
     };
   }
 
+  if (combined.includes('internal-error')) {
+    return {
+      cancelled: false,
+      code: code || 'auth/internal-error',
+      messageAr:
+        'حدث خطأ من خادم المصادقة (تحقق من إعدادات Google OAuth Consent Screen و Authorized Redirect URI في Google Cloud Console).',
+    };
+  }
+
   return {
     cancelled: false,
     code,
     messageAr: code
-      ? `تعذر تسجيل الدخول عبر Google (${code}). حاول مرة أخرى.`
-      : 'تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.',
+      ? `تعذر ربط حساب Google (${code}). حاول مرة أخرى.`
+      : 'تعذر ربط حساب Google. حاول مرة أخرى.',
   };
 }
 
-export async function signInWithGoogleCloud(): Promise<CloudUserIdentity> {
-  if (!auth || !googleProvider || !isFirebaseConfigured) {
-    throw new Error('إعدادات Firebase السحابية غير مكتملة.');
+export type GoogleAuthOutcomeStatus =
+  | 'signed_in'
+  | 'linked_current_account'
+  | 'already_linked'
+  | 'redirecting';
+
+export interface GoogleAuthActionResult {
+  status: GoogleAuthOutcomeStatus;
+  identity: CloudUserIdentity | null;
+  previousAnonymousUid?: string | null;
+}
+
+export interface GoogleRedirectConsumptionResult {
+  identity: CloudUserIdentity | null;
+  error: { cancelled: boolean; code: string; messageAr: string } | null;
+  fromRedirect: boolean;
+  previousAnonymousUid?: string | null;
+}
+
+let googleAuthInFlight: Promise<GoogleAuthActionResult> | null = null;
+let redirectResultPromise: Promise<GoogleRedirectConsumptionResult> | null = null;
+
+async function signInWithCapacitorNativeGoogle(
+  currentUser: User | null,
+  onBeforeAccountSwitch?: (previousUid: string) => void,
+): Promise<GoogleAuthActionResult> {
+  if (!auth) {
+    throw createCodedAuthError('auth/app-not-authorized', 'Firebase Auth not initialized.');
   }
-  const result = await signInWithPopup(auth, googleProvider);
-  return toCloudUserIdentity(result.user);
+  const nativePlugin = getCapacitorFirebaseAuthPlugin();
+  if (!nativePlugin?.signInWithGoogle) {
+    throw createCodedAuthError(
+      'auth/capacitor-native-plugin-missing',
+      'Native Capacitor Google Sign-In plugin is not configured in this Android APK.',
+    );
+  }
+  const nativeRes = await nativePlugin.signInWithGoogle();
+  const idToken = nativeRes?.credential?.idToken ?? undefined;
+  const accessToken = nativeRes?.credential?.accessToken ?? undefined;
+  if (!idToken && !accessToken) {
+    throw createCodedAuthError(
+      'auth/popup-closed-by-user',
+      'Native Google Sign-In cancelled or returned no credential.',
+    );
+  }
+  const credential = GoogleAuthProvider.credential(idToken ?? null, accessToken ?? null);
+  if (currentUser && !hasLinkedGoogleProvider(currentUser)) {
+    try {
+      const linked = await linkWithPopupOrCred(currentUser, credential);
+      return { status: 'linked_current_account', identity: toCloudUserIdentity(linked.user) };
+    } catch (err) {
+      if (isDuplicateCredentialError(err) && currentUser.isAnonymous) {
+        onBeforeAccountSwitch?.(currentUser.uid);
+        const switched = await signInWithCredential(auth, credential);
+        return {
+          status: 'signed_in',
+          identity: toCloudUserIdentity(switched.user),
+          previousAnonymousUid: currentUser.uid,
+        };
+      }
+      throw err;
+    }
+  }
+  const res = await signInWithCredential(auth, credential);
+  return { status: 'signed_in', identity: toCloudUserIdentity(res.user) };
+}
+
+async function linkWithPopupOrCred(currentUser: User, credential: ReturnType<typeof GoogleAuthProvider.credential>) {
+  const { linkWithCredential } = await import('firebase/auth');
+  return linkWithCredential(currentUser, credential);
+}
+
+export async function consumeGoogleRedirectResult(options?: {
+  onBeforeAccountSwitch?: (previousUid: string) => void;
+}): Promise<GoogleRedirectConsumptionResult> {
+  if (!auth || !isFirebaseConfigured || typeof window === 'undefined') {
+    return { identity: null, error: null, fromRedirect: false };
+  }
+  if (redirectResultPromise) {
+    return redirectResultPromise;
+  }
+
+  redirectResultPromise = (async (): Promise<GoogleRedirectConsumptionResult> => {
+    try {
+      const result = await getRedirectResult(auth);
+      if (result?.user) {
+        return {
+          identity: toCloudUserIdentity(result.user),
+          error: null,
+          fromRedirect: true,
+        };
+      }
+      return { identity: null, error: null, fromRedirect: false };
+    } catch (err) {
+      const activeUser = auth.currentUser;
+      if (isDuplicateCredentialError(err) && activeUser?.isAnonymous) {
+        const pendingCred = GoogleAuthProvider.credentialFromError(
+          err as Parameters<typeof GoogleAuthProvider.credentialFromError>[0],
+        );
+        if (pendingCred) {
+          try {
+            options?.onBeforeAccountSwitch?.(activeUser.uid);
+            const switched = await signInWithCredential(auth, pendingCred);
+            return {
+              identity: toCloudUserIdentity(switched.user),
+              error: null,
+              fromRedirect: true,
+              previousAnonymousUid: activeUser.uid,
+            };
+          } catch (switchErr) {
+            return {
+              identity: null,
+              error: formatGoogleAuthError(switchErr),
+              fromRedirect: true,
+            };
+          }
+        }
+      }
+      return {
+        identity: null,
+        error: formatGoogleAuthError(err),
+        fromRedirect: true,
+      };
+    }
+  })();
+
+  return redirectResultPromise;
+}
+
+export async function signInWithGoogleCloud(options?: {
+  onBeforeAccountSwitch?: (previousUid: string) => void;
+}): Promise<GoogleAuthActionResult> {
+  if (!auth || !googleProvider || !isFirebaseConfigured) {
+    throw createCodedAuthError('auth/app-not-authorized', 'إعدادات Firebase السحابية غير مكتملة.');
+  }
+
+  if (googleAuthInFlight) {
+    return googleAuthInFlight;
+  }
+
+  const run = (async (): Promise<GoogleAuthActionResult> => {
+    const currentUser = auth.currentUser;
+
+    // Prevent duplicate accounts: reuse already-linked verified Google account
+    if (currentUser && hasLinkedGoogleProvider(currentUser)) {
+      try {
+        await currentUser.reload();
+      } catch {
+        // Offline or transient reload failure should not block using current verified session
+      }
+      return {
+        status: 'already_linked',
+        identity: toCloudUserIdentity(auth.currentUser ?? currentUser),
+      };
+    }
+
+    if (isCapacitorNativePlatform()) {
+      return signInWithCapacitorNativeGoogle(currentUser, options?.onBeforeAccountSwitch);
+    }
+
+    // Upgrade existing non-Google or anonymous Firebase user in place instead of creating a duplicate UID
+    if (currentUser && !hasLinkedGoogleProvider(currentUser)) {
+      try {
+        const linked = await linkWithPopup(currentUser, googleProvider);
+        return {
+          status: 'linked_current_account',
+          identity: toCloudUserIdentity(linked.user),
+        };
+      } catch (err) {
+        if (isDuplicateCredentialError(err) && currentUser.isAnonymous) {
+          const pendingCred = GoogleAuthProvider.credentialFromError(
+            err as Parameters<typeof GoogleAuthProvider.credentialFromError>[0],
+          );
+          if (pendingCred) {
+            options?.onBeforeAccountSwitch?.(currentUser.uid);
+            const switched = await signInWithCredential(auth, pendingCred);
+            return {
+              status: 'signed_in',
+              identity: toCloudUserIdentity(switched.user),
+              previousAnonymousUid: currentUser.uid,
+            };
+          }
+        }
+        if (isPopupFallbackError(err) && !isEmbeddedIframe()) {
+          await linkWithRedirect(currentUser, googleProvider);
+          return { status: 'redirecting', identity: null };
+        }
+        throw err;
+      }
+    }
+
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      return {
+        status: 'signed_in',
+        identity: toCloudUserIdentity(result.user),
+      };
+    } catch (err) {
+      if (isPopupFallbackError(err) && !isEmbeddedIframe()) {
+        await signInWithRedirect(auth, googleProvider);
+        return { status: 'redirecting', identity: null };
+      }
+      throw err;
+    }
+  })();
+
+  googleAuthInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (googleAuthInFlight === run) {
+      googleAuthInFlight = null;
+    }
+  }
 }
 
 export async function signOutFromGoogleCloud(): Promise<void> {
@@ -1187,7 +1612,7 @@ export async function ensurePlayerProfile(
       await setDoc(profileRef, {
         ownerUid: identity.uid,
         playerId: identity.uid,
-        displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+        displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
         schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
         activeSaveRevision: safeRev,
         lastPlayedAt: Date.now(),
@@ -1223,7 +1648,7 @@ export async function ensurePlayerProfile(
     const resolvedSettings = existingSettings ?? safePreferredSettings;
     try {
       await updateDoc(profileRef, {
-        displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+        displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
         schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
         activeSaveRevision: existingRev,
         lastPlayedAt: Date.now(),
@@ -1254,7 +1679,7 @@ export async function syncCloudProfileSettings(
     const profileInfo = await ensurePlayerProfile(identity, 0, cleanSettings);
     const roleFields = buildPlayerProfileRoleFields(identity);
     await updateDoc(profileRef, {
-      displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+      displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       activeSaveRevision: profileInfo.activeSaveRevision,
       lastPlayedAt: Date.now(),
@@ -1482,7 +1907,7 @@ export async function writeCloudSaveSlot(
         await updateDoc(slotRef, mutable as unknown as Record<string, FieldValue | unknown>);
         if (safeSlot === 'main') {
           await updateDoc(profileRef, {
-            displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+            displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
             schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
             activeSaveRevision: Math.max(profileCheck.activeSaveRevision, mergedRev),
             lastPlayedAt: docToUpdate.lastSavedAt,
@@ -1502,7 +1927,7 @@ export async function writeCloudSaveSlot(
     if (safeSlot === 'main') {
       try {
         await updateDoc(profileRef, {
-          displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+          displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
           schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
           activeSaveRevision: Math.max(profileCheck.activeSaveRevision, nextRevision),
           lastPlayedAt: stampedSave.lastSavedAt,
@@ -1533,7 +1958,7 @@ export async function writeCloudSaveSlot(
   if (safeSlot === 'main') {
     try {
       await updateDoc(profileRef, {
-        displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+        displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
         schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
         activeSaveRevision: Math.max(knownProfileRev, nextRevision),
         lastPlayedAt: stampedSave.lastSavedAt,
@@ -1647,7 +2072,7 @@ export async function resetMainCloudSaveWithBackup(
 
     const resolvedSettings = normalizeSettings(freshSave.settings ?? profileInfo.settings ?? loadSettings());
     batch.update(profileRef, {
-      displayName: identity.displayName.slice(0, 80) || 'لاعب مدينة كيرو',
+      displayName: clampUtf8String(identity.displayName, 80, 'لاعب مدينة كيرو'),
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       activeSaveRevision: nextMainRev,
       lastPlayedAt: stampedFresh.lastSavedAt,
@@ -1915,6 +2340,24 @@ export async function reconcileMainSaveOnSignIn(
             : mainSlot.exists
               ? 'autosave'
               : 'migration';
+      let finalHasCloudBackup = hasCloudBackup;
+      if (
+        decision.source === 'local' &&
+        mainSlot.exists &&
+        mainSlot.save &&
+        hasRealProgress(mainSlot.save) &&
+        !finalHasCloudBackup
+      ) {
+        try {
+          const displacedBkp = await syncCloudBackupSnapshot(identity, mainSlot.save, {
+            knownExists: backupSlot.exists,
+            knownRevision: backupSlot.revision,
+          });
+          if (displacedBkp.saved) finalHasCloudBackup = true;
+        } catch {
+          // Non-fatal: displaced cloud snapshot is still archived locally
+        }
+      }
       const res = await writeCloudSaveSlot(
         identity,
         { ...resolvedChosen, settings: mergedSettings },
@@ -1929,7 +2372,6 @@ export async function reconcileMainSaveOnSignIn(
         skipBackupArchive: false,
         allowOverwriteWithDefault: Boolean(res.save.explicitResetAt),
       });
-      let finalHasCloudBackup = hasCloudBackup;
       const backupNeedsSchemaMigration = Boolean(
         backupSlot.exists &&
           (backupSlot.rawVersion ?? CURRENT_SAVE_SCHEMA_VERSION) < CURRENT_SAVE_SCHEMA_VERSION,
@@ -1960,8 +2402,8 @@ export async function reconcileMainSaveOnSignIn(
           : recoveredFromCloudBackup
             ? `تمت استعادة تقدمك تلقائياً من النسخة السحابية (المستوى ${res.save.level ?? 1})`
             : !mainSlot.exists
-              ? 'تم نقل تقدمك الحالي إلى الحفظ السحابي الدائم بنجاح'
-              : 'تمت مزامنة أحدث تقدمك إلى السحابة',
+              ? `تم ربط حساب Google وحفظ تقدمك بالكامل (المستوى ${res.save.level ?? 1})`
+              : `تمت مزامنة أحدث تقدمك مع حساب Google بنجاح (المستوى ${res.save.level ?? 1})`,
       };
     }
 
@@ -2004,7 +2446,7 @@ export async function reconcileMainSaveOnSignIn(
         hasCloudBackup: finalHasCloudBackup,
         migratedLocalToCloud: false,
         settings: syncedRemote.settings ?? null,
-        messageAr: `تمت استعادة تقدمك السحابي (المستوى ${syncedRemote.level ?? 1})`,
+        messageAr: `تمت استعادة بيانات حساب Google المرتبط مسبقاً (المستوى ${syncedRemote.level ?? 1}) دون استبدالها`,
       };
     }
 

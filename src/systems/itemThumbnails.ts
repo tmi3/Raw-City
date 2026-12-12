@@ -2027,6 +2027,68 @@ export function getItemImageUrl(itemId: string): string {
       }
       break;
     }
+    case 'totsuka-sword': {
+      drawBackdrop(ctx, '#2a0609');
+      const aura = ctx.createRadialGradient(80, 74, 8, 80, 76, 66);
+      aura.addColorStop(0, 'rgba(251, 146, 60, 0.55)');
+      aura.addColorStop(0.55, 'rgba(220, 38, 38, 0.3)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(8, 8, 144, 144);
+
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(0.48);
+
+      // Golden sake sealing gourd at hilt
+      ctx.fillStyle = '#d97706';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 38, 11, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 21, 8, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(-10, 27, 20, 4);
+
+      // Sealing ring guard
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 12, 13, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Ethereal crimson-amber flame blade
+      ctx.fillStyle = '#ef4444';
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(-6, 10);
+      ctx.quadraticCurveTo(-18, -14, -10, -34);
+      ctx.quadraticCurveTo(-16, -50, 0, -66);
+      ctx.quadraticCurveTo(14, -48, 9, -28);
+      ctx.quadraticCurveTo(16, -12, 6, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(-2.5, 9);
+      ctx.quadraticCurveTo(-7, -24, 0, -56);
+      ctx.quadraticCurveTo(7, -24, 2.5, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+      break;
+    }
+    case 'itachi-shadow-m-plus': {
+      return getShadowImageUrl('itachi-boss', 'M+', 0xdc2626);
+    }
     case 'gojo-manga-outfit': {
       drawBackdrop(ctx, '#122645');
       // Limitless cyan & violet aura
@@ -2205,7 +2267,7 @@ export function getItemImageUrl(itemId: string): string {
 }
 
 export function getShadowImageUrl(sourceId: string, rank: string, accentHex: number): string {
-  const key = `shadow:${sourceId}`;
+  const key = `shadow:${sourceId}:${rank}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
@@ -2240,49 +2302,110 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Shadow warrior silhouette
-  ctx.fillStyle = '#090710';
-  ctx.beginPath();
-  ctx.moveTo(46, 134);
-  ctx.lineTo(56, 78);
-  ctx.lineTo(48, 66);
-  ctx.lineTo(66, 56);
-  ctx.lineTo(68, 42);
-  ctx.lineTo(80, 32);
-  ctx.lineTo(92, 42);
-  ctx.lineTo(94, 56);
-  ctx.lineTo(112, 66);
-  ctx.lineTo(104, 78);
-  ctx.lineTo(114, 134);
-  ctx.closePath();
-  ctx.fill();
+  // Shadow warrior or Susanoo skull silhouette
+  if (sourceId === 'itachi-boss') {
+    // Dark crimson chakra aura + ivory-gold Susanoo skull silhouette matching reference art
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(30, 134);
+    ctx.quadraticCurveTo(42, 34, 80, 18);
+    ctx.quadraticCurveTo(118, 34, 130, 134);
+    ctx.closePath();
+    ctx.fill();
 
-  ctx.strokeStyle = hex;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+    // Ivory skeletal cranium + jaw & collarbones
+    ctx.fillStyle = '#f5e1b8';
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(80, 56, 22, Math.PI, 0, false);
+    ctx.lineTo(100, 74);
+    ctx.lineTo(92, 86);
+    ctx.lineTo(68, 86);
+    ctx.lineTo(60, 74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
 
-  // Glowing twin eyes
-  ctx.fillStyle =
-    sourceId === 'm-rank-gojo'
-      ? '#38bdf8'
-      : sourceId === 'muzan-guard' || sourceId === 'k-plus-boss'
-        ? '#fb7185'
-        : sourceId === 'toji-boss'
-          ? '#e11d48'
-          : sourceId === 'ragna-boss'
-            ? '#fb7185'
-            : sourceId === 'sasuke-boss'
-              ? '#ef4444'
-              : sourceId === 'elemental-monster'
-                ? '#38bdf8'
-                : '#e9d5ff';
-  ctx.shadowColor = hex;
-  ctx.shadowBlur = 10;
-  ctx.beginPath();
-  ctx.ellipse(73, 51, 4.5, 2.3, -0.15, 0, Math.PI * 2);
-  ctx.ellipse(87, 51, 4.5, 2.3, 0.15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
+    // Ribcage shoulders
+    ctx.strokeStyle = '#f3d8a0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(48, 92);
+    ctx.quadraticCurveTo(80, 82, 112, 92);
+    ctx.moveTo(52, 106);
+    ctx.quadraticCurveTo(80, 98, 108, 106);
+    ctx.stroke();
+
+    // Hollow crimson eye sockets + Akatsuki cloak figure at center
+    ctx.fillStyle = '#b91c1c';
+    ctx.shadowColor = '#ef4444';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.ellipse(72, 60, 5.2, 4.2, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(88, 60, 5.2, 4.2, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Itachi cloaked silhouette below skull
+    ctx.fillStyle = '#111116';
+    ctx.beginPath();
+    ctx.moveTo(64, 134);
+    ctx.lineTo(69, 98);
+    ctx.lineTo(80, 92);
+    ctx.lineTo(91, 98);
+    ctx.lineTo(96, 134);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(76, 114, 2.4, 0, Math.PI * 2);
+    ctx.arc(85, 122, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#090710';
+    ctx.beginPath();
+    ctx.moveTo(46, 134);
+    ctx.lineTo(56, 78);
+    ctx.lineTo(48, 66);
+    ctx.lineTo(66, 56);
+    ctx.lineTo(68, 42);
+    ctx.lineTo(80, 32);
+    ctx.lineTo(92, 42);
+    ctx.lineTo(94, 56);
+    ctx.lineTo(112, 66);
+    ctx.lineTo(104, 78);
+    ctx.lineTo(114, 134);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = hex;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Glowing twin eyes
+    ctx.fillStyle =
+      sourceId === 'm-rank-gojo'
+        ? '#38bdf8'
+        : sourceId === 'muzan-guard' || sourceId === 'k-plus-boss'
+          ? '#fb7185'
+          : sourceId === 'toji-boss'
+            ? '#e11d48'
+            : sourceId === 'ragna-boss'
+              ? '#fb7185'
+              : sourceId === 'sasuke-boss'
+                ? '#ef4444'
+                : sourceId === 'elemental-monster'
+                  ? '#38bdf8'
+                  : '#e9d5ff';
+    ctx.shadowColor = hex;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.ellipse(73, 51, 4.5, 2.3, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(87, 51, 4.5, 2.3, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
 
   // Rank crest badge at top-right
   ctx.fillStyle = 'rgba(13, 8, 24, 0.92)';

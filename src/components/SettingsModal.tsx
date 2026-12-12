@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArchiveRestore,
   Check,
+  CheckCircle2,
   Cloud,
   Copy,
   Download,
@@ -28,6 +30,7 @@ interface SettingsModalProps {
   cloudStatus: CloudSyncStatus;
   cloudAuthBusy: boolean;
   cloudAuthError?: string | null;
+  cloudAuthSuccess?: string | null;
   isFirebaseConfigured: boolean;
   isOwner?: boolean;
   hasBackupAvailable: boolean;
@@ -63,6 +66,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cloudStatus,
   cloudAuthBusy,
   cloudAuthError = null,
+  cloudAuthSuccess = null,
   isFirebaseConfigured,
   isOwner = false,
   hasBackupAvailable,
@@ -312,74 +316,96 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {isFirebaseConfigured ? (
-              cloudUser ? (
-                <div className="p-3 rounded-lg bg-[#100e0c] border border-[#4ade80]/25 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[#f5f0e8] truncate flex items-center gap-1.5">
-                        <span className="truncate">{cloudUser.displayName}</span>
-                        {isOwner && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#d4a359]/25 border border-[#d4a359]/50 text-[10px] font-extrabold text-[#facc15] shrink-0">
-                            OWNER
-                          </span>
+              <div className="flex flex-col gap-2">
+                {cloudUser ? (
+                  <div className="p-3 rounded-lg bg-[#100e0c] border border-[#4ade80]/25 flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#f5f0e8] truncate flex items-center gap-1.5">
+                          <span className="truncate">{cloudUser.displayName}</span>
+                          {isOwner && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#d4a359]/25 border border-[#d4a359]/50 text-[10px] font-extrabold text-[#facc15] shrink-0">
+                              OWNER
+                            </span>
+                          )}
+                        </div>
+                        {(cloudUser.googleVerifiedEmail || cloudUser.email) && (
+                          <div className="text-[11px] font-mono-tabular text-[#c5bba9] truncate">
+                            {cloudUser.googleVerifiedEmail || cloudUser.email}
+                          </div>
                         )}
+                        <div className="text-[11px] text-[#9e9484]">
+                          {isOwner
+                            ? 'حساب المالك الموثق عبر Google · عملات غير محدودة وصلاحيات كاملة'
+                            : cloudStatus === 'syncing'
+                              ? 'جارٍ الحفظ في السحابة...'
+                              : cloudStatus === 'offline'
+                                ? 'محفوظ محلياً · ستتم المزامنة عند عودة الاتصال'
+                                : cloudStatus === 'quota_exceeded'
+                                  ? 'تم بلوغ حد القراءة/الكتابة اليومي — محفوظ محلياً'
+                                  : cloudStatus === 'error'
+                                    ? 'تعذر الاتصال بالسحابة حالياً — بياناتك محفوظة محلياً'
+                                    : 'المزامنة السحابية التلقائية مفعّلة'}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[#9e9484]">
-                        {isOwner
-                          ? 'حساب المالك الموثق عبر Google · عملات غير محدودة وصلاحيات كاملة'
-                          : cloudStatus === 'syncing'
-                            ? 'جارٍ الحفظ في السحابة...'
-                            : cloudStatus === 'offline'
-                              ? 'محفوظ محلياً · ستتم المزامنة عند عودة الاتصال'
-                              : cloudStatus === 'quota_exceeded'
-                                ? 'تم بلوغ حد القراءة/الكتابة اليومي — محفوظ محلياً'
-                                : 'المزامنة السحابية التلقائية مفعّلة'}
-                      </div>
+                      <button
+                        onClick={onSignOutGoogle}
+                        disabled={cloudAuthBusy}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#1d1915] hover:bg-[#2a241e] text-[#d5ccbe] text-[11px] cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>خروج</span>
+                      </button>
                     </div>
                     <button
-                      onClick={onSignOutGoogle}
-                      disabled={cloudAuthBusy}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#1d1915] hover:bg-[#2a241e] text-[#d5ccbe] text-[11px] cursor-pointer shrink-0 disabled:opacity-50"
+                      onClick={onSyncNow}
+                      disabled={cloudStatus === 'syncing'}
+                      className="w-full py-2 px-3 rounded-md bg-[#d4a359]/18 hover:bg-[#d4a359]/28 text-[#f2cb8a] border border-[#d4a359]/35 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>خروج</span>
+                      {cloudStatus === 'syncing' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )}
+                      <span>حفظ ومزامنة السحابة الآن</span>
                     </button>
                   </div>
-                  <button
-                    onClick={onSyncNow}
-                    disabled={cloudStatus === 'syncing'}
-                    className="w-full py-2 px-3 rounded-md bg-[#d4a359]/18 hover:bg-[#d4a359]/28 text-[#f2cb8a] border border-[#d4a359]/35 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    {cloudStatus === 'syncing' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    <span>حفظ ومزامنة السحابة الآن</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
+                ) : (
                   <button
                     type="button"
                     onClick={onSignInGoogle}
                     disabled={cloudAuthBusy}
                     className="w-full py-2.5 px-4 rounded-lg bg-[#100e0c] hover:bg-[#1a1612] border border-[#d4a359]/40 text-xs font-semibold text-[#f5f0e8] flex items-center justify-between cursor-pointer transition-colors disabled:opacity-60"
                   >
-                    <span>تسجيل الدخول بحساب Google للحفظ الدائم</span>
+                    <span>تسجيل الدخول وربط حساب Google للحفظ الدائم</span>
                     {cloudAuthBusy ? (
                       <Loader2 className="w-4 h-4 text-[#d4a359] animate-spin" />
                     ) : (
                       <LogIn className="w-4 h-4 text-[#d4a359]" />
                     )}
                   </button>
-                  {cloudAuthError && (
-                    <div className="px-3 py-2 rounded-lg bg-[#2a1412] border border-[#e07a68]/45 text-[11px] text-[#f8d7d2] leading-relaxed">
-                      {cloudAuthError}
-                    </div>
-                  )}
-                </div>
-              )
+                )}
+
+                {cloudAuthSuccess && !cloudAuthError && (
+                  <div
+                    role="status"
+                    className="px-3 py-2 rounded-lg bg-[#0d2419] border border-[#4ade80]/45 text-[11px] text-[#bbf7d0] leading-relaxed flex items-start gap-2"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#4ade80] shrink-0 mt-0.5" />
+                    <span>{cloudAuthSuccess}</span>
+                  </div>
+                )}
+
+                {cloudAuthError && (
+                  <div
+                    role="alert"
+                    className="px-3 py-2 rounded-lg bg-[#2a1412] border border-[#e07a68]/45 text-[11px] text-[#f8d7d2] leading-relaxed flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#f87171] shrink-0 mt-0.5" />
+                    <span>{cloudAuthError}</span>
+                  </div>
+                )}
+              </div>
             ) : (
               <p className="text-[11px] text-[#b8ae9e] bg-[#100e0c] border border-[#f5f0e8]/10 rounded-lg p-3">
                 الحفظ السحابي غير مهيأ في هذه النسخة (Remix). يمكنك ربط مشروع Firebase أو استخدام التصدير والاستيراد أدناه لنقل تقدمك.

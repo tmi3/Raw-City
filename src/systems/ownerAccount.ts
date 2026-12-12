@@ -32,6 +32,28 @@ export const OWNER_AUTO_SYNC_CATEGORIES = [
 
 const VALID_OWNER_UID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
+export function clampUtf8String(
+  raw: string | null | undefined,
+  maxBytes: number,
+  fallback = '',
+): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return fallback;
+  if (typeof TextEncoder === 'undefined') {
+    return trimmed.slice(0, maxBytes) || fallback;
+  }
+  const encoder = new TextEncoder();
+  let result = '';
+  let byteCount = 0;
+  for (const ch of trimmed) {
+    const chBytes = encoder.encode(ch).length;
+    if (byteCount + chBytes > maxBytes) break;
+    result += ch;
+    byteCount += chBytes;
+  }
+  return result.trim() || fallback;
+}
+
 export interface OwnerAdminPermissions {
   canEditCity: boolean;
   canEditBuildingsAndShops: boolean;
@@ -156,7 +178,7 @@ export function buildAdminOwnerCreatePayload(
   return {
     ownerUid: uid,
     email: OWNER_EMAIL,
-    displayName: (displayName || 'KIRO CITY OWNER').trim().slice(0, 80) || 'KIRO CITY OWNER',
+    displayName: clampUtf8String(displayName, 80, 'KIRO CITY OWNER'),
     role: 'OWNER',
     isOwner: true,
     unlimitedCoins: true,
@@ -204,7 +226,7 @@ export async function syncOwnerAdminDocInFirestore(
         ),
       ),
     ).slice(0, 250);
-    const displayName = (user.displayName || 'KIRO CITY OWNER').trim().slice(0, 80) || 'KIRO CITY OWNER';
+    const displayName = clampUtf8String(user.displayName, 80, 'KIRO CITY OWNER');
 
     let snap;
     try {

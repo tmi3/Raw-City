@@ -36,6 +36,7 @@ import {
   type CloudSyncStatus,
   type CloudUserIdentity,
   type CloudWriteKind,
+  consumeGoogleRedirectResult,
   formatGoogleAuthError,
   getPrivateMapSlotId,
   loadCloudSaveSlot,
@@ -254,6 +255,10 @@ const INITIAL_HUD: HudSnapshot = {
   temporaryInfinityRemainingSec: 0,
   temporaryGojoOutfitRemainingSec: 0,
   redeemedCodes: [],
+  inItachiArena: false,
+  itachiPortalUnlocked: false,
+  itachiClearCount: 0,
+  itachiBeaconScreen: null,
 };
 
 type ActiveWorldSession =
@@ -344,6 +349,7 @@ export default function App() {
   );
   const [cloudAuthBusy, setCloudAuthBusy] = useState(false);
   const [cloudAuthError, setCloudAuthError] = useState<string | null>(null);
+  const [cloudAuthSuccess, setCloudAuthSuccess] = useState<string | null>(null);
   const [hasLocalBackup, setHasLocalBackup] = useState<boolean>(() =>
     Boolean(loadLocalBackupSave()),
   );
@@ -412,6 +418,10 @@ export default function App() {
   const needsInitialReconcileUidRef = useRef<string | null>(null);
   const reconcileRetryTimerRef = useRef<number>(0);
   const reconcileRetryCountRef = useRef<number>(0);
+  const explicitGoogleAuthPendingRef = useRef<boolean>(false);
+  const handleIdentityTransitionRef = useRef<((identity: CloudUserIdentity | null) => void) | null>(
+    null,
+  );
   const privateCloudRevRef = useRef<Record<string, { exists: boolean; rev: number }>>({});
 
   const toastTimerRef = useRef<number>(0);
@@ -618,6 +628,30 @@ export default function App() {
     [stableLocalPlayerId],
   );
 
+  const preserveAnonymousGuestSaveBeforeLinkSwitch = useCallback(
+    (previousAnonymousUid: string) => {
+      const active =
+        !IS_DEVELOPER_TEST_MODE &&
+        screenRef.current === 'playing' &&
+        activeWorldSessionRef.current.kind === 'offline' &&
+        engineRef.current
+          ? engineRef.current.exportSaveData()
+          : existingSaveRef.current ?? loadSaveDataForUid(previousAnonymousUid) ?? loadSaveData();
+      if (!active || active.playerId !== previousAnonymousUid || !hasRealProgress(active)) {
+        return;
+      }
+      archiveLocalBackupSave(active);
+      const guestMigrated: SaveData = {
+        ...active,
+        playerId: stableLocalPlayerId,
+        lastSavedAt: Date.now(),
+      };
+      persistSaveData(guestMigrated, { skipBackupArchive: false });
+      setExistingSave(guestMigrated);
+    },
+    [stableLocalPlayerId],
+  );
+
   const resolveLocalSaveCandidateForIdentity = useCallback((identity: CloudUserIdentity): SaveData | null => {
     if (
       !IS_DEVELOPER_TEST_MODE &&
@@ -636,13 +670,16 @@ export default function App() {
     }
 
     const uidSave = loadSaveDataForUid(identity.uid);
-    if (uidSave) return uidSave;
-
     const current = existingSaveRef.current ?? loadSaveData();
-    if (current && (current.playerId === identity.uid || isGuestOrUnclaimedPlayerId(current.playerId))) {
-      return current;
+    const matchingCurrent =
+      current && (current.playerId === identity.uid || isGuestOrUnclaimedPlayerId(current.playerId))
+        ? current
+        : null;
+
+    if (uidSave && matchingCurrent) {
+      return chooseSafestSave(matchingCurrent, uidSave)?.chosen ?? uidSave;
     }
-    return null;
+    return uidSave ?? matchingCurrent;
   }, []);
 
   const runInitialReconcileForIdentity = useCallback(
@@ -755,7 +792,17 @@ export default function App() {
           );
         }
         if (result.messageAr) {
-          showSaveToast(result.messageAr);
+          setCloudAuthError(null);
+          if (explicitGoogleAuthPendingRef.current) {
+            explicitGoogleAuthPendingRef.current = false;
+            const accountLabel =
+              identity.googleVerifiedEmail || identity.email || identity.displayName;
+            const fullSuccessMsg = `${result.messageAr} (${accountLabel})`;
+            setCloudAuthSuccess(fullSuccessMsg);
+            showSaveToast(fullSuccessMsg);
+          } else {
+            showSaveToast(result.messageAr);
+          }
         }
         return { synced: true, liveOwner };
       } catch (err) {
@@ -792,11 +839,17 @@ export default function App() {
         setHasLocalBackup(Boolean(loadBackupSaveForUid(identity.uid)));
         if (isQuotaExceededError(err)) {
           setCloudStatus('quota_exceeded');
+          setCloudAuthError('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على تقدمك محلياً.');
+          explicitGoogleAuthPendingRef.current = false;
           showSaveToast('تم بلوغ حد الحفظ السحابي اليومي — تم الحفاظ على تقدمك محلياً');
         } else if (isOfflineError(err)) {
           setCloudStatus('offline');
         } else {
           setCloudStatus('error');
+          setCloudAuthError(
+            'تم تسجيل الدخول بحساب Google، لكن تعذرت المزامنة مع السحابة حالياً — بياناتك محفوظة محلياً.',
+          );
+          explicitGoogleAuthPendingRef.current = false;
           showSaveToast('تعذر الاتصال بالحفظ السحابي حالياً — تقدمك محفوظ محلياً');
           const retryDelays = [5000, 10000, 20000, 40000];
           const attempt = reconcileRetryCountRef.current;
@@ -951,7 +1004,8 @@ export default function App() {
     };
     window.addEventListener('online', handleOnline);
 
-    const unsubscribeAuth = subscribeToCloudAuth((identity) => {
+    const handleIdentityTransition = (identity: CloudUserIdentity | null) => {
+      if (cancelled) return;
       unsubscribeMainDocRef.current?.();
       unsubscribeMainDocRef.current = null;
       setCloudUser(identity);
@@ -981,8 +1035,13 @@ export default function App() {
 
       if (!identity.emailVerified) {
         needsInitialReconcileUidRef.current = null;
+        explicitGoogleAuthPendingRef.current = false;
+        setCloudAuthSuccess(null);
         setCloudStatus('error');
-        showSaveToast('يرجى التحقق من بريد حساب Google لتفعيل الحفظ السحابي');
+        const unverifiedMsg =
+          'تم الدخول لكن البريد الإلكتروني غير موثّق في Google — فعّل تأكيد البريد لإتمام الربط والحفظ السحابي.';
+        setCloudAuthError(unverifiedMsg);
+        showSaveToast(unverifiedMsg);
         return;
       }
 
@@ -1000,7 +1059,41 @@ export default function App() {
           }
         },
       );
+    };
+    handleIdentityTransitionRef.current = handleIdentityTransition;
+
+    void consumeGoogleRedirectResult({
+      onBeforeAccountSwitch: preserveAnonymousGuestSaveBeforeLinkSwitch,
+    }).then((redirectRes) => {
+      if (cancelled || !redirectRes.fromRedirect) return;
+      if (redirectRes.error) {
+        explicitGoogleAuthPendingRef.current = false;
+        if (redirectRes.error.messageAr) {
+          setCloudAuthError(redirectRes.error.messageAr);
+          showSaveToast(redirectRes.error.messageAr);
+        }
+        return;
+      }
+      if (redirectRes.identity) {
+        explicitGoogleAuthPendingRef.current = true;
+        if (
+          cloudUserRef.current?.uid === redirectRes.identity.uid &&
+          needsInitialReconcileUidRef.current !== redirectRes.identity.uid
+        ) {
+          const accountLabel =
+            redirectRes.identity.googleVerifiedEmail ||
+            redirectRes.identity.email ||
+            redirectRes.identity.displayName;
+          const msg = `تم ربط حساب Google بنجاح (${accountLabel})`;
+          setCloudAuthError(null);
+          setCloudAuthSuccess(msg);
+          showSaveToast(msg);
+          explicitGoogleAuthPendingRef.current = false;
+        }
+      }
     });
+
+    const unsubscribeAuth = subscribeToCloudAuth(handleIdentityTransition);
 
     return () => {
       cancelled = true;
@@ -1010,11 +1103,18 @@ export default function App() {
       unsubscribeMainDocRef.current?.();
       unsubscribeMainDocRef.current = null;
       attachMainSubRef.current = null;
+      handleIdentityTransitionRef.current = null;
       unsubscribeAuth();
       coordinator.dispose();
       cloudCoordinatorRef.current = null;
     };
-  }, [applySyncedSettings, handleGoogleOwnerCollabLogin, runInitialReconcileForIdentity, showSaveToast]);
+  }, [
+    applySyncedSettings,
+    handleGoogleOwnerCollabLogin,
+    preserveAnonymousGuestSaveBeforeLinkSwitch,
+    runInitialReconcileForIdentity,
+    showSaveToast,
+  ]);
 
   // Sync per-account Redeem Code history when signed into Firebase
   useEffect(() => {
@@ -2364,10 +2464,50 @@ export default function App() {
     if (!isFirebaseConfigured || cloudAuthBusy) return;
     setCloudAuthBusy(true);
     setCloudAuthError(null);
-    void signInWithGoogleCloud()
+    setCloudAuthSuccess(null);
+    explicitGoogleAuthPendingRef.current = true;
+    void signInWithGoogleCloud({
+      onBeforeAccountSwitch: preserveAnonymousGuestSaveBeforeLinkSwitch,
+    })
+      .then((res) => {
+        if (res.status === 'redirecting') {
+          showSaveToast('جاري التوجيه إلى Google لإتمام ربط الحساب...');
+          return;
+        }
+        if (res.status === 'already_linked' && res.identity) {
+          const accountLabel =
+            res.identity.googleVerifiedEmail || res.identity.email || res.identity.displayName;
+          const alreadyMsg = `الحساب مربوط بالفعل بحساب Google (${accountLabel}) — بياناتك محفوظة دون إنشاء حساب مكرر.`;
+          setCloudAuthError(null);
+          setCloudAuthSuccess(alreadyMsg);
+          showSaveToast(alreadyMsg);
+          explicitGoogleAuthPendingRef.current = false;
+          if (
+            cloudCoordinatorRef.current &&
+            needsInitialReconcileUidRef.current === res.identity.uid
+          ) {
+            void runInitialReconcileForIdentity(
+              res.identity,
+              cloudCoordinatorRef.current,
+              () => false,
+            ).then(({ synced }) => {
+              if (synced) attachMainSubRef.current?.(res.identity!.uid);
+            });
+          }
+          return;
+        }
+        if (
+          res.status === 'linked_current_account' &&
+          res.identity &&
+          (!cloudUserRef.current?.hasGoogleLinked || !cloudUserRef.current?.emailVerified)
+        ) {
+          handleIdentityTransitionRef.current?.(res.identity);
+        }
+      })
       .catch((err) => {
+        explicitGoogleAuthPendingRef.current = false;
         const parsed = formatGoogleAuthError(err);
-        if (!parsed.cancelled && parsed.messageAr) {
+        if (parsed.messageAr) {
           setCloudAuthError(parsed.messageAr);
           showSaveToast(parsed.messageAr);
         }
@@ -2375,11 +2515,19 @@ export default function App() {
       .finally(() => {
         setCloudAuthBusy(false);
       });
-  }, [cloudAuthBusy, showSaveToast]);
+  }, [
+    cloudAuthBusy,
+    preserveAnonymousGuestSaveBeforeLinkSwitch,
+    runInitialReconcileForIdentity,
+    showSaveToast,
+  ]);
 
   const handleSignOutGoogle = useCallback(() => {
     if (!isFirebaseConfigured || cloudAuthBusy) return;
     setCloudAuthBusy(true);
+    explicitGoogleAuthPendingRef.current = false;
+    setCloudAuthSuccess(null);
+    setCloudAuthError(null);
     const uidToClear = cloudUserRef.current?.uid ?? null;
     const flushFirst: Promise<unknown> =
       !IS_DEVELOPER_TEST_MODE &&
@@ -3040,8 +3188,8 @@ export default function App() {
         </div>
       )}
 
-      {showSettings && saveFeedback && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#0d0816]/95 border border-[#a855f7]/45 text-xs font-medium text-[#f4f1fb] shadow-xl pointer-events-none max-w-md text-center">
+      {(screen === 'menu' || showSettings || showRedeemModal) && saveFeedback && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-lg bg-[#0d0816]/95 border border-[#a855f7]/45 text-xs font-medium text-[#f4f1fb] shadow-xl pointer-events-none max-w-md text-center">
           {saveFeedback}
         </div>
       )}
@@ -3054,6 +3202,7 @@ export default function App() {
           cloudStatus={cloudStatus}
           cloudAuthBusy={cloudAuthBusy}
           cloudAuthError={cloudAuthError}
+          cloudAuthSuccess={cloudAuthSuccess}
           isFirebaseConfigured={isFirebaseConfigured}
           infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
@@ -4090,6 +4239,7 @@ export default function App() {
           cloudStatus={cloudStatus}
           cloudAuthBusy={cloudAuthBusy}
           cloudAuthError={cloudAuthError}
+          cloudAuthSuccess={cloudAuthSuccess}
           isFirebaseConfigured={isFirebaseConfigured}
           isOwner={isVerifiedOwner}
           hasBackupAvailable={hasLocalBackup || hasCloudBackup}
@@ -4154,6 +4304,8 @@ export default function App() {
           <RedeemCodesModal
             cloudUser={cloudUser}
             cloudAuthBusy={cloudAuthBusy}
+            cloudAuthError={cloudAuthError}
+            cloudAuthSuccess={cloudAuthSuccess}
             isFirebaseConfigured={isFirebaseConfigured}
             redeemedCodes={combinedCodes}
             redeemHistory={

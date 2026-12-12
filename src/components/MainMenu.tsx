@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronRight,
   Cloud,
   Code2,
@@ -26,6 +27,7 @@ interface MainMenuProps {
   cloudStatus: CloudSyncStatus;
   cloudAuthBusy: boolean;
   cloudAuthError?: string | null;
+  cloudAuthSuccess?: string | null;
   isFirebaseConfigured: boolean;
   infiniteCoins?: boolean;
   isOwner?: boolean;
@@ -45,6 +47,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   cloudUser,
   cloudAuthBusy,
   cloudAuthError = null,
+  cloudAuthSuccess = null,
   isFirebaseConfigured,
   isOwner = false,
   onSignInGoogle,
@@ -193,37 +196,41 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </button>
             )}
 
-            {/* Cloud Account Action (no progress/stats info panel) */}
+            {/* Cloud Account Action */}
             {isFirebaseConfigured && (
-              cloudUser ? (
-                <div className="min-h-[46px] w-full flex items-center justify-between gap-2 px-5 py-2.5 rounded-lg bg-[#0d0816]/88 border border-[#a855f7]/35 shadow-[0_4px_20px_rgba(5,3,9,0.5)]">
-                  <div className="min-w-0 flex items-center gap-3">
-                    {isOwner ? (
-                      <Crown className="w-4 h-4 text-[#e11d48] shrink-0" />
-                    ) : (
-                      <Cloud className="w-4 h-4 text-[#a855f7] shrink-0" />
-                    )}
-                    <div className="min-w-0">
-                      <div className="font-title text-xs font-bold uppercase tracking-[0.1em] text-[#f4f1fb] truncate">
-                        {cloudUser.displayName}
-                      </div>
-                      <div className="font-title text-[10px] uppercase tracking-[0.14em] text-[#a79bc4]">
-                        {isOwner ? 'OWNER ACCOUNT' : 'GOOGLE CLOUD SYNC'}
+              <div className="flex flex-col gap-1.5">
+                {cloudUser ? (
+                  <div className="min-h-[46px] w-full flex items-center justify-between gap-2 px-5 py-2.5 rounded-lg bg-[#0d0816]/88 border border-[#a855f7]/35 shadow-[0_4px_20px_rgba(5,3,9,0.5)]">
+                    <div className="min-w-0 flex items-center gap-3">
+                      {isOwner ? (
+                        <Crown className="w-4 h-4 text-[#e11d48] shrink-0" />
+                      ) : (
+                        <Cloud className="w-4 h-4 text-[#a855f7] shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-title text-xs font-bold uppercase tracking-[0.1em] text-[#f4f1fb] truncate">
+                          {cloudUser.displayName}
+                        </div>
+                        <div className="font-title text-[10px] tracking-[0.06em] text-[#a79bc4] truncate">
+                          {cloudUser.googleVerifiedEmail || cloudUser.email
+                            ? `${isOwner ? 'OWNER · ' : ''}${cloudUser.googleVerifiedEmail || cloudUser.email}`
+                            : isOwner
+                              ? 'OWNER ACCOUNT'
+                              : 'GOOGLE CLOUD SYNC'}
+                        </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={onSignOutGoogle}
+                      disabled={cloudAuthBusy}
+                      aria-label="Sign out Google Cloud"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[#b7aad6] hover:text-[#f43f5e] hover:bg-[#1f122d] transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      <LogOut className="w-4 h-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onSignOutGoogle}
-                    disabled={cloudAuthBusy}
-                    aria-label="Sign out Google Cloud"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[#b7aad6] hover:text-[#f43f5e] hover:bg-[#1f122d] transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1.5">
+                ) : (
                   <button
                     type="button"
                     onClick={onSignInGoogle}
@@ -240,17 +247,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     </span>
                     <ChevronRight className="w-4 h-4 text-[#9b8eb8] group-hover:text-[#c084fc] transition-transform duration-150 group-hover:translate-x-0.5" />
                   </button>
-                  {cloudAuthError && (
-                    <div
-                      dir="rtl"
-                      className="px-3.5 py-2.5 rounded-lg bg-[#1d0710]/95 border border-[#f43f5e]/50 text-[11px] text-[#ffe4e6] leading-relaxed flex items-start gap-2 text-right"
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5 text-[#f43f5e] shrink-0 mt-0.5" />
-                      <span>{cloudAuthError}</span>
-                    </div>
-                  )}
-                </div>
-              )
+                )}
+
+                {cloudAuthSuccess && !cloudAuthError && (
+                  <div
+                    dir="rtl"
+                    role="status"
+                    className="px-3.5 py-2.5 rounded-lg bg-[#072118]/95 border border-[#10b981]/50 text-[11px] text-[#d1fae5] leading-relaxed flex items-start gap-2 text-right"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#34d399] shrink-0 mt-0.5" />
+                    <span>{cloudAuthSuccess}</span>
+                  </div>
+                )}
+
+                {cloudAuthError && (
+                  <div
+                    dir="rtl"
+                    role="alert"
+                    className="px-3.5 py-2.5 rounded-lg bg-[#1d0710]/95 border border-[#f43f5e]/50 text-[11px] text-[#ffe4e6] leading-relaxed flex items-start gap-2 text-right"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#f43f5e] shrink-0 mt-0.5" />
+                    <span>{cloudAuthError}</span>
+                  </div>
+                )}
+              </div>
             )}
 
             <button

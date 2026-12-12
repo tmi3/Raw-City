@@ -17,6 +17,8 @@ import type { RedeemCodeHistoryEntry } from '../types/game';
 interface RedeemCodesModalProps {
   cloudUser: CloudUserIdentity | null;
   cloudAuthBusy: boolean;
+  cloudAuthError?: string | null;
+  cloudAuthSuccess?: string | null;
   isFirebaseConfigured: boolean;
   redeemedCodes: string[];
   redeemHistory: RedeemCodeHistoryEntry[];
@@ -49,6 +51,8 @@ function formatRemainingDuration(totalSec: number): string {
 export const RedeemCodesModal: React.FC<RedeemCodesModalProps> = ({
   cloudUser,
   cloudAuthBusy,
+  cloudAuthError = null,
+  cloudAuthSuccess = null,
   isFirebaseConfigured,
   redeemedCodes,
   redeemHistory,
@@ -258,6 +262,26 @@ export const RedeemCodesModal: React.FC<RedeemCodesModalProps> = ({
               <span className="font-mono-tabular text-[11px] text-[#c084fc] shrink-0">
                 {normalizedSet.size} كود مستبدل
               </span>
+            </div>
+          )}
+
+          {cloudAuthSuccess && !cloudAuthError && (
+            <div
+              role="status"
+              className="px-3.5 py-2.5 rounded-xl bg-[#072118] border border-[#10b981]/50 text-xs text-[#a7f3d0] leading-relaxed flex items-start gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[#34d399] shrink-0 mt-0.5" />
+              <span>{cloudAuthSuccess}</span>
+            </div>
+          )}
+
+          {cloudAuthError && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-xl bg-[#240a14] border border-[#f43f5e]/50 text-xs text-[#fecdd3] leading-relaxed flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 text-[#fb7185] shrink-0 mt-0.5" />
+              <span>{cloudAuthError}</span>
             </div>
           )}
 

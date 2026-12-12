@@ -509,6 +509,7 @@ export class CombatVfxSystem {
       | 'elemental-lightning-thunder'
       | 'muzan-crimson-twin-storm'
       | 'muzan-twin-slash'
+      | 'totsuka-sealing-slash'
       | null,
   ): void {
     const slot = this.allocArc();
@@ -901,6 +902,41 @@ export class CombatVfxSystem {
         slot2.baseOpacity = 0.94;
         slot2.mesh.visible = true;
         mat2.opacity = 0.94;
+      }
+    } else if (abilityId === 'totsuka-sealing-slash') {
+      const isFinisher = comboStep >= 4 || comboStep === 0;
+      const dir = comboStep % 2 === 0 ? -1 : 1;
+      mat.color.setHex(isFinisher ? 0xf97316 : 0xdc2626);
+      slot.mesh.position.set(origin.x, origin.y + (isFinisher ? 1.38 : 1.18), origin.z);
+      slot.mesh.rotation.set(
+        isFinisher ? Math.PI * 0.32 : 0.3 * dir,
+        yaw + (isFinisher ? 0.12 : -0.26 * dir),
+        isFinisher ? 0.34 : 0.36 * dir,
+      );
+      slot.mesh.scale.set(
+        isFinisher ? 2.45 : 1.72,
+        isFinisher ? 2.45 : 1.72,
+        isFinisher ? 2.75 : 2.02,
+      );
+      slot.maxLife = isFinisher ? 0.5 : 0.32;
+      slot.spinSpeed = 13.8 * dir;
+      slot.expandSpeed = isFinisher ? 4.4 : 3.2;
+      slot.baseOpacity = 0.98;
+
+      const slot2 = this.arcs.find((a) => a !== slot && a.life <= 0);
+      if (slot2) {
+        const mat2 = slot2.mesh.material as THREE.MeshBasicMaterial;
+        mat2.color.setHex(0xfbbf24);
+        slot2.mesh.position.set(origin.x, origin.y + (isFinisher ? 1.26 : 1.08), origin.z);
+        slot2.mesh.rotation.set(-0.28 * dir, yaw + 0.3 * dir, -0.38 * dir);
+        slot2.mesh.scale.setScalar(isFinisher ? 2.2 : 1.56);
+        slot2.maxLife = isFinisher ? 0.45 : 0.28;
+        slot2.life = slot2.maxLife;
+        slot2.spinSpeed = -14.4 * dir;
+        slot2.expandSpeed = isFinisher ? 4.6 : 3.4;
+        slot2.baseOpacity = 0.92;
+        slot2.mesh.visible = true;
+        mat2.opacity = 0.92;
       }
     } else if (abilityId === 'jump-combo') {
       mat.color.setHex(0xffd269);

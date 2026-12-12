@@ -1937,7 +1937,6 @@ export function normalizeSaveData(
       ? Math.floor(parsed.version)
       : 1;
   const isLegacy = rawVersion < CURRENT_SAVE_SCHEMA_VERSION || Boolean(options?.markMigratedFromLegacy);
-  const shouldResetLevelToOne = rawVersion < 6;
 
   const mergedShadows = mergeStarterShadows(
     parsed.shadows,
@@ -1961,14 +1960,12 @@ export function normalizeSaveData(
   const normalizeSlotId = (val: unknown): string | null =>
     typeof val === 'string' && val.length > 0 && val.length <= 128 ? val : null;
 
-  const level = shouldResetLevelToOne
-    ? 1
-    : typeof parsed.level === 'number' && Number.isFinite(parsed.level)
+  const level =
+    typeof parsed.level === 'number' && Number.isFinite(parsed.level)
       ? Math.max(1, Math.min(10000, Math.floor(parsed.level)))
       : 1;
-  const xp = shouldResetLevelToOne
-    ? 0
-    : typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
+  const xp =
+    typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
       ? Math.max(0, parsed.xp)
       : 0;
   const coins =

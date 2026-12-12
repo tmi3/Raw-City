@@ -50,6 +50,9 @@ import { createRagnaRig, RagnaRig } from './ragnaModel';
 import { RagnaBoss } from './ragnaBoss';
 import { RagnaUndergroundArena } from './ragnaArena';
 import { createTojiRig, TojiRig } from './tojiModel';
+import { ItachiBoss } from './itachiBoss';
+import { ITACHI_ARENA_FLOOR_Y, ItachiArenaSystem } from './itachiArena';
+import { createItachiSusanooRig, ItachiRig } from './itachiModel';
 import { WarBossId, WarMonsterType } from '../types/game';
 
 export const MAX_ACTIVE_SHADOWS = 8;
@@ -91,6 +94,7 @@ export const SHADOW_RANK_ORDER: readonly ShadowRank[] = [
   'K',
   'K+',
   'M+',
+  'M++',
 ];
 export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   E: 'رتبة E',
@@ -104,6 +108,7 @@ export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   K: 'رتبة K · السيادة المطلقة',
   'K+': 'رتبة K+ · شيطان الدم الأعلى',
   'M+': 'رتبة M+ · هجين مطلق',
+  'M++': 'رتبة M++ · القمة المطلقة',
 };
 
 export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
@@ -118,6 +123,7 @@ export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
   K: 18000,
   'K+': 32000,
   'M+': 50000,
+  'M++': 120000,
 };
 
 export function getShadowRankIndex(rank: ShadowRank): number {
@@ -174,6 +180,14 @@ export const GOJO_SHADOW_BASE_ATTACK = 1_000_000;
 export const GOJO_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
 export const GOJO_SHADOW_MAX_HP = 500_000;
 export const GOJO_SHADOW_MAX_LEVEL = 10;
+export const ITACHI_SHADOW_ID = 'itachi-shadow-m-plus';
+export const ITACHI_BOSS_SOURCE_ID = 'itachi-boss';
+export const ITACHI_SHADOW_BASE_ATTACK = 50_000_000;
+export const ITACHI_SHADOW_M_PLUS_DAMAGE = 50_000_000;
+export const ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE = 100_000_000;
+export const ITACHI_SHADOW_LEVEL_ATTACK_BONUS = 5_000_000;
+export const ITACHI_SHADOW_MAX_HP = 900_000;
+export const ITACHI_SHADOW_MAX_LEVEL = 10;
 export const K_PLUS_SHADOW_ID = 'k-plus-shadow';
 export const K_PLUS_BOSS_SOURCE_ID = 'k-plus-boss';
 export const ELEMENTAL_SHADOW_ID = 'elemental-monster-shadow';
@@ -183,6 +197,111 @@ export const GIANT_MAIN_SOURCE_ID = 'giant-main';
 export const GIANT_SMALL_SHADOW_ID = 'shadow-giant-small';
 export const GIANT_SMALL_SOURCE_ID = 'giant-small';
 export { DARKNESS_KING_SOURCE_ID, ASTRAL_TITAN_SOURCE_ID };
+
+export function isItachiShadow(
+  shadow: Pick<ShadowCompanion, 'id' | 'sourceEnemyId'>,
+): boolean {
+  return (
+    shadow.sourceEnemyId === ITACHI_BOSS_SOURCE_ID ||
+    shadow.id === ITACHI_SHADOW_ID ||
+    shadow.id.startsWith(`${ITACHI_SHADOW_ID}-`)
+  );
+}
+
+export function getItachiShadowAbilities(rank: ShadowRank): string[] {
+  const isApex = rank === 'M++';
+  const dmgText = isApex ? '100,000,000' : '50,000,000';
+  return [
+    `سيف توتسوكا القرمزي (${dmgText} ضرر أساسي للضربة الواحدة بدون تطوير)`,
+    'لهب الأمانتيراسو الأسود ودرع السوسانو القرمزي',
+    isApex
+      ? 'تسوكيومي القمر القرمزي · أعلى رتبة في اللعبة (M++ لا يمكن دمجه مجدداً)'
+      : 'قابل للدمج مع نسخة ثانية من ظل إيتاتشي M+ لإنتاج M++ (100,000,000 ضرر)',
+  ];
+}
+
+export function canMergeShadowPair(
+  primary: Pick<ShadowCompanion, 'id' | 'sourceEnemyId' | 'rank' | 'attackPower'>,
+  secondary: Pick<ShadowCompanion, 'id' | 'sourceEnemyId' | 'rank' | 'attackPower'>,
+): {
+  allowed: boolean;
+  nextRank: ShadowRank | null;
+  nextPower: number;
+  reasonAr?: string;
+} {
+  if (!primary || !secondary || primary.id === secondary.id) {
+    return {
+      allowed: false,
+      nextRank: null,
+      nextPower: 0,
+      reasonAr: 'اختر ظلين مختلفين لإتمام الدمج',
+    };
+  }
+  if (primary.rank !== secondary.rank) {
+    return {
+      allowed: false,
+      nextRank: null,
+      nextPower: 0,
+      reasonAr: `يجب أن يكون الظلان بنفس الرتبة للدمج (${primary.rank} ≠ ${secondary.rank})`,
+    };
+  }
+  if (primary.rank === 'M++') {
+    return {
+      allowed: false,
+      nextRank: null,
+      nextPower: 0,
+      reasonAr: 'الرتبة M++ هي أعلى رتبة في اللعبة ولا يمكن دمجها مجدداً',
+    };
+  }
+  if (isItachiShadow(primary) && isItachiShadow(secondary) && primary.rank === 'M+') {
+    return {
+      allowed: true,
+      nextRank: 'M++',
+      nextPower: Math.max(
+        ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE,
+        getMergedShadowPower(primary.attackPower, secondary.attackPower),
+      ),
+    };
+  }
+  const nextRank = getNextMergeRank(primary.rank);
+  if (!nextRank) {
+    if (primary.rank === 'M+') {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: 'دمج رتبة M+ إلى M++ حصري لدمج نسختين من ظل إيتاتشي M+ فقط',
+      };
+    }
+    if (primary.rank === 'K' || primary.rank === 'K+') {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: `الرتبة السيادية ${primary.rank} لا يمكن دمجها مجدداً`,
+      };
+    }
+    if (primary.sourceEnemyId === DARKNESS_KING_SOURCE_ID && primary.rank === 'SSS') {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: 'ملك الظلام في رتبة SSS يتطور إلى رتبة K من تبويب (تطوير رتبة K)!',
+      };
+    }
+    return {
+      allowed: false,
+      nextRank: null,
+      nextPower: 0,
+      reasonAr: 'الرتبة SSS هي أقصى رتبة للدمج العادي ولا يمكن دمجها مجدداً',
+    };
+  }
+  return {
+    allowed: true,
+    nextRank,
+    nextPower: getMergedShadowPower(primary.attackPower, secondary.attackPower),
+  };
+}
 
 export function getRankLabelAr(rank: ShadowRank): string {
   switch (rank) {
@@ -208,6 +327,8 @@ export function getRankLabelAr(rank: ShadowRank): string {
       return 'الرتبة K+ · شيطان الدم الأعلى';
     case 'M+':
       return 'الرتبة M+ · هجين مطلق';
+    case 'M++':
+      return 'الرتبة M++ · القمة المطلقة';
   }
 }
 
@@ -220,6 +341,7 @@ export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
       shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID ||
+      isItachiShadow(shadow) ||
       shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID ||
@@ -255,6 +377,7 @@ export const NEBULA_WING_HEAL_BY_RANK: Record<
   K: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
   'K+': { directHealPct: 0.25, flatMinHeal: 380, cooldownSec: 11.5 },
   'M+': { directHealPct: 0.25, flatMinHeal: 450, cooldownSec: 11 },
+  'M++': { directHealPct: 0.25, flatMinHeal: 450, cooldownSec: 11 },
 };
 
 export function isNebulaWingShadow(
@@ -889,6 +1012,21 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     successChancePct: 100,
     accentHex: 0x38bdf8,
   },
+  [ITACHI_BOSS_SOURCE_ID]: {
+    id: ITACHI_SHADOW_ID,
+    sourceEnemyId: ITACHI_BOSS_SOURCE_ID,
+    nameEn: 'ITACHI SUSANOO SHADOW M+',
+    nameAr: 'ظل إيتاتشي M+ (السوسانو القرمزي)',
+    roleAr: 'ظل إيتاتشي أوتشيها · السوسانو القرمزي وسيف توتسوكا والأمانتيراسو',
+    rank: 'M+',
+    rankAr: getRankLabelAr('M+'),
+    isBossShadow: true,
+    attackPower: ITACHI_SHADOW_BASE_ATTACK,
+    maxHp: ITACHI_SHADOW_MAX_HP,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xdc2626,
+  },
   [SASUKE_BOSS_SOURCE_ID]: {
     id: SASUKE_SHADOW_ID,
     sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
@@ -1205,6 +1343,9 @@ export function getShadowUpgradeCoinCost(
   shadow: Pick<ShadowCompanion, 'sourceEnemyId' | 'level'>,
 ): number {
   const lvl = Math.max(1, shadow.level || 1);
+  if (shadow.sourceEnemyId === ITACHI_BOSS_SOURCE_ID) {
+    return 25_000 * lvl;
+  }
   if (shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
     return 15_000 * lvl;
   }
@@ -1356,6 +1497,7 @@ interface SummonedShadowRig {
   tojiRig?: TojiRig;
   muzanRig?: MuzanGuardRig;
   gojoRig?: GojoRig;
+  itachiRig?: ItachiRig;
   kPlusRig?: KPlusOverlordRig;
   muzanEntranceTimer?: number;
   muzanEntranceBurstFired?: boolean;
@@ -1417,6 +1559,14 @@ export interface ShadowCombatHooks {
   ) => void;
   gojoBoss?: GojoBoss;
   onGojoBossHit?: (
+    rawDamage: number,
+    attackerPos: THREE.Vector3,
+    labelAr: string,
+  ) => void;
+  itachiBoss?: ItachiBoss;
+  itachiArena?: ItachiArenaSystem;
+  inItachiArena?: boolean;
+  onItachiBossHit?: (
     rawDamage: number,
     attackerPos: THREE.Vector3,
     labelAr: string,
@@ -1573,6 +1723,7 @@ function getTargetShadowHeight(shadow: ShadowCompanion): number {
   if (shadow.id === RAGNA_SHADOW_ID || src === RAGNA_BOSS_SOURCE_ID) return 2.54;
   if (src === 'war-boss-hunter') return 2.48;
   if (shadow.id === GIANT_SMALL_SHADOW_ID || src === GIANT_SMALL_SOURCE_ID) return 2.46;
+  if (isItachiShadow(shadow)) return shadow.rank === 'M++' ? 2.74 : 2.58;
   if (shadow.id === GOJO_SHADOW_ID || src === GOJO_BOSS_SOURCE_ID) return 2.42;
   if (
     shadow.id === MUZAN_SHADOW_ID ||
@@ -2027,6 +2178,8 @@ export class ShadowSystem {
         shadow.id === TOJI_SHADOW_ID ||
         shadow.id === MUZAN_SHADOW_ID ||
         shadow.id === GOJO_SHADOW_ID ||
+        shadow.id === ITACHI_SHADOW_ID ||
+        shadow.id.startsWith(`${ITACHI_SHADOW_ID}-`) ||
         shadow.id === SASUKE_SHADOW_ID ||
         shadow.id === K_PLUS_SHADOW_ID ||
         shadow.id === ELEMENTAL_SHADOW_ID ||
@@ -2037,6 +2190,7 @@ export class ShadowSystem {
         shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID ||
+        shadow.sourceEnemyId === ITACHI_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID ||
         shadow.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID ||
@@ -2211,6 +2365,37 @@ export class ShadowSystem {
             'HOLLOW PURPLE · انفجار فراغي كل ثالث ضربة',
             'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
           ],
+        });
+      } else if (isItachiShadow(s)) {
+        const preservedRank: ShadowRank = s.rank === 'M++' ? 'M++' : 'M+';
+        const isApex = preservedRank === 'M++';
+        const clampedLvl = Math.max(1, Math.min(ITACHI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
+        const baseForRank = isApex ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
+        const minItachiAtk = baseForRank + (clampedLvl - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
+        const defaultMaxHp = isApex ? ITACHI_SHADOW_MAX_HP * 2 : ITACHI_SHADOW_MAX_HP;
+        const preservedMaxHp = Math.max(defaultMaxHp, Math.round(s.maxHp || defaultMaxHp));
+        cleanShadows.push({
+          ...s,
+          id: s.id,
+          sourceEnemyId: ITACHI_BOSS_SOURCE_ID,
+          nameEn: isApex ? 'ITACHI SUSANOO SHADOW M++' : 'ITACHI SUSANOO SHADOW M+',
+          nameAr: isApex
+            ? 'ظل إيتاتشي M++ (السوسانو القرمزي الأعلى)'
+            : 'ظل إيتاتشي M+ (السوسانو القرمزي)',
+          roleAr: 'ظل إيتاتشي أوتشيها · السوسانو القرمزي وسيف توتسوكا والأمانتيراسو',
+          rank: preservedRank,
+          rankAr: getRankLabelAr(preservedRank),
+          kind: 'extracted',
+          isBossShadow: true,
+          level: clampedLvl,
+          attackPower: Math.max(minItachiAtk, Math.round(s.attackPower || minItachiAtk)),
+          maxHp: preservedMaxHp,
+          hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
+          accentHex: 0xdc2626,
+          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
+            ? { powerMultiplier: Math.round(s.powerMultiplier) }
+            : {}),
+          abilities: getItachiShadowAbilities(preservedRank),
         });
       } else if (this.isBossShadowCompanion(s)) {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : 'S';
@@ -2639,7 +2824,16 @@ export class ShadowSystem {
     }
 
     owned.level += 1;
-    if (owned.id === GOJO_SHADOW_ID || owned.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
+    if (isItachiShadow(owned)) {
+      const baseAtk =
+        owned.rank === 'M++' ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
+      owned.attackPower = Math.max(
+        owned.attackPower + ITACHI_SHADOW_LEVEL_ATTACK_BONUS,
+        baseAtk + (owned.level - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS,
+      );
+      owned.maxHp += 60_000;
+      owned.hp = owned.maxHp;
+    } else if (owned.id === GOJO_SHADOW_ID || owned.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
       owned.attackPower =
         GOJO_SHADOW_BASE_ATTACK + (owned.level - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
       owned.maxHp += 40_000;
@@ -2834,36 +3028,16 @@ export class ShadowSystem {
     const primary = this.ownedShadows[primaryIdx];
     const secondary = this.ownedShadows[secondaryIdx];
 
-    if (primary.rank !== secondary.rank) {
+    const mergePlan = canMergeShadowPair(primary, secondary);
+    if (!mergePlan.allowed || !mergePlan.nextRank) {
       return {
         ok: false,
         shardsSpent: 0,
-        messageAr: `يجب أن يكون الظلان بنفس الرتبة للدمج (${primary.rank} ≠ ${secondary.rank})`,
+        messageAr: mergePlan.reasonAr || 'تعذر دمج الظلين المختارين',
       };
     }
-
-    const nextRank = getNextMergeRank(primary.rank);
-    if (!nextRank) {
-      if (primary.rank === 'K') {
-        return {
-          ok: false,
-          shardsSpent: 0,
-          messageAr: 'الرتبة السيادية K هي أعلى رتبة ولا يمكن دمجها مجدداً',
-        };
-      }
-      if (primary.sourceEnemyId === DARKNESS_KING_SOURCE_ID && primary.rank === 'SSS') {
-        return {
-          ok: false,
-          shardsSpent: 0,
-          messageAr: 'ملك الظلام في رتبة SSS يتطور إلى رتبة K من تبويب (تطوير رتبة K)!',
-        };
-      }
-      return {
-        ok: false,
-        shardsSpent: 0,
-        messageAr: 'الرتبة SSS هي أقصى رتبة للدمج العادي ولا يمكن دمجها مجدداً',
-      };
-    }
+    const nextRank = mergePlan.nextRank;
+    const isItachiApexMerge = nextRank === 'M++' && isItachiShadow(primary);
 
     if (!IS_DEVELOPER_TEST_MODE && availableShards < MERGE_SHADOW_SHARD_COST) {
       return {
@@ -2873,23 +3047,29 @@ export class ShadowSystem {
       };
     }
 
-    // Enforce minimum merged shadow attack power (1,000) while doubling stronger parents
-    const mergedPower = getMergedShadowPower(primary.attackPower, secondary.attackPower);
-    const mergedMaxHp = Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.85);
+    // Enforce exact M+ + M+ -> M++ (100,000,000) or standard merged power
+    const mergedPower = mergePlan.nextPower;
+    const mergedMaxHp = isItachiApexMerge
+      ? Math.max(ITACHI_SHADOW_MAX_HP * 2, Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.85))
+      : Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.85);
     const mergedLevel = Math.max(primary.level, secondary.level);
     const mergedCompanion: ShadowCompanion = {
       ...primary,
+      nameEn: isItachiApexMerge ? 'ITACHI SUSANOO SHADOW M++' : primary.nameEn,
+      nameAr: isItachiApexMerge ? 'ظل إيتاتشي M++ (السوسانو القرمزي الأعلى)' : primary.nameAr,
       rank: nextRank,
       rankAr: getRankLabelAr(nextRank),
       attackPower: mergedPower,
       maxHp: mergedMaxHp,
       hp: mergedMaxHp,
       level: mergedLevel,
-      abilities: isNebulaWingShadow(primary)
-        ? getNebulaWingAbilities(nextRank, mergedLevel)
-        : primary.abilities
-          ? [...primary.abilities]
-          : undefined,
+      abilities: isItachiApexMerge
+        ? getItachiShadowAbilities('M++')
+        : isNebulaWingShadow(primary)
+          ? getNebulaWingAbilities(nextRank, mergedLevel)
+          : primary.abilities
+            ? [...primary.abilities]
+            : undefined,
     };
 
     // Consume secondary shadow and update primary in-place (preserving slot order, never duplicating)
@@ -2906,13 +3086,18 @@ export class ShadowSystem {
     }
 
     this.queueRigDismissal(secondary.id);
+    if (isItachiApexMerge) {
+      this.refreshActiveRigForShadow(mergedCompanion);
+    }
     this.rebuildSummonedRigs(playerPos, inBossArena);
 
     return {
       ok: true,
       shardsSpent: IS_DEVELOPER_TEST_MODE ? 0 : MERGE_SHADOW_SHARD_COST,
       merged: { ...mergedCompanion },
-      messageAr: `نجح الدمج! تطور ${mergedCompanion.nameAr} إلى ${mergedCompanion.rankAr} بقوة ${mergedCompanion.attackPower.toLocaleString('en-US')}`,
+      messageAr: isItachiApexMerge
+        ? `نجح الدمج الأسطوري! ارتقى ظل إيتاتشي إلى أعلى رتبة ${mergedCompanion.rankAr} بضرر ${mergedCompanion.attackPower.toLocaleString('en-US')}!`
+        : `نجح الدمج! تطور ${mergedCompanion.nameAr} إلى ${mergedCompanion.rankAr} بقوة ${mergedCompanion.attackPower.toLocaleString('en-US')}`,
     };
   }
 
@@ -3633,6 +3818,7 @@ export class ShadowSystem {
         rig.warBossRig ||
         rig.astralRig ||
         rig.gojoRig ||
+        rig.itachiRig ||
         rig.kPlusRig ||
         rig.ragnaRig ||
         rig.tojiRig ||
@@ -3791,7 +3977,10 @@ export class ShadowSystem {
   ): boolean {
     const template = SHADOW_TEMPLATES[sourceEnemyId];
     if (!template) return false;
-    if (this.hasOwnedShadowBySource(sourceEnemyId)) return false;
+    // Itachi M+ shadows allow collecting multiple copies so players can merge 2 × M+ into M++
+    if (sourceEnemyId !== ITACHI_BOSS_SOURCE_ID && this.hasOwnedShadowBySource(sourceEnemyId)) {
+      return false;
+    }
     if (this.remnants.some((r) => r.template.sourceEnemyId === sourceEnemyId)) return false;
 
     const group = new THREE.Group();
@@ -4462,14 +4651,16 @@ export class ShadowSystem {
       const existingSameId = Boolean(existingMatch);
 
       let companion: ShadowCompanion;
-      if (tpl.isBossShadow && existingMatch) {
+      if (tpl.isBossShadow && existingMatch && tpl.sourceEnemyId !== ITACHI_BOSS_SOURCE_ID) {
         companion = existingMatch;
       } else {
         const newId = existingSameId
           ? `${tpl.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
           : tpl.id;
         const bossAbilities: string[] | undefined =
-          tpl.sourceEnemyId === GOJO_BOSS_SOURCE_ID
+          tpl.sourceEnemyId === ITACHI_BOSS_SOURCE_ID
+            ? getItachiShadowAbilities('M+')
+            : tpl.sourceEnemyId === GOJO_BOSS_SOURCE_ID
             ? [
                 'تقنيات اللانهاية BLUE و RED (1,000,000 ضرر أساسي)',
                 'HOLLOW PURPLE · انفجار فراغي كل ثالث ضربة',
@@ -4554,11 +4745,14 @@ export class ShadowSystem {
       }
       this.rebuildSummonedRigs(playerPos, inBossArena);
 
-      const messageAr = tpl.isBossShadow
-        ? `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى الحقيبة وقائمة الظلال!`
-        : existingSameId
-          ? `تم استخراج نسخة جديدة من ${tpl.nameAr} (${tpl.rankAr}) — يمكنك دمجها في بيت تطوير الظلال!`
-          : `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى رفاق الظل!`;
+      const messageAr =
+        tpl.sourceEnemyId === ITACHI_BOSS_SOURCE_ID && existingSameId
+          ? `تم استخراج نسخة جديدة من ${tpl.nameAr} — ادمج نسختين للحصول على رتبة M++ (100,000,000 ضرر)!`
+          : tpl.isBossShadow
+            ? `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى الحقيبة وقائمة الظلال!`
+            : existingSameId
+              ? `تم استخراج نسخة جديدة من ${tpl.nameAr} (${tpl.rankAr}) — يمكنك دمجها في بيت تطوير الظلال!`
+              : `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى رفاق الظل!`;
 
       this.removeRemnant(remnant.id);
       const feedback: ShadowExtractionFeedback = {
@@ -5047,6 +5241,7 @@ export class ShadowSystem {
         r.warBossRig ||
         r.astralRig ||
         r.gojoRig ||
+        r.itachiRig ||
         r.kPlusRig ||
         r.ragnaRig ||
         r.tojiRig ||
@@ -5159,6 +5354,7 @@ export class ShadowSystem {
         r.warBossRig ||
         r.astralRig ||
         r.gojoRig ||
+        r.itachiRig ||
         r.kPlusRig ||
         r.ragnaRig ||
         r.tojiRig ||
@@ -5205,6 +5401,7 @@ export class ShadowSystem {
     rig.tojiRig?.dispose();
     rig.muzanRig?.dispose();
     rig.gojoRig?.dispose();
+    rig.itachiRig?.dispose();
     rig.kPlusRig?.dispose();
     if (rig.clonedMaterialsForDispose) {
       for (const mat of rig.clonedMaterialsForDispose) {
@@ -5289,7 +5486,7 @@ export class ShadowSystem {
   ): { auraRing: THREE.Mesh; shadowAura: ShadowAuraHandle } {
     const group = new THREE.Group();
     const rankScale =
-      rank === 'M+' || rank === 'K+' || rank === 'K'
+      rank === 'M++' || rank === 'M+' || rank === 'K+' || rank === 'K'
         ? 1.12
         : rank === 'SSS' || rank === 'SS'
           ? 1.07
@@ -5658,6 +5855,47 @@ export class ShadowSystem {
 
   private buildShadowRig(shadow: ShadowCompanion, spawnPos: THREE.Vector3, inArena: boolean): SummonedShadowRig {
     const targetHeight = getTargetShadowHeight(shadow);
+
+    // Dedicated ITACHI SUSANOO SHADOW (M+ & M++) rig faithfully matching the Dark Crimson Skeletal Susanoo artwork
+    if (isItachiShadow(shadow)) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const itachiRig = createItachiSusanooRig({
+        variant: shadow.rank === 'M++' ? 'shadow-m-plus-plus' : 'shadow-m-plus',
+        scale: 1.0,
+      });
+      itachiRig.setSusanooForm(true);
+      const norm = normalizeShadowModelScale(itachiRig.root, targetHeight, 0.015);
+      const fadeEntries = this.captureFadeEntries(itachiRig.root);
+      root.add(itachiRig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: itachiRig.root,
+        leftArm: itachiRig.leftArmPivot,
+        rightArm: itachiRig.rightArmPivot,
+        leftLeg: new THREE.Group(),
+        rightLeg: new THREE.Group(),
+        itachiRig,
+        fadeEntries,
+        shadowAura,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.24,
+        attackCounter: 0,
+        swingTimer: 0,
+        emergeTimer: 0.46,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
 
     // Dedicated GOJO SHADOW M+ rig: Infinity dome/circle visuals removed exclusively on Gojo Shadow,
     // while keeping Solo Leveling dark/grey shadow palette & Gojo's Six Eyes / hair / hakama identity
@@ -6836,6 +7074,7 @@ export class ShadowSystem {
         Boolean(hooks.inSecondBossWorld) ||
         Boolean(hooks.inAstralDimension) ||
         Boolean(hooks.inRagnaArena) ||
+        Boolean(hooks.inItachiArena) ||
         Boolean(hooks.inMuzanTunnel) ||
         Boolean(hooks.inKPlusGateArena);
       r.group.visible =
@@ -7928,6 +8167,7 @@ export class ShadowSystem {
       let combatDarknessBoss = false;
       let combatAstralBoss = false;
       let combatRagnaBoss = false;
+      let combatItachiBoss = false;
       let combatTojiBoss = false;
       let combatGojoBoss = false;
       let combatSasukeBoss = false;
@@ -7945,6 +8185,11 @@ export class ShadowSystem {
         if (voidTarget) {
           combatGojoVoidTarget = true;
           _targetTmp.copy(voidTarget);
+        }
+      } else if (hooks.inItachiArena && hooks.itachiBoss) {
+        if (hooks.itachiBoss.isFightable(true)) {
+          combatItachiBoss = true;
+          hooks.itachiBoss.getCombatPosition(_targetTmp);
         }
       } else if (hooks.inKPlusGateArena && hooks.kPlusGateArena) {
         if (hooks.kPlusGateArena.isFightable()) {
@@ -8101,6 +8346,7 @@ export class ShadowSystem {
         combatDarknessBoss ||
         combatAstralBoss ||
         combatRagnaBoss ||
+        combatItachiBoss ||
         combatTojiBoss ||
         combatGojoBoss ||
         combatSasukeBoss ||
@@ -8120,13 +8366,16 @@ export class ShadowSystem {
         const isSasukeShadow = Boolean(rig.sasukeRig);
         const isAstralShadow = Boolean(rig.astralRig);
         const isRagnaShadow = Boolean(rig.ragnaRig);
+        const isItachiRig = Boolean(rig.itachiRig);
         const isTojiShadow = Boolean(rig.tojiRig);
         const isMuzanShadow = Boolean(rig.muzanRig);
         const isGojoShadow = Boolean(rig.gojoRig);
         const isKPlusShadow = Boolean(rig.kPlusRig);
         const reachBase = combatGojoVoidTarget
           ? 2.85
-          : combatKPlusBoss && hooks.kPlusGateArena
+          : combatItachiBoss && hooks.itachiBoss
+            ? hooks.itachiBoss.getCombatRadius() + (isItachiRig ? 2.5 : 2.1)
+            : combatKPlusBoss && hooks.kPlusGateArena
           ? hooks.kPlusGateArena.getCombatRadius() + 2.2
           : combatRagnaBoss && hooks.ragnaBoss
             ? hooks.ragnaBoss.getCombatRadius() + (isRagnaShadow ? 2.6 : 2.15)
@@ -8159,6 +8408,7 @@ export class ShadowSystem {
           isSasukeShadow ||
           isAstralShadow ||
           isRagnaShadow ||
+          isItachiRig ||
           isTojiShadow ||
           isMuzanShadow ||
           isGojoShadow ||
@@ -8201,7 +8451,9 @@ export class ShadowSystem {
         }
 
         if ((!rig.sCombatExtra || rig.sCombatExtra.dodgeTimer <= 0) && distT > reach) {
-          const stepSpd = isTojiShadow
+          const stepSpd = isItachiRig
+            ? 10.8
+            : isTojiShadow
             ? 10.6
             : isGojoShadow
               ? 10.2
@@ -8230,6 +8482,7 @@ export class ShadowSystem {
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
             hooks.inRagnaArena ||
+            hooks.inItachiArena ||
             hooks.inMuzanTunnel ||
             hooks.inKPlusGateArena ||
             hooks.inRandomGateWorld ||
@@ -8256,6 +8509,7 @@ export class ShadowSystem {
           const isSasukeChidoriFinisher = isSasukeShadow && rig.attackCounter % 3 === 0;
           const isAstralEclipseFinisher = isAstralShadow && rig.attackCounter % 3 === 0;
           const isRagnaChainFinisher = isRagnaShadow && rig.attackCounter % 3 === 0;
+          const isItachiSkillFinisher = isItachiRig && rig.attackCounter % 3 === 0;
           const isTojiFlashFinisher = isTojiShadow && rig.attackCounter % 3 === 0;
           const isMuzanDemonicExpansion = isMuzanShadow && rig.attackCounter % 3 === 0;
           const isGojoHollowPurple = isGojoShadow && rig.attackCounter % 3 === 0;
@@ -8268,6 +8522,10 @@ export class ShadowSystem {
             rig.attackCooldown = isFinisher ? 1.38 : 0.72;
             rig.swingTimer = isFinisher ? 0.42 : 0.3;
             hooks.onSRankSlashSound?.(rig.sCombatExtra.comboIndex);
+          } else if (isItachiRig) {
+            rig.attackCooldown = isItachiSkillFinisher ? 0.78 : 0.56;
+            rig.swingTimer = isItachiSkillFinisher ? 0.42 : 0.34;
+            hooks.onSRankSlashSound?.((rig.attackCounter - 1) % 3);
           } else if (isGojoShadow) {
             rig.attackCooldown = isGojoHollowPurple ? 0.78 : 0.56;
             rig.swingTimer = isGojoHollowPurple ? 0.42 : 0.32;
@@ -8309,8 +8567,12 @@ export class ShadowSystem {
           const isWarBossShadow = isWarBossShadowSource(rig.data.sourceEnemyId);
           const warBossComboStep = ((rig.attackCounter - 1) % 3) + 1;
           const tokenMult = Math.max(1, rig.data.powerMultiplier ?? 1);
+          const itachiFloorAtk =
+            rig.data.rank === 'M++' ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
           // Apply RAGNA TOKEN powerMultiplier (×2) across every summoned shadow cleanly
-          const rawBaseAtk = isGojoShadow
+          const rawBaseAtk = isItachiRig
+            ? Math.max(itachiFloorAtk, rig.data.attackPower)
+            : isGojoShadow
             ? Math.round(Math.max(GOJO_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isGojoHollowPurple ? 1.65 : 1.0))
             : isMuzanShadow
               ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.65 : 1.0))
@@ -8334,7 +8596,13 @@ export class ShadowSystem {
                                 ? Math.round(rig.data.attackPower * 1.22)
                                 : rig.data.attackPower;
           const baseAtk = Math.round(rawBaseAtk * tokenMult * this.globalShadowPowerMultiplier);
-          const hitLabel = isGojoShadow
+          const hitLabel = isItachiRig
+            ? isItachiSkillFinisher
+              ? `${rig.data.nameAr} · تسوكيومي!`
+              : (rig.attackCounter ?? 0) % 2 === 0
+                ? `${rig.data.nameAr} · الأمانتيراسو`
+                : `${rig.data.nameAr} · سيف توتسوكا`
+            : isGojoShadow
             ? isGojoHollowPurple
               ? 'GOJO SHADOW M+ · HOLLOW PURPLE!'
               : (rig.attackCounter ?? 0) % 2 === 0
@@ -8373,7 +8641,14 @@ export class ShadowSystem {
                               : rig.data.nameAr;
 
           const spawnImpactVfx = (pos: THREE.Vector3, heavySlash: boolean) => {
-            if (isGojoShadow) {
+            if (isItachiRig) {
+              hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, true);
+              hooks.combatVfx.spawnBossShockwave(
+                pos,
+                isItachiSkillFinisher ? 0x991b1b : 0xff5a1f,
+                isItachiSkillFinisher ? 5.6 : 4.2,
+              );
+            } else if (isGojoShadow) {
               if (isGojoHollowPurple) {
                 hooks.combatVfx.spawnGojoHollowPurple(pos);
                 hooks.combatVfx.spawnGojoInfinityPulse(rig.position);
@@ -8426,6 +8701,7 @@ export class ShadowSystem {
             const isHeavyShadowHit = Boolean(
               rig.data.isBossShadow ||
                 isSasukeShadow ||
+                isItachiRig ||
                 isRankKFinisher ||
                 isRagnaChainFinisher ||
                 isTojiFlashFinisher ||
@@ -8436,6 +8712,9 @@ export class ShadowSystem {
             );
             spawnImpactVfx(_targetTmp, isHeavyShadowHit);
             hooks.onGojoVoidTargetHit(baseAtk, rig.position, isHeavyShadowHit, hitLabel);
+          } else if (combatItachiBoss && hooks.itachiBoss && hooks.itachiBoss.isFightable(Boolean(hooks.inItachiArena))) {
+            spawnImpactVfx(_targetTmp, true);
+            hooks.onItachiBossHit?.(baseAtk, rig.position, hitLabel);
           } else if (combatTojiBoss && hooks.tojiInvasion && hooks.tojiInvasion.isFightable()) {
             spawnImpactVfx(_targetTmp, true);
             hooks.tojiInvasion.applyHit(baseAtk, rig.position, hitLabel);
@@ -8571,6 +8850,7 @@ export class ShadowSystem {
             hooks.inSecondBossWorld ||
             hooks.inAstralDimension ||
             hooks.inRagnaArena ||
+            hooks.inItachiArena ||
             hooks.inMuzanTunnel ||
             hooks.inKPlusGateArena ||
             hooks.inRandomGateWorld ||
@@ -8619,6 +8899,9 @@ export class ShadowSystem {
       } else if (hooks.inMuzanTunnel && hooks.muzanTunnelArena) {
         hooks.muzanTunnelArena.resolveArenaConstraints(rig.position, 0.45);
         rig.position.y = MUZAN_TUNNEL_FLOOR_Y;
+      } else if (hooks.inItachiArena && hooks.itachiArena) {
+        hooks.itachiArena.clampPlayerInsideArena(rig.position);
+        rig.position.y = ITACHI_ARENA_FLOOR_Y;
       } else if (hooks.inRagnaArena && hooks.ragnaArena) {
         hooks.ragnaArena.resolveArenaConstraints(rig.position, 0.45);
       } else if (hooks.inAstralDimension) {
@@ -9251,6 +9534,27 @@ export class ShadowSystem {
           );
           aRig.rightElbow.rotation.x = THREE.MathUtils.damp(aRig.rightElbow.rotation.x, -0.22, 9, dt);
         }
+      } else if (rig.itachiRig) {
+        const iRig = rig.itachiRig;
+        const isSkillFinisher = rig.swingTimer > 0 && (rig.attackCounter ?? 0) % 3 === 0;
+        const dur = isSkillFinisher ? 0.42 : 0.34;
+        const pulse = rig.swingTimer > 0 ? Math.min(1, 1 - rig.swingTimer / dur) : 0;
+        const attackKind: 'totsuka' | 'amaterasu' | 'tsukuyomi' | 'none' =
+          rig.swingTimer > 0
+            ? isSkillFinisher
+              ? 'tsukuyomi'
+              : (rig.attackCounter ?? 0) % 2 === 0
+                ? 'amaterasu'
+                : 'totsuka'
+            : 'none';
+        iRig.setSusanooForm(true);
+        iRig.setYataDefense(moveSpeed <= 0.25 && rig.swingTimer <= 0);
+        iRig.updateAnimation(dt, elapsed, {
+          isMoving: moveSpeed > 0.25,
+          attackPulse: pulse,
+          attackKind,
+          yataActive: moveSpeed <= 0.25 && rig.swingTimer <= 0,
+        });
       } else if (rig.gojoRig) {
         const gRig = rig.gojoRig;
         const isPurpleStrike = rig.swingTimer > 0 && (rig.attackCounter ?? 0) % 3 === 0;

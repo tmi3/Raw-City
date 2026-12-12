@@ -350,6 +350,24 @@ export const MUZAN_TWIN_BLADES_UPGRADE_COSTS = [
   2_800_000,
 ] as const;
 
+// ITACHI Boss Exclusive Drop (20% drop rate, base damage 10,000,000, upgradeable)
+export const TOTSUKA_SWORD_ID = 'totsuka-sword';
+export const TOTSUKA_SWORD_DAMAGE_BY_LEVEL = [
+  10_000_000,
+  14_000_000,
+  19_000_000,
+  25_000_000,
+  32_000_000,
+  40_000_000,
+] as const;
+export const TOTSUKA_SWORD_UPGRADE_COSTS = [
+  2_500_000,
+  4_000_000,
+  6_000_000,
+  8_500_000,
+  12_000_000,
+] as const;
+
 export function getEffectiveSwordDamage(item: GameItem | null | undefined): number {
   if (!item) return 0;
   const base = Math.max(0, item.stats?.damage ?? 0);
@@ -864,6 +882,31 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       stats: { ...MUZAN_TOKEN_ITEM.stats },
       specialAbility: null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+    };
+  }
+  if (item.id === TOTSUKA_SWORD_ID) {
+    const maxLevel = TOTSUKA_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...TOTSUKA_SWORD_ITEM,
+      ...item,
+      name: TOTSUKA_SWORD_ITEM.name,
+      nameAr: TOTSUKA_SWORD_ITEM.nameAr,
+      rarity: TOTSUKA_SWORD_ITEM.rarity,
+      rarityAr: TOTSUKA_SWORD_ITEM.rarityAr,
+      description: TOTSUKA_SWORD_ITEM.description,
+      descriptionAr: TOTSUKA_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...TOTSUKA_SWORD_ITEM.stats,
+        damage: TOTSUKA_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? TOTSUKA_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: TOTSUKA_SWORD_ITEM.specialAbility
+        ? { ...TOTSUKA_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
     };
   }
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
@@ -2398,6 +2441,37 @@ export const ELEMENTAL_SWORD_ITEM: GameItem = {
   maxUpgradeLevel: 4,
 };
 
+export const TOTSUKA_SWORD_ITEM: GameItem = {
+  id: TOTSUKA_SWORD_ID,
+  name: 'Sword of Totsuka',
+  nameAr: 'سيف توتسوكا (Totsuka Sword)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · سقوط 20% من إيتاتشي',
+  category: 'sword',
+  description:
+    'The ethereal sealing blade wielded by Itachi Uchiha’s crimson Susanoo, emerging from a golden sake gourd with burning crimson-amber flames. Base damage 10,000,000, upgradeable.',
+  descriptionAr:
+    'سيف توتسوكا الأسطوري المستخرج من سوسانو إيتاتشي أوتشيها (احتمال سقوط 20%)؛ نصل ختم أثيري متّقد يخرج من قرعة ختم ذهبية-قرمزية بضرر أساسي 10,000,000 وقابل للتطوير.',
+  stats: {
+    damage: 10_000_000,
+    attackSpeed: 1.62,
+    speedBonusPct: 26,
+    swordDamagePct: 28,
+    weightKg: 1.2,
+  },
+  specialAbility: {
+    id: 'totsuka-sealing-slash',
+    nameAr: 'ختم توتسوكا الأثيري',
+    descriptionAr: 'ضربة سوسانو قرمزية-ذهبية واسعة تختم الأعداء بلهيب الأمانتيراسو وموجة ختم مدمرة.',
+    cooldownSec: 6.5,
+    damageMultiplier: 3.2,
+  },
+  sellPrice: 2_500_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
 export const COINS_BOOST_2X_10M_ITEM: GameItem = {
   id: COINS_BOOST_2X_10M_ID,
   name: '×2 Coins Boost (10 min)',
@@ -2698,6 +2772,7 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [ELEMENTAL_SWORD_ID]: ELEMENTAL_SWORD_ITEM,
   [MUZAN_TOKEN_ID]: MUZAN_TOKEN_ITEM,
   [MUZAN_TWIN_BLADES_ID]: MUZAN_TWIN_BLADES_ITEM,
+  [TOTSUKA_SWORD_ID]: TOTSUKA_SWORD_ITEM,
   [COINS_BOOST_2X_10M_ID]: COINS_BOOST_2X_10M_ITEM,
   [XP_BOOST_2X_10M_ID]: XP_BOOST_2X_10M_ITEM,
   [S_RANK_CHEST_RARE_ID]: S_RANK_CHEST_RARE_ITEM,
@@ -3428,6 +3503,26 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  if (item.id === TOTSUKA_SWORD_ID) {
+    const maxLevel = TOTSUKA_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      TOTSUKA_SWORD_DAMAGE_BY_LEVEL[level] ?? TOTSUKA_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? TOTSUKA_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? TOTSUKA_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
   if (gatedSpec) {
     const maxLevel = gatedSpec.damageByLevel.length - 1;
@@ -3573,6 +3668,9 @@ export interface EquipmentMaterialSet {
   elementalThunderGlow: THREE.MeshStandardMaterial;
   muzanObsidianSteel: THREE.MeshStandardMaterial;
   muzanCrimsonBladeGlow: THREE.MeshStandardMaterial;
+  totsukaGourdGold: THREE.MeshStandardMaterial;
+  totsukaFlameBlade: THREE.MeshStandardMaterial;
+  totsukaFlameCore: THREE.MeshStandardMaterial;
   weakEHoodieFabric: THREE.MeshStandardMaterial;
   weakEHoodieRib: THREE.MeshStandardMaterial;
   royalExclusiveHoodieFabric: THREE.MeshStandardMaterial;
@@ -4284,6 +4382,34 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
+  const totsukaGourdGold = new THREE.MeshStandardMaterial({
+    color: 0xd9a451,
+    roughness: 0.28,
+    metalness: 0.72,
+    emissive: new THREE.Color(0x5c2308),
+    emissiveIntensity: 0.35,
+  });
+
+  const totsukaFlameBlade = new THREE.MeshStandardMaterial({
+    color: 0xff6b2c,
+    emissive: new THREE.Color(0xdc2626),
+    emissiveIntensity: 2.35,
+    roughness: 0.18,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.9,
+    toneMapped: false,
+  });
+
+  const totsukaFlameCore = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: new THREE.Color(0xf97316),
+    emissiveIntensity: 2.8,
+    roughness: 0.1,
+    metalness: 0.05,
+    toneMapped: false,
+  });
+
   const weakEHoodieFabric = new THREE.MeshStandardMaterial({
     color: 0x3b424c,
     map: colorMap,
@@ -4396,6 +4522,9 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     elementalThunderGlow,
     muzanObsidianSteel,
     muzanCrimsonBladeGlow,
+    totsukaGourdGold,
+    totsukaFlameBlade,
+    totsukaFlameCore,
     weakEHoodieFabric,
     weakEHoodieRib,
     royalExclusiveHoodieFabric,
@@ -4479,6 +4608,9 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
       elementalThunderGlow.dispose();
       muzanObsidianSteel.dispose();
       muzanCrimsonBladeGlow.dispose();
+      totsukaGourdGold.dispose();
+      totsukaFlameBlade.dispose();
+      totsukaFlameCore.dispose();
       weakEHoodieFabric.dispose();
       weakEHoodieRib.dispose();
       royalExclusiveHoodieFabric.dispose();
@@ -5057,6 +5189,100 @@ export function createSwordModelById(
     ragnaBlade.add(ragnaLight);
     ragnaBlade.userData.brooksFireLight = ragnaLight;
     return ragnaBlade;
+  }
+
+  if (swordId === TOTSUKA_SWORD_ID) {
+    // Sword of Totsuka: Golden-crimson sake sealing gourd vessel + surging ethereal sealing flame blade
+    const totsuka = new THREE.Group();
+
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.019, 0.017, 0.25, 12)),
+      mats.darknessBladeObsidian,
+    );
+    grip.castShadow = true;
+    totsuka.add(grip);
+
+    // Gourd sealing vessel mounted at base/guard
+    const gourdLower = new THREE.Mesh(
+      reg(new THREE.SphereGeometry(0.058, 14, 12)),
+      mats.totsukaGourdGold,
+    );
+    gourdLower.scale.set(1.0, 1.28, 1.0);
+    gourdLower.position.set(0, -0.14, 0);
+    const gourdUpper = new THREE.Mesh(
+      reg(new THREE.SphereGeometry(0.044, 14, 12)),
+      mats.totsukaGourdGold,
+    );
+    gourdUpper.position.set(0, -0.05, 0);
+    const gourdBand = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.046, 0.008, 8, 18)),
+      mats.brooksGuardCrimson,
+    );
+    gourdBand.rotation.x = Math.PI / 2;
+    gourdBand.position.set(0, -0.09, 0);
+    totsuka.add(gourdLower, gourdUpper, gourdBand);
+
+    // Gourd mouth nozzle & crimson sealing halo guard
+    const guardCollar = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.056, 0.036, 0.055, 16)),
+      mats.totsukaGourdGold,
+    );
+    guardCollar.position.set(0, 0.145, 0);
+    const sealRing = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.088, 0.0065, 8, 24)),
+      mats.totsukaFlameCore,
+    );
+    sealRing.position.set(0, 0.175, 0);
+    totsuka.add(guardCollar, sealRing);
+
+    // Ethereal wavy sealing flame outer blade
+    const flameShape = new THREE.Shape();
+    flameShape.moveTo(-0.025, 0);
+    flameShape.quadraticCurveTo(-0.072, 0.22, -0.045, 0.44);
+    flameShape.quadraticCurveTo(-0.078, 0.68, -0.034, 0.96);
+    flameShape.lineTo(0, 1.24);
+    flameShape.quadraticCurveTo(0.052, 0.94, 0.036, 0.68);
+    flameShape.quadraticCurveTo(0.078, 0.42, 0.044, 0.18);
+    flameShape.lineTo(0.025, 0);
+    flameShape.closePath();
+
+    const flameGeo = reg(
+      new THREE.ExtrudeGeometry(flameShape, {
+        depth: 0.016,
+        bevelEnabled: true,
+        bevelThickness: 0.006,
+        bevelSize: 0.006,
+        bevelSegments: 2,
+      }),
+    );
+    flameGeo.translate(0, 0.17, -0.008);
+    const flameMesh = new THREE.Mesh(flameGeo, mats.totsukaFlameBlade);
+    totsuka.add(flameMesh);
+
+    // Incandescent amber-gold core tongue inside the flame blade
+    const coreShape = new THREE.Shape();
+    coreShape.moveTo(-0.01, 0);
+    coreShape.quadraticCurveTo(-0.028, 0.35, -0.016, 0.72);
+    coreShape.lineTo(0, 1.06);
+    coreShape.quadraticCurveTo(0.024, 0.72, 0.016, 0.35);
+    coreShape.lineTo(0.01, 0);
+    coreShape.closePath();
+
+    const coreGeo = reg(
+      new THREE.ExtrudeGeometry(coreShape, {
+        depth: 0.022,
+        bevelEnabled: false,
+      }),
+    );
+    coreGeo.translate(0, 0.18, -0.011);
+    const coreMesh = new THREE.Mesh(coreGeo, mats.totsukaFlameCore);
+    totsuka.add(coreMesh);
+
+    const totsukaLight = new THREE.PointLight(0xff5a1f, 2.35, 5.2, 1.7);
+    totsukaLight.position.set(0, 0.68, 0.08);
+    totsuka.add(totsukaLight);
+    totsuka.userData.brooksFireLight = totsukaLight;
+    return totsuka;
   }
 
   if (swordId === KATANA_SWORD_ID) {
