@@ -510,6 +510,7 @@ export class CombatVfxSystem {
       | 'muzan-crimson-twin-storm'
       | 'muzan-twin-slash'
       | 'totsuka-sealing-slash'
+      | 'citadel-sss-sovereign-slash'
       | null,
   ): void {
     const slot = this.allocArc();
@@ -610,8 +611,8 @@ export class CombatVfxSystem {
         slot2.mesh.visible = true;
         mat2.opacity = 0.9;
       }
-    } else if (abilityId === 'odo-sovereign-slash') {
-      mat.color.setHex(0xf59e0b);
+    } else if (abilityId === 'odo-sovereign-slash' || abilityId === 'citadel-sss-sovereign-slash') {
+      mat.color.setHex(abilityId === 'citadel-sss-sovereign-slash' ? 0xc084fc : 0xf59e0b);
       slot.mesh.rotation.set(Math.PI * 0.4, yaw, 0.14);
       slot.mesh.scale.set(1.82, 1.82, 2.2);
       slot.maxLife = 0.46;

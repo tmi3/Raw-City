@@ -161,7 +161,7 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-display text-lg sm:text-xl font-black text-[#f4f1fb] truncate">
-                  قلعة الـ100 طابق · المصعد المركزي
+                  قلعة KIRO · الـ100 طابق (المصعد المركزي)
                 </h2>
                 <span
                   className={`px-2 py-0.5 rounded border text-[10.5px] font-bold shrink-0 ${
@@ -253,7 +253,7 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
             <div className="p-3.5 rounded-xl bg-[#290913] border border-[#f43f5e]/60 flex items-start gap-2.5 text-xs text-[#ffe4e6]">
               <ShieldAlert className="w-4 h-4 text-[#fb7185] shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                بوابة قلعة الـ100 طابق مختومة. ارتقِ برتبة اللاعب في نظام الرتب إلى{' '}
+                بوابة قلعة KIRO (100 طابق) مختومة. ارتقِ برتبة اللاعب في نظام الرتب إلى{' '}
                 <strong className="text-[#fde68a] font-mono-tabular">
                   {CITADEL_MIN_PLAYER_RANK}
                 </strong>{' '}

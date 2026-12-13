@@ -1333,13 +1333,15 @@ export class RawCityEngine {
       },
       onAudioEvent: (kind) => {
         if (kind === 'sword') {
+          this.audio.playSwordSlash({ powerScale: 1.22, isSpecial: true });
           this.audio.playSwordSwing(3);
         } else if (kind === 'thunder') {
+          this.audio.playExplosionImpact(1.05);
           this.audio.playBossSlam();
         } else if (kind === 'magic') {
           this.audio.playBossParry();
         } else if (kind === 'impact') {
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', 1.25);
         }
       },
     };
@@ -1375,15 +1377,18 @@ export class RawCityEngine {
       },
       onAudioEvent: (kind) => {
         if (kind === 'sword') {
+          this.audio.playSwordSlash({ powerScale: 1.26, isSpecial: true });
           this.audio.playSwordSwing(3);
         } else if (kind === 'fire' || kind === 'genjutsu') {
+          this.audio.playExplosionImpact(1.1);
           this.audio.playBossSlam();
         } else if (kind === 'shield') {
+          this.audio.playBlockImpact(true, 1.15);
           this.audio.playBossParry();
         } else if (kind === 'clone') {
           this.audio.playShadowSummonCalm();
         } else if (kind === 'impact') {
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', 1.28);
         }
       },
     };
@@ -1427,13 +1432,15 @@ export class RawCityEngine {
       },
       onAudioEvent: (kind) => {
         if (kind === 'whip') {
+          this.audio.playSwordSlash({ powerScale: 1.12 });
           this.audio.playSwordSwing(2);
         } else if (kind === 'surge' || kind === 'phase') {
+          this.audio.playSkillCharge(1.1);
           this.audio.playBossParry();
         } else if (kind === 'dash') {
           this.audio.playGuardianExecutionDash();
         } else if (kind === 'impact') {
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', 1.2);
         }
       },
     };
@@ -1462,13 +1469,15 @@ export class RawCityEngine {
       },
       onAudioEvent: (kind) => {
         if (kind === 'sword') {
+          this.audio.playSwordSlash({ powerScale: 1.28, isSpecial: true });
           this.audio.playSwordSwing(3);
         } else if (kind === 'slam' || kind === 'phase') {
+          this.audio.playExplosionImpact(1.15);
           this.audio.playBossSlam();
         } else if (kind === 'dash') {
           this.audio.playGuardianExecutionDash();
         } else if (kind === 'impact') {
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', 1.3);
         }
       },
     };
@@ -1530,13 +1539,14 @@ export class RawCityEngine {
       },
       onAudioEvent: (kind) => {
         if (kind === 'sword') {
+          this.audio.playSwordSlash({ powerScale: 1.1 });
           this.audio.playSwordSwing(2);
         } else if (kind === 'thunder') {
           this.audio.playGuardianThunderStrike();
         } else if (kind === 'magic') {
           this.audio.playShadowRemnantAppear();
         } else if (kind === 'impact') {
-          this.audio.playSwordHit('combo');
+          this.audio.playSwordHit('combo', 1.15);
         }
       },
       onDefeated: (pos) => this.handleSasukeBossDefeated(pos),
@@ -3149,6 +3159,7 @@ export class RawCityEngine {
     );
     this.playerRankState = normalizePlayerRankState(save.playerRank);
     this.citadel.loadState(save.citadel, this.physics, this.shadows);
+    this.shadows.syncExtractedCitadelSourceIds(this.citadel.getExtractedShadowSourceIds());
     this.citadel.syncRankGateLock(this.isCitadelEntryUnlocked(), this.physics);
     this.darknessRunRewardClaimed = false;
     this.claimedBossShardRewardIds = new Set(
@@ -3688,6 +3699,10 @@ export class RawCityEngine {
     return (1 + pct / 100) * infinityDmgMult * powerBoostMult * damageBoostMult;
   }
 
+  private getLuckMultiplier(): number {
+    return this.luckBoost2xRemainingSec > 0 ? 2 : 1;
+  }
+
   private getPermanentAttackPct(): number {
     let pct = 0;
     const hasSword = Boolean(this.equipped.swordId);
@@ -3852,7 +3867,7 @@ export class RawCityEngine {
     if (!this.isCitadelEntryUnlocked()) {
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(
-        `قلعة الـ100 طابق مغلقة! يجب الوصول إلى رتبة ${CITADEL_MIN_PLAYER_RANK} للدخول.`,
+        `قلعة KIRO مغلقة! يجب الوصول إلى رتبة ${CITADEL_MIN_PLAYER_RANK} للدخول.`,
       );
       return false;
     }
@@ -8400,6 +8415,9 @@ export class RawCityEngine {
     if (outcome.success) {
       if (outcome.extractedShadow) {
         this.syncExtractedShadowToInventory(outcome.extractedShadow);
+        if (outcome.extractedShadow.sourceEnemyId.startsWith('citadel-')) {
+          this.citadel.markShadowSourceExtracted(outcome.extractedShadow.sourceEnemyId);
+        }
       }
       const extractedRank = outcome.feedback?.rank;
       if (extractedRank === 'S') {
@@ -9032,7 +9050,7 @@ export class RawCityEngine {
     if (prompt.kind === 'citadel_locked_gate') {
       this.audio.playPenaltyWarning();
       this.callbacks.onToast(
-        `بوابة قلعة الـ100 طابق مغلقة! ارفع رتبتك إلى ${CITADEL_MIN_PLAYER_RANK} أولاً.`,
+        `بوابة قلعة KIRO مغلقة! ارفع رتبتك إلى ${CITADEL_MIN_PLAYER_RANK} أولاً.`,
       );
       return;
     }
@@ -9576,24 +9594,6 @@ export class RawCityEngine {
     if (this.inCityConquest) this.exitCityConquest('teleport');
     if (this.citadel.isInsideUpperFloor()) {
       this.citadel.exitFloorToLobby(this.physics, this.shadows, true);
-    }
-    if (landmark.id === 'hundred-floor-citadel') {
-      this.playerPos.set(CITADEL_ENTRANCE_POS.x + 5.2, CITADEL_ENTRANCE_POS.y, CITADEL_ENTRANCE_POS.z);
-      this.playerRotY = -Math.PI / 2;
-      this.cameraYaw = Math.PI / 2;
-      this.cameraPitch = 0.22;
-      this.playerVel.set(0, 0, 0);
-      this.isGrounded = true;
-      this.character.root.position.copy(this.playerPos);
-      this.character.root.rotation.y = this.playerRotY;
-      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
-      if (!this.discoveredIds.has(landmark.id)) {
-        this.discoveredIds.add(landmark.id);
-        this.hudLandmarksDirty = true;
-      }
-      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
-      this.emitHud();
-      return;
     }
 
     this.standUpFromSofa();
@@ -10578,6 +10578,81 @@ export class RawCityEngine {
     this.playerHouses.syncFridgeInventory(this.inventory);
   }
 
+  private getEquippedSwordAudioScale(): number {
+    const sword = this.getEquippedSword();
+    if (!sword) return 0.85;
+    const dmg = Math.max(8, getEffectiveSwordDamage(sword) || 8);
+    // Log-normalized scale across starter swords (~12) up to SSS Citadel/Odo/Astral (500k+)
+    const norm = Math.min(1, Math.max(0, (Math.log10(dmg) - 1.0) / 4.8));
+    return 0.72 + norm * 0.68;
+  }
+
+  private playSwordSwingWithEffects(sword: GameItem, comboStep: number): void {
+    const isVoidSword = sword.id === VOID_DESTROYER_SWORD_ID;
+    const isInfinitySword = sword.id === INFINITY_SWORD_ID;
+    const isMuzanTwinSword = sword.id === MUZAN_TWIN_BLADES_ID;
+    const isIronChainSword = sword.id === IRON_CHAIN_SWORD_ID;
+    const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
+    const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
+    const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
+    const isFinisherStep =
+      (isVoidSword && comboStep === 2) ||
+      ((isInfinitySword || isMuzanTwinSword) && comboStep === 10) ||
+      ((isIronChainSword ||
+        isDimensionCutterSword ||
+        sword.id === RAGNA_SWORD_ID ||
+        isTojiSword ||
+        isElementalSword ||
+        sword.id === SASUKE_SWORD_ID ||
+        sword.id === TOTSUKA_SWORD_ID) &&
+        comboStep === 4) ||
+      (!isVoidSword &&
+        !isInfinitySword &&
+        !isMuzanTwinSword &&
+        !isIronChainSword &&
+        !isDimensionCutterSword &&
+        sword.id !== RAGNA_SWORD_ID &&
+        !isTojiSword &&
+        !isElementalSword &&
+        sword.id !== SASUKE_SWORD_ID &&
+        sword.id !== TOTSUKA_SWORD_ID &&
+        comboStep === 3);
+    const powerScale = this.getEquippedSwordAudioScale();
+
+    this.audio.playSwordSlash({
+      powerScale,
+      comboStep,
+      isFinisher: isFinisherStep,
+    });
+
+    if (isElementalSword) {
+      this.audio.playWaterComboSwing(comboStep);
+    } else if (isFinisherStep) {
+      this.audio.playComboFinisher(powerScale);
+    } else {
+      this.audio.playSwordSwing(((comboStep - 1) % 3) + 1);
+    }
+
+    const trailTag = isVoidSword
+      ? comboStep === 2
+        ? 'void-combo-2'
+        : 'void-combo-1'
+      : isInfinitySword
+        ? 'infinity-combo-hit'
+        : isMuzanTwinSword
+          ? 'muzan-twin-slash'
+          : isIronChainSword
+            ? 'iron-chain-swing'
+            : isDimensionCutterSword
+              ? 'dimension-combo-hit'
+              : isTojiSword
+                ? 'toji-inverted-spear'
+                : isElementalSword
+                  ? 'elemental-water-combo'
+                  : null;
+    this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, comboStep, trailTag);
+  }
+
   public triggerSwordAttack(): void {
     if (
       this.mode !== 'playing' ||
@@ -10623,54 +10698,7 @@ export class RawCityEngine {
       }
       this.consumeEnergy(2);
       this.audio.resume();
-      const isVoidSword = sword.id === VOID_DESTROYER_SWORD_ID;
-      const isInfinitySword = sword.id === INFINITY_SWORD_ID;
-      const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
-      const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
-      const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
-      const isFinisherStep =
-        (isVoidSword && res.comboStep === 2) ||
-        ((isInfinitySword || isMuzanTwinSword) && res.comboStep === 10) ||
-        ((isIronChainSword || isDimensionCutterSword || sword.id === RAGNA_SWORD_ID || isTojiSword || isElementalSword) && res.comboStep === 4) ||
-        (!isVoidSword &&
-          !isInfinitySword &&
-          !isMuzanTwinSword &&
-          !isIronChainSword &&
-          !isDimensionCutterSword &&
-          sword.id !== RAGNA_SWORD_ID &&
-          !isTojiSword &&
-          !isElementalSword &&
-          res.comboStep === 3);
-      if (isElementalSword) {
-        this.audio.playWaterComboSwing(res.comboStep);
-      } else if (isFinisherStep) {
-        this.audio.playComboFinisher();
-      } else {
-        this.audio.playSwordSwing(((res.comboStep - 1) % 3) + 1);
-      }
-      const trailTag = isVoidSword
-        ? res.comboStep === 2
-          ? 'void-combo-2'
-          : 'void-combo-1'
-        : isInfinitySword
-          ? 'infinity-combo-hit'
-          : isMuzanTwinSword
-            ? 'muzan-twin-slash'
-            : isIronChainSword
-              ? 'iron-chain-swing'
-              : isDimensionCutterSword
-                ? 'dimension-combo-hit'
-                : isTojiSword
-                  ? 'toji-inverted-spear'
-                  : isElementalSword
-                    ? 'elemental-water-combo'
-                    : null;
-      this.combatVfx.spawnSlashTrail(
-        this.playerPos,
-        this.playerRotY,
-        res.comboStep,
-        trailTag,
-      );
+      this.playSwordSwingWithEffects(sword, res.comboStep);
       if (this.inSecondBossWorld && this.darknessKing.status === 'fighting') {
         this.darknessKing.notifyPlayerAttackNear(this.playerPos, false, this.darknessCallbacks);
       }
@@ -12283,8 +12311,14 @@ export class RawCityEngine {
             },
             onPortalPullComplete: () => {},
             onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-            onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
-            onBossSlamSfx: () => this.audio.playBossSlam(),
+            onBossSwingSfx: (heavy) => {
+              this.audio.playSwordSlash({ powerScale: heavy ? 1.28 : 1.0, isSpecial: Boolean(heavy) });
+              this.audio.playSwordSwing(heavy ? 3 : 1);
+            },
+            onBossSlamSfx: () => {
+              this.audio.playExplosionImpact(1.05);
+              this.audio.playBossSlam();
+            },
             onBossBurstSfx: () => this.audio.playBossParry(),
           },
         );
@@ -12418,12 +12452,13 @@ export class RawCityEngine {
     fxKind: 'normal' | 'combo' | 'special',
     sparkHex = 0x38bdf8,
     spawnSparks = true,
-  ): { hitApplied: boolean; hitPos: THREE.Vector3 | null } {
+  ): { hitApplied: boolean; hitPos: THREE.Vector3 | null; blocked?: boolean } {
     const state = this.gojoVoidDomainState;
     if (!state) return { hitApplied: false, hitPos: null };
 
     let hitApplied = false;
     let hitPos: THREE.Vector3 | null = null;
+    let blocked = false;
 
     switch (state.targetKind) {
       case 'boss': {
@@ -12440,6 +12475,7 @@ export class RawCityEngine {
           );
           if (res.hitApplied) {
             hitApplied = true;
+            if (res.blocked) blocked = true;
             hitPos = this.firstGuardian.position;
             if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, sparkHex);
             this.emitProjectedDamage(
@@ -12642,6 +12678,7 @@ export class RawCityEngine {
             );
             if (res.hitApplied) {
               hitApplied = true;
+              if (res.blocked) blocked = true;
               hitPos = enemy.position;
               if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, sparkHex);
               this.emitProjectedDamage(
@@ -12717,7 +12754,7 @@ export class RawCityEngine {
       this.exitGojoVoidDomain('target_defeated');
     }
 
-    return { hitApplied, hitPos };
+    return { hitApplied, hitPos, blocked };
   }
 
   public triggerSpecialAbility(): void {
@@ -12757,6 +12794,8 @@ export class RawCityEngine {
       this.abilityCooldownRemaining = ability.cooldownSec;
       this.audio.resume();
 
+      const swordScale = this.getEquippedSwordAudioScale();
+
       if (ability.id === 'brooks-fire-combo') {
         const bestTarget = this.findCombatTarget(18.0);
         this.brooksComboTarget = bestTarget ? { kind: bestTarget.kind, id: bestTarget.id } : null;
@@ -12769,6 +12808,7 @@ export class RawCityEngine {
             bestTarget.pos.z - this.playerPos.z,
           );
         }
+        this.audio.playSkillCharge(1.05);
         this.audio.playSpecialAbility('brooks-fire-combo');
       } else if (ability.id === 'guardian-execution') {
         const bestTarget = this.findCombatTarget(20.0);
@@ -12781,6 +12821,7 @@ export class RawCityEngine {
             bestTarget.pos.z - this.playerPos.z,
           );
         }
+        this.audio.playSkillCharge(1.15);
         this.audio.playGuardianExecutionPrep();
         this.combatVfx.spawnGuardianExecutionCharge(this.playerPos);
       } else if (
@@ -12807,9 +12848,27 @@ export class RawCityEngine {
           );
           this.character.root.rotation.y = this.playerRotY;
         }
+        const isMultiStrikeSpecial =
+          ability.id === 'infinity-ten-slash' ||
+          ability.id === 'muzan-crimson-twin-storm' ||
+          ability.id === 'elemental-lightning-thunder';
+        if (isMultiStrikeSpecial) {
+          this.audio.playSkillCharge(1.1);
+        } else {
+          this.audio.playSwordSlash({
+            powerScale: Math.min(1.5, swordScale * 1.15),
+            isFinisher: true,
+            isSpecial: true,
+          });
+        }
         this.audio.playSpecialAbility(ability.id);
         this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, ability.id);
       } else {
+        this.audio.playSwordSlash({
+          powerScale: Math.min(1.45, swordScale * 1.12),
+          isFinisher: ability.id === 'whirlwind' || ability.id === 'seismic-lava-smash',
+          isSpecial: true,
+        });
         this.audio.playSpecialAbility(ability.id);
         this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, ability.id);
 
@@ -12925,6 +12984,7 @@ export class RawCityEngine {
     );
 
     this.audio.resume();
+    this.audio.playSkillCharge(1.25);
     this.audio.playGuardianThunderCharge();
     this.combatVfx.spawnGuardianThunderCharge(this.playerPos);
     this.emitHud();
@@ -12941,6 +13001,7 @@ export class RawCityEngine {
         );
 
     this.combatVfx.spawnGuardianThunderStrike(strikePos);
+    this.audio.playExplosionImpact(1.25);
     this.audio.playGuardianThunderStrike();
     this.triggerImpactFrame('thunder', 'صاعقة الحارس!', 0.18);
     this.cameraShake = Math.max(this.cameraShake, 0.52);
@@ -13333,12 +13394,23 @@ export class RawCityEngine {
     const finalDamage = Math.max(8, Math.round(baseAtk * mults[strikeIndex]));
     const labelAr = isFinisher ? 'خاتمة الحارس الأسطورية!' : `كومبو الحارس (${strikeIndex}/4)`;
 
+    const swordScale = this.getEquippedSwordAudioScale();
+    if (this.getEquippedSword()) {
+      this.audio.playSwordSlash({
+        powerScale: Math.min(1.5, swordScale * (isFinisher ? 1.2 : 1.0)),
+        comboStep: strikeIndex,
+        isFinisher,
+        isSpecial: true,
+      });
+    }
+
     if (isFinisher) {
       const fwdX = Math.sin(this.playerRotY);
       const fwdZ = Math.cos(this.playerRotY);
       _npcImpactTmp.set(this.playerPos.x + fwdX * 1.9, this.playerPos.y, this.playerPos.z + fwdZ * 1.9);
       this.combatVfx.spawnGuardianFinisherBurst(_npcImpactTmp);
       this.audio.playGuardianFinisherBurst();
+      this.audio.playExplosionImpact(1.1);
       this.cameraShake = Math.max(this.cameraShake, 0.56);
     } else {
       this.combatVfx.spawnGuardianSlashTrail(this.playerPos, this.playerRotY, strikeIndex);
@@ -13412,7 +13484,12 @@ export class RawCityEngine {
       if (res.hitApplied) {
         animeHitSomething = true;
         this.combatVfx.spawnHitSparks(this.firstGuardian.position, 'special', 0x3be3ff);
-        this.audio.playSwordHit('special');
+        if (res.blocked) {
+          this.audio.playBlockImpact(false, swordScale);
+          this.audio.playSwordClash(swordScale);
+        } else {
+          this.audio.playSwordHit('special', swordScale);
+        }
         this.emitProjectedDamage(
           this.firstGuardian.position,
           res.finalDamage,
@@ -13606,6 +13683,7 @@ export class RawCityEngine {
       const evoGuardian = this.buildings.getEvolutionGuardianTarget();
       if (evoGuardian) {
         this.buildings.triggerEvolutionGuardianBarrierFlash();
+        this.audio.playBlockImpact(true, 1.15);
         this.audio.playBossParry();
         this.combatVfx.spawnHitSparks(evoGuardian.pos, 'special', 0xa855f7);
         this.emitProjectedDamage(evoGuardian.pos, 0, 'منيع لا يُقهر!', 'special');
@@ -13637,7 +13715,12 @@ export class RawCityEngine {
         if (res.hitApplied) {
           animeHitSomething = true;
           this.combatVfx.spawnHitSparks(enemy.position, 'special', 0x3be3ff);
-          this.audio.playSwordHit('special');
+          if (res.blocked) {
+            this.audio.playBlockImpact(false, swordScale);
+            this.audio.playSwordClash(swordScale);
+          } else {
+            this.audio.playSwordHit('special', swordScale);
+          }
           this.emitProjectedDamage(enemy.position, res.finalDamage, res.blocked ? 'صدّ!' : labelAr, 'special');
         }
       }
@@ -14928,7 +15011,7 @@ export class RawCityEngine {
     const mitigated = Math.max(3, Math.round(afterPct - defFlat * 0.6));
     this.hp = Math.max(0, this.hp - mitigated);
     this.cameraShake = Math.max(this.cameraShake, 0.25);
-    this.audio.playHurt();
+    this.audio.playHurt(mitigated / Math.max(1, this.maxHp));
 
     if (this.hp <= 0) {
       if (this.inGojoVoidDomain) {
@@ -15370,7 +15453,9 @@ export class RawCityEngine {
     }
 
     let hitSomething = false;
+    let blockedSomething = false;
     let executionHitPos: THREE.Vector3 | null = null;
+    const swordScale = this.getEquippedSwordAudioScale();
 
     if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
       const targetPos = this.getGojoVoidTargetWorldPos();
@@ -15393,6 +15478,7 @@ export class RawCityEngine {
           );
           if (hitRes.hitApplied) {
             hitSomething = true;
+            if (hitRes.blocked) blockedSomething = true;
             executionHitPos = hitRes.hitPos ?? targetPos.clone();
           }
         }
@@ -15400,21 +15486,30 @@ export class RawCityEngine {
       if (hitSomething) {
         if (isExecution && executionHitPos) {
           this.combatVfx.spawnGuardianExecutionThrust(this.playerPos, this.playerRotY, executionHitPos);
+          this.audio.playSwordSlash({ powerScale: Math.max(1.25, swordScale), isFinisher: true, isSpecial: true });
           this.audio.playGuardianExecutionThrust();
           this.cameraShake = Math.max(this.cameraShake, 0.45);
           this.triggerImpactFrame('execution', 'إعدام الحارس!', 0.22);
         } else if (isBrooksCombo && executionHitPos) {
           this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
           this.combatVfx.spawnBrooksFireImpact(executionHitPos);
+          this.audio.playSwordSlash({ powerScale: Math.max(1.22, swordScale), isFinisher: true, isSpecial: true });
+          this.audio.playExplosionImpact(1.15);
           this.audio.playBrooksFireImpact();
           this.cameraShake = Math.max(this.cameraShake, 0.5);
           this.triggerImpactFrame('execution', 'ضربة بروكس النارية!', 0.24);
+        } else if (blockedSomething) {
+          this.audio.playBlockImpact(false, swordScale);
+          this.audio.playSwordClash(swordScale);
         } else {
-          this.audio.playSwordHit(attackKind);
+          this.audio.playSwordHit(attackKind, swordScale);
           if (attackKind === 'special' || comboStep === 3) {
             this.cameraShake = Math.max(this.cameraShake, 0.28);
           }
         }
+      } else if (isExecution || isBrooksCombo) {
+        this.audio.playSwordSlash({ powerScale: Math.max(1.15, swordScale), isFinisher: true, isSpecial: true });
+        this.audio.playSwordSwing(2);
       }
       return;
     }
@@ -15439,6 +15534,7 @@ export class RawCityEngine {
         );
         if (res.hitApplied) {
           hitSomething = true;
+          if (res.blocked) blockedSomething = true;
           executionHitPos = this.firstGuardian.position;
           if (!isExecution) {
             this.combatVfx.spawnHitSparks(this.firstGuardian.position, attackKind, sparkHex);
@@ -15893,6 +15989,7 @@ export class RawCityEngine {
 
         if (res.hitApplied) {
           hitSomething = true;
+          if (res.blocked) blockedSomething = true;
           executionHitPos = executionHitPos ?? enemy.position;
           if (!isExecution) {
             this.combatVfx.spawnHitSparks(enemy.position, attackKind, sparkHex);
@@ -16027,18 +16124,24 @@ export class RawCityEngine {
     if (isExecution && !hitSomething) {
       // Visual-only forward blade thrust trail on miss (no fake damage or impact frame)
       this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'guardian-execution');
+      this.audio.playSwordSlash({ powerScale: Math.max(1.15, swordScale), isFinisher: true, isSpecial: true });
       this.audio.playSwordSwing(2);
     }
 
     if (isBrooksCombo && !hitSomething) {
       // Visual-only fiery thrust trail on miss (damage is strictly dealt on real hitbox contact)
       this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
+      this.audio.playSwordSlash({ powerScale: Math.max(1.15, swordScale), isFinisher: true, isSpecial: true });
       this.audio.playSwordSwing(2);
     }
 
     if (hitSomething) {
       if (attackKind === 'combo' || attackKind === 'special' || comboStep >= 2) {
         this.recordDailyMetric('combo_hits', 1);
+      }
+      if (blockedSomething) {
+        this.audio.playBlockImpact(false, swordScale);
+        this.audio.playSwordClash(swordScale);
       }
       // Visual spatial-splitting effect on targets hit by Dimension Cutter (never damages player)
       if (isDimensionCutterSword || specialId === 'dimension-cutter-rift') {
@@ -16056,29 +16159,34 @@ export class RawCityEngine {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf43f5e, 13.0);
         this.triggerImpactFrame('execution', 'انقلاب السماء — ضربة راغنا!', 0.24);
         this.cameraShake = Math.max(this.cameraShake, 0.7);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.25);
       } else if (specialId === 'toji-inverted-spear') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xe11d48, 12.2);
         this.triggerImpactFrame('execution', 'نصل السماء المعكوس — ضربة توجي!', 0.24);
         this.cameraShake = Math.max(this.cameraShake, 0.68);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.2);
       } else if (specialId === 'dimension-cutter-rift') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x22d3ee, 11.8);
         this.triggerImpactFrame('electric-surge', 'انشطار الأبعاد المكاني!', 0.22);
         this.cameraShake = Math.max(this.cameraShake, 0.64);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.15);
       } else if (specialId === 'iron-chain-tempest') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf59e0b, 10.6);
         this.triggerImpactFrame('execution', 'إعصار السلسلة الحديدية!', 0.18);
         this.cameraShake = Math.max(this.cameraShake, 0.56);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playSwordClash(1.25);
       } else if (specialId === 'elemental-lightning-thunder') {
         if (comboStep === 3) {
           this.triggerImpactFrame('electric-surge', 'LIGHTNING & THUNDER COMBO!', 0.2);
           this.cameraShake = Math.max(this.cameraShake, 0.56);
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', swordScale);
+          this.audio.playExplosionImpact(1.2);
         } else {
-          this.audio.playSwordHit('combo');
+          this.audio.playSwordHit('combo', swordScale);
           this.cameraShake = Math.max(this.cameraShake, 0.24);
         }
       } else if (specialId === 'infinity-ten-slash') {
@@ -16086,9 +16194,10 @@ export class RawCityEngine {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x38bdf8, 10.2);
           this.triggerImpactFrame('electric-surge', 'نهاية كومبو اللانهاية!', 0.18);
           this.cameraShake = Math.max(this.cameraShake, 0.5);
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', swordScale);
+          this.audio.playExplosionImpact(1.15);
         } else {
-          this.audio.playSwordHit('combo');
+          this.audio.playSwordHit('combo', swordScale);
           this.cameraShake = Math.max(this.cameraShake, 0.11);
         }
       } else if (specialId === 'muzan-crimson-twin-storm') {
@@ -16097,9 +16206,10 @@ export class RawCityEngine {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xe11d48, 10.8);
           this.triggerImpactFrame('execution', 'عاصفة النصلين القرمزية!', 0.22);
           this.cameraShake = Math.max(this.cameraShake, 0.58);
-          this.audio.playSwordHit('special');
+          this.audio.playSwordHit('special', swordScale);
+          this.audio.playExplosionImpact(1.22);
         } else {
-          this.audio.playSwordHit('combo');
+          this.audio.playSwordHit('combo', swordScale);
           this.cameraShake = Math.max(this.cameraShake, 0.14);
         }
       } else if (
@@ -16115,12 +16225,13 @@ export class RawCityEngine {
               : 0x38bdf8;
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, waveHex, 7.6);
         this.cameraShake = Math.max(this.cameraShake, 0.42);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
       } else if (specialId === 'void-destroyer-cataclysm') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xa855f7, 12.2);
         this.triggerImpactFrame('electric-surge', 'انفجار مدمّر الفراغ!', 0.22);
         this.cameraShake = Math.max(this.cameraShake, 0.68);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.3);
       } else if (specialId === 'odo-sovereign-slash' || specialId === 'citadel-sss-sovereign-slash') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf59e0b, 11.2);
         this.triggerImpactFrame(
@@ -16129,36 +16240,48 @@ export class RawCityEngine {
           0.22,
         );
         this.cameraShake = Math.max(this.cameraShake, 0.62);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.25);
       } else if (specialId === 'darkness-king-combo') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xd946ef, 10.5);
         this.triggerImpactFrame('execution', 'ضربة ملك الظلام!', 0.2);
         this.cameraShake = Math.max(this.cameraShake, 0.58);
-        this.audio.playSwordHit('special');
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.15);
       } else if (isBrooksCombo && executionHitPos) {
         this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
         this.combatVfx.spawnBrooksFireImpact(executionHitPos);
+        this.audio.playSwordSlash({ powerScale: Math.max(1.22, swordScale), isFinisher: true, isSpecial: true });
+        this.audio.playExplosionImpact(1.15);
         this.audio.playBrooksFireImpact();
         this.triggerImpactFrame('execution', 'ضربة بروكس النارية!', 0.16);
         this.cameraShake = Math.max(this.cameraShake, 0.54);
       } else if (isExecution && executionHitPos) {
         this.combatVfx.spawnGuardianExecutionThrust(this.playerPos, this.playerRotY, executionHitPos);
+        this.audio.playSwordSlash({ powerScale: Math.max(1.25, swordScale), isFinisher: true, isSpecial: true });
         this.audio.playGuardianExecutionThrust();
         this.triggerImpactFrame('execution', 'إعدام الحارس!', 0.16);
         this.cameraShake = Math.max(this.cameraShake, 0.48);
       } else {
-        this.audio.playSwordHit(attackKind);
+        if (!blockedSomething) {
+          this.audio.playSwordHit(attackKind, swordScale);
+        }
         if (isMuzanTwinSword && comboStep === 10) {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xe11d48, 4.8);
+          this.audio.playExplosionImpact(1.0);
           this.cameraShake = Math.max(this.cameraShake, 0.36);
         } else if (isElementalSword && comboStep === 4) {
           this.combatVfx.spawnWaterTidalBurst(executionHitPos ?? this.playerPos, 3.8);
           this.audio.playWaterBurst();
           this.cameraShake = Math.max(this.cameraShake, 0.34);
         } else if (attackKind === 'special') {
+          if (specialId === 'seismic-lava-smash' || specialId === 'abyssal-void-cleave') {
+            this.audio.playExplosionImpact(1.05);
+          }
           this.cameraShake = Math.max(this.cameraShake, 0.34);
         } else if (isVoidSword && comboStep === 2) {
           this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xd946ef, 4.0);
+          this.audio.playExplosionImpact(0.95);
           this.cameraShake = Math.max(this.cameraShake, 0.28);
         } else if (isHeavy) {
           this.cameraShake = Math.max(this.cameraShake, 0.22);
@@ -16181,6 +16304,27 @@ export class RawCityEngine {
     if (this.inMuzanTunnel) this.exitMuzanTunnel();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
+    if (this.citadel.isInsideUpperFloor()) {
+      this.citadel.exitFloorToLobby(this.physics, this.shadows, true);
+    }
+    if (landmark.id === 'hundred-floor-citadel') {
+      this.playerPos.set(CITADEL_ENTRANCE_POS.x + 5.2, CITADEL_ENTRANCE_POS.y, CITADEL_ENTRANCE_POS.z);
+      this.playerRotY = -Math.PI / 2;
+      this.cameraYaw = Math.PI / 2;
+      this.cameraPitch = 0.22;
+      this.playerVel.set(0, 0, 0);
+      this.isGrounded = true;
+      this.character.root.position.copy(this.playerPos);
+      this.character.root.rotation.y = this.playerRotY;
+      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+      if (!this.discoveredIds.has(landmark.id)) {
+        this.discoveredIds.add(landmark.id);
+        this.hudLandmarksDirty = true;
+      }
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+      this.emitHud();
+      return;
+    }
     if (landmark.id === 'muzan-secret-tunnel') {
       this.playerPos.copy(MUZAN_TUNNEL_SURFACE_RETURN);
       this.playerRotY = Math.PI;
@@ -17943,13 +18087,26 @@ export class RawCityEngine {
     } else {
       this.sprintStreakTimer = 0;
     }
+    if (!rescueActive && animRes.swingStarted) {
+      const chainedSword = this.getEquippedSword();
+      if (chainedSword) {
+        this.playSwordSwingWithEffects(chainedSword, animRes.swingComboStep || 1);
+      }
+    }
     if (animRes.hitWindowTriggered) {
       this.resolveMeleeHit(animRes.attackKind, animRes.comboStep, animRes.specialId);
     }
     if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'infinity-ten-slash') {
       const strikeIdx = animRes.specialMultiStrikeIndex;
+      const swordScale = this.getEquippedSwordAudioScale();
+      this.audio.playSwordSlash({
+        powerScale: swordScale,
+        comboStep: strikeIdx,
+        isFinisher: strikeIdx === 10,
+        isSpecial: true,
+      });
       if (strikeIdx === 10) {
-        this.audio.playComboFinisher();
+        this.audio.playComboFinisher(swordScale);
       } else {
         this.audio.playSwordSwing(((strikeIdx - 1) % 3) + 1);
       }
@@ -17958,8 +18115,15 @@ export class RawCityEngine {
     }
     if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'muzan-crimson-twin-storm') {
       const strikeIdx = animRes.specialMultiStrikeIndex;
+      const swordScale = this.getEquippedSwordAudioScale();
+      this.audio.playSwordSlash({
+        powerScale: swordScale,
+        comboStep: strikeIdx,
+        isFinisher: strikeIdx === 10,
+        isSpecial: true,
+      });
       if (strikeIdx === 10) {
-        this.audio.playComboFinisher();
+        this.audio.playComboFinisher(swordScale);
       } else {
         this.audio.playSwordSwing(((strikeIdx - 1) % 3) + 1);
       }
@@ -17968,12 +18132,19 @@ export class RawCityEngine {
     }
     if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'elemental-lightning-thunder') {
       const strikeIdx = animRes.specialMultiStrikeIndex;
+      const swordScale = this.getEquippedSwordAudioScale();
       const strikeFwd = strikeIdx === 3 ? 2.8 : 2.2;
       const strikePos = _npcImpactTmp.set(
         this.playerPos.x + Math.sin(this.playerRotY) * strikeFwd,
         this.playerPos.y,
         this.playerPos.z + Math.cos(this.playerRotY) * strikeFwd,
       );
+      this.audio.playSwordSlash({
+        powerScale: swordScale,
+        comboStep: strikeIdx,
+        isFinisher: strikeIdx === 3,
+        isSpecial: true,
+      });
       this.audio.playElementalThunderCombo(strikeIdx);
       this.combatVfx.spawnLightningThunderCombo(
         strikePos,
@@ -18164,8 +18335,14 @@ export class RawCityEngine {
           },
           onPortalPullComplete: () => {},
           onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-          onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
-          onBossSlamSfx: () => this.audio.playBossSlam(),
+          onBossSwingSfx: (heavy) => {
+            this.audio.playSwordSlash({ powerScale: heavy ? 1.28 : 1.0, isSpecial: Boolean(heavy) });
+            this.audio.playSwordSwing(heavy ? 3 : 1);
+          },
+          onBossSlamSfx: () => {
+            this.audio.playExplosionImpact(1.05);
+            this.audio.playBossSlam();
+          },
           onBossBurstSfx: () => this.audio.playBossParry(),
           canAutoRespawn: () => !this.shadows.isAstralExtractionActive(),
           onRespawned: () => {
@@ -18616,8 +18793,14 @@ export class RawCityEngine {
                 this.enterAstralDimension();
               },
               onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-              onBossSwingSfx: (heavy) => this.audio.playSwordSwing(heavy ? 3 : 1),
-              onBossSlamSfx: () => this.audio.playBossSlam(),
+              onBossSwingSfx: (heavy) => {
+                this.audio.playSwordSlash({ powerScale: heavy ? 1.28 : 1.0, isSpecial: Boolean(heavy) });
+                this.audio.playSwordSwing(heavy ? 3 : 1);
+              },
+              onBossSlamSfx: () => {
+                this.audio.playExplosionImpact(1.05);
+                this.audio.playBossSlam();
+              },
               onBossBurstSfx: () => this.audio.playBossParry(),
             },
           );
@@ -18882,12 +19065,15 @@ export class RawCityEngine {
         },
         onSpecialCue: (phase) => {
           if (phase === 'windup') {
+            this.audio.playSkillCharge(1.1);
             this.audio.playBossParry();
             this.cameraShake = Math.max(this.cameraShake, 0.25);
           } else if (phase === 'slash') {
+            this.audio.playSwordSlash({ powerScale: 1.25, isSpecial: true });
             this.audio.playSwordSwing(3);
             this.cameraShake = Math.max(this.cameraShake, 0.22);
           } else {
+            this.audio.playExplosionImpact(1.25);
             this.audio.playMissileExplosion(true);
             this.audio.playBossSlam();
             this.cameraShake = Math.max(this.cameraShake, 0.72);
@@ -20063,12 +20249,12 @@ export class RawCityEngine {
                 }
               : this.citadel.isInsideUpperFloor()
                 ? {
-                    arabicName: `قلعة الـ100 طابق — الطابق ${this.citadel.getCurrentFloor()}`,
-                    subtitle: 'قلعة كيرو الضخمة داخل المدينة',
+                    arabicName: `قلعة KIRO — الطابق ${this.citadel.getCurrentFloor()}`,
+                    subtitle: 'قلعة KIRO الضخمة · مخطط 100 طابق',
                   }
                 : this.citadel.isInsideCitadelGroundOrTower(this.playerPos)
                   ? {
-                      arabicName: 'بهو قلعة الـ100 طابق',
+                      arabicName: 'بهو قلعة KIRO · 100 طابق',
                       subtitle: this.isCitadelEntryUnlocked()
                         ? 'المصعد المركزي مفتوح'
                         : `يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK} للدخول`,

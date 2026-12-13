@@ -19,6 +19,7 @@ export const INTRO_CINEMATIC_MUSIC_PATH =
 export const ASTRAL_TITAN_MUSIC_PATH = '/assets/aistudio/astral-titan-battle.mp3';
 export const GOJO_UNLIMITED_VOID_AUDIO_PATH =
   '/assets/aistudio/Sound_Re-Design__Domain_Expansion__Infinite_Void_-__Jujutsu_Kaisen_S2__7faa2ad2.mp4';
+export const SWORD_SLASH_AUDIO_PATH = '/assets/aistudio/sfxmint-impact-sword-13.mp3';
 
 export type SecondBossMusicIntensity = 'ambient' | 'battle' | 'enraged';
 
@@ -246,6 +247,24 @@ export class AudioEngine {
   private introMusicElement: HTMLAudioElement | null = null;
   private gojoVoidAudioEl: HTMLAudioElement | null = null;
 
+  // Dedicated Combat Audio Bus (Compressor/Limiter -> combatGain -> masterGain) + Attached Sword Slash Channel
+  private combatCompressor: DynamicsCompressorNode | null = null;
+  private combatGain: GainNode | null = null;
+  private swordSlashBuffer: AudioBuffer | null = null;
+  private swordSlashRawBytes: ArrayBuffer | null = null;
+  private swordSlashFetchPromise: Promise<void> | null = null;
+  private swordSlashMissing = false;
+  private readonly activeSwordSlashVoices = new Set<{
+    src: AudioBufferSourceNode;
+    gain: GainNode;
+    startedAtMs: number;
+  }>();
+  private static readonly MAX_SWORD_SLASH_VOICES = 3;
+  private readonly combatCooldowns = new Map<string, number>();
+  private swordSlashVariantIdx = 0;
+  private swordClashVariantIdx = 0;
+  private swordHitVariantIdx = 0;
+
   public init(): void {
     if (this.started || this.disposed) return;
     try {
@@ -266,6 +285,19 @@ export class AudioEngine {
       this.militaryGain = this.ctx.createGain();
       this.militaryGain.gain.value = this.militarySfxMuted ? 0 : this.militarySfxVolume;
       this.militaryGain.connect(this.masterGain);
+
+      // Dedicated dynamic compressor & sub-bus for combat SFX to prevent clipping or harsh stacking
+      this.combatCompressor = this.ctx.createDynamicsCompressor();
+      this.combatCompressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+      this.combatCompressor.knee.setValueAtTime(12, this.ctx.currentTime);
+      this.combatCompressor.ratio.setValueAtTime(5.5, this.ctx.currentTime);
+      this.combatCompressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      this.combatCompressor.release.setValueAtTime(0.14, this.ctx.currentTime);
+
+      this.combatGain = this.ctx.createGain();
+      this.combatGain.gain.value = 0.96;
+      this.combatCompressor.connect(this.combatGain);
+      this.combatGain.connect(this.masterGain);
 
       // Create 3-second seamless pink/brown noise buffer
       const sampleRate = this.ctx.sampleRate;
@@ -359,6 +391,7 @@ export class AudioEngine {
       this.preloadDarknessLandingImpact();
       this.preloadIntroCinematicMusic();
       this.preloadGojoUnlimitedVoidAudio();
+      this.preloadSwordSlashAudio();
     } catch {
       // Audio unavailable
     }
@@ -520,6 +553,7 @@ export class AudioEngine {
     this.preloadFoundingBattleMusic();
     this.preloadSecondBossMusic();
     this.preloadIntroCinematicMusic();
+    this.preloadSwordSlashAudio();
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx
         .resume()
@@ -773,86 +807,474 @@ export class AudioEngine {
     });
   }
 
+  private getCombatOut(): AudioNode | null {
+    return this.combatCompressor ?? this.masterGain;
+  }
+
+  private allowCombatSfx(channel: string, minIntervalMs: number): boolean {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prev = this.combatCooldowns.get(channel) ?? -Infinity;
+    if (nowMs - prev < minIntervalMs) {
+      return false;
+    }
+    this.combatCooldowns.set(channel, nowMs);
+    return true;
+  }
+
+  public preloadSwordSlashAudio(): void {
+    if (this.disposed || this.swordSlashMissing || this.swordSlashBuffer || this.swordSlashFetchPromise) {
+      return;
+    }
+    this.swordSlashFetchPromise = (async () => {
+      try {
+        if (!this.swordSlashRawBytes) {
+          const res = await fetch(SWORD_SLASH_AUDIO_PATH, { cache: 'force-cache' });
+          if (!res.ok) {
+            this.swordSlashMissing = true;
+            return;
+          }
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html') || ct.includes('application/json')) {
+            this.swordSlashMissing = true;
+            return;
+          }
+          const bytes = await res.arrayBuffer();
+          if (bytes.byteLength < 512) {
+            this.swordSlashMissing = true;
+            return;
+          }
+          this.swordSlashRawBytes = bytes;
+        }
+        if (this.ctx && this.swordSlashRawBytes && !this.disposed) {
+          const decoded = await this.ctx.decodeAudioData(this.swordSlashRawBytes.slice(0));
+          if (!this.disposed) {
+            this.swordSlashBuffer = decoded;
+          }
+        }
+      } catch {
+        // Allow retry if transient decode error occurs before AudioContext unlock
+      } finally {
+        this.swordSlashFetchPromise = null;
+      }
+    })();
+  }
+
+  /**
+   * Plays the exact attached Sword Slash file (/assets/aistudio/sfxmint-impact-sword-13.mp3, 0.44s)
+   * on every actual sword swing/strike, scaled by sword/skill power with voice pooling & subtle pitch variation.
+   */
+  public playSwordSlash(opts?: {
+    powerScale?: number;
+    comboStep?: number;
+    isFinisher?: boolean;
+    isSpecial?: boolean;
+  }): void {
+    if (this.disposed || this.masterVolume <= 0.01 || this.swordSlashMissing) return;
+    const isFinisher = Boolean(opts?.isFinisher);
+    const isSpecial = Boolean(opts?.isSpecial);
+    if (!this.allowCombatSfx('sword-slash', isSpecial || isFinisher ? 42 : 52)) return;
+
+    this.preloadSwordSlashAudio();
+
+    const powerScale = Math.max(0.55, Math.min(1.55, opts?.powerScale ?? 1.0));
+    const comboStep = Math.max(1, opts?.comboStep ?? 1);
+    const volGain = Math.min(
+      1.05,
+      Math.max(
+        0.52,
+        0.58 + (powerScale - 0.55) * 0.28 + (isFinisher ? 0.14 : 0) + (isSpecial ? 0.07 : 0),
+      ),
+    );
+
+    const out = this.getCombatOut();
+    if (this.ctx && out && this.swordSlashBuffer && this.ctx.state === 'running') {
+      const now = this.ctx.currentTime;
+
+      // Enforce polyphony cap cleanly by fading out the oldest overlapping slash voice
+      if (this.activeSwordSlashVoices.size >= AudioEngine.MAX_SWORD_SLASH_VOICES) {
+        let oldest: { src: AudioBufferSourceNode; gain: GainNode; startedAtMs: number } | null = null;
+        for (const v of this.activeSwordSlashVoices) {
+          if (!oldest || v.startedAtMs < oldest.startedAtMs) {
+            oldest = v;
+          }
+        }
+        if (oldest) {
+          try {
+            oldest.gain.gain.cancelScheduledValues(now);
+            oldest.gain.gain.setTargetAtTime(0.0001, now, 0.012);
+            oldest.src.stop(now + 0.045);
+          } catch {
+            // Ignore already-stopped source
+          }
+          this.activeSwordSlashVoices.delete(oldest);
+        }
+      }
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.swordSlashBuffer;
+
+      this.swordSlashVariantIdx = (this.swordSlashVariantIdx + 1) % 6;
+      const pitchOffsets = [0.96, 1.03, 0.99, 1.06, 0.94, 1.01];
+      const baseRate = pitchOffsets[this.swordSlashVariantIdx];
+      const stepOffset = ((comboStep - 1) % 4) * 0.015;
+      const weightBias = isFinisher ? -0.07 : isSpecial ? -0.03 : 0;
+      src.playbackRate.value = Math.max(0.86, Math.min(1.12, baseRate + stepOffset + weightBias));
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(volGain, now);
+
+      src.connect(gain);
+      gain.connect(out);
+
+      const voice = {
+        src,
+        gain,
+        startedAtMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      };
+      this.activeSwordSlashVoices.add(voice);
+      src.onended = () => {
+        this.activeSwordSlashVoices.delete(voice);
+      };
+      src.start(now);
+      return;
+    }
+
+    // Immediate HTMLAudioElement fallback only if raw bytes were fetched before decode finished
+    if (this.swordSlashRawBytes && !this.swordSlashMissing && typeof Audio !== 'undefined') {
+      try {
+        const el = new Audio(SWORD_SLASH_AUDIO_PATH);
+        el.volume = Math.min(1, Math.max(0, volGain * this.masterVolume));
+        el.playbackRate = isFinisher ? 0.92 : 0.97 + Math.random() * 0.08;
+        el.play().catch(() => {});
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   public playSwordSwing(comboStep = 1): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || !this.noiseBuffer || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('sword-swing-air', 42)) return;
     const now = this.ctx.currentTime;
+    const pitchJitter = 0.93 + Math.random() * 0.14;
 
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
-    src.playbackRate.value = comboStep === 2 ? 1.38 : 1.2;
+    src.playbackRate.value = (comboStep === 2 ? 1.38 : comboStep >= 3 ? 1.12 : 1.2) * pitchJitter;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    const startFreq = comboStep === 2 ? 620 : 500;
+    const startFreq = (comboStep === 2 ? 620 : comboStep >= 3 ? 440 : 510) * pitchJitter;
     filter.frequency.setValueAtTime(startFreq, now);
-    filter.frequency.exponentialRampToValueAtTime(1750, now + 0.09);
-    filter.frequency.exponentialRampToValueAtTime(400, now + 0.22);
-    filter.Q.value = 1.6;
+    filter.frequency.exponentialRampToValueAtTime(1750 * pitchJitter, now + 0.085);
+    filter.frequency.exponentialRampToValueAtTime(380, now + 0.21);
+    filter.Q.value = 1.5;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.24, now + 0.055);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
-    src.start(now, Math.random() * 1.4, 0.25);
+    gain.connect(out);
+    src.start(now, Math.random() * 1.4, 0.23);
   }
 
-  public playSwordHit(strength: 'normal' | 'combo' | 'special' = 'normal'): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+  public playSwordHit(
+    strength: 'normal' | 'combo' | 'special' = 'normal',
+    powerScale = 1.0,
+  ): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('sword-hit', 48)) return;
     const now = this.ctx.currentTime;
-    const boost = strength === 'special' ? 1.4 : strength === 'combo' ? 1.2 : 1.0;
+    const weight = Math.max(0.65, Math.min(1.5, powerScale));
+    const boost = (strength === 'special' ? 1.36 : strength === 'combo' ? 1.18 : 1.0) * weight;
+    this.swordHitVariantIdx = (this.swordHitVariantIdx + 1) % 4;
+    const pitchJit = [0.95, 1.04, 0.98, 1.08][this.swordHitVariantIdx];
 
+    // Flesh/armor body impact thud
     const thud = this.ctx.createOscillator();
     const thudGain = this.ctx.createGain();
     thud.type = 'triangle';
-    thud.frequency.setValueAtTime(strength === 'special' ? 235 : 190, now);
-    thud.frequency.exponentialRampToValueAtTime(52, now + 0.16);
-    thudGain.gain.setValueAtTime(0.22 * boost, now);
+    thud.frequency.setValueAtTime((strength === 'special' ? 230 : 185) * pitchJit, now);
+    thud.frequency.exponentialRampToValueAtTime(46, now + 0.16);
+    thudGain.gain.setValueAtTime(Math.min(0.42, 0.22 * boost), now);
     thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     thud.connect(thudGain);
-    thudGain.connect(this.masterGain);
+    thudGain.connect(out);
     thud.start(now);
     thud.stop(now + 0.19);
 
+    // Crisp edge slice transient
+    if (this.noiseBuffer) {
+      const slice = this.ctx.createBufferSource();
+      slice.buffer = this.noiseBuffer;
+      slice.playbackRate.value = (strength === 'special' ? 1.55 : 1.32) * pitchJit;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1750 * pitchJit, now);
+      bp.frequency.exponentialRampToValueAtTime(640, now + 0.09);
+      bp.Q.value = 1.3;
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(0.001, now);
+      sg.gain.linearRampToValueAtTime(Math.min(0.28, 0.14 * boost), now + 0.01);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      slice.connect(bp);
+      bp.connect(sg);
+      sg.connect(out);
+      slice.start(now, Math.random() * 1.2, 0.12);
+    }
+
+    // Blade ring accent
     const ring = this.ctx.createOscillator();
     const ringGain = this.ctx.createGain();
     ring.type = 'sine';
-    ring.frequency.setValueAtTime(strength === 'special' ? 1480 : 1180, now);
-    ring.frequency.exponentialRampToValueAtTime(840, now + 0.2);
-    ringGain.gain.setValueAtTime(0.07 * boost, now);
-    ringGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    ring.frequency.setValueAtTime((strength === 'special' ? 1480 : 1180) * pitchJit, now);
+    ring.frequency.exponentialRampToValueAtTime(840 * pitchJit, now + 0.19);
+    ringGain.gain.setValueAtTime(Math.min(0.14, 0.065 * boost), now);
+    ringGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
     ring.connect(ringGain);
-    ringGain.connect(this.masterGain);
+    ringGain.connect(out);
     ring.start(now);
-    ring.stop(now + 0.23);
+    ring.stop(now + 0.22);
   }
 
-  public playComboFinisher(): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+  public playSwordClash(intensity = 1.0): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('sword-clash', 55)) return;
     const now = this.ctx.currentTime;
+    const scale = Math.max(0.6, Math.min(1.45, intensity));
+    this.swordClashVariantIdx = (this.swordClashVariantIdx + 1) % 4;
+    const jit = [0.94, 1.03, 0.98, 1.09][this.swordClashVariantIdx];
+
+    // Inharmonic steel-on-steel partials
+    const partials = [960, 1640, 2610, 3920];
+    partials.forEach((freq, idx) => {
+      if (!this.ctx || !out) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq * jit, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * jit * 0.91, now + 0.26);
+      const amp = (idx === 0 ? 0.13 : idx === 1 ? 0.11 : 0.065) * scale;
+      g.gain.setValueAtTime(Math.min(0.24, amp), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (0.28 - idx * 0.04));
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    });
+
+    // Metallic spark burst
+    if (this.noiseBuffer) {
+      const spark = this.ctx.createBufferSource();
+      spark.buffer = this.noiseBuffer;
+      spark.playbackRate.value = 1.85 * jit;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2800, now);
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(Math.min(0.28, 0.18 * scale), now);
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      spark.connect(hp);
+      hp.connect(sg);
+      sg.connect(out);
+      spark.start(now, Math.random() * 1.1, 0.1);
+    }
+  }
+
+  public playBlockImpact(isParry = false, intensity = 1.0): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('block-impact', 60)) return;
+    const now = this.ctx.currentTime;
+    const scale = Math.max(0.65, Math.min(1.4, intensity));
+
+    if (isParry) {
+      this.playSwordClash(scale * 1.12);
+    }
+
+    // Heavy shield/guard absorption thud
+    const thud = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(isParry ? 280 : 175, now);
+    thud.frequency.exponentialRampToValueAtTime(58, now + 0.17);
+    tg.gain.setValueAtTime(Math.min(0.32, (isParry ? 0.22 : 0.26) * scale), now);
+    tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+    thud.connect(tg);
+    tg.connect(out);
+    thud.start(now);
+    thud.stop(now + 0.2);
+
+    // Metallic shield/guard plate clank
+    const plate = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    plate.type = 'square';
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.setValueAtTime(isParry ? 1520 : 880, now);
+    lp.Q.value = 2.4;
+    plate.frequency.setValueAtTime(isParry ? 1140 : 620, now);
+    plate.frequency.exponentialRampToValueAtTime(isParry ? 1480 : 390, now + 0.14);
+    pg.gain.setValueAtTime(Math.min(0.18, 0.12 * scale), now);
+    pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    plate.connect(lp);
+    lp.connect(pg);
+    pg.connect(out);
+    plate.start(now);
+    plate.stop(now + 0.19);
+  }
+
+  public playSkillCharge(intensity = 1.0): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('skill-charge', 120)) return;
+    const now = this.ctx.currentTime;
+    const scale = Math.max(0.7, Math.min(1.4, intensity));
+
+    const sweep = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sweep.type = 'sawtooth';
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(340, now);
+    bp.frequency.exponentialRampToValueAtTime(2100, now + 0.34);
+    bp.Q.value = 1.8;
+    sweep.frequency.setValueAtTime(195, now);
+    sweep.frequency.exponentialRampToValueAtTime(720, now + 0.34);
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(Math.min(0.18, 0.11 * scale), now + 0.06);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+    sweep.connect(bp);
+    bp.connect(sg);
+    sg.connect(out);
+    sweep.start(now);
+    sweep.stop(now + 0.4);
+
+    if (this.noiseBuffer) {
+      const aura = this.ctx.createBufferSource();
+      aura.buffer = this.noiseBuffer;
+      aura.playbackRate.value = 1.15;
+      const af = this.ctx.createBiquadFilter();
+      af.type = 'bandpass';
+      af.frequency.setValueAtTime(420, now);
+      af.frequency.exponentialRampToValueAtTime(1850, now + 0.34);
+      af.Q.value = 2.0;
+      const ag = this.ctx.createGain();
+      ag.gain.setValueAtTime(0.001, now);
+      ag.gain.linearRampToValueAtTime(Math.min(0.18, 0.12 * scale), now + 0.08);
+      ag.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      aura.connect(af);
+      af.connect(ag);
+      ag.connect(out);
+      aura.start(now, Math.random() * 0.9, 0.38);
+    }
+  }
+
+  public playExplosionImpact(scale = 1.0): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('explosion-impact', 85)) return;
+    const now = this.ctx.currentTime;
+    const s = Math.max(0.6, Math.min(1.5, scale));
+    const dur = 0.42 + s * 0.24;
+
+    // Deep sub-bass boom
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118 + s * 12, now);
+    sub.frequency.exponentialRampToValueAtTime(26, now + dur * 0.72);
+    subG.gain.setValueAtTime(Math.min(0.46, 0.3 * s), now);
+    subG.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.76);
+    sub.connect(subG);
+    subG.connect(out);
+    sub.start(now);
+    sub.stop(now + dur * 0.78);
+
+    // Shockwave rumble & debris crackle
+    if (this.noiseBuffer) {
+      const blast = this.ctx.createBufferSource();
+      blast.buffer = this.noiseBuffer;
+      blast.playbackRate.value = 0.75;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1900, now);
+      lp.frequency.exponentialRampToValueAtTime(95, now + dur);
+      const bg = this.ctx.createGain();
+      bg.gain.setValueAtTime(0.001, now);
+      bg.gain.linearRampToValueAtTime(Math.min(0.42, 0.28 * s), now + 0.02);
+      bg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      blast.connect(lp);
+      lp.connect(bg);
+      bg.connect(out);
+      blast.start(now, Math.random() * 0.7, dur + 0.04);
+
+      const crack = this.ctx.createBufferSource();
+      crack.buffer = this.noiseBuffer;
+      crack.playbackRate.value = 1.65;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2400, now);
+      bp.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(Math.min(0.24, 0.15 * s), now);
+      cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      crack.connect(bp);
+      bp.connect(cg);
+      cg.connect(out);
+      crack.start(now, Math.random() * 1.1, 0.26);
+    }
+  }
+
+  public playComboFinisher(powerScale = 1.0): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('combo-finisher', 70)) return;
+    const now = this.ctx.currentTime;
+    const scale = Math.max(0.75, Math.min(1.45, powerScale));
 
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
-    src.playbackRate.value = 1.45;
+    src.playbackRate.value = 1.38;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(720, now);
-    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.12);
-    filter.frequency.exponentialRampToValueAtTime(360, now + 0.3);
+    filter.frequency.setValueAtTime(680, now);
+    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.11);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 0.28);
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.32, now + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    gain.gain.linearRampToValueAtTime(Math.min(0.28, 0.21 * scale), now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
-    src.start(now, Math.random() * 1.2, 0.34);
+    gain.connect(out);
+    src.start(now, Math.random() * 1.2, 0.32);
+
+    // Sub-cleave execution weight
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(150, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    subG.gain.setValueAtTime(Math.min(0.32, 0.22 * scale), now);
+    subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    sub.connect(subG);
+    subG.connect(out);
+    sub.start(now);
+    sub.stop(now + 0.27);
   }
 
   public playSpecialAbility(
@@ -880,7 +1302,8 @@ export class AudioEngine {
       | 'toji-inverted-spear'
       | 'muzan-crimson-twin-storm'
       | 'elemental-lightning-thunder'
-      | 'totsuka-sealing-slash',
+      | 'totsuka-sealing-slash'
+      | 'citadel-sss-sovereign-slash',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
@@ -969,7 +1392,7 @@ export class AudioEngine {
       });
       return;
     }
-    if (kind === 'odo-sovereign-slash') {
+    if (kind === 'odo-sovereign-slash' || kind === 'citadel-sss-sovereign-slash') {
       this.playComboFinisher();
       const nowOdo = this.ctx.currentTime;
       [146, 220, 330, 440].forEach((freq, idx) => {
@@ -1553,21 +1976,47 @@ export class AudioEngine {
     osc.stop(now + 0.1);
   }
 
-  public playHurt(): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+  public playHurt(severity = 0.25): void {
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('player-hurt', 75)) return;
     const now = this.ctx.currentTime;
+    const s = Math.max(0.45, Math.min(1.45, 0.55 + severity * 2.4));
+
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.18);
-    g.gain.setValueAtTime(0.15, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    osc.connect(g);
-    g.connect(this.masterGain);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(680, now);
+    lp.frequency.exponentialRampToValueAtTime(160, now + 0.19);
+    osc.frequency.setValueAtTime(135 + Math.random() * 20, now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.19);
+    g.gain.setValueAtTime(Math.min(0.28, 0.16 * s), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(out);
     osc.start(now);
-    osc.stop(now + 0.21);
+    osc.stop(now + 0.22);
+
+    if (this.noiseBuffer) {
+      const thump = this.ctx.createBufferSource();
+      thump.buffer = this.noiseBuffer;
+      thump.playbackRate.value = 0.95;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520, now);
+      bp.Q.value = 1.1;
+      const tg = this.ctx.createGain();
+      tg.gain.setValueAtTime(Math.min(0.24, 0.14 * s), now);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      thump.connect(bp);
+      bp.connect(tg);
+      tg.connect(out);
+      thump.start(now, Math.random() * 1.1, 0.16);
+    }
   }
 
   public playCoin(): void {
@@ -1798,18 +2247,22 @@ export class AudioEngine {
   }
 
   public playBossParry(): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const out = this.getCombatOut();
+    if (!this.ctx || !out || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('boss-parry', 55)) return;
+    this.playSwordClash(0.95);
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(1850, now);
-    osc.frequency.exponentialRampToValueAtTime(920, now + 0.22);
-    g.gain.setValueAtTime(0.15, now);
+    const jit = 0.95 + Math.random() * 0.1;
+    osc.frequency.setValueAtTime(1850 * jit, now);
+    osc.frequency.exponentialRampToValueAtTime(920 * jit, now + 0.22);
+    g.gain.setValueAtTime(0.12, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(out);
     osc.start(now);
     osc.stop(now + 0.25);
   }
@@ -5821,6 +6274,14 @@ export class AudioEngine {
 
   public dispose(): void {
     this.disposed = true;
+    for (const voice of this.activeSwordSlashVoices) {
+      try {
+        voice.src.stop();
+      } catch {
+        // Ignore
+      }
+    }
+    this.activeSwordSlashVoices.clear();
     this.stopIntroCinematicAudio();
     this.stopGojoUnlimitedVoidSound();
     this.stopBossRoar();

@@ -2162,6 +2162,7 @@ export interface CitadelSaveState {
   checkpointFloor: number;
   defeatedBossFloors: number[];
   claimedSecretFloors: number[];
+  extractedShadowSourceIds?: string[];
   currentFloor: number;
   totalCitadelKills: number;
   sssSwordDropCount: number;

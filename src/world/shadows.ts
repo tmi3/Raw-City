@@ -2743,6 +2743,14 @@ export class ShadowSystem {
       this.equippedShadowId = firstBoss?.id ?? cleanShadows[0]?.id ?? null;
     }
 
+    this.extractedCitadelSourceIds.clear();
+    this.extractedInstanceKeys.clear();
+    for (const s of cleanShadows) {
+      if (s.sourceEnemyId && s.sourceEnemyId.startsWith('citadel-')) {
+        this.extractedCitadelSourceIds.add(s.sourceEnemyId);
+      }
+    }
+
     this.varkonFirstClearAttemptUsed = varkonFirstClearUsed;
     this.lastFeedback = null;
     this.feedbackTimer = 0;
@@ -4056,6 +4064,27 @@ export class ShadowSystem {
   }
 
   private readonly extractedInstanceKeys = new Set<string>();
+  private readonly extractedCitadelSourceIds = new Set<string>();
+
+  public syncExtractedCitadelSourceIds(sourceIds: readonly string[]): void {
+    for (const id of sourceIds) {
+      if (typeof id === 'string' && id.startsWith('citadel-')) {
+        this.extractedCitadelSourceIds.add(id);
+      }
+    }
+    for (const s of this.ownedShadows) {
+      if (s.sourceEnemyId && s.sourceEnemyId.startsWith('citadel-')) {
+        this.extractedCitadelSourceIds.add(s.sourceEnemyId);
+      }
+    }
+  }
+
+  public hasExtractedCitadelSource(sourceEnemyId: string): boolean {
+    return (
+      this.extractedCitadelSourceIds.has(sourceEnemyId) ||
+      this.hasOwnedShadowBySource(sourceEnemyId)
+    );
+  }
 
   public clearCitadelRemnants(): void {
     for (let i = this.remnants.length - 1; i >= 0; i--) {
@@ -4076,6 +4105,11 @@ export class ShadowSystem {
     const template = SHADOW_TEMPLATES[sourceEnemyId];
     if (!template) return false;
     if (instanceKey && this.extractedInstanceKeys.has(instanceKey)) {
+      return false;
+    }
+
+    // Strictly prevent duplicate extraction of any KIRO Citadel monster (boss or regular)
+    if (sourceEnemyId.startsWith('citadel-') && this.hasExtractedCitadelSource(sourceEnemyId)) {
       return false;
     }
 
@@ -4163,7 +4197,12 @@ export class ShadowSystem {
       attemptsRemaining: template.maxAttempts,
       maxAttempts: template.maxAttempts,
       successChancePct: bossChance,
-      lifeRemaining: template.isBossShadow || inBossArena ? 99999 : 21.0,
+      lifeRemaining:
+        template.isBossShadow || inBossArena
+          ? 99999
+          : sourceEnemyId.startsWith('citadel-')
+            ? 120.0
+            : 21.0,
       group,
       outerRing,
       innerRing,
@@ -4636,6 +4675,14 @@ export class ShadowSystem {
 
     const tpl = remnant.template;
 
+    if (
+      tpl.sourceEnemyId.startsWith('citadel-') &&
+      this.hasExtractedCitadelSource(tpl.sourceEnemyId)
+    ) {
+      this.removeRemnant(remnant.id);
+      return { attempted: false, success: false, feedback: null };
+    }
+
     // ASTRAL TITAN Guaranteed 100% Shadow Extraction — uses exact Founding Titan animation,
     // and commits the shadow to the player's inventory ONLY AFTER the extraction animation completes!
     if (tpl.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID) {
@@ -4859,7 +4906,12 @@ export class ShadowSystem {
       const existingSameId = Boolean(existingMatch);
 
       let companion: ShadowCompanion;
-      if (tpl.isBossShadow && existingMatch && tpl.sourceEnemyId !== ITACHI_BOSS_SOURCE_ID) {
+      const isUniqueCitadel = tpl.sourceEnemyId.startsWith('citadel-');
+      if (
+        (tpl.isBossShadow || isUniqueCitadel) &&
+        existingMatch &&
+        tpl.sourceEnemyId !== ITACHI_BOSS_SOURCE_ID
+      ) {
         companion = existingMatch;
       } else {
         const newId = existingSameId
@@ -4975,7 +5027,18 @@ export class ShadowSystem {
       if (remnant.instanceKey) {
         this.extractedInstanceKeys.add(remnant.instanceKey);
       }
-      this.removeRemnant(remnant.id);
+      if (tpl.sourceEnemyId.startsWith('citadel-')) {
+        this.extractedCitadelSourceIds.add(tpl.sourceEnemyId);
+        // Purge any other unextracted remnants of this same Citadel monster type so it cannot be extracted twice
+        for (let i = this.remnants.length - 1; i >= 0; i--) {
+          if (this.remnants[i].template.sourceEnemyId === tpl.sourceEnemyId) {
+            this.root.remove(this.remnants[i].group);
+            this.remnants.splice(i, 1);
+          }
+        }
+      } else {
+        this.removeRemnant(remnant.id);
+      }
       const feedback: ShadowExtractionFeedback = {
         key: this.feedbackSeq++,
         success: true,
@@ -10009,6 +10072,7 @@ export class ShadowSystem {
     for (let i = 0; i < this.remnants.length; i++) {
       const r = this.remnants[i];
       if (r.inBossArena !== inBossArena) continue;
+      if (Math.abs(r.position.y - playerPos.y) > 8.0) continue;
       const dist = Math.hypot(r.position.x - playerPos.x, r.position.z - playerPos.z);
       if (dist > 28) continue;
 

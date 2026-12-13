@@ -80,11 +80,13 @@ export interface CitadelDropCallbacks {
 export class CitadelSystem {
   public readonly root = new THREE.Group();
   private readonly exteriorGroup = new THREE.Group();
+  private readonly exteriorTowerGroup = new THREE.Group();
   private readonly floorChamberGroup = new THREE.Group();
   private readonly mobsGroup = new THREE.Group();
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
+  private readonly ownedTextures: THREE.Texture[] = [];
   private readonly chamberGeos: THREE.BufferGeometry[] = [];
   private readonly chamberMats: THREE.Material[] = [];
 
@@ -93,6 +95,7 @@ export class CitadelSystem {
   private lobbyElevatorRing!: THREE.Mesh;
   private floorElevatorRing: THREE.Mesh | null = null;
   private summitBeaconRing!: THREE.Mesh;
+  private gateFlameMeshes: THREE.Mesh[] = [];
   private barrierColliderActive = false;
   private lastKnownRankUnlocked: boolean | null = null;
 
@@ -120,6 +123,9 @@ export class CitadelSystem {
   constructor(physics: CollisionWorld, textures?: ProceduralTextureSet) {
     this.textures = textures;
     this.root.name = 'hundred-floor-citadel-root';
+    this.exteriorGroup.name = 'citadel-exterior-keep';
+    this.exteriorTowerGroup.name = 'citadel-exterior-100-floor-tower';
+    this.exteriorGroup.add(this.exteriorTowerGroup);
     this.root.add(this.exteriorGroup);
     this.root.add(this.floorChamberGroup);
     this.root.add(this.mobsGroup);
@@ -147,202 +153,1025 @@ export class CitadelSystem {
     return m;
   }
 
+  private regTex<T extends THREE.Texture>(t: T): T {
+    this.ownedTextures.push(t);
+    return t;
+  }
+
+  private cloneRepeatedTex(
+    source: THREE.CanvasTexture | undefined,
+    rx: number,
+    ry: number,
+  ): THREE.CanvasTexture | undefined {
+    if (!source) return undefined;
+    const cloned = source.clone();
+    cloned.wrapS = THREE.RepeatWrapping;
+    cloned.wrapT = THREE.RepeatWrapping;
+    cloned.repeat.set(rx, ry);
+    cloned.needsUpdate = true;
+    return this.regTex(cloned);
+  }
+
+  private createCitadelCrestTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 192;
+    const ctx = canvas.getContext('2d')!;
+
+    const bg = ctx.createLinearGradient(0, 0, 512, 192);
+    bg.addColorStop(0, '#111522');
+    bg.addColorStop(0.5, '#1d1532');
+    bg.addColorStop(1, '#111522');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 192);
+
+    ctx.strokeStyle = '#e3b341';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, 496, 176);
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.72)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(18, 18, 476, 156);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 46px system-ui, sans-serif';
+    ctx.fillText('قلعة كيرو · 100 طابق', 256, 86);
+
+    ctx.fillStyle = '#c4b5fd';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.fillText('KIRO CITADEL  ·  RANK K+', 256, 138);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return this.regTex(tex);
+  }
+
   private buildMonumentExterior(physics: CollisionWorld): void {
     const cx = CITADEL_CENTER.x;
     const cz = CITADEL_CENTER.z;
+    this.gateFlameMeshes = [];
 
-    const stoneDarkMat = this.regMat(
+    // Procedural stone & basalt textures cloned with citadel masonry proportions
+    const fortressStoneMap = this.cloneRepeatedTex(this.textures?.aleppoStoneColor, 3, 2);
+    const fortressStoneBump = this.cloneRepeatedTex(this.textures?.aleppoStoneBump, 3, 2);
+    const ablaqTowerMap = this.cloneRepeatedTex(this.textures?.ablaqColor, 2.5, 2.5);
+    const ablaqTowerBump = this.cloneRepeatedTex(this.textures?.ablaqBump, 2.5, 2.5);
+    const plazaCobbleMap = this.cloneRepeatedTex(this.textures?.cobbleColor, 8, 8);
+    const plazaCobbleBump = this.cloneRepeatedTex(this.textures?.cobbleBump, 8, 8);
+    const travertineInlayMap = this.cloneRepeatedTex(this.textures?.travertineColor, 4, 4);
+
+    // Core architectural PBR materials
+    const fortressStoneMat = this.regMat(
       new THREE.MeshStandardMaterial({
-        color: 0x171a24,
-        roughness: 0.78,
-        metalness: 0.25,
+        color: 0x3b4254,
+        map: fortressStoneMap,
+        bumpMap: fortressStoneBump,
+        bumpScale: 0.08,
+        roughness: 0.8,
+        metalness: 0.14,
       }),
     );
-    const basaltMat = this.regMat(
+    const ablaqBastionMat = this.regMat(
       new THREE.MeshStandardMaterial({
-        color: 0x242836,
-        roughness: 0.72,
+        color: 0x2d3345,
+        map: ablaqTowerMap,
+        bumpMap: ablaqTowerBump,
+        bumpScale: 0.09,
+        roughness: 0.74,
+        metalness: 0.2,
+      }),
+    );
+    const darkBasaltMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x161a26,
+        bumpMap: fortressStoneBump,
+        bumpScale: 0.05,
+        roughness: 0.68,
+        metalness: 0.28,
+      }),
+    );
+    const spireSlateMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x121724,
+        roughness: 0.44,
+        metalness: 0.48,
+      }),
+    );
+    const plazaStoneMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x3b4152,
+        map: plazaCobbleMap,
+        bumpMap: plazaCobbleBump,
+        bumpScale: 0.05,
+        roughness: 0.76,
+        metalness: 0.12,
+      }),
+    );
+    const plazaInlayMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x565e73,
+        map: travertineInlayMap,
+        roughness: 0.56,
+        metalness: 0.2,
+      }),
+    );
+    const lobbyMarbleMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e2436,
+        map: travertineInlayMap,
+        roughness: 0.42,
         metalness: 0.3,
       }),
     );
     const goldTrimMat = this.regMat(
       new THREE.MeshStandardMaterial({
-        color: 0xd4a437,
-        emissive: 0x5c3c08,
-        emissiveIntensity: 0.35,
-        roughness: 0.32,
+        color: 0xe3b341,
+        emissive: 0x623b08,
+        emissiveIntensity: 0.3,
+        roughness: 0.28,
+        metalness: 0.86,
+      }),
+    );
+    const wroughtIronMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x11131a,
+        roughness: 0.45,
         metalness: 0.82,
+      }),
+    );
+    const royalBannerMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6d1424,
+        roughness: 0.82,
+        metalness: 0.08,
       }),
     );
     const violetRuneMat = this.regMat(
       new THREE.MeshStandardMaterial({
-        color: 0xa855f7,
-        emissive: 0x7e22ce,
-        emissiveIntensity: 0.9,
-        roughness: 0.28,
-        metalness: 0.35,
+        color: 0xc084fc,
+        emissive: 0x9333ea,
+        emissiveIntensity: 1.25,
+        roughness: 0.24,
+        metalness: 0.3,
       }),
     );
-    const marbleFloorMat = this.regMat(
+    const amberFlameMat = this.regMat(
       new THREE.MeshStandardMaterial({
-        color: 0x1f2433,
-        roughness: 0.48,
-        metalness: 0.28,
+        color: 0xfde68a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.65,
+        roughness: 0.2,
+        metalness: 0.1,
+      }),
+    );
+    const cyanWindowMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
+        metalness: 0.1,
+      }),
+    );
+    const violetWindowMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf3e8ff,
+        emissive: 0xa855f7,
+        emissiveIntensity: 1.55,
+        roughness: 0.2,
+        metalness: 0.1,
+      }),
+    );
+    const windowRecessMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x090c14,
+        roughness: 0.3,
+        metalness: 0.55,
       }),
     );
 
-    // 1. Paved Royal Causeway connecting South Royal Highway (x = -23) to Citadel East Portal (x = -53.5)
-    const causewayLen = 33;
-    const causewayCenterX = -38.5;
-    const causewayMesh = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(causewayLen, 0.24, 9.2)),
-      basaltMat,
+    // =========================================================================
+    // 1. GROUNDED FORECOURT PLAZA & CITY APPROACHES (Seamless connection to South Royal Highway)
+    // =========================================================================
+    // Deep foundation plinth anchoring plaza & citadel firmly into valleyFloor (-0.035)
+    const plazaBaseSlab = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(33.5, 0.52, 38)),
+      plazaStoneMat,
     );
-    causewayMesh.position.set(causewayCenterX, 0.08, cz);
-    causewayMesh.receiveShadow = true;
-    this.exteriorGroup.add(causewayMesh);
-    physics.addCenteredBox(causewayCenterX, 0.08, cz, causewayLen, 0.24, 9.2, 'platform', 'stone', 'citadel-shell');
+    plazaBaseSlab.position.set(-37.8, -0.18, cz);
+    plazaBaseSlab.receiveShadow = true;
+    this.exteriorGroup.add(plazaBaseSlab);
+    physics.addCenteredBox(-37.8, -0.18, cz, 33.5, 0.52, 38, 'platform', 'stone', 'citadel-shell');
 
-    // Causeway side curbs + lanterns
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(
-        this.regGeo(new THREE.BoxGeometry(causewayLen - 2, 0.48, 0.45)),
-        stoneDarkMat,
+    // Dual Paved Promenade Spurs connecting around War Commander Chamber (-16, 92) to South Royal Highway
+    for (const spurZ of [81.5, 102.5]) {
+      const spur = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(19.5, 0.24, 7.2)),
+        plazaStoneMat,
       );
-      rail.position.set(causewayCenterX, 0.32, cz + side * 4.4);
-      this.exteriorGroup.add(rail);
+      spur.position.set(-13.5, -0.02, spurZ);
+      spur.receiveShadow = true;
+      this.exteriorGroup.add(spur);
+      physics.addCenteredBox(-13.5, -0.02, spurZ, 19.5, 0.24, 7.2, 'platform', 'stone', 'citadel-shell');
 
-      for (let lx = -26; lx >= -50; lx -= 8) {
-        const post = new THREE.Mesh(
-          this.regGeo(new THREE.CylinderGeometry(0.14, 0.18, 2.5, 8)),
-          stoneDarkMat,
+      const spurTrim = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(19.5, 0.08, 0.45)),
+        goldTrimMat,
+      );
+      spurTrim.position.set(-13.5, 0.11, spurZ + (spurZ < cz ? -3.45 : 3.45));
+      this.exteriorGroup.add(spurTrim);
+    }
+
+    // Ceremonial Stepped Forecourt Dais leading into East Gatehouse
+    const outerDais = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(24, 0.14, 15.5)),
+      plazaInlayMat,
+    );
+    outerDais.position.set(-38.5, 0.08, cz);
+    outerDais.receiveShadow = true;
+    this.exteriorGroup.add(outerDais);
+    physics.addCenteredBox(-38.5, 0.08, cz, 24, 0.14, 15.5, 'platform', 'stone', 'citadel-shell');
+
+    const royalCarpet = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(27.5, 0.05, 5.2)),
+      darkBasaltMat,
+    );
+    royalCarpet.position.set(-39.5, 0.155, cz);
+    royalCarpet.receiveShadow = true;
+    this.exteriorGroup.add(royalCarpet);
+
+    for (const side of [-1, 1]) {
+      const goldRunner = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(27.5, 0.06, 0.28)),
+        goldTrimMat,
+      );
+      goldRunner.position.set(-39.5, 0.16, cz + side * 2.7);
+      this.exteriorGroup.add(goldRunner);
+    }
+
+    // Stepped Gatehouse Threshold Terrace (smooth step from y=0.15 -> 0.21 -> lobby 0.25)
+    const gateLanding = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(8.5, 0.14, 16)),
+      plazaInlayMat,
+    );
+    gateLanding.position.set(-50.2, 0.14, cz);
+    gateLanding.receiveShadow = true;
+    this.exteriorGroup.add(gateLanding);
+    physics.addCenteredBox(-50.2, 0.14, cz, 8.5, 0.14, 16, 'platform', 'stone', 'citadel-shell');
+
+    // Plaza Perimeter Balustrades (North & South courtyard edges, leaving East approach spurs open)
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(28.5, 0.85, 1.1)),
+        fortressStoneMat,
+      );
+      curb.position.set(-37.8, 0.48, cz + side * 18.2);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      this.exteriorGroup.add(curb);
+      physics.addCenteredBox(-37.8, 0.48, cz + side * 18.2, 28.5, 0.85, 1.1, 'solid', 'stone', 'citadel-shell');
+    }
+
+    // 4 Corner Plaza Arcane Obelisks
+    const obeliskCoords: Array<[number, number]> = [
+      [-24.2, cz - 16.4],
+      [-24.2, cz + 16.4],
+      [-45.5, cz - 16.4],
+      [-45.5, cz + 16.4],
+    ];
+    for (const [ox, oz] of obeliskCoords) {
+      const plinth = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(2.1, 1.2, 2.1)), darkBasaltMat);
+      plinth.position.set(ox, 0.65, oz);
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      const shaft = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(0.45, 0.88, 5.4, 4)),
+        ablaqBastionMat,
+      );
+      shaft.rotation.y = Math.PI / 4;
+      shaft.position.set(ox, 3.9, oz);
+      shaft.castShadow = true;
+      const apex = new THREE.Mesh(this.regGeo(new THREE.OctahedronGeometry(0.55, 0)), violetRuneMat);
+      apex.position.set(ox, 7.1, oz);
+      this.exteriorGroup.add(plinth, shaft, apex);
+      physics.addCenteredBox(ox, 3.5, oz, 2.1, 7.0, 2.1, 'solid', 'stone', 'citadel-shell');
+    }
+
+    // 10 Ceremonial Walkway Torch Pylons lining the Royal Approach
+    for (let px = -26; px >= -46; px -= 5) {
+      for (const side of [-1, 1]) {
+        const pz = cz + side * 6.4;
+        const ped = new THREE.Mesh(
+          this.regGeo(new THREE.CylinderGeometry(0.38, 0.56, 2.2, 8)),
+          darkBasaltMat,
         );
-        post.position.set(lx, 1.35, cz + side * 4.4);
-        const orb = new THREE.Mesh(
-          this.regGeo(new THREE.OctahedronGeometry(0.24, 0)),
-          violetRuneMat,
+        ped.position.set(px, 1.2, pz);
+        ped.castShadow = true;
+        const bowl = new THREE.Mesh(
+          this.regGeo(new THREE.CylinderGeometry(0.55, 0.25, 0.45, 8)),
+          goldTrimMat,
         );
-        orb.position.set(lx, 2.8, cz + side * 4.4);
-        this.exteriorGroup.add(post, orb);
+        bowl.position.set(px, 2.45, pz);
+        const flame = new THREE.Mesh(
+          this.regGeo(new THREE.OctahedronGeometry(0.34, 0)),
+          amberFlameMat,
+        );
+        flame.position.set(px, 2.95, pz);
+        this.gateFlameMeshes.push(flame);
+        this.exteriorGroup.add(ped, bowl, flame);
+        physics.addCenteredBox(px, 1.3, pz, 0.95, 2.6, 0.95, 'solid', 'stone', 'citadel-shell');
       }
     }
 
-    // 2. Main Ground Lobby Plinth (x: -90..-54, z: 76..108)
+    // =========================================================================
+    // 2. SEALED FORTRESS LOWER KEEP & GROUND LOBBY HALL (y = 0 .. 17m)
+    // =========================================================================
+    // Massive earth-anchored citadel foundation block
+    const citadelSubBase = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(43, 1.3, 39)),
+      darkBasaltMat,
+    );
+    citadelSubBase.position.set(cx, -0.45, cz);
+    citadelSubBase.receiveShadow = true;
+    this.exteriorGroup.add(citadelSubBase);
+
+    // Ground Lobby Polished Floor Slab (y top = 0.25 matching CITADEL_LOBBY_SPAWN_POS)
     const lobbyFloor = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(36, 0.5, 32)),
-      marbleFloorMat,
+      this.regGeo(new THREE.BoxGeometry(36.4, 0.5, 32.4)),
+      lobbyMarbleMat,
     );
     lobbyFloor.position.set(cx, 0.0, cz);
     lobbyFloor.receiveShadow = true;
     this.exteriorGroup.add(lobbyFloor);
-    physics.addCenteredBox(cx, 0.0, cz, 36, 0.5, 32, 'platform', 'stone', 'citadel-shell');
+    physics.addCenteredBox(cx, 0.0, cz, 36.4, 0.5, 32.4, 'platform', 'stone', 'citadel-shell');
 
-    // Outer Curtain Walls (West, North, South + Split East Wall leaving wide gate archway z = 88..96)
-    const wallHeight = 14;
-    const addBastionWall = (x: number, z: number, w: number, d: number, h = wallHeight) => {
-      const m = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(w, h, d)), stoneDarkMat);
-      m.position.set(x, h * 0.5, z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      this.exteriorGroup.add(m);
+    // Lobby Ceremonial Center Strip
+    const lobbyCarpet = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(20.5, 0.03, 5.2)),
+      darkBasaltMat,
+    );
+    lobbyCarpet.position.set(cx + 6.5, 0.265, cz);
+    lobbyCarpet.receiveShadow = true;
+    this.exteriorGroup.add(lobbyCarpet);
+
+    // Thick Sealed Perimeter Fortress Curtain Walls (h = 16.5m) + Battered Outer Skirts
+    const wallHeight = 16.5;
+    const addCurtainWall = (
+      x: number,
+      z: number,
+      w: number,
+      d: number,
+      h = wallHeight,
+      mat: THREE.Material = fortressStoneMat,
+    ) => {
+      const wall = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      wall.position.set(x, h * 0.5, z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      this.exteriorGroup.add(wall);
       physics.addCenteredBox(x, h * 0.5, z, w, h, d, 'solid', 'stone', 'citadel-shell');
+
+      // Battered stone base skirt
+      const skirt = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(w + 1.0, 4.2, d + 1.0)),
+        darkBasaltMat,
+      );
+      skirt.position.set(x, 2.1, z);
+      skirt.castShadow = true;
+      skirt.receiveShadow = true;
+      this.exteriorGroup.add(skirt);
+
+      // Mid & top architectural stone string courses
+      const midBand = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(w + 0.55, 0.65, d + 0.55)),
+        ablaqBastionMat,
+      );
+      midBand.position.set(x, 10.6, z);
+      const topCornice = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(w + 0.9, 1.05, d + 0.9)),
+        darkBasaltMat,
+      );
+      topCornice.position.set(x, h + 0.1, z);
+      this.exteriorGroup.add(midBand, topCornice);
     };
 
-    // West, North, South curtain walls
-    addBastionWall(cx - 17.5, cz, 2.2, 32);
-    addBastionWall(cx, cz - 15.5, 36, 2.2);
-    addBastionWall(cx, cz + 15.5, 36, 2.2);
-    // East flanking walls leaving z: 88..96 open portal
-    addBastionWall(cx + 17.5, cz - 10.2, 2.2, 11.6);
-    addBastionWall(cx + 17.5, cz + 10.2, 2.2, 11.6);
+    // West, North, South solid fortress curtain walls
+    addCurtainWall(cx - 18.0, cz, 3.2, 34.4);
+    addCurtainWall(cx, cz - 16.0, 38.0, 3.2);
+    addCurtainWall(cx, cz + 16.0, 38.0, 3.2);
+    // East flanking walls leaving 8.4m grand portal open at z = 87.8..96.2
+    addCurtainWall(cx + 18.0, cz - 10.4, 3.2, 12.4);
+    addCurtainWall(cx + 18.0, cz + 10.4, 3.2, 12.4);
 
-    // East Gate Grand Portal Arch & Twin Gate Towers
-    const archHeader = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(3.2, 6.2, 10.2)),
-      basaltMat,
+    // Sealed Coffered Roof Slab over Ground Lobby (y = 14.3 .. 16.5) — 100% hides lobby from outside!
+    const lobbyCeilingSlab = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(38.0, 2.2, 34.0)),
+      darkBasaltMat,
     );
-    archHeader.position.set(cx + 17.5, 11.4, cz);
-    archHeader.castShadow = true;
-    this.exteriorGroup.add(archHeader);
+    lobbyCeilingSlab.position.set(cx, 15.4, cz);
+    lobbyCeilingSlab.castShadow = true;
+    lobbyCeilingSlab.receiveShadow = true;
+    this.exteriorGroup.add(lobbyCeilingSlab);
 
-    const archGoldBanner = new THREE.Mesh(
-      this.regGeo(new THREE.BoxGeometry(3.45, 0.75, 9.6)),
-      goldTrimMat,
-    );
-    archGoldBanner.position.set(cx + 17.5, 8.6, cz);
-    this.exteriorGroup.add(archGoldBanner);
-
-    for (const side of [-1, 1]) {
-      const gateTower = new THREE.Mesh(
-        this.regGeo(new THREE.CylinderGeometry(2.1, 2.5, 22, 8)),
-        basaltMat,
+    // Interior Great Hall Architecture (4 carved stone columns + coffered ceiling ribs + sconces)
+    for (const [colX, colZ] of [
+      [cx - 9.5, cz - 8.5],
+      [cx - 9.5, cz + 8.5],
+      [cx + 1.5, cz - 9.2],
+      [cx + 1.5, cz + 9.2],
+    ]) {
+      const colShaft = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(0.95, 1.15, 14.0, 8)),
+        ablaqBastionMat,
       );
-      gateTower.position.set(cx + 18.2, 11, cz + side * 5.2);
-      gateTower.castShadow = true;
-      const cap = new THREE.Mesh(
-        this.regGeo(new THREE.ConeGeometry(2.5, 5.2, 8)),
+      colShaft.position.set(colX, 7.25, colZ);
+      colShaft.castShadow = true;
+      colShaft.receiveShadow = true;
+      const colCap = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(2.6, 0.85, 2.6)),
         goldTrimMat,
       );
-      cap.position.set(cx + 18.2, 24.4, cz + side * 5.2);
-      const rune = new THREE.Mesh(
-        this.regGeo(new THREE.TorusGeometry(1.7, 0.14, 8, 24)),
+      colCap.position.set(colX, 13.85, colZ);
+      const colSconce = new THREE.Mesh(
+        this.regGeo(new THREE.OctahedronGeometry(0.28, 0)),
+        amberFlameMat,
+      );
+      colSconce.position.set(colX + 1.15, 4.6, colZ);
+      this.exteriorGroup.add(colShaft, colCap, colSconce);
+      physics.addCenteredBox(colX, 7.25, colZ, 2.2, 14.0, 2.2, 'solid', 'stone', 'citadel-shell');
+    }
+
+    // Ceiling Oculus Ring directly above Lobby Central Elevator
+    const ceilingOculus = new THREE.Mesh(
+      this.regGeo(new THREE.TorusGeometry(3.1, 0.26, 8, 28)),
+      goldTrimMat,
+    );
+    ceilingOculus.rotation.x = Math.PI / 2;
+    ceilingOculus.position.set(cx, 14.22, cz);
+    this.exteriorGroup.add(ceilingOculus);
+
+    // Interior Great Hall Warm/Arcane PointLight
+    const lobbyLight = new THREE.PointLight(0xd8b4fe, 2.8, 40, 1.35);
+    lobbyLight.position.set(cx + 1.5, 11.4, cz);
+    lobbyLight.userData.lightPriorityBoost = 8;
+    this.exteriorGroup.add(lobbyLight);
+
+    // Battlement Crenellation Merlons crowning all 4 Keep Curtain Walls (InstancedMesh)
+    const merlonPositions: Array<[number, number, number]> = [];
+    for (let x = cx - 17; x <= cx + 17; x += 2.6) {
+      merlonPositions.push([x, 17.6, cz - 16.7]);
+      merlonPositions.push([x, 17.6, cz + 16.7]);
+    }
+    for (let z = cz - 15; z <= cz + 15; z += 2.6) {
+      merlonPositions.push([cx - 18.7, 17.6, z]);
+      if (Math.abs(z - cz) > 5.8) {
+        merlonPositions.push([cx + 18.7, 17.6, z]);
+      }
+    }
+    const merlonGeo = this.regGeo(new THREE.BoxGeometry(1.3, 1.5, 1.1));
+    const merlonInst = new THREE.InstancedMesh(merlonGeo, fortressStoneMat, merlonPositions.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < merlonPositions.length; i++) {
+      const [mx, my, mz] = merlonPositions[i];
+      dummy.position.set(mx, my, mz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      merlonInst.setMatrixAt(i, dummy.matrix);
+    }
+    merlonInst.instanceMatrix.needsUpdate = true;
+    merlonInst.computeBoundingSphere();
+    merlonInst.castShadow = true;
+    merlonInst.receiveShadow = true;
+    this.exteriorGroup.add(merlonInst);
+
+    // Exterior Curtain Wall Buttresses (InstancedMesh)
+    const keepButtressPos: Array<[number, number, number]> = [];
+    for (let x = cx - 12; x <= cx + 12; x += 6) {
+      keepButtressPos.push([x, cz - 17.9, 0]);
+      keepButtressPos.push([x, cz + 17.9, 0]);
+    }
+    for (let z = cz - 10; z <= cz + 10; z += 5) {
+      keepButtressPos.push([cx - 19.9, z, Math.PI / 2]);
+      if (Math.abs(z - cz) > 7.2) {
+        keepButtressPos.push([cx + 19.9, z, Math.PI / 2]);
+      }
+    }
+    const buttressGeo = this.regGeo(new THREE.BoxGeometry(1.35, 16.4, 1.8));
+    const buttressInst = new THREE.InstancedMesh(buttressGeo, ablaqBastionMat, keepButtressPos.length);
+    for (let i = 0; i < keepButtressPos.length; i++) {
+      const [bx, bz, ry] = keepButtressPos[i];
+      dummy.position.set(bx, 8.2, bz);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      buttressInst.setMatrixAt(i, dummy.matrix);
+    }
+    buttressInst.instanceMatrix.needsUpdate = true;
+    buttressInst.computeBoundingSphere();
+    buttressInst.castShadow = true;
+    buttressInst.receiveShadow = true;
+    this.exteriorGroup.add(buttressInst);
+
+    // =========================================================================
+    // 3. FOUR HUGE CORNER OCTAGONAL WATCHTOWERS (Height ~54m)
+    // =========================================================================
+    const cornerTowers: Array<[number, number]> = [
+      [cx - 18.8, cz - 16.8],
+      [cx - 18.8, cz + 16.8],
+      [cx + 18.8, cz - 16.8],
+      [cx + 18.8, cz + 16.8],
+    ];
+    for (const [tx, tz] of cornerTowers) {
+      const baseDrum = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(4.1, 4.7, 17, 8)),
+        darkBasaltMat,
+      );
+      baseDrum.position.set(tx, 8.5, tz);
+      baseDrum.castShadow = true;
+      baseDrum.receiveShadow = true;
+
+      const upperShaft = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(3.55, 3.9, 24.5, 8)),
+        ablaqBastionMat,
+      );
+      upperShaft.position.set(tx, 29.25, tz);
+      upperShaft.castShadow = true;
+      upperShaft.receiveShadow = true;
+
+      const watchGallery = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(4.25, 3.6, 2.6, 8)),
+        darkBasaltMat,
+      );
+      watchGallery.position.set(tx, 42.3, tz);
+      watchGallery.castShadow = true;
+
+      const goldCollar = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(4.32, 4.32, 0.48, 8)),
+        goldTrimMat,
+      );
+      goldCollar.position.set(tx, 43.7, tz);
+
+      const spireRoof = new THREE.Mesh(
+        this.regGeo(new THREE.ConeGeometry(4.1, 11.5, 8)),
+        spireSlateMat,
+      );
+      spireRoof.position.set(tx, 49.6, tz);
+      spireRoof.castShadow = true;
+
+      const finial = new THREE.Mesh(
+        this.regGeo(new THREE.OctahedronGeometry(0.65, 0)),
+        amberFlameMat,
+      );
+      finial.position.set(tx, 55.8, tz);
+
+      // Glowing slit beacon rings on upper watchtower
+      for (const wy of [23, 30, 37]) {
+        const slitBand = new THREE.Mesh(
+          this.regGeo(new THREE.CylinderGeometry(3.88, 3.88, 0.28, 8)),
+          amberFlameMat,
+        );
+        slitBand.position.set(tx, wy, tz);
+        this.exteriorGroup.add(slitBand);
+      }
+
+      this.exteriorGroup.add(baseDrum, upperShaft, watchGallery, goldCollar, spireRoof, finial);
+      physics.addCenteredBox(tx, 8.5, tz, 8.0, 17, 8.0, 'solid', 'stone', 'citadel-shell');
+    }
+
+    // =========================================================================
+    // 4. MONUMENTAL EAST GATEHOUSE, TWIN COLOSSUS TOWERS & DARKENED PORTAL
+    // =========================================================================
+    const gateX = cx + 18.4; // -53.6
+    // Thick recessed gatehouse bridge & portal arch header (z: 87.8..96.2 open below y = 8.4)
+    const archUpperWall = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(5.6, 13.8, 11.2)),
+      ablaqBastionMat,
+    );
+    archUpperWall.position.set(gateX, 15.3, cz);
+    archUpperWall.castShadow = true;
+    archUpperWall.receiveShadow = true;
+    this.exteriorGroup.add(archUpperWall);
+    physics.addCenteredBox(gateX, 15.3, cz, 5.6, 13.8, 11.2, 'solid', 'stone', 'citadel-shell');
+
+    // Stepped Archivolts & Raised Iron Portcullis Framing the 8.4m Wide Portal
+    for (let step = 0; step < 3; step++) {
+      const archLintel = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(6.1 - step * 0.5, 1.05, 9.6 - step * 0.45)),
+        step === 1 ? goldTrimMat : darkBasaltMat,
+      );
+      archLintel.position.set(gateX + 0.35 - step * 0.2, 8.55 + step * 0.95, cz);
+      this.exteriorGroup.add(archLintel);
+    }
+
+    // Raised wrought-iron portcullis teeth overhead (y = 7.1..8.3, non-blocking to walking!)
+    for (let pz = cz - 3.6; pz <= cz + 3.6; pz += 0.9) {
+      const tooth = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(0.11, 0.04, 1.5, 6)),
+        wroughtIronMat,
+      );
+      tooth.position.set(gateX + 2.15, 7.65, pz);
+      this.exteriorGroup.add(tooth);
+    }
+    const portcullisBar = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(0.24, 0.28, 8.4)),
+      wroughtIronMat,
+    );
+    portcullisBar.position.set(gateX + 2.15, 8.15, cz);
+    this.exteriorGroup.add(portcullisBar);
+
+    // Gilded KIRO Citadel Royal Plaque mounted proudly above the Gatehouse Portal
+    const crestTex = this.createCitadelCrestTexture();
+    const crestMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        map: crestTex,
+        emissive: 0x3b1d5e,
+        emissiveIntensity: 0.45,
+        roughness: 0.34,
+        metalness: 0.35,
+      }),
+    );
+    const crestBacking = new THREE.Mesh(
+      this.regGeo(new THREE.BoxGeometry(0.45, 3.1, 8.0)),
+      goldTrimMat,
+    );
+    crestBacking.position.set(gateX + 2.85, 14.1, cz);
+    const crestSign = new THREE.Mesh(
+      this.regGeo(new THREE.PlaneGeometry(7.6, 2.8)),
+      crestMat,
+    );
+    crestSign.rotation.y = Math.PI / 2;
+    crestSign.position.set(gateX + 3.1, 14.1, cz);
+    this.exteriorGroup.add(crestBacking, crestSign);
+
+    // Twin Colossus Gatehouse Towers (z = 92 ± 6.5, rising 57m high)
+    for (const side of [-1, 1]) {
+      const gz = cz + side * 6.5;
+      const gTowerLower = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(3.3, 3.85, 22, 8)),
+        darkBasaltMat,
+      );
+      gTowerLower.position.set(gateX + 1.2, 11.0, gz);
+      gTowerLower.castShadow = true;
+      gTowerLower.receiveShadow = true;
+
+      const gTowerUpper = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(2.85, 3.25, 23, 8)),
+        fortressStoneMat,
+      );
+      gTowerUpper.position.set(gateX + 1.2, 33.5, gz);
+      gTowerUpper.castShadow = true;
+
+      const gGallery = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(3.45, 2.9, 2.4, 8)),
+        darkBasaltMat,
+      );
+      gGallery.position.set(gateX + 1.2, 46.0, gz);
+
+      const gCap = new THREE.Mesh(
+        this.regGeo(new THREE.ConeGeometry(3.35, 11.2, 8)),
+        spireSlateMat,
+      );
+      gCap.position.set(gateX + 1.2, 52.8, gz);
+
+      const gHalo = new THREE.Mesh(
+        this.regGeo(new THREE.TorusGeometry(3.15, 0.2, 8, 24)),
         violetRuneMat,
       );
-      rune.rotation.x = Math.PI / 2;
-      rune.position.set(cx + 18.2, 17, cz + side * 5.2);
-      this.exteriorGroup.add(gateTower, cap, rune);
+      gHalo.rotation.x = Math.PI / 2;
+      gHalo.position.set(gateX + 1.2, 44.8, gz);
+
+      const gGoldRing = new THREE.Mesh(
+        this.regGeo(new THREE.CylinderGeometry(3.42, 3.42, 0.55, 8)),
+        goldTrimMat,
+      );
+      gGoldRing.position.set(gateX + 1.2, 22.1, gz);
+
+      // Flanking Royal Citadel Crimson Banners hanging on East facade
+      const bannerPole = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(0.8, 0.2, 1.8)),
+        goldTrimMat,
+      );
+      bannerPole.position.set(gateX + 4.4, 15.8, gz);
+      const bannerCloth = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(0.14, 7.6, 1.5)),
+        royalBannerMat,
+      );
+      bannerCloth.position.set(gateX + 4.65, 11.9, gz);
+
+      // Glowing Vertical Lancet Windows on Gate Towers
+      const slitGlow = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(0.25, 8.2, 0.65)),
+        amberFlameMat,
+      );
+      slitGlow.position.set(gateX + 4.05, 32.0, gz);
+
+      this.exteriorGroup.add(
+        gTowerLower,
+        gTowerUpper,
+        gGallery,
+        gCap,
+        gHalo,
+        gGoldRing,
+        bannerPole,
+        bannerCloth,
+        slitGlow,
+      );
+      physics.addCenteredBox(gateX + 1.2, 11.0, gz, 5.8, 22, 5.8, 'solid', 'stone', 'citadel-shell');
     }
 
-    // 3. 10-Bracket Rising 100-Floor Tower Superstructure (skyward visual silhouette above y = 14m)
-    // Visually rises cleanly above KIRO CITY without blocking the Ground Lobby interior
-    const tierRadii = [16.5, 15.2, 14.0, 12.8, 11.6, 10.4, 9.2, 8.0, 6.8, 5.5];
-    let curY = 14.5;
-    for (let t = 0; t < tierRadii.length; t++) {
-      const r = tierRadii[t];
-      const h = 29;
-      // Open-center ring crown + 4 corner buttresses per 10-floor tier so interior vertical shaft stays clean!
-      const ringBand = new THREE.Mesh(
-        this.regGeo(new THREE.BoxGeometry(r * 2.15, 2.2, r * 1.9)),
-        t % 2 === 0 ? basaltMat : stoneDarkMat,
-      );
-      ringBand.position.set(cx, curY + h - 1.5, cz);
-      this.exteriorGroup.add(ringBand);
+    // Cinematic Gatehouse & Forecourt Lights (budgeted via SmartPointLightManager)
+    const gateWarmLight = new THREE.PointLight(0xffb85c, 3.6, 36, 1.3);
+    gateWarmLight.position.set(gateX + 4.5, 9.2, cz);
+    gateWarmLight.userData.lightPriorityBoost = 6;
+    const plazaArcaneLight = new THREE.PointLight(0xa855f7, 2.2, 34, 1.3);
+    plazaArcaneLight.position.set(-37.5, 7.0, cz);
+    this.exteriorGroup.add(gateWarmLight, plazaArcaneLight);
 
-      const trimBand = new THREE.Mesh(
-        this.regGeo(new THREE.BoxGeometry(r * 2.2, 0.45, r * 1.94)),
-        t % 2 === 0 ? violetRuneMat : goldTrimMat,
-      );
-      trimBand.position.set(cx, curY + h - 3.0, cz);
-      this.exteriorGroup.add(trimBand);
+    // =========================================================================
+    // 5. 100-FLOOR CLOSED STEPPED TOWER SUPERSTRUCTURE (y = 16.2 .. 326m)
+    // Placed in exteriorTowerGroup (hidden ONLY when fighting inside upper Floors 1..20)
+    // =========================================================================
+    const tierCount = 10;
+    const floorsPerTier = 10; // 10 × 10 = 100 visual stories!
+    const tierHeight = 27.0;
+    let curY = 16.2;
 
+    const tierDims: Array<{ w: number; d: number; winColsX: number; winColsZ: number }> = [
+      { w: 34.4, d: 30.4, winColsX: 7, winColsZ: 6 }, // Floors 1-10
+      { w: 31.6, d: 27.8, winColsX: 7, winColsZ: 6 }, // Floors 11-20
+      { w: 28.8, d: 25.2, winColsX: 6, winColsZ: 5 }, // Floors 21-30
+      { w: 26.2, d: 22.8, winColsX: 6, winColsZ: 5 }, // Floors 31-40
+      { w: 23.6, d: 20.6, winColsX: 5, winColsZ: 4 }, // Floors 41-50
+      { w: 21.0, d: 18.4, winColsX: 5, winColsZ: 4 }, // Floors 51-60
+      { w: 18.4, d: 16.2, winColsX: 4, winColsZ: 4 }, // Floors 61-70
+      { w: 15.8, d: 14.0, winColsX: 4, winColsZ: 3 }, // Floors 71-80
+      { w: 13.4, d: 12.0, winColsX: 3, winColsZ: 3 }, // Floors 81-90
+      { w: 11.2, d: 10.2, winColsX: 3, winColsZ: 3 }, // Floors 91-100
+    ];
+
+    const pilasterMatrices: THREE.Matrix4[] = [];
+    const terraceMerlonMatrices: THREE.Matrix4[] = [];
+    const warmWindowData: Array<{ mat: THREE.Matrix4; shade: number }> = [];
+    const cyanWindowData: Array<{ mat: THREE.Matrix4; shade: number }> = [];
+    const violetWindowData: Array<{ mat: THREE.Matrix4; shade: number }> = [];
+    const m4 = new THREE.Matrix4();
+
+    for (let t = 0; t < tierCount; t++) {
+      const { w, d, winColsX, winColsZ } = tierDims[t];
+      const tierCoreMat = t % 2 === 0 ? ablaqBastionMat : fortressStoneMat;
+
+      // Solid 100% enclosed masonry core (0.3m vertical overlap guarantees zero seams)
+      const coreMesh = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(w, tierHeight + 0.35, d)),
+        tierCoreMat,
+      );
+      coreMesh.position.set(cx, curY + tierHeight * 0.5, cz);
+      coreMesh.receiveShadow = true;
+      coreMesh.castShadow = t === 0;
+      this.exteriorTowerGroup.add(coreMesh);
+
+      // Stepped projecting cornice + boss-bracket belt at top of each 10-floor tier
+      const cornice = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(w + 1.5, 1.55, d + 1.5)),
+        darkBasaltMat,
+      );
+      cornice.position.set(cx, curY + tierHeight - 0.55, cz);
+      this.exteriorTowerGroup.add(cornice);
+
+      const beltMat = t >= 7 ? violetRuneMat : t >= 3 ? goldTrimMat : goldTrimMat;
+      const tierBelt = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(w + 1.65, 0.42, d + 1.65)),
+        beltMat,
+      );
+      tierBelt.position.set(cx, curY + tierHeight - 1.55, cz);
+      this.exteriorTowerGroup.add(tierBelt);
+
+      // 4 Solid Corner Octagonal Turrets + Pinnacle Caps on every tier setback
+      const turretRad = Math.max(1.15, 2.35 - t * 0.12);
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
-          const pillar = new THREE.Mesh(
-            this.regGeo(new THREE.BoxGeometry(2.6, h, 2.6)),
-            stoneDarkMat,
+          const tx = cx + sx * (w * 0.5 - 0.35);
+          const tz = cz + sz * (d * 0.5 - 0.35);
+          const turret = new THREE.Mesh(
+            this.regGeo(new THREE.CylinderGeometry(turretRad * 0.88, turretRad, tierHeight + 1.2, 8)),
+            darkBasaltMat,
           );
-          pillar.position.set(cx + sx * (r * 0.96), curY + h * 0.5, cz + sz * (r * 0.84));
-          this.exteriorGroup.add(pillar);
+          turret.position.set(tx, curY + tierHeight * 0.5 + 0.3, tz);
+          const pinRoof = new THREE.Mesh(
+            this.regGeo(new THREE.ConeGeometry(turretRad * 1.05, 3.6 - t * 0.12, 8)),
+            spireSlateMat,
+          );
+          pinRoof.position.set(tx, curY + tierHeight + 2.5, tz);
+          this.exteriorTowerGroup.add(turret, pinRoof);
         }
       }
-      curY += h;
+
+      // Vertical Ribbed Stone Buttress Pilasters on all 4 facades
+      const ribSlotsZ = Math.max(2, winColsZ - 1);
+      for (let k = 0; k < ribSlotsZ; k++) {
+        const zOff = (-0.34 + (k / Math.max(1, ribSlotsZ - 1)) * 0.68) * d;
+        for (const sx of [-1, 1]) {
+          dummy.position.set(cx + sx * (w * 0.5 + 0.12), curY + tierHeight * 0.5, cz + zOff);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(0.55, tierHeight, 0.72);
+          dummy.updateMatrix();
+          pilasterMatrices.push(m4.copy(dummy.matrix).clone());
+        }
+      }
+      const ribSlotsX = Math.max(2, winColsX - 1);
+      for (let k = 0; k < ribSlotsX; k++) {
+        const xOff = (-0.34 + (k / Math.max(1, ribSlotsX - 1)) * 0.68) * w;
+        for (const sz of [-1, 1]) {
+          dummy.position.set(cx + xOff, curY + tierHeight * 0.5, cz + sz * (d * 0.5 + 0.12));
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(0.72, tierHeight, 0.55);
+          dummy.updateMatrix();
+          pilasterMatrices.push(m4.copy(dummy.matrix).clone());
+        }
+      }
+
+      // Setback terrace merlons
+      const merlonStep = Math.max(2.0, w / 8);
+      for (let mx = -w * 0.42; mx <= w * 0.42; mx += merlonStep) {
+        for (const sz of [-1, 1]) {
+          dummy.position.set(cx + mx, curY + tierHeight + 0.7, cz + sz * (d * 0.5 + 0.42));
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(0.85, 1.0, 0.55);
+          dummy.updateMatrix();
+          terraceMerlonMatrices.push(m4.copy(dummy.matrix).clone());
+        }
+      }
+
+      // 10 Illuminated Stories inside this tier (total = 100 real floors!)
+      const bucket = t < 3 ? warmWindowData : t < 7 ? cyanWindowData : violetWindowData;
+      for (let f = 0; f < floorsPerTier; f++) {
+        const storyY = curY + 1.45 + f * 2.48;
+        const floorIndex = t * 10 + f + 1;
+
+        // North & South faces (+Z / -Z)
+        for (let c = 0; c < winColsX; c++) {
+          const frac = winColsX === 1 ? 0 : c / (winColsX - 1) - 0.5;
+          const wx = cx + frac * (w * 0.72);
+          for (const sz of [-1, 1]) {
+            dummy.position.set(wx, storyY, cz + sz * (d * 0.5 + 0.06));
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(0.56, 1.28, 0.16);
+            dummy.updateMatrix();
+            const hash = Math.abs(Math.sin(floorIndex * 12.9898 + c * 78.233 + sz * 37.7)) % 1;
+            bucket.push({ mat: m4.copy(dummy.matrix).clone(), shade: hash > 0.16 ? 0.8 + hash * 0.35 : 0.25 });
+          }
+        }
+        // East & West faces (+X / -X)
+        for (let c = 0; c < winColsZ; c++) {
+          const frac = winColsZ === 1 ? 0 : c / (winColsZ - 1) - 0.5;
+          const wz = cz + frac * (d * 0.7);
+          for (const sx of [-1, 1]) {
+            dummy.position.set(cx + sx * (w * 0.5 + 0.06), storyY, wz);
+            dummy.rotation.set(0, Math.PI / 2, 0);
+            dummy.scale.set(0.56, 1.28, 0.16);
+            dummy.updateMatrix();
+            const hash = Math.abs(Math.sin(floorIndex * 29.113 + c * 53.71 + sx * 19.3)) % 1;
+            bucket.push({ mat: m4.copy(dummy.matrix).clone(), shade: hash > 0.16 ? 0.8 + hash * 0.35 : 0.25 });
+          }
+        }
+      }
+
+      curY += tierHeight;
     }
 
-    // Citadel Summit Spire & Sky Beacon
-    const summitCrown = new THREE.Mesh(
-      this.regGeo(new THREE.ConeGeometry(6.8, 22, 8)),
-      basaltMat,
+    // Helper to finalize InstancedMesh cleanly with proper bounding spheres
+    const commitUnitInstanced = (
+      matrices: THREE.Matrix4[],
+      mat: THREE.Material,
+      targetGroup: THREE.Group,
+    ) => {
+      if (matrices.length === 0) return;
+      const geo = this.regGeo(new THREE.BoxGeometry(1, 1, 1));
+      const inst = new THREE.InstancedMesh(geo, mat, matrices.length);
+      for (let i = 0; i < matrices.length; i++) {
+        inst.setMatrixAt(i, matrices[i]);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      targetGroup.add(inst);
+    };
+
+    const commitWindowInstanced = (
+      entries: Array<{ mat: THREE.Matrix4; shade: number }>,
+      mat: THREE.Material,
+    ) => {
+      if (entries.length === 0) return;
+      const geo = this.regGeo(new THREE.BoxGeometry(1, 1, 1));
+      const inst = new THREE.InstancedMesh(geo, mat, entries.length);
+      const col = new THREE.Color();
+      for (let i = 0; i < entries.length; i++) {
+        inst.setMatrixAt(i, entries[i].mat);
+        const s = entries[i].shade;
+        col.setRGB(s, s, s);
+        inst.setColorAt(i, col);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      this.exteriorTowerGroup.add(inst);
+    };
+
+    commitUnitInstanced(pilasterMatrices, darkBasaltMat, this.exteriorTowerGroup);
+    commitUnitInstanced(terraceMerlonMatrices, fortressStoneMat, this.exteriorTowerGroup);
+    commitWindowInstanced(warmWindowData, amberFlameMat);
+    commitWindowInstanced(cyanWindowData, cyanWindowMat);
+    commitWindowInstanced(violetWindowData, violetWindowMat);
+
+    // =========================================================================
+    // 6. 100TH-FLOOR IMPERIAL SUMMIT CROWN & SKY BEACON (y = 286 .. 326m)
+    // =========================================================================
+    const sanctuaryDrum = new THREE.Mesh(
+      this.regGeo(new THREE.CylinderGeometry(5.6, 6.2, 11.5, 8)),
+      ablaqBastionMat,
     );
-    summitCrown.position.set(cx, curY + 11, cz);
+    sanctuaryDrum.position.set(cx, curY + 5.75, cz);
+
+    const sanctuaryArcade = new THREE.Mesh(
+      this.regGeo(new THREE.CylinderGeometry(5.78, 5.78, 3.6, 8)),
+      windowRecessMat,
+    );
+    sanctuaryArcade.position.set(cx, curY + 6.2, cz);
+
+    const sanctuaryGlow = new THREE.Mesh(
+      this.regGeo(new THREE.CylinderGeometry(5.82, 5.82, 1.4, 8)),
+      violetWindowMat,
+    );
+    sanctuaryGlow.position.set(cx, curY + 6.2, cz);
+
+    // 4 Sweeping Flying Stone Buttresses Supporting the Crown Lantern
+    for (let b = 0; b < 4; b++) {
+      const ang = (b * Math.PI) / 2 + Math.PI / 4;
+      const rib = new THREE.Mesh(
+        this.regGeo(new THREE.BoxGeometry(1.1, 13.5, 2.2)),
+        darkBasaltMat,
+      );
+      rib.position.set(cx + Math.cos(ang) * 5.2, curY + 7.5, cz + Math.sin(ang) * 5.2);
+      rib.rotation.y = -ang;
+      rib.rotation.z = 0.24;
+      this.exteriorTowerGroup.add(rib);
+    }
+
+    const crownPavilion = new THREE.Mesh(
+      this.regGeo(new THREE.CylinderGeometry(3.4, 4.5, 8.5, 8)),
+      darkBasaltMat,
+    );
+    crownPavilion.position.set(cx, curY + 15.2, cz);
+
+    const crownGoldRing = new THREE.Mesh(
+      this.regGeo(new THREE.CylinderGeometry(4.75, 4.75, 0.75, 8)),
+      goldTrimMat,
+    );
+    crownGoldRing.position.set(cx, curY + 11.4, cz);
+
+    const summitSpire = new THREE.Mesh(
+      this.regGeo(new THREE.ConeGeometry(3.8, 22, 8)),
+      spireSlateMat,
+    );
+    summitSpire.position.set(cx, curY + 29.8, cz);
+
     this.summitBeaconRing = new THREE.Mesh(
-      this.regGeo(new THREE.TorusGeometry(7.2, 0.35, 10, 32)),
+      this.regGeo(new THREE.TorusGeometry(7.2, 0.36, 10, 32)),
       violetRuneMat,
     );
     this.summitBeaconRing.rotation.x = Math.PI / 2;
-    this.summitBeaconRing.position.set(cx, curY + 4, cz);
-    this.exteriorGroup.add(summitCrown, this.summitBeaconRing);
+    this.summitBeaconRing.position.set(cx, curY + 18.5, cz);
 
-    // 4. Rank K+ Barrier Gate across East Foyer (x = -63.8)
+    const skyBeaconMat = this.regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        transparent: true,
+        opacity: 0.2,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const skyBeaconBeam = new THREE.Mesh(
+      this.regGeo(new THREE.CylinderGeometry(0.4, 2.2, 75, 16, 1, true)),
+      skyBeaconMat,
+    );
+    skyBeaconBeam.position.set(cx, curY + 55, cz);
+
+    this.exteriorTowerGroup.add(
+      sanctuaryDrum,
+      sanctuaryArcade,
+      sanctuaryGlow,
+      crownPavilion,
+      crownGoldRing,
+      summitSpire,
+      this.summitBeaconRing,
+      skyBeaconBeam,
+    );
+
+    // =========================================================================
+    // 7. RANK K+ BARRIER GATE & CENTRAL ELEVATOR INSIDE SEALED GROUND LOBBY
+    // =========================================================================
     this.rankGateBarrierMat = this.regMat(
       new THREE.MeshBasicMaterial({
         color: 0xef4444,
@@ -359,10 +1188,9 @@ export class CitadelSystem {
     this.rankGateBarrierMesh.position.set(cx + 8.2, 4.3, cz);
     this.exteriorGroup.add(this.rankGateBarrierMesh);
 
-    // 5. Central Elevator Capsule inside Ground Lobby (-72, 0.25, 92)
     const elevPedestal = new THREE.Mesh(
       this.regGeo(new THREE.CylinderGeometry(3.2, 3.6, 0.35, 24)),
-      basaltMat,
+      darkBasaltMat,
     );
     elevPedestal.position.set(cx, 0.32, cz);
     this.lobbyElevatorRing = new THREE.Mesh(
@@ -376,19 +1204,20 @@ export class CitadelSystem {
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.24,
         side: THREE.DoubleSide,
+        depthWrite: false,
       }),
     );
     const elevBeam = new THREE.Mesh(
-      this.regGeo(new THREE.CylinderGeometry(2.35, 2.35, 13.5, 24, 1, true)),
+      this.regGeo(new THREE.CylinderGeometry(2.35, 2.35, 13.8, 24, 1, true)),
       elevBeamMat,
     );
-    elevBeam.position.set(cx, 7.1, cz);
+    elevBeam.position.set(cx, 7.25, cz);
 
     const elevConsole = new THREE.Mesh(
       this.regGeo(new THREE.BoxGeometry(0.95, 1.45, 0.65)),
-      stoneDarkMat,
+      darkBasaltMat,
     );
     elevConsole.position.set(cx + 2.9, 1.0, cz);
     const elevCrystal = new THREE.Mesh(
@@ -457,6 +1286,18 @@ export class CitadelSystem {
     return this.state.highestUnlockedFloor;
   }
 
+  public getExtractedShadowSourceIds(): string[] {
+    return [...(this.state.extractedShadowSourceIds ?? [])];
+  }
+
+  public markShadowSourceExtracted(sourceEnemyId: string): void {
+    if (!sourceEnemyId.startsWith('citadel-')) return;
+    const list = this.state.extractedShadowSourceIds ?? [];
+    if (!list.includes(sourceEnemyId)) {
+      this.state.extractedShadowSourceIds = [...list, sourceEnemyId];
+    }
+  }
+
   public getSaveState(): CitadelSaveState {
     return {
       highestUnlockedFloor: this.state.highestUnlockedFloor,
@@ -464,6 +1305,7 @@ export class CitadelSystem {
       checkpointFloor: this.state.checkpointFloor,
       defeatedBossFloors: [...this.state.defeatedBossFloors],
       claimedSecretFloors: [...this.state.claimedSecretFloors],
+      extractedShadowSourceIds: [...(this.state.extractedShadowSourceIds ?? [])],
       currentFloor: this.state.currentFloor,
       totalCitadelKills: this.state.totalCitadelKills,
       sssSwordDropCount: this.state.sssSwordDropCount,
@@ -477,6 +1319,7 @@ export class CitadelSystem {
   ): void {
     this.exitFloorToLobby(physics, shadows, false);
     this.state = normalizeCitadelSaveState(raw);
+    shadows.syncExtractedCitadelSourceIds(this.state.extractedShadowSourceIds ?? []);
     this.bannerTextAr = null;
     this.bannerTimer = 0;
   }
@@ -516,6 +1359,7 @@ export class CitadelSystem {
   ): void {
     this.clearActiveChamber(physics, shadows);
     this.state.currentFloor = setLobbyFloor ? 0 : 0;
+    this.exteriorTowerGroup.visible = true;
   }
 
   public enterFloor(
@@ -533,6 +1377,7 @@ export class CitadelSystem {
 
     this.clearActiveChamber(physics, shadows);
     this.state.currentFloor = floor;
+    this.exteriorTowerGroup.visible = false;
     this.activeFloorConfig = cfg;
     this.activeFloorClearedThisRun = false;
     this.floorRunSeq += 1;
@@ -541,9 +1386,13 @@ export class CitadelSystem {
     const cx = CITADEL_CENTER.x;
     const cz = CITADEL_CENTER.z;
 
+    const stonePalette = [0x161822, 0x1a1e2e, 0x1c1828, 0x142024, 0x22161e];
+    const floorPalette = [0x1e2230, 0x1a2636, 0x201d33, 0x182628, 0x291824];
+    const layoutVariant = (cfg.floor - 1) % 5;
+
     const stoneMat = this.regChamberMat(
       new THREE.MeshStandardMaterial({
-        color: 0x161822,
+        color: stonePalette[layoutVariant],
         roughness: 0.72,
         metalness: 0.28,
       }),
@@ -552,14 +1401,18 @@ export class CitadelSystem {
       new THREE.MeshStandardMaterial({
         color: cfg.accentHex,
         emissive: cfg.accentHex,
-        emissiveIntensity: 0.55,
+        emissiveIntensity: cfg.floor >= 11 ? 0.72 : 0.55,
         roughness: 0.35,
         metalness: 0.55,
       }),
     );
     const floorMat = this.regChamberMat(
       new THREE.MeshStandardMaterial({
-        color: cfg.isBossFloor ? 0x241724 : 0x1e2230,
+        color: cfg.isBossFloor
+          ? cfg.floor === 20
+            ? 0x24132b
+            : 0x29151c
+          : floorPalette[layoutVariant],
         roughness: 0.52,
         metalness: 0.25,
       }),
@@ -588,28 +1441,73 @@ export class CitadelSystem {
     addChamberWall(cx, cz - 14.8, 34, 1.6);
     addChamberWall(cx, cz + 14.8, 34, 1.6);
 
-    // Glowing arena seal + 4 structural pillars
+    // Glowing arena seal(s) varied by floor bracket & variant
     const arenaSeal = new THREE.Mesh(
-      this.regChamberGeo(new THREE.RingGeometry(5.6, 6.1, 48)),
+      this.regChamberGeo(new THREE.RingGeometry(5.6, 6.1, cfg.floor >= 11 ? 8 : 48)),
       trimMat,
     );
     arenaSeal.rotation.x = -Math.PI / 2;
     arenaSeal.position.set(cx, y + 0.04, cz - 2.0);
     this.floorChamberGroup.add(arenaSeal);
 
-    for (const [px, pz] of [
-      [-8.8, -6.5],
-      [8.8, -6.5],
-      [-8.8, 5.5],
-      [8.8, 5.5],
-    ]) {
+    if (cfg.floor >= 11 || cfg.isBossFloor) {
+      const innerSeal = new THREE.Mesh(
+        this.regChamberGeo(new THREE.RingGeometry(3.1, 3.4, cfg.isBossFloor ? 6 : 32)),
+        trimMat,
+      );
+      innerSeal.rotation.x = -Math.PI / 2;
+      innerSeal.position.set(cx, y + 0.05, cz - 2.0);
+      this.floorChamberGroup.add(innerSeal);
+    }
+
+    // Varied Chamber Pillar & Brazier Layouts across floors 1..20 (avoiding spawn, elevator & secret spots)
+    const pillarSets: ReadonlyArray<ReadonlyArray<[number, number]>> = [
+      [
+        [-7.4, -5.4],
+        [7.4, -5.4],
+        [-8.8, 5.5],
+        [8.8, 5.5],
+      ],
+      [
+        [-7.2, -8.5],
+        [7.2, -8.5],
+        [-7.2, 0.0],
+        [7.2, 0.0],
+      ],
+      [
+        [-10.4, -3.5],
+        [10.4, -3.5],
+        [-6.4, 6.2],
+        [6.4, 6.2],
+      ],
+      [
+        [-8.2, -7.8],
+        [8.2, -7.8],
+        [-9.6, 2.2],
+        [9.6, 2.2],
+      ],
+      [
+        [-9.2, -6.8],
+        [9.2, -6.8],
+        [-9.2, -0.8],
+        [9.2, -0.8],
+        [-6.5, 6.4],
+        [6.5, 6.4],
+      ],
+    ];
+    const activePillars = pillarSets[cfg.isBossFloor ? 4 : layoutVariant];
+    for (const [px, pz] of activePillars) {
       const col = new THREE.Mesh(
-        this.regChamberGeo(new THREE.BoxGeometry(1.5, 11.2, 1.5)),
+        layoutVariant % 2 === 1
+          ? this.regChamberGeo(new THREE.CylinderGeometry(0.85, 0.95, 11.2, 8))
+          : this.regChamberGeo(new THREE.BoxGeometry(1.5, 11.2, 1.5)),
         stoneMat,
       );
       col.position.set(cx + px, y + 5.6, cz + pz);
       const band = new THREE.Mesh(
-        this.regChamberGeo(new THREE.BoxGeometry(1.66, 0.35, 1.66)),
+        layoutVariant % 2 === 1
+          ? this.regChamberGeo(new THREE.CylinderGeometry(1.02, 1.02, 0.35, 8))
+          : this.regChamberGeo(new THREE.BoxGeometry(1.66, 0.35, 1.66)),
         trimMat,
       );
       band.position.set(cx + px, y + 3.2, cz + pz);
@@ -625,6 +1523,21 @@ export class CitadelSystem {
         'stone',
         'citadel-active-floor',
       );
+    }
+
+    // Twin glowing corridor braziers flanking the elevator approach
+    for (const bx of [-4.4, 4.4]) {
+      const brazierPed = new THREE.Mesh(
+        this.regChamberGeo(new THREE.CylinderGeometry(0.35, 0.45, 1.1, 8)),
+        stoneMat,
+      );
+      brazierPed.position.set(cx + bx, y + 0.55, cz + 9.2);
+      const brazierFlame = new THREE.Mesh(
+        this.regChamberGeo(new THREE.OctahedronGeometry(0.32, 0)),
+        trimMat,
+      );
+      brazierFlame.position.set(cx + bx, y + 1.35, cz + 9.2);
+      this.floorChamberGroup.add(brazierPed, brazierFlame);
     }
 
     // Chamber Lighting
@@ -859,15 +1772,25 @@ export class CitadelSystem {
       rig.root.position.set(spawnX, floorY, spawnZ);
       rig.root.rotation.y = 0;
 
-      // Add rank aura halo ring on chest/head so floor rank is visually obvious
+      // Add rank aura halo ring on floor & boss sovereign crown halo so rank/tier is unmistakable
       const auraGeo = this.regChamberGeo(new THREE.TorusGeometry(0.62, 0.04, 6, 20));
       const auraMat = this.regChamberMat(
-        new THREE.MeshBasicMaterial({ color: cfg.accentHex, transparent: true, opacity: 0.7 }),
+        new THREE.MeshBasicMaterial({ color: cfg.accentHex, transparent: true, opacity: 0.72 }),
       );
       const auraRing = new THREE.Mesh(auraGeo, auraMat);
       auraRing.rotation.x = Math.PI / 2;
       auraRing.position.y = 0.08;
       rig.root.add(auraRing);
+
+      if (cfg.isBossFloor) {
+        const crownHalo = new THREE.Mesh(
+          this.regChamberGeo(new THREE.TorusGeometry(0.32, 0.032, 6, 18)),
+          auraMat,
+        );
+        crownHalo.rotation.x = Math.PI / 2;
+        crownHalo.position.y = 1.98;
+        rig.root.add(crownHalo);
+      }
 
       this.mobsGroup.add(rig.root);
 
@@ -916,18 +1839,26 @@ export class CitadelSystem {
     callbacks: CitadelDropCallbacks,
   ): void {
     this.syncRankGateLock(entryUnlocked, physics);
+    this.exteriorTowerGroup.visible = this.state.currentFloor <= 0;
 
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
       if (this.bannerTimer <= 0) this.bannerTextAr = null;
     }
 
-    // Ambient rotation on lobby & summit beacons
+    // Ambient rotation & gentle brazier pulse
     if (this.summitBeaconRing) {
       this.summitBeaconRing.rotation.z = elapsed * 0.45;
     }
     if (this.lobbyElevatorRing) {
       this.lobbyElevatorRing.rotation.z = -elapsed * 0.85;
+    }
+    if (this.gateFlameMeshes.length > 0 && this.state.currentFloor <= 0) {
+      for (let i = 0; i < this.gateFlameMeshes.length; i++) {
+        const f = this.gateFlameMeshes[i];
+        f.rotation.y = elapsed * 1.4 + i;
+        f.scale.y = 0.92 + Math.sin(elapsed * 4.5 + i * 1.1) * 0.14;
+      }
     }
     if (this.floorElevatorRing) {
       this.floorElevatorRing.rotation.z = -elapsed * 1.1;
@@ -1375,7 +2306,7 @@ export class CitadelSystem {
         return {
           id: 'citadel-rank-lock',
           kind: 'citadel_locked_gate',
-          labelAr: `بوابة قلعة الـ100 طابق (مقفلة · يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK})`,
+          labelAr: `بوابة قلعة KIRO (مقفلة · يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK})`,
           sublabelAr: 'ارفع رتبة اللاعب إلى K+ لتفعيل المصعد المركزي',
         };
       }
@@ -1388,7 +2319,7 @@ export class CitadelSystem {
         return {
           id: 'citadel-outer-lock',
           kind: 'citadel_locked_gate',
-          labelAr: `قلعة الـ100 طابق · الدخول مغلق قبل رتبة ${CITADEL_MIN_PLAYER_RANK}`,
+          labelAr: `قلعة KIRO (100 طابق) · الدخول مغلق قبل رتبة ${CITADEL_MIN_PLAYER_RANK}`,
           sublabelAr: 'تقدم داخل البهو لمعاينة الحاجز أو طوّر رتبتك',
         };
       }
@@ -1402,7 +2333,7 @@ export class CitadelSystem {
           id: 'citadel-lobby-elevator',
           kind: entryUnlocked ? 'citadel_elevator' : 'citadel_locked_gate',
           labelAr: entryUnlocked
-            ? 'المصعد المركزي لقلعة الـ100 طابق'
+            ? 'المصعد المركزي لقلعة KIRO'
             : `المصعد المركزي مقفل (يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK})`,
           sublabelAr: entryUnlocked
             ? 'اضغط F لاختيار الطابق والصعود'
@@ -1544,7 +2475,7 @@ export class CitadelSystem {
       clearedFloors: [...this.state.clearedFloors],
       defeatedBossFloors: [...this.state.defeatedBossFloors],
       claimedSecretFloors: [...this.state.claimedSecretFloors],
-      floorTitleAr: cfg ? cfg.nameAr : 'بهو قلعة الـ100 طابق',
+      floorTitleAr: cfg ? cfg.nameAr : 'بهو قلعة KIRO · 100 طابق',
       floorRankBadge: cfg ? cfg.monsterRank : null,
       floorCleared:
         cfg !== null
@@ -1579,5 +2510,23 @@ export class CitadelSystem {
     callbacks: CitadelDropCallbacks,
   ): boolean {
     return this.damageBreakableWall(1, physics, combatVfx, callbacks);
+  }
+
+  public dispose(): void {
+    for (const mob of this.liveMobs) {
+      this.mobsGroup.remove(mob.rig.root);
+      mob.rig.dispose();
+    }
+    this.liveMobs = [];
+    for (const g of this.chamberGeos) g.dispose();
+    for (const m of this.chamberMats) m.dispose();
+    for (const g of this.geometries) g.dispose();
+    for (const m of this.materials) m.dispose();
+    for (const t of this.ownedTextures) t.dispose();
+    this.chamberGeos.length = 0;
+    this.chamberMats.length = 0;
+    this.geometries.length = 0;
+    this.materials.length = 0;
+    this.ownedTextures.length = 0;
   }
 }

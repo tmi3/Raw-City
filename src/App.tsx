@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ghost, Sparkles, Sword, X } from 'lucide-react';
 import { BossRewardModal } from './components/BossRewardModal';
+import { CitadelElevatorModal } from './components/CitadelElevatorModal';
+import { CitadelPuzzleModal } from './components/CitadelPuzzleModal';
 import { CityConquestCommandModal } from './components/CityConquestCommandModal';
 import { CityAdminTab, CityConquestEconomyModal } from './components/CityConquestEconomyModal';
 import { CityManagementModal } from './components/CityManagementModal';
@@ -348,6 +350,8 @@ export default function App() {
   const [showPreBossGift, setShowPreBossGift] = useState(false);
   const [showRagnaTokenModal, setShowRagnaTokenModal] = useState(false);
   const [showRedeemModal, setShowRedeemModal] = useState(false);
+  const [showCitadelElevator, setShowCitadelElevator] = useState(false);
+  const [citadelPuzzleFloor, setCitadelPuzzleFloor] = useState<number | null>(null);
   const [accountRedeemedCodes, setAccountRedeemedCodes] = useState<string[]>([]);
   const [accountRedeemHistory, setAccountRedeemHistory] = useState<RedeemCodeHistoryEntry[]>([]);
   const [bossRewards, setBossRewards] = useState<BossVictoryRewards | null>(null);
@@ -404,6 +408,8 @@ export default function App() {
       showPreBossGift ||
       showRagnaTokenModal ||
       showRedeemModal ||
+      showCitadelElevator ||
+      citadelPuzzleFloor !== null ||
       bossRewards,
   );
   const anyModalOpenRef = useRef(anyModalOpen);
@@ -1521,6 +1527,50 @@ export default function App() {
         setMilitaryBaseInitialTab(initialTab);
         setShowMilitaryBase(true);
         engine.setMilitaryBaseDashboardOpen(true);
+        engine.setMode('paused');
+      },
+      onOpenCitadelElevator: () => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowCityConquestCommand(false);
+        setShowCityConquestEconomy(false);
+        setShowCityManagement(false);
+        setShowMilitaryBase(false);
+        setShowSoldierControl(false);
+        setCitadelPuzzleFloor(null);
+        setShowCitadelElevator(true);
+        engine.setMode('paused');
+      },
+      onOpenCitadelPuzzle: (floor: number) => {
+        setShowMap(false);
+        setShowInventory(false);
+        setShowShadows(false);
+        setActiveShop(null);
+        setActiveDialogue(null);
+        setShowHomeModal(false);
+        setShowFridgeModal(false);
+        setShowTvModal(false);
+        setShowGateGuardModal(false);
+        setShowPreBossGift(false);
+        setShowShadowEvolution(false);
+        setShowWarCommander(false);
+        setShowCityConquestCommand(false);
+        setShowCityConquestEconomy(false);
+        setShowCityManagement(false);
+        setShowMilitaryBase(false);
+        setShowSoldierControl(false);
+        setShowCitadelElevator(false);
+        setCitadelPuzzleFloor(floor);
         engine.setMode('paused');
       },
       onOpenNpcDialogue: (dialogue) => {
@@ -3125,6 +3175,18 @@ export default function App() {
     engineRef.current?.setMode('paused');
   }, []);
 
+  const handleOpenCitadelElevator = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowShadows(false);
+    setShowCityManagement(false);
+    setShowMilitaryBase(false);
+    setShowSoldierControl(false);
+    setCitadelPuzzleFloor(null);
+    setShowCitadelElevator(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
   useEffect(() => {
     engineRef.current?.setCityConquestPanelOpen(
       showCityConquestCommand || showCityConquestEconomy,
@@ -3304,6 +3366,7 @@ export default function App() {
           onOpenCityConquestEconomy={handleOpenCityConquestEconomy}
           onOpenMilitaryBase={handleOpenMilitaryBase}
           onOpenSoldierControl={handleOpenSoldierControl}
+          onOpenCitadelElevator={handleOpenCitadelElevator}
           onVirtualMove={handleVirtualMove}
           onVirtualSprint={handleVirtualSprint}
           onLookDelta={handleLookDelta}
@@ -4440,6 +4503,54 @@ export default function App() {
           onGetPlayerCoords={() => engineRef.current?.getPlayerCoordinates() ?? null}
           onClose={() => {
             setShowDeveloperStudio(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showCitadelElevator && hud.citadel && (
+        <CitadelElevatorModal
+          citadel={hud.citadel}
+          playerRankId={hud.playerRank?.currentRank ?? 'E'}
+          onSelectFloor={(floor) => {
+            const ok = engineRef.current?.teleportToCitadelFloor(floor);
+            if (ok) {
+              setShowCitadelElevator(false);
+              if (screen === 'playing' && !isPaused) {
+                engineRef.current?.setMode('playing');
+              }
+              performSave(true, true);
+            }
+          }}
+          onClose={() => {
+            setShowCitadelElevator(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {citadelPuzzleFloor !== null && (
+        <CitadelPuzzleModal
+          floor={citadelPuzzleFloor}
+          secretClaimed={Boolean(
+            hud.citadel?.claimedSecretFloors.includes(citadelPuzzleFloor),
+          )}
+          onSubmitAnswer={(floor, choiceIndex) => {
+            const res = engineRef.current?.submitCitadelPuzzleAnswer(floor, choiceIndex) ?? {
+              correct: false,
+              messageAr: 'تعذر التحقق من الإجابة حالياً.',
+            };
+            if (res.correct) {
+              performSave(true, true);
+            }
+            return res;
+          }}
+          onClose={() => {
+            setCitadelPuzzleFloor(null);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
             }

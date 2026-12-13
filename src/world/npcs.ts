@@ -963,6 +963,22 @@ function getEnemyTextures(textures?: ProceduralTextureSet): ProceduralTextureSet
   return cachedFallbackEnemyTextures;
 }
 
+const CITADEL_ENEMY_APPEARANCES: Record<
+  string,
+  { armorHex: number; pantsHex: number; crestHex: number; skinHex: number; irisHex: number }
+> = {
+  'citadel-mob-e': { armorHex: 0x525c6b, pantsHex: 0x1e2229, crestHex: 0x94a3b8, skinHex: 0xa68973, irisHex: 0x475569 },
+  'citadel-mob-d': { armorHex: 0x1e4a6e, pantsHex: 0x151e29, crestHex: 0x38bdf8, skinHex: 0x9e806b, irisHex: 0x0284c7 },
+  'citadel-mob-c': { armorHex: 0x1a4d34, pantsHex: 0x13201a, crestHex: 0x22c55e, skinHex: 0x9c7b64, irisHex: 0x16a34a },
+  'citadel-mob-b': { armorHex: 0x4a246b, pantsHex: 0x181326, crestHex: 0xa855f7, skinHex: 0x9c8276, irisHex: 0x9333ea },
+  'citadel-mob-a': { armorHex: 0x8a5a18, pantsHex: 0x211912, crestHex: 0xf59e0b, skinHex: 0xba8b69, irisHex: 0xd97706 },
+  'citadel-mob-s': { armorHex: 0x881337, pantsHex: 0x1f1018, crestHex: 0xf43f5e, skinHex: 0x9c7a74, irisHex: 0xe11d48 },
+  'citadel-mob-ss': { armorHex: 0x581c87, pantsHex: 0x170d24, crestHex: 0xd946ef, skinHex: 0x94808c, irisHex: 0xc026d3 },
+  'citadel-mob-sss': { armorHex: 0x23163b, pantsHex: 0x120b1f, crestHex: 0xfacc15, skinHex: 0xa8927c, irisHex: 0xfacc15 },
+  'citadel-boss-10': { armorHex: 0x7f1d1d, pantsHex: 0x181214, crestHex: 0xef4444, skinHex: 0x8f6f66, irisHex: 0xdc2626 },
+  'citadel-boss-20': { armorHex: 0x1b122b, pantsHex: 0x0f0b17, crestHex: 0xfacc15, skinHex: 0x9d8a74, irisHex: 0xfbbf24 },
+};
+
 export function getEnemyPresetAppearance(sourceEnemyId: string): {
   armorHex: number;
   pantsHex: number;
@@ -970,6 +986,10 @@ export function getEnemyPresetAppearance(sourceEnemyId: string): {
   skinHex: number;
   irisHex: number;
 } {
+  const citadelPreset = CITADEL_ENEMY_APPEARANCES[sourceEnemyId];
+  if (citadelPreset) {
+    return citadelPreset;
+  }
   const preset = ENEMY_PRESETS.find((e) => e.id === sourceEnemyId);
   if (preset) {
     return {

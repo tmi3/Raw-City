@@ -151,7 +151,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 fill="#f5d0fe"
                 fontWeight="800"
               >
-                قلعة الـ100 طابق
+                قلعة KIRO
               </text>
               <text
                 x={toSvgX(-72)}

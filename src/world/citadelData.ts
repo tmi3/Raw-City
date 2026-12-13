@@ -2,13 +2,13 @@ import type {
   CitadelBracketBlueprint,
   CitadelFloorConfig,
   CitadelSaveState,
+  PlayerRank,
   ShadowRank,
 } from '../types/game';
-import type { PlayerRankId } from './playerRank';
 
 export const CITADEL_TOTAL_FLOORS = 100;
 export const CITADEL_IMPLEMENTED_FLOORS = 20;
-export const CITADEL_MIN_PLAYER_RANK: PlayerRankId = 'K+';
+export const CITADEL_MIN_PLAYER_RANK: PlayerRank = 'K+';
 
 export const CITADEL_CENTER = { x: -72, y: 0, z: 92 } as const;
 export const CITADEL_FOOTPRINT = {
@@ -853,6 +853,7 @@ export function createInitialCitadelSaveState(): CitadelSaveState {
     checkpointFloor: 1,
     defeatedBossFloors: [],
     claimedSecretFloors: [],
+    extractedShadowSourceIds: [],
     currentFloor: 0,
     totalCitadelKills: 0,
     sssSwordDropCount: 0,
@@ -899,12 +900,22 @@ export function normalizeCitadelSaveState(raw?: Partial<CitadelSaveState> | null
     : 1;
   const checkpointFloor = Math.max(1, Math.min(maxAllowed, rawCheckpoint));
 
+  const extractedSet = new Set<string>();
+  if (Array.isArray(raw.extractedShadowSourceIds)) {
+    for (const id of raw.extractedShadowSourceIds) {
+      if (typeof id === 'string' && id.startsWith('citadel-') && id.length <= 64) {
+        extractedSet.add(id);
+      }
+    }
+  }
+
   return {
     highestUnlockedFloor: maxAllowed,
     clearedFloors: Array.from(clearedSet).sort((a, b) => a - b),
     checkpointFloor,
     defeatedBossFloors: Array.from(defeatedBossSet).sort((a, b) => a - b),
     claimedSecretFloors: Array.from(secretSet).sort((a, b) => a - b),
+    extractedShadowSourceIds: Array.from(extractedSet),
     currentFloor: 0, // Always load safely in world / lobby on fresh boot
     totalCitadelKills: Math.max(0, Math.floor(Number(raw.totalCitadelKills) || 0)),
     sssSwordDropCount: Math.max(0, Math.floor(Number(raw.sssSwordDropCount) || 0)),

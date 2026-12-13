@@ -111,6 +111,8 @@ export interface CharacterAnimResult {
   guardianStrikeIndex: 0 | 1 | 2 | 3 | 4;
   specialMultiStrikeIndex: number;
   thunderStrikeTriggered: boolean;
+  swingStarted?: boolean;
+  swingComboStep?: number;
 }
 
 /**
@@ -4226,6 +4228,8 @@ export class PlayerCharacter {
     let guardianStrikeIndex: 0 | 1 | 2 | 3 | 4 = 0;
     let specialMultiStrikeIndex = 0;
     let thunderStrikeTriggered = false;
+    let swingStarted = false;
+    let swingComboStep = 0;
 
     this.idleTime += dt;
     this.landSquash = THREE.MathUtils.damp(this.landSquash, 0, 12, dt);
@@ -6486,6 +6490,8 @@ export class PlayerCharacter {
         if (this.bufferedAttack) {
           const maxSteps = this.getMaxComboSteps();
           this.startComboStep((this.comboStep % maxSteps) + 1);
+          swingStarted = true;
+          swingComboStep = this.comboStep;
         }
       }
     }
@@ -6596,6 +6602,8 @@ export class PlayerCharacter {
       guardianStrikeIndex,
       specialMultiStrikeIndex,
       thunderStrikeTriggered,
+      swingStarted,
+      swingComboStep,
     };
   }
 

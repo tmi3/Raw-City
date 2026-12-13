@@ -925,21 +925,29 @@ export function normalizeSavedItem(item: GameItem): GameItem {
   }
   if (item.id === CITADEL_SSS_SOVEREIGN_SWORD_ID) {
     const maxLevel = CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1;
-    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
-    const currentStat =
-      CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level] ?? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[0];
-    const canUpgrade = level < maxLevel;
-    const nextStat = canUpgrade ? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level + 1] : currentStat;
-    const cost = canUpgrade ? CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS[level] : 0;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
     return {
-      canUpgrade,
-      level,
-      maxLevel,
-      cost,
-      statLabelAr: 'قوة الضرر',
-      currentStat,
-      nextStat,
-      bonusPerLevel: nextStat - currentStat,
+      ...CITADEL_SSS_SOVEREIGN_SWORD_ITEM,
+      ...item,
+      name: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.name,
+      nameAr: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.nameAr,
+      rarity: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.rarity,
+      rarityAr: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.rarityAr,
+      description: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.description,
+      descriptionAr: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...CITADEL_SSS_SOVEREIGN_SWORD_ITEM.stats,
+        damage:
+          CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[clampedLevel] ??
+          CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.specialAbility
+        ? { ...CITADEL_SSS_SOVEREIGN_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
     };
   }
 
@@ -3039,6 +3047,10 @@ export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
   houses: [],
 };
 
+export function getItemById(id: string): GameItem | undefined {
+  return ITEM_CATALOG[id];
+}
+
 function isStackableResourceCategory(category: GameItem['category']): boolean {
   return category === 'food' || category === 'material' || category === 'other';
 }
@@ -3702,6 +3714,26 @@ export function getUpgradePreview(item: GameItem): {
     const canUpgrade = level < maxLevel;
     const nextStat = canUpgrade ? TOTSUKA_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
     const cost = canUpgrade ? TOTSUKA_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  if (item.id === CITADEL_SSS_SOVEREIGN_SWORD_ID) {
+    const maxLevel = CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level] ?? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS[level] : 0;
     return {
       canUpgrade,
       level,

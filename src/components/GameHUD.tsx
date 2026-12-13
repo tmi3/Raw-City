@@ -600,7 +600,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               >
                 <Crown className="w-2.5 h-2.5 text-[#e879f9] shrink-0" />
                 <span className="text-[9px] font-bold whitespace-nowrap">
-                  قلعة الـ100 طابق ({hud.citadel.rankRequirement})
+                  قلعة KIRO · 100 طابق ({hud.citadel.rankRequirement})
                 </span>
                 <span className="text-[9px] font-mono-tabular text-[#f5d0fe] whitespace-nowrap">
                   {hud.citadel.beaconScreen.distance}م
@@ -1265,7 +1265,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       )}
                       <span className="font-extrabold text-[#f5f3ff] truncate">
                         {hud.citadel.inLobby
-                          ? 'قلعة الـ100 طابق · البهو الأرضي'
+                          ? 'قلعة KIRO · الـ100 طابق · البهو'
                           : hud.citadel.floorTitleAr}
                       </span>
                     </div>

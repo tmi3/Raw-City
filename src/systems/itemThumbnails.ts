@@ -947,6 +947,49 @@ export function getItemImageUrl(itemId: string): string {
       drawBackdrop(ctx, '#3e2918');
       drawSword(ctx, '#ffe2a6', '#b8822e', '#e5b85c', true);
       break;
+    case 'citadel-rusted-blade':
+      drawBackdrop(ctx, '#262120');
+      drawSword(ctx, '#a89f99', '#6e5244', '#785a4a', false);
+      break;
+    case 'citadel-iron-dagger':
+      drawBackdrop(ctx, '#1c2633');
+      drawSword(ctx, '#cbd5e1', '#475569', '#94a3b8', false);
+      break;
+    case 'citadel-guard-sabre':
+      drawBackdrop(ctx, '#1e2c3d');
+      drawSword(ctx, '#e2e8f0', '#64748b', '#38bdf8', true);
+      break;
+    case 'citadel-amethyst-katana':
+      drawBackdrop(ctx, '#2b1345');
+      drawSword(ctx, '#e9d5ff', '#7e22ce', '#c084fc', true);
+      break;
+    case 'citadel-crimson-greatsword':
+      drawBackdrop(ctx, '#380b18');
+      drawSword(ctx, '#fecdd3', '#9f1239', '#fbbf24', true);
+      break;
+    case 'citadel-sss-sovereign-sword': {
+      drawBackdrop(ctx, '#2c1042');
+      const aura = ctx.createRadialGradient(80, 74, 8, 80, 74, 62);
+      aura.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+      aura.addColorStop(0.55, 'rgba(192, 132, 252, 0.25)');
+      aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(8, 8, 144, 144);
+      drawSword(ctx, '#fef08a', '#b45309', '#facc15', true);
+      ctx.fillStyle = '#581c87';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(102, 118, 44, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('SSS', 124, 129);
+      break;
+    }
     case 'jasmine-tonic':
       drawBackdrop(ctx, '#1b3528');
       drawTonic(ctx);
