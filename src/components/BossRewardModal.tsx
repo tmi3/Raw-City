@@ -10,6 +10,8 @@ import { RAGNA_SHADOW_ID } from '../world/shadows';
 function isShadowRewardItem(itemId: string): boolean {
   return (
     itemId === 'gojo-shadow-m-rank' ||
+    itemId === 'itachi-shadow-m-plus' ||
+    itemId.startsWith('itachi-shadow-m-plus-') ||
     itemId === 'muzan-shadow-k-plus' ||
     itemId === 'ragna-shadow-m-plus' ||
     itemId === 'toji-shadow' ||
@@ -170,12 +172,13 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
 }) => {
   const isAstral = rewards.bossId === 'astral-titan';
   const isGojo = rewards.bossId === 'm-rank-gojo';
+  const isItachi = rewards.bossId === 'itachi-boss';
   const isRagna = rewards.bossId === 'ragna-boss';
   const isToji = rewards.bossId === 'toji-boss';
   const isElemental = rewards.bossId === 'elemental-monster';
   const isMuzanGuard = rewards.bossId === 'muzan-guard';
   const isKPlusBoss = rewards.bossId === 'k-plus-boss';
-  const isCrimsonElite = isRagna || isToji || isMuzanGuard || isKPlusBoss;
+  const isCrimsonElite = isRagna || isToji || isMuzanGuard || isKPlusBoss || isItachi;
   const isDarkness =
     !isAstral && !isGojo && !isCrimsonElite && !isElemental && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
   const isSasuke = rewards.bossId === 'sasuke-boss' || (!isGojo && !isCrimsonElite && !isElemental && rewards.accentTheme === 'crimson');
@@ -266,7 +269,9 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
               >
                 {isGojo
                   ? 'انتصار أسطوري في ساحة M-RANK GOJO'
-                  : isToji
+                  : isItachi
+                    ? 'انتصار في بوابة السوسانو القرمزي · M+ ITACHI'
+                    : isToji
                     ? 'حدث لمرة واحدة · إيقاف غزو TOJI INVASION نهائياً'
                     : isMuzanGuard
                       ? 'انتصار على حارس النفق · رتبة S-RANK (ظل K+ وMUZAN TOKEN مضمونان)'
@@ -289,7 +294,9 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                   ? rewards.titleAr
                   : isGojo
                     ? 'هزيمة الزعيم M-RANK GOJO · ساتورو غوجو'
-                    : isToji
+                    : isItachi
+                      ? 'هزيمة إيتاتشي أوتشيها · السوسانو القرمزي (M+)'
+                      : isToji
                       ? 'هزيمة TOJI — إيقاف الغزو الأسطوري!'
                       : isRagna
                         ? 'هزيمة الزعيم راغنا · RAGNA'
@@ -418,7 +425,9 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
               <span className="text-xs font-bold text-[#d5ccbe]">
                 {isGojo
                   ? 'فتح قدرة INFINITY (الزر Z) وطقم GOJO OUTFIT الكامل'
-                  : isToji
+                  : isItachi
+                    ? 'غنائم بوابة إيتاتشي (سيف توتسوكا 20% · ظل إيتاتشي M+ مضمون 100% عبر EXTRACT)'
+                    : isToji
                     ? 'المكافآت المضمونة 100% (مرة واحدة فقط — تم الحفظ الدائم)'
                     : isMuzanGuard
                       ? 'غنائم هزيمة موزان — أُضيفت مباشرة إلى المخزون وجيش الظلال'
@@ -576,7 +585,9 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
           >
             {isGojo
               ? 'العودة إلى ساحة غوجو · يعاد إحياؤه تلقائياً'
-              : isToji
+              : isItachi
+                ? 'متابعة · استخرج ظل إيتاتشي M+ أو واجهه مجدداً خلال 10ث'
+                : isToji
                 ? 'متابعة · إصلاح الأضرار عبر BUILD & REPAIR'
                 : isMuzanGuard
                   ? 'متابعة · الباب الضخم مفتوح نحو بوابة K+'

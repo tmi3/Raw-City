@@ -164,7 +164,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
       hud.boss.bossId === 'm-rank-gojo' ||
       hud.boss.bossId === 'elemental-monster' ||
       hud.boss.bossId === 'muzan-guard' ||
-      hud.boss.bossId === 'k-plus-boss') &&
+      hud.boss.bossId === 'k-plus-boss' ||
+      hud.boss.bossId === 'itachi-boss') &&
       hud.boss.status === 'dormant') ||
       hud.boss.status === 'awakening' ||
       hud.boss.status === 'fighting' ||
@@ -193,6 +194,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
       !hud.inRagnaArena &&
       !hud.inMuzanTunnel &&
       !hud.inKPlusGateArena &&
+      !hud.inItachiArena &&
       !hud.inCityConquest,
   );
   const tojiHpPct = tojiInvasion
@@ -221,6 +223,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.towerBeaconScreen && (
@@ -253,6 +256,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.secondBossBeaconScreen && (
@@ -286,6 +290,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.astralBeaconScreen && (
@@ -319,6 +324,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.ragnaBeaconScreen && (
@@ -352,6 +358,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.muzanTunnelBeaconScreen && (
@@ -385,6 +392,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.gojoBeaconScreen && (
@@ -418,6 +426,41 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.itachiBeaconScreen && (
+              <div
+                data-testid="itachi-beacon-marker"
+                style={{
+                  left: `${hud.itachiBeaconScreen.x}px`,
+                  top: `${hud.itachiBeaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
+                  hud.itachiBeaconScreen.onScreen
+                    ? 'bg-[#2b0610]/90 border-[#ef4444]/85 text-[#ffe4e6]'
+                    : 'bg-[#2b0610]/82 border-[#dc2626]/60 text-[#fecdd3] opacity-85'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-[#ef4444] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
+                  بوابة إيتاتشي · M+
+                </span>
+                <span className="text-[9px] font-mono-tabular text-[#fda4af] whitespace-nowrap">
+                  {hud.itachiBeaconScreen.distance}م
+                </span>
+              </div>
+            )}
+
+          {!hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
             hud.randomGate?.active &&
@@ -456,6 +499,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.inCityConquest &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
@@ -491,6 +535,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
             !hud.inRagnaArena &&
             !hud.inMuzanTunnel &&
             !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
             !hud.inCityConquest &&
             !hud.bossGateEntering &&
             !hud.secondBossGateEntering &&
@@ -1154,6 +1199,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               !hud.inRagnaArena &&
               !hud.inMuzanTunnel &&
               !hud.inKPlusGateArena &&
+              !hud.inItachiArena &&
               !hud.inCityConquest && (
                 <button
                   type="button"
@@ -1177,21 +1223,24 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               const isRagnaBoss = hud.boss.bossId === 'ragna-boss';
               const isMuzanGuard = hud.boss.bossId === 'muzan-guard';
               const isKPlusBoss = hud.boss.bossId === 'k-plus-boss';
-              const isCrimsonTop = isRagnaBoss || isMuzanGuard || isKPlusBoss;
+              const isItachiBoss = hud.boss.bossId === 'itachi-boss';
+              const isCrimsonTop = isRagnaBoss || isMuzanGuard || isKPlusBoss || isItachiBoss;
               return (
                 <div
                   data-testid={
                     isGojoBoss
                       ? 'gojo-boss-health-bar'
-                      : isMuzanGuard
-                        ? 'muzan-boss-health-bar'
-                        : isKPlusBoss
-                          ? 'k-plus-boss-health-bar'
-                          : isRagnaBoss
-                            ? 'ragna-boss-health-bar'
-                            : isElementalBoss
-                              ? 'elemental-boss-health-bar'
-                              : undefined
+                      : isItachiBoss
+                        ? 'itachi-boss-health-bar'
+                        : isMuzanGuard
+                          ? 'muzan-boss-health-bar'
+                          : isKPlusBoss
+                            ? 'k-plus-boss-health-bar'
+                            : isRagnaBoss
+                              ? 'ragna-boss-health-bar'
+                              : isElementalBoss
+                                ? 'elemental-boss-health-bar'
+                                : undefined
                   }
                   className="w-52 sm:w-68 flex flex-col gap-0.5 items-center"
                 >
@@ -1523,7 +1572,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               )}
 
             {/* Kingdom War Compact Top Status */}
-            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inRagnaArena && !hud.inMuzanTunnel && !hud.inKPlusGateArena && !hud.inCityConquest && hud.kingdomWar && (
+            {!bossActive && !hud.inBossArena && !hud.inSecondBossWorld && !hud.inRandomGateWorld && !hud.inAstralDimension && !hud.inRagnaArena && !hud.inMuzanTunnel && !hud.inKPlusGateArena && !hud.inItachiArena && !hud.inCityConquest && hud.kingdomWar && (
               <div className="flex flex-col items-center gap-1 max-w-[90vw]">
                 {hud.kingdomWar.phase === 'countdown' && hud.kingdomWar.level5AttackTriggered && (
                   <div className="px-2.5 py-1 rounded-lg bg-[#140a0e]/82 backdrop-blur-sm border border-[#ef4444]/45 flex items-center justify-center gap-2 text-[10px]">
@@ -1654,6 +1703,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               !hud.inSecondBossWorld &&
               !hud.inMuzanTunnel &&
               !hud.inKPlusGateArena &&
+              !hud.inItachiArena &&
               hud.randomGate?.active && (() => {
                 const rg = hud.randomGate;
                 const mins = Math.floor(rg.remainingSec / 60);
@@ -1839,6 +1889,8 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 <button
                   onClick={onInteractWorld}
                   className={`pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold text-[#f5f0e8] cursor-pointer transition-colors ${
+                    hud.activePrompt.kind === 'itachi_arena_enter' ||
+                    hud.activePrompt.kind === 'itachi_arena_exit' ||
                     hud.activePrompt.kind === 'ragna_arena_enter' ||
                     hud.activePrompt.kind === 'ragna_arena_exit' ||
                     hud.activePrompt.kind === 'muzan_tunnel_enter' ||
@@ -1895,13 +1947,15 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <MessageSquare className="w-3.5 h-3.5 text-[#d4a359]" />
                   ) : hud.activePrompt.kind === 'arena_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#38d9ff]" />
-                  ) : hud.activePrompt.kind === 'ragna_arena_enter' ||
+                  ) : hud.activePrompt.kind === 'itachi_arena_enter' ||
+                      hud.activePrompt.kind === 'ragna_arena_enter' ||
                       hud.activePrompt.kind === 'muzan_tunnel_enter' ||
                       hud.activePrompt.kind === 'k_plus_gate_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#f43f5e]" />
                   ) : hud.activePrompt.kind === 'k_plus_gate_sealed' ? (
                     <Lock className="w-3.5 h-3.5 text-[#fb7185]" />
-                  ) : hud.activePrompt.kind === 'ragna_arena_exit' ||
+                  ) : hud.activePrompt.kind === 'itachi_arena_exit' ||
+                      hud.activePrompt.kind === 'ragna_arena_exit' ||
                       hud.activePrompt.kind === 'muzan_tunnel_exit' ||
                       hud.activePrompt.kind === 'k_plus_gate_exit' ? (
                     <DoorOpen className="w-3.5 h-3.5 text-[#fb7185]" />
@@ -2098,6 +2152,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               !hud.inRagnaArena &&
               !hud.inMuzanTunnel &&
               !hud.inKPlusGateArena &&
+              !hud.inItachiArena &&
               !hud.inCityConquest &&
               hud.kingdomWar?.commanderSummoned && (
               <div className="pointer-events-none fixed bottom-2.5 right-2.5 z-10 flex items-center gap-1">

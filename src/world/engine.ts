@@ -201,6 +201,8 @@ import {
   TOJI_CURSED_SWORD_ITEM,
   TOJI_HOODIE_ID,
   TOJI_HOODIE_ITEM,
+  TOTSUKA_SWORD_ID,
+  TOTSUKA_SWORD_ITEM,
   UPGRADE_TOKEN_ID,
   UPGRADE_TOKEN_ITEM,
   VOID_DESTROYER_SHOP_NOTIFICATION,
@@ -254,6 +256,22 @@ import {
   KPlusBossCallbacks,
   KPlusGateArena,
 } from './kPlusGateArena';
+import {
+  ITACHI_ARENA_BOUNDS,
+  ITACHI_ARENA_EXIT_POS,
+  ITACHI_ARENA_FLOOR_Y,
+  ITACHI_BEACON_WORLD,
+  ITACHI_ENTRANCE_POS,
+  ITACHI_PLAYER_SPAWN,
+  ITACHI_SURFACE_RETURN_POS,
+  ItachiArenaSystem,
+} from './itachiArena';
+import {
+  ITACHI_RESPAWN_DELAY_SEC,
+  ItachiBoss,
+  ItachiBossCallbacks,
+  rollTotsukaSwordDrop,
+} from './itachiBoss';
 import {
   RANDOM_GATE_ARENA_BOUNDS,
   RANDOM_GATE_ARENA_CENTER,
@@ -319,6 +337,9 @@ import {
   GOJO_SHADOW_BASE_ATTACK,
   GOJO_SHADOW_ID,
   isNebulaWingShadow,
+  ITACHI_BOSS_SOURCE_ID,
+  ITACHI_SHADOW_BASE_ATTACK,
+  ITACHI_SHADOW_ID,
   K_PLUS_BOSS_SOURCE_ID,
   K_PLUS_SHADOW_ID,
   MUZAN_BOSS_SOURCE_ID,
@@ -457,6 +478,7 @@ const _ragnaPosTmp = new THREE.Vector3();
 const _tojiPosTmp = new THREE.Vector3();
 const _muzanPosTmp = new THREE.Vector3();
 const _kPlusPosTmp = new THREE.Vector3();
+const _itachiPosTmp = new THREE.Vector3();
 const GOJO_BEACON_WORLD = new THREE.Vector3(GOJO_ARENA_CENTER.x, 15.5, GOJO_ARENA_CENTER.z);
 const _camProjScreenMat = new THREE.Matrix4();
 const _camFrustum = new THREE.Frustum();
@@ -471,6 +493,7 @@ const _tojiShadowsScratch: Array<{
 const _astralBgColor = new THREE.Color(0x090414);
 const _ragnaBgColor = new THREE.Color(0x0b040a);
 const _muzanBgColor = new THREE.Color(0x090307);
+const _itachiBgColor = new THREE.Color(0x0b0306);
 
 type GojoVoidDomainTargetKind =
   | 'boss'
@@ -484,6 +507,7 @@ type GojoVoidDomainTargetKind =
   | 'ragna_boss'
   | 'muzan_boss'
   | 'kplus_boss'
+  | 'itachi_boss'
   | 'toji_boss'
   | 'enemy'
   | 'war_mob'
@@ -634,6 +658,8 @@ export class RawCityEngine {
   private muzanTunnelArena: MuzanTunnelArena;
   private muzanGuard: MuzanTunnelGuardBoss;
   private kPlusGateArena: KPlusGateArena;
+  private itachiArena: ItachiArenaSystem;
+  private itachiBoss: ItachiBoss;
   private gojoVoidArena!: GojoVoidArenaSystem;
   private tojiInvasion: TojiInvasionSystem;
   private tojiLastSavedHp = TOJI_INVASION_MAX_HP;
@@ -703,6 +729,7 @@ export class RawCityEngine {
   private readonly ragnaCallbacks: RagnaBossCallbacks;
   private readonly muzanCallbacks: MuzanTunnelGuardCallbacks;
   private readonly kPlusCallbacks: KPlusBossCallbacks;
+  private readonly itachiCallbacks: ItachiBossCallbacks;
   private readonly giantCallbacks: GiantInvasionCallbacks;
   private readonly warCallbacks: WarSimulationCallbacks;
   private readonly randomGateCallbacks: RandomGateCallbacks;
@@ -769,6 +796,10 @@ export class RawCityEngine {
   private muzanDefeatLock = false;
   private activeMuzanRunId: string | null = null;
   private kPlusDefeatLock = false;
+  private itachiClearCount = 0;
+  private itachiDefeatLock = false;
+  private playerSlowTimer = 0;
+  private playerSlowMult = 1;
   private coinsBoost2xRemainingSec = 0;
   private xpBoost2xRemainingSec = 0;
   private luckBoost2xRemainingSec = 0;
@@ -853,18 +884,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -912,9 +943,10 @@ export class RawCityEngine {
   private ragnaAmbushTimer = 0;
   private ragnaAmbushKickApplied = false;
 
-  // Secret Underground Tunnel (Muzan S-RANK Guard) & separate K+ Gate Arena state
+  // Secret Underground Tunnel (Muzan S-RANK Guard) & separate K+ Gate Arena & Itachi Susanoo Dimension state
   private inMuzanTunnel = false;
   private inKPlusGateArena = false;
+  private inItachiArena = false;
 
   // Inventory, Equipment & Missions state
   private inventory: GameItem[] = [];
@@ -1218,6 +1250,10 @@ export class RawCityEngine {
     this.muzanGuard = new MuzanTunnelGuardBoss(this.scene, this.physics);
     this.kPlusGateArena = new KPlusGateArena();
     this.scene.add(this.kPlusGateArena.root);
+    this.itachiArena = new ItachiArenaSystem(this.physics);
+    this.scene.add(this.itachiArena.root);
+    this.itachiArena.setUnlocked(IS_DEVELOPER_TEST_MODE);
+    this.itachiBoss = new ItachiBoss(this.scene);
     this.tojiInvasion = new TojiInvasionSystem(this.scene);
 
     this.astralHitCallbacks = {
@@ -1271,6 +1307,50 @@ export class RawCityEngine {
           this.audio.playBossSlam();
         } else if (kind === 'magic') {
           this.audio.playBossParry();
+        } else if (kind === 'impact') {
+          this.audio.playSwordHit('special');
+        }
+      },
+    };
+
+    this.itachiCallbacks = {
+      onPlayerDamaged: (amount, labelAr) => {
+        if (this.dodgeTimer > 0) return;
+        this.applyPlayerDamage(amount, labelAr);
+      },
+      onPlayerSlow: (durationSec, speedMult) => {
+        if (this.dodgeTimer > 0) return;
+        this.playerSlowTimer = Math.max(this.playerSlowTimer, durationSec);
+        this.playerSlowMult = Math.min(this.playerSlowMult, THREE.MathUtils.clamp(speedMult, 0.3, 1));
+      },
+      onKnockbackPlayer: (dir, force) => {
+        if (this.dodgeTimer > 0) return;
+        this.playerVel.x += dir.x * force;
+        this.playerVel.z += dir.z * force;
+      },
+      onBurstVfx: (pos, colorHex, radius) => {
+        this.combatVfx.spawnHitSparks(pos, 'special', colorHex);
+        this.combatVfx.spawnBossShockwave(pos, colorHex, radius ?? 4.2);
+      },
+      onSlashVfx: (pos, yaw, colorHex) => {
+        this.combatVfx.spawnSlashTrail(pos, yaw, 0, 'crimson-blood-slash');
+        this.combatVfx.spawnHitSparks(pos, 'special', colorHex);
+      },
+      onDefeated: (pos) => this.handleItachiBossDefeated(pos),
+      onRespawned: () => {
+        this.itachiDefeatLock = false;
+        this.callbacks.onToast('عاد إيتاتشي أوتشيها إلى الساحة بكامل قوته (1,000,000,000 HP)!');
+        this.emitHud();
+      },
+      onAudioEvent: (kind) => {
+        if (kind === 'sword') {
+          this.audio.playSwordSwing(3);
+        } else if (kind === 'fire' || kind === 'genjutsu') {
+          this.audio.playBossSlam();
+        } else if (kind === 'shield') {
+          this.audio.playBossParry();
+        } else if (kind === 'clone') {
+          this.audio.playShadowSummonCalm();
         } else if (kind === 'impact') {
           this.audio.playSwordHit('special');
         }
@@ -1504,6 +1584,7 @@ export class RawCityEngine {
           this.inRagnaArena ||
           this.inMuzanTunnel ||
           this.inKPlusGateArena ||
+          this.inItachiArena ||
           this.inRandomGateWorld ||
           this.inCityConquest ||
           this.rescuePhase !== 'idle' ||
@@ -2202,7 +2283,8 @@ export class RawCityEngine {
       !this.inAstralDimension &&
       !this.inRagnaArena &&
       !this.inMuzanTunnel &&
-      !this.inKPlusGateArena;
+      !this.inKPlusGateArena &&
+      !this.inItachiArena;
     const ccDetailVisible = !onSurface
       ? false
       : this.inCityConquest ||
@@ -2218,7 +2300,7 @@ export class RawCityEngine {
         ) <= 84);
     const hasRandomGate = this.randomGates?.isGateActive?.() ?? false;
     const voidKind = this.inGojoVoidDomain ? (this.gojoVoidDomainState?.targetKind ?? '') : '';
-    const visKey = `${onSurface ? 1 : 0}|${this.inGojoVoidDomain ? 1 : 0}|${voidKind}|${this.inCityConquest ? 1 : 0}|${ccDetailVisible ? 1 : 0}|${mbVisible ? 1 : 0}|${this.inBossArena ? 1 : 0}|${this.inSecondBossWorld ? 1 : 0}|${this.darknessKing?.status ?? ''}|${this.inRandomGateWorld ? 1 : 0}|${hasRandomGate ? 1 : 0}|${this.inAstralDimension ? 1 : 0}|${this.inRagnaArena ? 1 : 0}|${this.inMuzanTunnel ? 1 : 0}|${this.inKPlusGateArena ? 1 : 0}`;
+    const visKey = `${onSurface ? 1 : 0}|${this.inGojoVoidDomain ? 1 : 0}|${voidKind}|${this.inCityConquest ? 1 : 0}|${ccDetailVisible ? 1 : 0}|${mbVisible ? 1 : 0}|${this.inBossArena ? 1 : 0}|${this.inSecondBossWorld ? 1 : 0}|${this.darknessKing?.status ?? ''}|${this.inRandomGateWorld ? 1 : 0}|${hasRandomGate ? 1 : 0}|${this.inAstralDimension ? 1 : 0}|${this.inRagnaArena ? 1 : 0}|${this.inMuzanTunnel ? 1 : 0}|${this.inKPlusGateArena ? 1 : 0}|${this.inItachiArena ? 1 : 0}|${this.itachiArena?.isUnlocked() ? 1 : 0}`;
     if (!force && visKey === this.lastZoneVisKey) {
       return;
     }
@@ -2257,7 +2339,8 @@ export class RawCityEngine {
         this.inAstralDimension ||
         this.inRagnaArena ||
         this.inMuzanTunnel ||
-        this.inKPlusGateArena,
+        this.inKPlusGateArena ||
+        this.inItachiArena,
     );
     this.secondBossGate?.setArenaVisible(this.inSecondBossWorld && !this.inGojoVoidDomain, onSurface);
     this.sasukeBoss?.setVisible(onSurface);
@@ -2270,6 +2353,11 @@ export class RawCityEngine {
     this.muzanTunnelArena?.setZoneVisibility(this.inMuzanTunnel && !this.inGojoVoidDomain, onSurface);
     this.muzanGuard?.setVisible(this.inMuzanTunnel && !this.inGojoVoidDomain);
     this.kPlusGateArena?.setZoneVisibility(this.inKPlusGateArena && !this.inGojoVoidDomain);
+    this.itachiArena?.setZoneVisibility(this.inItachiArena && !this.inGojoVoidDomain, onSurface);
+    this.itachiBoss?.setArenaActive(
+      (this.inItachiArena && !this.inGojoVoidDomain) ||
+        (this.inGojoVoidDomain && voidKind === 'itachi_boss'),
+    );
     this.randomGates?.setZoneVisibility(
       onSurface && !this.inCityConquest,
       this.inRandomGateWorld && !this.inGojoVoidDomain,
@@ -2371,7 +2459,7 @@ export class RawCityEngine {
       );
     } else if (this.inAstralDimension) {
       this.applyAstralDimensionAtmosphere(next.shadowsEnabled);
-    } else if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inSecondBossWorld) {
+    } else if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena || this.inSecondBossWorld) {
       this.atmosphere.setSecondBossWorldMode(
         true,
         derivedTod,
@@ -2381,7 +2469,10 @@ export class RawCityEngine {
         next.shadowsEnabled,
         this.isSoftwareGl,
       );
-      if (this.inRagnaArena || this.inKPlusGateArena) {
+      if (this.inItachiArena) {
+        this.scene.background = _itachiBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(0x160409, 0.0042);
+      } else if (this.inRagnaArena || this.inKPlusGateArena) {
         this.scene.background = _ragnaBgColor.clone();
         this.scene.fog = new THREE.FogExp2(this.inKPlusGateArena ? 0x18040c : 0x16050c, this.inKPlusGateArena ? 0.0044 : 0.004);
       } else if (this.inMuzanTunnel) {
@@ -2424,7 +2515,7 @@ export class RawCityEngine {
 
   public applyCustomMapData(data: CustomMapData | null): void {
     this.customMap.applyMapData(data);
-    if (!this.inGojoVoidDomain && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena) {
+    if (!this.inGojoVoidDomain && !this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena) {
       this.atmosphere.applyContinuousDayNight(
         this.rawCityLife.getClockHour(),
         this.scene,
@@ -2528,6 +2619,15 @@ export class RawCityEngine {
         this.playerPos.copy(this.randomGateReturnPos);
         this.playerRotY = this.randomGateReturnRotY;
       }
+      if (this.inItachiArena) {
+        this.inItachiArena = false;
+        this.itachiDefeatLock = false;
+        this.playerSlowTimer = 0;
+        this.playerSlowMult = 1;
+        this.itachiBoss.setArenaActive(false);
+        this.audio.stopSecondBossMusic(true);
+        this.playerPos.copy(ITACHI_SURFACE_RETURN_POS);
+      }
       if (this.inAstralDimension) {
         this.inAstralDimension = false;
         this.audio.stopAstralTitanMusic(true);
@@ -2583,7 +2683,7 @@ export class RawCityEngine {
       );
     } else if (this.inAstralDimension) {
       this.applyAstralDimensionAtmosphere(this.settings.shadowsEnabled);
-    } else if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) {
+    } else if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena) {
       this.atmosphere.setSecondBossWorldMode(
         true,
         derivedTod,
@@ -2593,7 +2693,10 @@ export class RawCityEngine {
         this.settings.shadowsEnabled,
         this.isSoftwareGl,
       );
-      if (this.inKPlusGateArena) {
+      if (this.inItachiArena) {
+        this.scene.background = _itachiBgColor.clone();
+        this.scene.fog = new THREE.FogExp2(0x160409, 0.0042);
+      } else if (this.inKPlusGateArena) {
         this.scene.background = _ragnaBgColor.clone();
         this.scene.fog = new THREE.FogExp2(0x18040c, 0.0044);
       } else if (this.inMuzanTunnel) {
@@ -2666,6 +2769,8 @@ export class RawCityEngine {
     this.muzanTunnelArena.setZoneVisibility(false, false);
     this.muzanGuard.setVisible(false);
     this.kPlusGateArena.setZoneVisibility(false);
+    this.itachiArena.setZoneVisibility(false, false);
+    this.itachiBoss.setArenaActive(false);
 
     this.introHudAccum = 1;
     this.introLastSubtitleAr = '';
@@ -2775,7 +2880,7 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
     }
-    if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) {
+    if (this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena) {
       this.inRagnaArena = false;
       this.ragnaAmbushPhase = 'idle';
       this.ragnaAmbushTimer = 0;
@@ -2784,10 +2889,16 @@ export class RawCityEngine {
       this.ragnaBoss.setArenaActive(false);
       this.inMuzanTunnel = false;
       this.inKPlusGateArena = false;
+      this.inItachiArena = false;
       this.muzanDefeatLock = false;
       this.kPlusDefeatLock = false;
+      this.itachiDefeatLock = false;
+      this.playerSlowTimer = 0;
+      this.playerSlowMult = 1;
       this.muzanGuard.resetToDormant();
       this.muzanTunnelArena.resetForTunnelEntry();
+      this.itachiBoss.resetForRetry();
+      this.itachiBoss.setArenaActive(false);
       this.audio.stopSecondBossMusic(true);
       this.physics.resetCityBounds();
       this.atmosphere.setSecondBossWorldMode(
@@ -2897,6 +3008,15 @@ export class RawCityEngine {
       typeof save.gojoClearCount === 'number' && Number.isFinite(save.gojoClearCount)
         ? Math.max(0, Math.floor(save.gojoClearCount))
         : 0;
+    this.itachiClearCount =
+      typeof save.itachiClearCount === 'number' && Number.isFinite(save.itachiClearCount)
+        ? Math.max(0, Math.floor(save.itachiClearCount))
+        : 0;
+    this.itachiDefeatLock = false;
+    this.playerSlowTimer = 0;
+    this.playerSlowMult = 1;
+    // Itachi portal opens automatically after defeating Gojo in KIRO CITY (no level condition)
+    this.itachiArena.setUnlocked(this.gojoClearCount > 0 || IS_DEVELOPER_TEST_MODE);
     this.infinityAbilityUnlocked = Boolean(
       save.infinityAbilityUnlocked || this.gojoClearCount > 0 || IS_DEVELOPER_TEST_MODE,
     );
@@ -3192,7 +3312,8 @@ export class RawCityEngine {
       !this.inAstralDimension &&
       !this.inRagnaArena &&
       !this.inMuzanTunnel &&
-      !this.inKPlusGateArena;
+      !this.inKPlusGateArena &&
+      !this.inItachiArena;
     this.randomGates.loadState(save.randomGates);
     this.randomGates.setZoneVisibility(onSurfaceAfterLoad, this.inRandomGateWorld);
     const loadedOwnedShadows = this.shadows.getOwnedShadows();
@@ -3289,11 +3410,13 @@ export class RawCityEngine {
               ? ASTRAL_CITY_RETURN_SPAWN
               : this.inRagnaArena
                 ? RAGNA_SURFACE_RETURN_POS
-                : this.inMuzanTunnel || this.inKPlusGateArena
-                  ? MUZAN_TUNNEL_SURFACE_RETURN
-                  : this.inRandomGateWorld
-                    ? this.randomGateReturnPos
-                    : this.playerPos;
+                : this.inItachiArena
+                  ? ITACHI_SURFACE_RETURN_POS
+                  : this.inMuzanTunnel || this.inKPlusGateArena
+                    ? MUZAN_TUNNEL_SURFACE_RETURN
+                    : this.inRandomGateWorld
+                      ? this.randomGateReturnPos
+                      : this.playerPos;
     const district = findDistrictAt(savePos.x, savePos.z);
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();

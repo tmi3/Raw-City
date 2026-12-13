@@ -127,6 +127,8 @@ function isShadowBagItem(item: GameItem): boolean {
     item.id.startsWith('darkness-king-shadow-') ||
     item.id === 'astral-titan-shadow' ||
     item.id === 'gojo-shadow-m-rank' ||
+    item.id === 'itachi-shadow-m-plus' ||
+    item.id.startsWith('itachi-shadow-m-plus-') ||
     item.id === 'muzan-shadow-k-plus' ||
     item.id === 'ragna-shadow-m-plus' ||
     item.id === 'toji-shadow' ||

@@ -2387,17 +2387,19 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
     ctx.fillStyle =
       sourceId === 'm-rank-gojo'
         ? '#38bdf8'
-        : sourceId === 'muzan-guard' || sourceId === 'k-plus-boss'
-          ? '#fb7185'
-          : sourceId === 'toji-boss'
-            ? '#e11d48'
-            : sourceId === 'ragna-boss'
-              ? '#fb7185'
-              : sourceId === 'sasuke-boss'
-                ? '#ef4444'
-                : sourceId === 'elemental-monster'
-                  ? '#38bdf8'
-                  : '#e9d5ff';
+        : sourceId === 'itachi-boss'
+          ? '#ef4444'
+          : sourceId === 'muzan-guard' || sourceId === 'k-plus-boss'
+            ? '#fb7185'
+            : sourceId === 'toji-boss'
+              ? '#e11d48'
+              : sourceId === 'ragna-boss'
+                ? '#fb7185'
+                : sourceId === 'sasuke-boss'
+                  ? '#ef4444'
+                  : sourceId === 'elemental-monster'
+                    ? '#38bdf8'
+                    : '#e9d5ff';
     ctx.shadowColor = hex;
     ctx.shadowBlur = 10;
     ctx.beginPath();

@@ -156,7 +156,9 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                 ? 'الزعيم ٢'
                 : hud.activePrompt?.kind === 'astral_arena_enter'
                   ? 'دخول البوابة'
-                  : hud.activePrompt?.kind === 'ragna_arena_enter'
+                  : hud.activePrompt?.kind === 'itachi_arena_enter'
+                    ? 'بوابة إيتاتشي'
+                    : hud.activePrompt?.kind === 'ragna_arena_enter'
                     ? 'عرين راغنا'
                     : hud.activePrompt?.kind === 'muzan_tunnel_enter'
                       ? 'النفق السري'
@@ -183,6 +185,7 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                                           : hud.activePrompt?.kind === 'arena_exit' ||
                                               hud.activePrompt?.kind === 'second_arena_exit' ||
                                               hud.activePrompt?.kind === 'astral_arena_exit' ||
+                                              hud.activePrompt?.kind === 'itachi_arena_exit' ||
                                               hud.activePrompt?.kind === 'ragna_arena_exit' ||
                                               hud.activePrompt?.kind === 'muzan_tunnel_exit' ||
                                               hud.activePrompt?.kind === 'k_plus_gate_exit' ||
@@ -196,6 +199,8 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
     !hoodieAbilityActive &&
     hud.hoodieAbilityCooldownRemaining <= 0.05;
   const isRagnaGatePrompt =
+    hud.activePrompt?.kind === 'itachi_arena_enter' ||
+    hud.activePrompt?.kind === 'itachi_arena_exit' ||
     hud.activePrompt?.kind === 'ragna_arena_enter' ||
     hud.activePrompt?.kind === 'ragna_arena_exit' ||
     hud.activePrompt?.kind === 'muzan_tunnel_enter' ||

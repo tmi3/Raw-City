@@ -497,6 +497,7 @@ export function createFreshSave(): SaveData {
     ragnaClearCount: 0,
     elementalClearCount: 0,
     muzanGuardClearCount: 0,
+    itachiClearCount: 0,
     coinsBoost2xRemainingSec: 0,
     xpBoost2xRemainingSec: 0,
     astralTitanDefeated: false,
@@ -973,6 +974,8 @@ function isUniqueShadowBagId(itemId: string): boolean {
     itemId.startsWith('darkness-king-shadow-') ||
     itemId === 'astral-titan-shadow' ||
     itemId === 'gojo-shadow-m-rank' ||
+    itemId === 'itachi-shadow-m-plus' ||
+    itemId.startsWith('itachi-shadow-m-plus-') ||
     itemId === 'muzan-shadow-k-plus' ||
     itemId === 'ragna-shadow-m-plus' ||
     itemId === 'toji-shadow' ||
@@ -1911,6 +1914,7 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (typeof parsed.xpBoost2xRemainingSec === 'number' && parsed.xpBoost2xRemainingSec > 0) ||
     (typeof parsed.astralTitanClearCount === 'number' && parsed.astralTitanClearCount > 0) ||
     (typeof parsed.gojoClearCount === 'number' && parsed.gojoClearCount > 0) ||
+    (typeof parsed.itachiClearCount === 'number' && parsed.itachiClearCount > 0) ||
     parsed.infinityAbilityUnlocked === true ||
     (parsed.redeemState !== undefined && typeof parsed.redeemState === 'object')
   );
@@ -2078,6 +2082,10 @@ export function normalizeSaveData(
     gojoClearCount:
       typeof parsed.gojoClearCount === 'number' && Number.isFinite(parsed.gojoClearCount)
         ? Math.max(0, Math.floor(parsed.gojoClearCount))
+        : 0,
+    itachiClearCount:
+      typeof parsed.itachiClearCount === 'number' && Number.isFinite(parsed.itachiClearCount)
+        ? Math.max(0, Math.floor(parsed.itachiClearCount))
         : 0,
     infinityAbilityUnlocked: Boolean(parsed.infinityAbilityUnlocked),
     coinsBoost2xRemainingSec:
@@ -2286,6 +2294,7 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.elementalClearCount ?? 0) === 0 &&
     (save.muzanGuardClearCount ?? 0) === 0 &&
     (save.gojoClearCount ?? 0) === 0 &&
+    (save.itachiClearCount ?? 0) === 0 &&
     !save.infinityAbilityUnlocked &&
     (save.coinsBoost2xRemainingSec ?? 0) === 0 &&
     (save.xpBoost2xRemainingSec ?? 0) === 0 &&
@@ -2383,6 +2392,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     (save.ragnaClearCount ?? 0) * 2400 +
     (save.elementalClearCount ?? 0) * 1200 +
     (save.muzanGuardClearCount ?? 0) * 950 +
+    (save.itachiClearCount ?? 0) * 5000 +
     (save.astralTitanDefeated ? 6000 : 0) +
     (save.astralTitanShadowExtracted ? 4000 : 0) +
     (save.astralTitanPortalUnlocked ? 1200 : 0) +
