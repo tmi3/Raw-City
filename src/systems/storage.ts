@@ -1861,6 +1861,7 @@ const SHADOW_RANK_WEIGHT: Record<ShadowRank, number> = {
   K: 260,
   'K+': 360,
   'M+': 500,
+  'M++': 900,
 };
 
 function dedupeStrings(arr: unknown, maxLen: number): string[] {

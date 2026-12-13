@@ -109,7 +109,7 @@ export class ItachiBoss {
   private phase: BossPhase = 1;
   private hp = ITACHI_BOSS_MAX_HP;
   private readonly maxHp = ITACHI_BOSS_MAX_HP;
-  private readonly pos = new THREE.Vector3().copy(ITACHI_ARENA_BOSS_SPAWN);
+  private readonly pos = new THREE.Vector3().copy(ITACHI_BOSS_SPAWN);
   private yaw = 0;
 
   private state: ItachiMoveState = 'idle';
@@ -335,7 +335,7 @@ export class ItachiBoss {
     this.defeatedTimer = 0;
     this.yataDefenseTimer = 0;
     this.rapidHitPressureCount = 0;
-    this.pos.copy(ITACHI_ARENA_BOSS_SPAWN);
+    this.pos.copy(ITACHI_BOSS_SPAWN);
     this.yaw = 0;
     this.bossGroup.position.copy(this.pos);
     this.bossGroup.rotation.y = this.yaw;

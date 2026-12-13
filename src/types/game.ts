@@ -59,7 +59,8 @@ export interface SwordAbilitySpec {
     | 'ragna-heaven-inversion'
     | 'toji-inverted-spear'
     | 'elemental-lightning-thunder'
-    | 'muzan-crimson-twin-storm';
+    | 'muzan-crimson-twin-storm'
+    | 'totsuka-sealing-slash';
   nameAr: string;
   descriptionAr: string;
   cooldownSec: number;
@@ -137,7 +138,7 @@ export interface Vec3Tuple {
   z: number;
 }
 
-export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K' | 'K+' | 'M+';
+export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K' | 'K+' | 'M+' | 'M++';
 
 export type ShadowKind = 's-combat' | 'rescue-support' | 'extracted';
 
@@ -542,6 +543,7 @@ export interface SaveData {
   elementalClearCount?: number;
   muzanGuardClearCount?: number;
   gojoClearCount?: number;
+  itachiClearCount?: number;
   infinityAbilityUnlocked?: boolean;
   coinsBoost2xRemainingSec?: number;
   xpBoost2xRemainingSec?: number;
@@ -1711,7 +1713,9 @@ export type BuildingInteractionKind =
   | 'muzan_tunnel_exit'
   | 'k_plus_gate_sealed'
   | 'k_plus_gate_enter'
-  | 'k_plus_gate_exit';
+  | 'k_plus_gate_exit'
+  | 'itachi_arena_enter'
+  | 'itachi_arena_exit';
 
 export interface ActivePromptInfo {
   id: string;
@@ -1770,7 +1774,7 @@ export type BossPhase = 1 | 2 | 3;
 export type BossStatus = 'dormant' | 'awakening' | 'transforming' | 'fighting' | 'defeated';
 
 export interface BossHudSnapshot {
-  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo';
+  bossId?: 'first-guardian' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo' | 'itachi-boss';
   status: BossStatus;
   nameEn: string;
   nameAr: string;
@@ -1853,7 +1857,7 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo' | 'itachi-boss';
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
@@ -2007,6 +2011,10 @@ export interface HudSnapshot {
   temporaryInfinityRemainingSec?: number;
   temporaryGojoOutfitRemainingSec?: number;
   redeemedCodes?: string[];
+  inItachiArena?: boolean;
+  itachiPortalUnlocked?: boolean;
+  itachiClearCount?: number;
+  itachiBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
 }
 
 export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;
