@@ -47,6 +47,8 @@ import {
   MovementState,
   NpcDialogueData,
   NpcHealthBarSnapshot,
+  PlayerRankHudSnapshot,
+  PlayerRankSaveState,
   RedeemCodeHistoryEntry,
   RescuePhase,
   RescueStateSnapshot,
@@ -329,6 +331,7 @@ import {
   ELEMENTAL_SHADOW_ID,
   FOUNDER_GIANT_SHARD_REWARD,
   getNebulaWingHealStats,
+  getShadowRankIndex,
   GIANT_MAIN_SHADOW_ID,
   GIANT_MAIN_SOURCE_ID,
   GIANT_SMALL_SHADOW_ID,
@@ -360,6 +363,27 @@ import {
   VARKON_BOSS_SOURCE_ID,
   VARKON_SHADOW_ID,
 } from './shadows';
+import {
+  buildPlayerRankHudSnapshot,
+  computeBestSwordStats,
+  computePlayerPower,
+  createDefaultPlayerRankState,
+  evaluateAndApplyPlayerRankPromotions,
+  getPlayerRankIndex,
+  normalizePlayerRankState,
+  PLAYER_RANK_TITLES_AR,
+} from './playerRank';
+import {
+  CITADEL_CHAMBER_BOUNDS,
+  CITADEL_ENTRANCE_POS,
+  CITADEL_LOBBY_SPAWN_POS,
+  CITADEL_MIN_PLAYER_RANK,
+  CITADEL_SSS_SOVEREIGN_SWORD_ID,
+  getCitadelFloorConfig,
+  getCitadelFloorElevation,
+  getCitadelFloorSpawnPoint,
+} from './citadelData';
+import { CitadelDropCallbacks, CitadelSystem } from './citadelSystem';
 import {
   ArsenalChestObject,
   PRE_BOSS_CHEST_POS,
@@ -431,6 +455,8 @@ export interface EngineCallbacks {
   onOpenCityConquestCommand: () => void;
   onOpenCityConquestEconomy: (initialTab?: 'economy' | 'shop' | 'council') => void;
   onOpenCityManagement: () => void;
+  onOpenCitadelElevator: () => void;
+  onOpenCitadelPuzzle: (floor: number) => void;
   onOpenMilitaryBase: (
     initialTab?:
       | 'command'
@@ -670,6 +696,7 @@ export class RawCityEngine {
   private defense: KingdomDefenseSystem;
   private playerHouses: PlayerHousesSystem;
   private cityConquest: CityConquestSystem;
+  private citadel: CitadelSystem;
   private readonly editorRaycaster = new THREE.Raycaster();
   private readonly editorNdc = new THREE.Vector2();
   private readonly editorGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -812,6 +839,7 @@ export class RawCityEngine {
   private redeemHistory: RedeemCodeHistoryEntry[] = [];
   private redeemTimerHudAccum = 0;
   private unlockedAchievements = new Set<string>();
+  private playerRankState: PlayerRankSaveState = createDefaultPlayerRankState();
   private darknessRunRewardClaimed = false;
   private claimedBossShardRewardIds = new Set<string>();
   private bossRewardRunSeq = 0;
@@ -884,18 +912,18 @@ export class RawCityEngine {
   // Guardian Anime Combo, Execution, Thunder & Boss Arena state
   private inBossArena = false;
   private bossSeqCounter = 1;
-  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private animeComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private animeCamBlend = 0;
   private animeDashTrailTimer = 0;
   private animeDashSfxPlayed = false;
   private animeAerialJumpTriggered = false;
   private animeStrikeCount = 0;
 
-  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private executionTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private executionDashSfxPlayed = false;
   private executionDashTrailTimer = 0;
-  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
-  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private thunderTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
+  private brooksComboTarget: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian'; id?: string } | null = null;
   private brooksJumpTriggered = false;
   private brooksCamBlend = 0;
   private impactFrame: ImpactFrameSnapshot | null = null;
@@ -1150,6 +1178,9 @@ export class RawCityEngine {
     this.cityConquest = new CityConquestSystem(this.materials, this.physics);
     this.scene.add(this.cityConquest.root);
     this.scene.add(this.cityConquest.surfacePortalGroup);
+
+    this.citadel = new CitadelSystem(this.physics, this.textures);
+    this.scene.add(this.citadel.root);
 
     this.militaryBase = new MilitaryBaseSystem(this.materials, this.physics, {
       onMissileLaunchSfx: (orbital) => this.audio.playMissileLaunch(orbital),
@@ -2025,6 +2056,7 @@ export class RawCityEngine {
         this.grantXp(260);
         this.recordDailyMetric('defeat_bosses', 1);
         if (collectedCount > 0) this.recordDailyMetric('collect_resources', collectedCount);
+        this.evaluatePlayerRankPromotions(true);
         this.audio.playCoin();
         this.callbacks.onToast(
           `هزمت ${nameAr}! +${grantedCoins.toLocaleString('en-US')} عملة وسلاح أسطوري!`,
@@ -2081,6 +2113,7 @@ export class RawCityEngine {
         this.grantXp(xp);
         this.recordDailyMetric('complete_defense', 1);
         if (collectedCount > 0) this.recordDailyMetric('collect_resources', collectedCount);
+        this.evaluatePlayerRankPromotions(true);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
           `نصر المملكة الأسطوري! +${effectiveXp.toLocaleString('en-US')} XP · +${grantedCoins.toLocaleString('en-US')} عملة · ${tpl.nameAr}!`,
@@ -2102,6 +2135,7 @@ export class RawCityEngine {
               this.recordDailyMetric('extract_shadow_k_plus', 1);
             }
           }
+          this.evaluatePlayerRankPromotions(true);
           this.audio.playShadowExtractSuccess(true);
           this.callbacks.onToast(
             `نجح استخراج ظل ${nameAr} بنسبة ${chancePct}% وإضافته إلى الحقيبة وقائمة الظلال!`,
@@ -2203,6 +2237,7 @@ export class RawCityEngine {
         this.unlockedAchievements.add('ach-random-gate');
         this.recordDailyMetric('complete_gates', 1);
         this.recordDailyMetric('collect_resources', reward.equipmentItemId ? 2 : 1);
+        this.evaluatePlayerRankPromotions(true);
         this.audio.playUpgradeSuccess();
         this.callbacks.onToast(
           `تم تطهير بوابة رتبة ${reward.difficulty}! +${grantedCoins.toLocaleString('en-US')} د.س · +${effectiveGateXp.toLocaleString('en-US')} XP · +${totalShards} شظية ظل${itemNote}`,
@@ -2371,6 +2406,9 @@ export class RawCityEngine {
     if (this.militaryBase?.companionRoot) this.militaryBase.companionRoot.visible = !this.inGojoVoidDomain;
     if (this.tojiInvasion?.root) {
       this.tojiInvasion.root.visible = onSurface && !this.inCityConquest;
+    }
+    if (this.citadel?.root) {
+      this.citadel.root.visible = onSurface && !this.inCityConquest;
     }
   }
 
@@ -3109,6 +3147,9 @@ export class RawCityEngine {
             .slice(0, 100)
         : [],
     );
+    this.playerRankState = normalizePlayerRankState(save.playerRank);
+    this.citadel.loadState(save.citadel, this.physics, this.shadows);
+    this.citadel.syncRankGateLock(this.isCitadelEntryUnlocked(), this.physics);
     this.darknessRunRewardClaimed = false;
     this.claimedBossShardRewardIds = new Set(
       Array.isArray(save.claimedBossShardRewardIds)
@@ -3343,6 +3384,7 @@ export class RawCityEngine {
     this.syncZoneVisibility(true);
     this.pointLightManager?.refreshRegistry();
     this.syncDerivedAchievements();
+    this.evaluatePlayerRankPromotions(false);
     this.currentBossRunIsFirstClear = false;
     this.varkonShadowRemnantSpawnedForRun = false;
     this.foundingShadowExtractedForRun = false;
@@ -3364,6 +3406,12 @@ export class RawCityEngine {
     if (this.starterChest.isClaimed()) {
       this.unlockedAchievements.add('ach-first-chest');
     }
+    if (this.arsenalChest.isClaimed()) {
+      this.unlockedAchievements.add('ach-arsenal-chest');
+    }
+    if (this.preBossChest.isClaimed()) {
+      this.unlockedAchievements.add('ach-pre-boss-gift');
+    }
     if (this.inventory.some((i) => (i.upgradeLevel ?? 0) > 0)) {
       this.unlockedAchievements.add('ach-first-upgrade');
     }
@@ -3379,21 +3427,82 @@ export class RawCityEngine {
     if (this.shadows.hasSasukeShadow()) {
       this.unlockedAchievements.add('ach-sasuke-shadow');
     }
+    if (this.elementalClearCount > 0) {
+      this.unlockedAchievements.add('ach-elemental-slayer');
+    }
+    if (this.gojoClearCount > 0 || this.infinityAbilityUnlocked) {
+      this.unlockedAchievements.add('ach-gojo-slayer');
+    }
+    if (this.itachiClearCount > 0) {
+      this.unlockedAchievements.add('ach-itachi-slayer');
+    }
     if (this.ragnaClearCount > 0) {
       this.unlockedAchievements.add('ach-ragna-slayer');
     }
+    if (this.muzanGuardClearCount > 0) {
+      this.unlockedAchievements.add('ach-muzan-guard');
+    }
+    if (this.astralTitanDefeated || this.astralTitanClearCount > 0) {
+      this.unlockedAchievements.add('ach-astral-titan-slayer');
+    }
+    if (this.astralTitanShadowExtracted || this.shadows.hasAstralTitanShadow()) {
+      this.unlockedAchievements.add('ach-astral-titan-shadow');
+    }
+    if (this.tojiInvasion.rewardClaimed) {
+      this.unlockedAchievements.add('ach-toji-invasion');
+    }
     const allShadows = this.shadows.exportState().shadows ?? [];
-    if (allShadows.some((s) => s.level > 1 || s.rank === 'K' || s.rank === 'SS' || s.rank === 'SSS')) {
+    if (
+      allShadows.some(
+        (s) => s.level > 1 || getShadowRankIndex(s.rank) >= getShadowRankIndex('S'),
+      )
+    ) {
       this.unlockedAchievements.add('ach-first-shadow-evolved');
     }
-    if (allShadows.some((s) => s.rank === 'K')) {
+    if (allShadows.some((s) => getShadowRankIndex(s.rank) >= getShadowRankIndex('K'))) {
       this.unlockedAchievements.add('ach-shadow-rank-k');
+    }
+    if (allShadows.some((s) => getShadowRankIndex(s.rank) >= getShadowRankIndex('M'))) {
+      this.unlockedAchievements.add('ach-shadow-rank-m');
+    }
+    if (allShadows.some((s) => getShadowRankIndex(s.rank) >= getShadowRankIndex('N'))) {
+      this.unlockedAchievements.add('ach-shadow-rank-n');
+    }
+    if (allShadows.some((s) => getShadowRankIndex(s.rank) >= getShadowRankIndex('T'))) {
+      this.unlockedAchievements.add('ach-shadow-rank-t');
+    }
+    if (allShadows.length >= 5) {
+      this.unlockedAchievements.add('ach-shadow-army-5');
+    }
+    if (allShadows.length >= 10) {
+      this.unlockedAchievements.add('ach-shadow-army-10');
     }
     if ((this.randomGates.exportState().claimedEventIds?.length ?? 0) > 0) {
       this.unlockedAchievements.add('ach-random-gate');
     }
+    if (this.completedMissionIds.size >= 3) {
+      this.unlockedAchievements.add('ach-mission-3');
+    }
+    if (this.discoveredIds.size >= 5) {
+      this.unlockedAchievements.add('ach-explorer-5');
+    }
+    if (this.discoveredIds.size >= LANDMARKS.length) {
+      this.unlockedAchievements.add('ach-explorer-all');
+    }
+    if (this.ownedHouses.size >= 1) {
+      this.unlockedAchievements.add('ach-home-owner');
+    }
+    if (this.level >= 5) {
+      this.unlockedAchievements.add('ach-level-5');
+    }
     if (this.level >= 10) {
       this.unlockedAchievements.add('ach-level-10');
+    }
+    if (this.level >= 20) {
+      this.unlockedAchievements.add('ach-level-20');
+    }
+    if (this.level >= 35) {
+      this.unlockedAchievements.add('ach-level-35');
     }
   }
 
@@ -3416,7 +3525,9 @@ export class RawCityEngine {
                     ? MUZAN_TUNNEL_SURFACE_RETURN
                     : this.inRandomGateWorld
                       ? this.randomGateReturnPos
-                      : this.playerPos;
+                      : this.citadel.isInsideUpperFloor()
+                        ? CITADEL_LOBBY_SPAWN_POS
+                        : this.playerPos;
     const district = findDistrictAt(savePos.x, savePos.z);
     const shadowExport = this.shadows.exportState();
     const astralState = this.astralTitan.exportBattleState();
@@ -3462,6 +3573,7 @@ export class RawCityEngine {
       astralTitanPortalUnlocked: astralState.portalUnlocked,
       ragnaClearCount: this.ragnaClearCount,
       muzanGuardClearCount: this.muzanGuardClearCount,
+      itachiClearCount: this.itachiClearCount,
       coinsBoost2xRemainingSec: Math.max(0, Math.round(this.coinsBoost2xRemainingSec)),
       xpBoost2xRemainingSec: Math.max(0, Math.round(this.xpBoost2xRemainingSec)),
       redeemState: {
@@ -3477,6 +3589,12 @@ export class RawCityEngine {
           this.temporaryGojoOutfitExpiresAtMs > Date.now() ? this.temporaryGojoOutfitExpiresAtMs : 0,
       },
       unlockedAchievements: Array.from(this.unlockedAchievements).slice(0, 100),
+      playerRank: {
+        currentRank: this.playerRankState.currentRank,
+        highestRankIndex: this.playerRankState.highestRankIndex,
+        promotedAtByRank: { ...this.playerRankState.promotedAtByRank },
+        rankUpCount: this.playerRankState.rankUpCount,
+      },
       inventory: this.inventory.map((i) => ({
         ...i,
         stats: { ...i.stats },
@@ -3502,6 +3620,7 @@ export class RawCityEngine {
       rawCityLife: this.rawCityLife.exportState(),
       militaryBase: this.militaryBase.exportState(),
       tojiInvasion: this.tojiInvasion.exportState(),
+      citadel: this.citadel.getSaveState(),
       dailyMissions: {
         ...this.dailyMissionsState,
         missionIds: [...this.dailyMissionsState.missionIds],
@@ -3567,6 +3686,227 @@ export class RawCityEngine {
     const powerBoostMult = this.powerBoost50RemainingSec > 0 ? 1.5 : 1;
     const damageBoostMult = this.damageBoost25RemainingSec > 0 ? 1.25 : 1;
     return (1 + pct / 100) * infinityDmgMult * powerBoostMult * damageBoostMult;
+  }
+
+  private getPermanentAttackPct(): number {
+    let pct = 0;
+    const hasSword = Boolean(this.equipped.swordId);
+    for (const it of this.getEquippedItems()) {
+      if (it.stats.attackPowerPct) pct += it.stats.attackPowerPct;
+      if (hasSword && it.stats.swordDamagePct) pct += it.stats.swordDamagePct;
+    }
+    return pct;
+  }
+
+  private getPlayerRankMetrics() {
+    const equippedSword = this.getEquippedSword();
+    const { bestSwordPower, bestSwordNameAr } = computeBestSwordStats(
+      this.inventory,
+      equippedSword,
+    );
+    const playerPower = computePlayerPower({
+      level: this.level,
+      maxHp: this.maxHp,
+      totalDefense: this.getTotalDefense(),
+      permanentAttackPct: this.getPermanentAttackPct(),
+    });
+    return {
+      shadows: this.shadows.getOwnedShadows(),
+      bestSwordPower,
+      bestSwordNameAr,
+      playerPower,
+      unlockedAchievementsCount: this.unlockedAchievements.size,
+    };
+  }
+
+  private getPlayerRankHudSnapshot(): PlayerRankHudSnapshot {
+    this.syncDerivedAchievements();
+    return buildPlayerRankHudSnapshot(this.playerRankState, this.getPlayerRankMetrics());
+  }
+
+  private evaluatePlayerRankPromotions(notify = true): boolean {
+    this.syncDerivedAchievements();
+    const res = evaluateAndApplyPlayerRankPromotions(
+      this.playerRankState,
+      this.getPlayerRankMetrics(),
+    );
+    if (res.promotedRanks.length === 0) {
+      this.playerRankState = res.nextState;
+      this.citadel?.syncRankGateLock(this.isCitadelEntryUnlocked(), this.physics);
+      return false;
+    }
+    this.playerRankState = res.nextState;
+    this.citadel?.syncRankGateLock(this.isCitadelEntryUnlocked(), this.physics);
+    if (notify) {
+      const topRank = res.promotedRanks[res.promotedRanks.length - 1];
+      const titleAr = PLAYER_RANK_TITLES_AR[topRank];
+      this.audio.playUpgradeSuccess();
+      this.triggerImpactFrame('shadow-summon', `ترقية تلقائية · ${titleAr}`, 0.34);
+      this.callbacks.onToast(
+        res.promotedRanks.length > 1
+          ? `ترقية تلقائية متتالية! وصلت إلى ${titleAr}`
+          : `تهانينا! ترقية تلقائية إلى ${titleAr}`,
+      );
+      this.callbacks.onProgressChanged(true);
+    }
+    return true;
+  }
+
+  public isCitadelEntryUnlocked(): boolean {
+    return (
+      getPlayerRankIndex(this.playerRankState.currentRank) >=
+      getPlayerRankIndex(CITADEL_MIN_PLAYER_RANK)
+    );
+  }
+
+  private getCitadelCallbacks(): CitadelDropCallbacks {
+    return {
+      onKillRewards: (payload) => {
+        if (payload.coins > 0) {
+          this.grantEarnedCoins(payload.coins);
+        }
+        if (payload.xp > 0) {
+          this.grantXp(payload.xp);
+        }
+        this.recordDailyMetric('kill_monsters', 1);
+        this.audio.playCoin();
+
+        if (payload.droppedSwordId && ITEM_CATALOG[payload.droppedSwordId]) {
+          const added = this.addItemToInventory(ITEM_CATALOG[payload.droppedSwordId], 1);
+          this.callbacks.onItemCollected(added, 1);
+          if (payload.isSssSwordDrop) {
+            this.audio.playUpgradeSuccess();
+            this.triggerImpactFrame('shadow-summon', `سقوط خرافي · ${added.nameAr}!`, 0.38);
+            this.callbacks.onToast(
+              `سقوط أسطوري من ${payload.mobNameAr}: حصلت على ${added.nameAr} (500,000 ضرر أساسي)!`,
+            );
+          } else {
+            this.callbacks.onToast(
+              `هزمت ${payload.mobNameAr} · +${payload.coins.toLocaleString('en-US')} د.س · سقط: ${added.nameAr}`,
+            );
+          }
+        } else {
+          this.callbacks.onToast(
+            `هزمت ${payload.mobNameAr} [+${payload.rank}] · اقترب واضغط على زر استخراج الظل!`,
+          );
+        }
+        this.evaluatePlayerRankPromotions(true);
+        this.callbacks.onProgressChanged(payload.isBoss);
+        this.emitHud();
+      },
+      onSecretClaimed: (_floor, secret) => {
+        if (secret.coins && secret.coins > 0) {
+          this.grantEarnedCoins(secret.coins);
+        }
+        if (secret.shadowShards && secret.shadowShards > 0) {
+          this.shadowShards += secret.shadowShards;
+        }
+        if (secret.coinsBoost2xSec && secret.coinsBoost2xSec > 0) {
+          this.coinsBoost2xRemainingSec += secret.coinsBoost2xSec;
+        }
+        if (secret.xpBoost2xSec && secret.xpBoost2xSec > 0) {
+          this.xpBoost2xRemainingSec += secret.xpBoost2xSec;
+        }
+        if (secret.itemId && ITEM_CATALOG[secret.itemId]) {
+          const qty = secret.itemQuantity ?? 1;
+          const added = this.addItemToInventory(ITEM_CATALOG[secret.itemId], qty);
+          this.callbacks.onItemCollected(added, qty);
+        }
+        this.audio.playUpgradeSuccess();
+        this.triggerImpactFrame('shadow-summon', `جائزة سرية · ${secret.titleAr}`, 0.28);
+        this.callbacks.onToast(`اكتشفت الجائزة السرية: ${secret.titleAr}!`);
+        this.evaluatePlayerRankPromotions(true);
+        this.callbacks.onProgressChanged(true);
+        this.emitHud();
+      },
+      onFloorCleared: (payload) => {
+        this.audio.playUpgradeSuccess();
+        if (payload.isBossFloor) {
+          this.triggerImpactFrame(
+            'shadow-summon',
+            payload.floor === 10
+              ? 'انتصار! فُتحت الطوابق 11 - 20'
+              : 'مجد القلعة! سقوط زعيم الطابق 20',
+            0.35,
+          );
+        }
+        this.callbacks.onToast(
+          payload.isBossFloor
+            ? `تم إكمال الطابق ${payload.floor} وحفظ التقدم في نقطة العودة (${payload.checkpointFloor})!`
+            : `اكتمل الطابق ${payload.floor} · فُتح الطابق ${payload.unlockedFloor}!`,
+        );
+        this.evaluatePlayerRankPromotions(true);
+        this.callbacks.onProgressChanged(true);
+        this.emitHud();
+      },
+      onDamagePlayer: (rawDamage, attackerNameAr) => {
+        this.applyPlayerDamage(rawDamage, attackerNameAr);
+      },
+      onAutoSave: () => {
+        this.callbacks.onProgressChanged(true);
+      },
+    };
+  }
+
+  public teleportToCitadelFloor(floor: number): boolean {
+    if (!this.isCitadelEntryUnlocked()) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(
+        `قلعة الـ100 طابق مغلقة! يجب الوصول إلى رتبة ${CITADEL_MIN_PLAYER_RANK} للدخول.`,
+      );
+      return false;
+    }
+    if (floor > 0 && !getCitadelFloorConfig(floor)) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast('الطوابق من 21 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
+      return false;
+    }
+    const ok = this.citadel.enterFloor(floor, this.physics, this.shadows);
+    if (!ok) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast('هذا الطابق لم يُفتح بعد! أكمل الطوابق والزعيم السابق أولاً.');
+      return false;
+    }
+    this.standUpFromSofa();
+    if (floor <= 0) {
+      this.playerPos.set(
+        CITADEL_LOBBY_SPAWN_POS.x,
+        CITADEL_LOBBY_SPAWN_POS.y,
+        CITADEL_LOBBY_SPAWN_POS.z,
+      );
+      this.playerRotY = -Math.PI / 2;
+      this.cameraYaw = Math.PI / 2;
+    } else {
+      const sp = getCitadelFloorSpawnPoint(floor);
+      this.playerPos.set(sp.x, sp.y, sp.z);
+      this.playerRotY = Math.PI;
+      this.cameraYaw = 0;
+    }
+    this.playerVel.set(0, 0, 0);
+    this.isGrounded = true;
+    this.lastGroundHeight = this.playerPos.y;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+    this.syncZoneVisibility(true);
+    this.audio.playNpcGreet();
+    this.emitHud();
+    return true;
+  }
+
+  public submitCitadelPuzzleAnswer(
+    floor: number,
+    choiceIndex: number,
+  ): { correct: boolean; messageAr: string } {
+    const res = this.citadel.submitPuzzleAnswer(floor, choiceIndex, this.getCitadelCallbacks());
+    if (res.correct) {
+      this.audio.playUpgradeSuccess();
+    } else {
+      this.audio.playPenaltyWarning();
+    }
+    this.callbacks.onToast(res.messageAr);
+    this.emitHud();
+    return res;
   }
 
   private getSpecialEnergyMultiplier(): number {
@@ -4272,6 +4612,7 @@ export class RawCityEngine {
     if (this.level >= TOJI_TRIGGER_LEVEL) {
       this.tryAutoTriggerTojiInvasion();
     }
+    this.evaluatePlayerRankPromotions(true);
     if (leveledUp && !suppressLevelUpSave) {
       this.callbacks.onProgressChanged(true);
     }
@@ -4425,6 +4766,7 @@ export class RawCityEngine {
       dropEntries,
     };
 
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
       spawnedTojiRemnant
@@ -4479,6 +4821,9 @@ export class RawCityEngine {
     if (this.inKPlusGateArena) {
       return this.kPlusGateArena.getArenaExitPrompt(this.playerPos);
     }
+    if (this.inItachiArena) {
+      return this.itachiArena.getArenaExitPrompt(this.playerPos);
+    }
     if (this.inMuzanTunnel) {
       return this.muzanTunnelArena.getTunnelPrompt(this.playerPos);
     }
@@ -4493,6 +4838,15 @@ export class RawCityEngine {
     if (this.inCityConquest) {
       return this.cityConquest.getInsidePrompt(this.playerPos);
     }
+    if (this.citadel.isInsideUpperFloor()) {
+      return this.citadel.getActivePrompt(this.playerPos, this.isCitadelEntryUnlocked());
+    }
+
+    const citadelLobbyPrompt = this.citadel.getActivePrompt(
+      this.playerPos,
+      this.isCitadelEntryUnlocked(),
+    );
+    if (citadelLobbyPrompt) return citadelLobbyPrompt;
 
     const conquestPortalPrompt = this.cityConquest.getSurfacePrompt(this.playerPos);
     if (conquestPortalPrompt) return conquestPortalPrompt;
@@ -4514,6 +4868,9 @@ export class RawCityEngine {
 
     const muzanTunnelPrompt = this.muzanTunnelArena.getCityPrompt(this.playerPos);
     if (muzanTunnelPrompt) return muzanTunnelPrompt;
+
+    const itachiPrompt = this.itachiArena.getCityPrompt(this.playerPos);
+    if (itachiPrompt) return itachiPrompt;
 
     const randomGatePrompt = this.randomGates.getSurfacePrompt(this.playerPos);
     if (randomGatePrompt) return randomGatePrompt;
@@ -5421,6 +5778,7 @@ export class RawCityEngine {
       dropEntries,
     };
 
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
       spawnedMuzanRemnant
@@ -5568,6 +5926,254 @@ export class RawCityEngine {
     this.emitHud();
   }
 
+  public enterItachiArena(): void {
+    if (this.inItachiArena) return;
+    if (!IS_DEVELOPER_TEST_MODE && this.gojoClearCount <= 0) {
+      this.callbacks.onToast('بوابة إيتاتشي مقفلة! اهزم الزعيم M-RANK GOJO أولاً لفتحها.');
+      return;
+    }
+    this.audio.resume();
+    this.inItachiArena = true;
+    this.inCityConquest = false;
+    this.itachiDefeatLock = false;
+    this.playerSlowTimer = 0;
+    this.playerSlowMult = 1;
+
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.animeComboTarget = null;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+    this.impactFrame = null;
+    this.impactFrameTimer = 0;
+
+    this.physics.setBounds(
+      ITACHI_ARENA_BOUNDS,
+      ITACHI_ARENA_FLOOR_Y - 12,
+      ITACHI_ARENA_FLOOR_Y,
+    );
+    this.atmosphere.setSecondBossWorldMode(
+      true,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.scene.background = _itachiBgColor.clone();
+    this.scene.fog = new THREE.FogExp2(0x160409, 0.0042);
+
+    this.playerPos.copy(ITACHI_PLAYER_SPAWN);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.22;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    this.syncZoneVisibility();
+    this.itachiBoss.startOfficialBattle(this.itachiCallbacks);
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, true);
+
+    const dist = Math.max(4.6, this.cameraDistance);
+    this.effectiveCamDistance = dist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.9 + Math.sin(this.cameraPitch) * dist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * dist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z - 3.0);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.audio.startSecondBossMusic();
+    this.callbacks.onToast('دخلت بوابة السوسانو القرمزي! واجه إيتاتشي أوتشيها (1,000,000,000 HP)!');
+    this.emitHud();
+  }
+
+  public exitItachiArena(): void {
+    if (!this.inItachiArena) return;
+    this.audio.resume();
+    this.inItachiArena = false;
+    this.itachiDefeatLock = false;
+    this.playerSlowTimer = 0;
+    this.playerSlowMult = 1;
+    this.itachiBoss.setArenaActive(false);
+    this.audio.stopSecondBossMusic(true);
+
+    this.physics.resetCityBounds();
+    this.atmosphere.setSecondBossWorldMode(
+      false,
+      this.rawCityLife.getDerivedTimeOfDay(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.atmosphere.applyContinuousDayNight(
+      this.rawCityLife.getClockHour(),
+      this.scene,
+      this.renderer,
+      this.materials,
+      this.settings.shadowsEnabled,
+      this.isSoftwareGl,
+    );
+    this.playerPos.copy(ITACHI_SURFACE_RETURN_POS);
+    this.playerVel.set(0, 0, 0);
+    this.playerRotY = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.24;
+    this.isGrounded = true;
+    this.character.root.position.copy(this.playerPos);
+    this.character.root.rotation.y = this.playerRotY;
+
+    this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+
+    const exitDist = Math.max(3.8, this.cameraDistance);
+    this.effectiveCamDistance = exitDist;
+    this.currentCamPos.set(
+      this.playerPos.x,
+      this.playerPos.y + 1.8 + Math.sin(this.cameraPitch) * exitDist,
+      this.playerPos.z + Math.cos(this.cameraPitch) * exitDist,
+    );
+    this.currentLookAt.set(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookAt);
+
+    this.syncZoneVisibility();
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  private handleItachiBossDefeated(defeatPos: THREE.Vector3): void {
+    if (this.itachiDefeatLock) return;
+    this.itachiDefeatLock = true;
+
+    this.combatVfx.spawnBossDefeatPulse(defeatPos, true);
+    this.combatVfx.spawnBossShockwave(defeatPos.clone(), 0xdc2626, 14.0);
+    this.cameraShake = Math.max(this.cameraShake, 0.85);
+    this.triggerImpactFrame('boss-defeat', 'سقوط إيتاتشي أوتشيها · السوسانو القرمزي!', 0.45);
+    this.audio.playBossDefeatCollapse();
+    this.audio.playVictoryFanfare();
+
+    const isFirstClear = this.itachiClearCount === 0;
+    this.itachiClearCount += 1;
+
+    const guaranteedCoins = 1_500_000;
+    const baseXp = 15_000;
+    const shadowShardsEarned = 250;
+    const grantedCoins = this.grantEarnedCoins(guaranteedCoins);
+    const xpEarned = this.xpBoost2xRemainingSec > 0 ? baseXp * 2 : baseXp;
+    this.shadowShards += shadowShardsEarned;
+    const leveledUp = this.grantXp(baseXp, true);
+
+    const dropEntries: BossVictoryRewards['dropEntries'] = [];
+
+    const alreadyOwnedSword = this.inventory.some((i) => i.id === TOTSUKA_SWORD_ID);
+    const totsukaDropped = rollTotsukaSwordDrop(
+      Math.random,
+      this.luckBoost2xRemainingSec > 0 ? 2 : 1,
+    );
+    if (totsukaDropped && !alreadyOwnedSword) {
+      const addedSword = this.addItemToInventory(TOTSUKA_SWORD_ITEM, 1);
+      this.callbacks.onItemCollected(addedSword, 1);
+    }
+    dropEntries.push({
+      item: { ...TOTSUKA_SWORD_ITEM },
+      obtained: totsukaDropped && !alreadyOwnedSword,
+      chanceLabelAr: alreadyOwnedSword
+        ? '20% احتمال سقوط · مملوك مسبقاً'
+        : totsukaDropped
+          ? '20% احتمال سقوط · تم الحصول على سيف توتسوكا!'
+          : '20% احتمال سقوط · لم يسقط هذه المرة',
+    });
+
+    const hadItachiShadow = this.shadows.hasOwnedShadowBySource(ITACHI_BOSS_SOURCE_ID);
+    const itachiRemnantPos = (
+      this.inGojoVoidDomain && this.gojoVoidDomainState
+        ? this.gojoVoidDomainState.targetReturnPos
+        : defeatPos
+    ).clone();
+    itachiRemnantPos.y = ITACHI_ARENA_FLOOR_Y;
+    const spawnedItachiRemnant = !hadItachiShadow
+      ? this.shadows.spawnBossRemnant(ITACHI_BOSS_SOURCE_ID, itachiRemnantPos, true)
+      : false;
+    if (spawnedItachiRemnant) {
+      this.audio.playShadowRemnantAppear();
+    }
+    const itachiTpl = SHADOW_TEMPLATES[ITACHI_BOSS_SOURCE_ID];
+    const itachiShadowPreview: GameItem = {
+      id: ITACHI_SHADOW_ID,
+      name: itachiTpl.nameEn,
+      nameAr: itachiTpl.nameAr,
+      rarity: 'Legendary',
+      rarityAr: itachiTpl.rankAr,
+      category: 'other',
+      description: 'ITACHI SUSANOO SHADOW M+ — guaranteed 100% extraction via EXTRACT (F).',
+      descriptionAr:
+        'ظل إيتاتشي M+ (السوسانو القرمزي) — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
+      buyPrice: 0,
+      sellPrice: 0,
+      quantity: 1,
+      stats: {
+        damage: ITACHI_SHADOW_BASE_ATTACK,
+        weightKg: 0,
+      },
+      specialAbility: null,
+    };
+    dropEntries.push({
+      item: itachiShadowPreview,
+      obtained: hadItachiShadow,
+      chanceLabelAr: hadItachiShadow
+        ? '100% مضمون · مملوك مسبقاً'
+        : '100% مضمون · اقترب واضغط F (EXTRACT) لاستخراجه',
+    });
+
+    this.recordDailyMetric('defeat_bosses', 1);
+    this.recordDailyMetric('complete_gates', 1);
+    if (totsukaDropped && !alreadyOwnedSword) {
+      this.recordDailyMetric('collect_resources', 1);
+    }
+
+    const rewards: BossVictoryRewards = {
+      bossId: 'itachi-boss',
+      isFirstClear,
+      titleAr: 'هزيمة إيتاتشي أوتشيها · السوسانو القرمزي (M+)',
+      accentTheme: 'crimson',
+      footerSummaryAr: spawnedItachiRemnant
+        ? 'اقترب من بقايا ظل إيتاتشي واضغط F (EXTRACT) لاستخراج ITACHI SUSANOO SHADOW M+ بنسبة 100%!'
+        : `سيعود إيتاتشي أوتشيها للقتال خلال ${ITACHI_RESPAWN_DELAY_SEC} ثوانٍ إن أردت إعادة التحدي!`,
+      guaranteedCoins: grantedCoins,
+      bonusCoinsWon: false,
+      bonusCoinsAmount: 0,
+      bonusCoins10kWon: false,
+      bonusCoins50kWon: false,
+      totalCoinsEarned: grantedCoins,
+      xpEarned,
+      newLevel: this.level,
+      leveledUp,
+      shadowShardsEarned,
+      dropEntries,
+    };
+
+    this.evaluatePlayerRankPromotions(true);
+    this.callbacks.onBossVictory(rewards);
+    this.callbacks.onToast(
+      spawnedItachiRemnant
+        ? 'انتصرت على إيتاتشي أوتشيها! اقترب واضغط F (EXTRACT) لاستخراج ظله M+ (100%)!'
+        : `انتصرت على إيتاتشي أوتشيها! +${grantedCoins.toLocaleString('en-US')} د.س · +${xpEarned} XP · +${shadowShardsEarned} شظية ظل`,
+    );
+    this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
   private handleKPlusBossDefeated(defeatPos: THREE.Vector3): void {
     if (this.kPlusDefeatLock) return;
     this.kPlusDefeatLock = true;
@@ -5659,6 +6265,7 @@ export class RawCityEngine {
       ],
     };
 
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
       spawnedKPlusRemnant
@@ -5800,6 +6407,7 @@ export class RawCityEngine {
     // Immediate respawn upon defeat at full 50,000,000 HP
     this.ragnaBoss.resetImmediateRespawn(this.ragnaCallbacks);
     this.ragnaDefeatLock = false;
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onProgressChanged(true);
     this.emitHud();
   }
@@ -5913,6 +6521,7 @@ export class RawCityEngine {
       shadowShardsEarned,
       dropEntries,
     };
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
       canExtract
@@ -7802,6 +8411,7 @@ export class RawCityEngine {
       this.cameraShake = Math.max(this.cameraShake, outcome.feedback?.isBossShadow ? 0.36 : 0.18);
       this.autoFillEmptyMasterGateGuards();
       this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
+      this.evaluatePlayerRankPromotions(true);
     } else {
       this.audio.playShadowExtractFail();
     }
@@ -7879,6 +8489,7 @@ export class RawCityEngine {
         this.syncExtractedShadowToInventory(updatedShadow);
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
     } else {
@@ -7902,6 +8513,7 @@ export class RawCityEngine {
         this.syncExtractedShadowToInventory(res.updated);
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
     } else {
@@ -7926,6 +8538,7 @@ export class RawCityEngine {
         this.syncExtractedShadowToInventory(res.updated);
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       this.callbacks.onProgressChanged(true);
     } else {
@@ -7961,6 +8574,7 @@ export class RawCityEngine {
         this.syncExtractedShadowToInventory(res.merged);
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playShadowExtractSuccess(true);
       this.callbacks.onProgressChanged(true);
     } else {
@@ -7988,6 +8602,7 @@ export class RawCityEngine {
       }
       this.unlockedAchievements.add('ach-first-shadow-evolved');
       this.unlockedAchievements.add('ach-shadow-rank-k');
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playShadowExtractSuccess(true);
       this.callbacks.onProgressChanged(true);
     } else {
@@ -8168,6 +8783,7 @@ export class RawCityEngine {
 
     this.unlockedAchievements.add('ach-sasuke-shadow');
     this.unlockedAchievements.add('ach-shadow-rank-k');
+    this.evaluatePlayerRankPromotions(true);
     this.audio.playShadowExtractSuccess(true);
     this.callbacks.onToast(grantRes.messageAr);
     this.callbacks.onProgressChanged(true);
@@ -8291,6 +8907,7 @@ export class RawCityEngine {
       this.inRagnaArena ||
       this.inMuzanTunnel ||
       this.inKPlusGateArena ||
+      this.inItachiArena ||
       this.inCityConquest;
     if (!inAnyArenaWorld) {
       if (this.starterChest.isNear(this.playerPos) && !this.starterChest.isClaimed()) {
@@ -8315,7 +8932,8 @@ export class RawCityEngine {
           this.inAstralDimension ||
           this.inRagnaArena ||
           this.inMuzanTunnel ||
-          this.inKPlusGateArena,
+          this.inKPlusGateArena ||
+          this.inItachiArena,
       )
     ) {
       this.extractNearestShadow();
@@ -8394,6 +9012,14 @@ export class RawCityEngine {
       this.exitKPlusGateArena(false);
       return;
     }
+    if (prompt.kind === 'itachi_arena_enter') {
+      this.enterItachiArena();
+      return;
+    }
+    if (prompt.kind === 'itachi_arena_exit') {
+      this.exitItachiArena();
+      return;
+    }
     if (prompt.kind === 'k_plus_gate_sealed') {
       if (IS_DEVELOPER_TEST_MODE) {
         this.enterKPlusGateArena();
@@ -8401,6 +9027,46 @@ export class RawCityEngine {
       }
       this.audio.playPenaltyWarning();
       this.callbacks.onToast('الباب الضخم مختوم! اهزم الحارس موزان (S-RANK) لفتح الطريق نحو بوابة K+.');
+      return;
+    }
+    if (prompt.kind === 'citadel_locked_gate') {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(
+        `بوابة قلعة الـ100 طابق مغلقة! ارفع رتبتك إلى ${CITADEL_MIN_PLAYER_RANK} أولاً.`,
+      );
+      return;
+    }
+    if (prompt.kind === 'citadel_elevator') {
+      if (!this.isCitadelEntryUnlocked()) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(
+          `المصعد المركزي مغلق! يجب الوصول إلى رتبة ${CITADEL_MIN_PLAYER_RANK} أولاً.`,
+        );
+        return;
+      }
+      this.audio.playNpcGreet();
+      this.callbacks.onOpenCitadelElevator();
+      return;
+    }
+    if (prompt.kind === 'citadel_secret_chest') {
+      this.citadel.claimSecretRewardForCurrentFloor(this.getCitadelCallbacks());
+      return;
+    }
+    if (prompt.kind === 'citadel_secret_wall') {
+      this.citadel.interactBreakableWallWithKey(
+        this.physics,
+        this.combatVfx,
+        this.getCitadelCallbacks(),
+      );
+      this.audio.playSwordHit('combo');
+      this.emitHud();
+      return;
+    }
+    if (prompt.kind === 'citadel_secret_puzzle') {
+      this.audio.playNpcGreet();
+      this.callbacks.onOpenCitadelPuzzle(
+        prompt.citadelSecretFloor ?? this.citadel.getCurrentFloor(),
+      );
       return;
     }
     if (prompt.kind === 'city_conquest_enter') {
@@ -8710,6 +9376,7 @@ export class RawCityEngine {
 
     const added = this.addItemToInventory(template, effectiveQty);
     this.playerHouses.syncFridgeInventory(this.inventory);
+    this.evaluatePlayerRankPromotions(true);
     this.audio.playCoin();
     this.callbacks.onItemCollected(added, effectiveQty);
     this.emitHud();
@@ -8758,6 +9425,7 @@ export class RawCityEngine {
     this.unlockedAchievements.add('ach-first-upgrade');
     this.hudInventoryDirty = true;
     this.syncPlayerDerivedStats();
+    this.evaluatePlayerRankPromotions(true);
 
     this.audio.playUpgradeSuccess();
     this.callbacks.onToast(
@@ -8797,6 +9465,7 @@ export class RawCityEngine {
         this.consumeOne(tokenIdx);
       }
       this.hudInventoryDirty = true;
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       this.triggerImpactFrame('execution', `مضاعفة قوة ${sword.nameAr} ×2!`, 0.24);
       const effectiveDmg = getEffectiveSwordDamage(sword);
@@ -8905,6 +9574,27 @@ export class RawCityEngine {
     if (this.inAstralDimension) this.exitAstralDimension();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
+    if (this.citadel.isInsideUpperFloor()) {
+      this.citadel.exitFloorToLobby(this.physics, this.shadows, true);
+    }
+    if (landmark.id === 'hundred-floor-citadel') {
+      this.playerPos.set(CITADEL_ENTRANCE_POS.x + 5.2, CITADEL_ENTRANCE_POS.y, CITADEL_ENTRANCE_POS.z);
+      this.playerRotY = -Math.PI / 2;
+      this.cameraYaw = Math.PI / 2;
+      this.cameraPitch = 0.22;
+      this.playerVel.set(0, 0, 0);
+      this.isGrounded = true;
+      this.character.root.position.copy(this.playerPos);
+      this.character.root.rotation.y = this.playerRotY;
+      this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+      if (!this.discoveredIds.has(landmark.id)) {
+        this.discoveredIds.add(landmark.id);
+        this.hudLandmarksDirty = true;
+      }
+      this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, false);
+      this.emitHud();
+      return;
+    }
 
     this.standUpFromSofa();
     const spawn = getHouseInsideSpawn(houseId);
@@ -9277,6 +9967,7 @@ export class RawCityEngine {
     }
 
     this.unlockedAchievements.add('ach-first-chest');
+    this.evaluatePlayerRankPromotions(true);
     this.audio.resume();
     this.audio.playItemClaim();
     this.callbacks.onChestClaimed(granted);
@@ -9310,6 +10001,7 @@ export class RawCityEngine {
     }
 
     this.playerHouses.syncFridgeInventory(this.inventory);
+    this.evaluatePlayerRankPromotions(true);
     this.audio.playItemClaim();
     this.callbacks.onChestClaimed(granted);
     this.emitHud();
@@ -9370,6 +10062,7 @@ export class RawCityEngine {
       this.syncPlayerDerivedStats();
     }
 
+    this.evaluatePlayerRankPromotions(true);
     this.audio.resume();
     this.audio.playItemClaim();
     this.callbacks.onChestClaimed(granted);
@@ -9413,6 +10106,7 @@ export class RawCityEngine {
     }
     this.syncCharacterEquipment();
     this.syncPlayerDerivedStats();
+    this.evaluatePlayerRankPromotions(true);
     this.audio.playItemClaim();
     this.emitHud();
     this.callbacks.onProgressChanged(true);
@@ -9486,6 +10180,7 @@ export class RawCityEngine {
       }
       this.unlockedAchievements.add('ach-first-upgrade');
       this.recordDailyMetric('upgrade_weapons', 1);
+      this.evaluatePlayerRankPromotions(true);
       this.emitHud();
       this.callbacks.onProgressChanged(true);
       return;
@@ -9513,6 +10208,7 @@ export class RawCityEngine {
       hoodie.stats.defense = (hoodie.stats.defense ?? 2) + defBonus;
       hoodie.upgradeLevel = Math.min(maxLvl, curLvl + 1);
       this.unlockedAchievements.add('ach-first-upgrade');
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.callbacks.onToast(`تم تدعيم ${hoodie.nameAr} (+${defBonus} دفاع)`);
@@ -9564,6 +10260,7 @@ export class RawCityEngine {
       const bonusAdded = this.addItemToInventory(bonusTpl, 1);
       this.callbacks.onItemCollected(bonusAdded, 1);
       this.recordDailyMetric('collect_resources', 1);
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playChestOpen();
       this.audio.playUpgradeSuccess();
       this.callbacks.onToast(
@@ -9603,6 +10300,7 @@ export class RawCityEngine {
       this.unlockedAchievements.add('ach-first-upgrade');
       this.hudInventoryDirty = true;
       this.syncPlayerDerivedStats(true);
+      this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       this.callbacks.onToast(
         `تم استخدام توكن التطوير! ترقية ${target.nameAr} مجاناً إلى +${nextLvl} (${preview.statLabelAr}: ${preview.nextStat.toLocaleString('en-US')})`,
@@ -9802,6 +10500,7 @@ export class RawCityEngine {
     this.playerHouses.syncFridgeInventory(this.inventory);
     this.syncCharacterEquipment();
     this.syncPlayerDerivedStats(true);
+    this.evaluatePlayerRankPromotions(true);
     this.audio.playUpgradeSuccess();
     const messageAr = `تم استبدال الكود ${normalizedCode}: ${reward.summaryAr}`;
     this.callbacks.onToast(messageAr);
@@ -9988,13 +10687,13 @@ export class RawCityEngine {
   private findCombatTarget(
     maxRange: number,
   ): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
   } | null {
     let bestTarget: {
-      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+      kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian';
       id?: string;
       pos: THREE.Vector3;
       dist: number;
@@ -10072,6 +10771,18 @@ export class RawCityEngine {
           };
         }
       }
+    } else if (this.inItachiArena) {
+      if (this.itachiBoss.isFightable(true)) {
+        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+        const dItachi = Math.hypot(iPos.x - this.playerPos.x, iPos.z - this.playerPos.z);
+        if (dItachi <= maxRange + this.itachiBoss.getCombatRadius()) {
+          bestTarget = {
+            kind: 'itachi_boss',
+            pos: iPos.clone(),
+            dist: dItachi,
+          };
+        }
+      }
     } else if (this.inMuzanTunnel) {
       if (this.muzanGuard.isFightable()) {
         const mPos = this.muzanGuard.getCombatPosition(_muzanPosTmp);
@@ -10124,6 +10835,19 @@ export class RawCityEngine {
       const ccTarget = this.cityConquest.findCombatTarget(this.playerPos, maxRange + 2);
       if (ccTarget) {
         bestTarget = ccTarget;
+      }
+    } else if (this.citadel.isInsideUpperFloor()) {
+      const citadelTarget = this.citadel.findNearestMobTarget(this.playerPos, maxRange + 4);
+      if (citadelTarget) {
+        bestTarget = {
+          kind: 'citadel_mob',
+          id: citadelTarget.id,
+          pos: citadelTarget.pos,
+          dist: Math.hypot(
+            citadelTarget.pos.x - this.playerPos.x,
+            citadelTarget.pos.z - this.playerPos.z,
+          ),
+        };
       }
     } else {
       const warTargetPos = this.war.getNearestCombatTarget(this.playerPos, maxRange);
@@ -10240,7 +10964,7 @@ export class RawCityEngine {
   }
 
   private resolveCombatTargetPos(
-    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian'; id?: string } | null,
+    target: { kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'citadel_mob' | 'dummy' | 'evolution_guardian'; id?: string } | null,
   ): THREE.Vector3 | null {
     if (!target) return null;
     if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
@@ -10254,6 +10978,7 @@ export class RawCityEngine {
       this.inRagnaArena ||
       this.inMuzanTunnel ||
       this.inKPlusGateArena ||
+      this.inItachiArena ||
       this.inCityConquest;
     if (target.kind === 'boss') {
       if (!this.inBossArena || this.firstGuardian.status !== 'fighting') return null;
@@ -10274,6 +10999,10 @@ export class RawCityEngine {
     if (target.kind === 'kplus_boss') {
       if (!this.inKPlusGateArena || !this.kPlusGateArena.isFightable()) return null;
       return this.kPlusGateArena.getCombatPosition(_kPlusPosTmp);
+    }
+    if (target.kind === 'itachi_boss') {
+      if (!this.inItachiArena || !this.itachiBoss.isFightable(true)) return null;
+      return this.itachiBoss.getCombatPosition(_itachiPosTmp);
     }
     if (target.kind === 'toji_boss') {
       if (inSeparateWorld || !this.tojiInvasion.isFightable()) return null;
@@ -10313,6 +11042,10 @@ export class RawCityEngine {
     }
     if (target.kind === 'city_conquest_king' || target.kind === 'city_conquest_unit') {
       return this.cityConquest.getTargetPosition(target.kind, target.id);
+    }
+    if (target.kind === 'citadel_mob') {
+      if (!this.citadel.isInsideUpperFloor()) return null;
+      return this.citadel.findNearestMobTarget(this.playerPos, 32)?.pos ?? null;
     }
     if (target.kind === 'dummy') {
       if (inSeparateWorld) return null;
@@ -10629,6 +11362,28 @@ export class RawCityEngine {
             combatRadius: this.kPlusGateArena.getCombatRadius(),
             dist,
             rootObject: this.kPlusGateArena.getBossRootObject(),
+            reparentToArena: true,
+          });
+        }
+      }
+      return best;
+    }
+
+    if (this.inItachiArena) {
+      if (this.itachiBoss.isFightable(true)) {
+        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+        const dist = Math.hypot(iPos.x - this.playerPos.x, iPos.z - this.playerPos.z);
+        if (dist <= maxRange + this.itachiBoss.getCombatRadius()) {
+          consider({
+            kind: 'itachi_boss',
+            pos: iPos.clone(),
+            yaw: this.itachiBoss.getYaw(),
+            nameAr: 'إيتاتشي أوتشيها · السوسانو القرمزي',
+            hp: this.itachiBoss.getHp(),
+            maxHp: this.itachiBoss.getMaxHp(),
+            combatRadius: this.itachiBoss.getCombatRadius(),
+            dist,
+            rootObject: this.itachiBoss.bossGroup,
             reparentToArena: true,
           });
         }
@@ -10964,6 +11719,10 @@ export class RawCityEngine {
         this.kPlusGateArena.setDomainOverride(this.gojoDomainOverride);
         this.kPlusGateArena.setCombatPoseForDomain(enemyArenaPos, 0);
         break;
+      case 'itachi_boss':
+        this.itachiBoss.setDomainOverride(this.gojoDomainOverride);
+        this.itachiBoss.setCombatPoseForDomain(enemyArenaPos, 0);
+        break;
       case 'toji_boss':
         this.tojiInvasion.setDomainOverride(this.gojoDomainOverride);
         this.tojiInvasion.position.copy(enemyArenaPos);
@@ -11151,6 +11910,10 @@ export class RawCityEngine {
         this.kPlusGateArena.setDomainOverride(null);
         this.kPlusGateArena.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
         break;
+      case 'itachi_boss':
+        this.itachiBoss.setDomainOverride(null);
+        this.itachiBoss.setCombatPoseForDomain(state.targetReturnPos, state.targetReturnYaw);
+        break;
       case 'toji_boss':
         this.tojiInvasion.setDomainOverride(null);
         this.tojiInvasion.position.copy(state.targetReturnPos);
@@ -11268,7 +12031,8 @@ export class RawCityEngine {
         this.inAstralDimension ||
         this.inRagnaArena ||
         this.inMuzanTunnel ||
-        this.inKPlusGateArena;
+        this.inKPlusGateArena ||
+        this.inItachiArena;
       this.shadows.teleportSummonedShadowsTo(this.playerPos, this.playerRotY, inArenaNow);
     }
 
@@ -11320,6 +12084,8 @@ export class RawCityEngine {
         return this.muzanGuard.isFightable() ? this.muzanGuard.getCombatPosition(_muzanPosTmp) : null;
       case 'kplus_boss':
         return this.kPlusGateArena.isFightable() ? this.kPlusGateArena.getCombatPosition(_kPlusPosTmp) : null;
+      case 'itachi_boss':
+        return this.itachiBoss.isFightable(true) ? this.itachiBoss.getCombatPosition(_itachiPosTmp) : null;
       case 'toji_boss':
         return this.tojiInvasion.isFightable() ? this.tojiInvasion.getCombatPosition(_tojiPosTmp) : null;
       case 'enemy': {
@@ -11379,6 +12145,8 @@ export class RawCityEngine {
         return this.muzanGuard.isFightable();
       case 'kplus_boss':
         return this.kPlusGateArena.isFightable();
+      case 'itachi_boss':
+        return this.itachiBoss.isFightable(true);
       case 'toji_boss':
         return this.tojiInvasion.isFightable();
       case 'enemy': {
@@ -11407,7 +12175,7 @@ export class RawCityEngine {
   }
 
   private getGojoVoidDomainCombatTarget(): {
-    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
+    kind: 'boss' | 'giant' | 'darkness_boss' | 'darkness_minion' | 'sasuke_boss' | 'elemental_boss' | 'gojo_boss' | 'astral_boss' | 'ragna_boss' | 'muzan_boss' | 'kplus_boss' | 'itachi_boss' | 'toji_boss' | 'enemy' | 'war_enemy' | 'random_gate_monster' | 'city_conquest_king' | 'city_conquest_unit' | 'dummy' | 'evolution_guardian';
     id?: string;
     pos: THREE.Vector3;
     dist: number;
@@ -11529,6 +12297,9 @@ export class RawCityEngine {
         break;
       case 'kplus_boss':
         this.kPlusGateArena.update(delta, this.playerPos, playerAlive, firstShadowPos, this.kPlusCallbacks);
+        break;
+      case 'itachi_boss':
+        this.itachiBoss.update(delta, true, this.playerPos, playerAlive, this.maxHp, this.itachiCallbacks);
         break;
       case 'toji_boss': {
         _tojiShadowsScratch.length = 0;
@@ -11826,6 +12597,18 @@ export class RawCityEngine {
         }
         break;
       }
+      case 'itachi_boss': {
+        if (this.itachiBoss.isFightable(true)) {
+          const applied = this.itachiBoss.applyHit(rawDamage, attackerPos, this.itachiCallbacks);
+          if (applied > 0) {
+            hitApplied = true;
+            hitPos = this.itachiBoss.getCombatPosition(_itachiPosTmp).clone();
+            if (spawnSparks) this.combatVfx.spawnHitSparks(hitPos, fxKind, 0xdc2626);
+            this.emitProjectedDamage(hitPos, applied, labelAr, fxKind);
+          }
+        }
+        break;
+      }
       case 'toji_boss': {
         if (this.tojiInvasion.isFightable()) {
           const res = this.tojiInvasion.applyHit(
@@ -12003,6 +12786,7 @@ export class RawCityEngine {
       } else if (
         ability.id === 'darkness-king-combo' ||
         ability.id === 'odo-sovereign-slash' ||
+        ability.id === 'citadel-sss-sovereign-slash' ||
         ability.id === 'void-destroyer-cataclysm' ||
         ability.id === 'katana-iaido-slash' ||
         ability.id === 'shadow-phantom-strike' ||
@@ -12182,6 +12966,7 @@ export class RawCityEngine {
     const bypassReductions =
       equippedSwordId === DARKNESS_KING_SWORD_ID ||
       equippedSwordId === ODO_SWORD_ID ||
+      equippedSwordId === CITADEL_SSS_SOVEREIGN_SWORD_ID ||
       equippedSwordId === VOID_DESTROYER_SWORD_ID ||
       equippedSwordId === ASTRAL_TITAN_SWORD_ID ||
       equippedSwordId === RAGNA_SWORD_ID ||
@@ -12358,6 +13143,18 @@ export class RawCityEngine {
         this.emitProjectedDamage(kPos, applied, labelAr, 'special');
       }
     } else if (
+      this.thunderTarget?.kind === 'itachi_boss' &&
+      this.inItachiArena &&
+      this.itachiBoss.isFightable(true)
+    ) {
+      const applied = this.itachiBoss.applyHit(finalDamage, this.playerPos, this.itachiCallbacks);
+      if (applied > 0) {
+        thunderHitSomething = true;
+        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+        this.combatVfx.spawnHitSparks(iPos, 'special', 0xdc2626);
+        this.emitProjectedDamage(iPos, applied, labelAr, 'special');
+      }
+    } else if (
       this.thunderTarget?.kind === 'toji_boss' &&
       !this.inBossArena &&
       !this.inSecondBossWorld &&
@@ -12482,6 +13279,19 @@ export class RawCityEngine {
         this.cityConquestCallbacks,
       );
       if (ccRes.hitApplied) thunderHitSomething = true;
+    } else if (this.thunderTarget?.kind === 'citadel_mob' && this.citadel.isInsideUpperFloor()) {
+      const citadelHits = this.citadel.damageMobsInRadius(
+        strikePos,
+        5.5,
+        finalDamage,
+        this.physics,
+        this.shadows,
+        this.combatVfx,
+        this.getLuckMultiplier(),
+        this.getCitadelCallbacks(),
+        (pos, dmg) => this.emitProjectedDamage(pos, dmg, labelAr, 'special'),
+      );
+      if (citadelHits > 0) thunderHitSomething = true;
     } else if (
       this.thunderTarget?.kind === 'war_enemy' &&
       !this.inBossArena &&
@@ -12546,6 +13356,7 @@ export class RawCityEngine {
       this.animeComboTarget?.kind === 'ragna_boss' ||
       this.animeComboTarget?.kind === 'muzan_boss' ||
       this.animeComboTarget?.kind === 'kplus_boss' ||
+      this.animeComboTarget?.kind === 'itachi_boss' ||
       this.animeComboTarget?.kind === 'elemental_boss' ||
       this.animeComboTarget?.kind === 'gojo_boss' ||
       this.animeComboTarget?.kind === 'city_conquest_king'
@@ -12559,6 +13370,7 @@ export class RawCityEngine {
     const bypassReductions =
       eqSwordId === DARKNESS_KING_SWORD_ID ||
       eqSwordId === ODO_SWORD_ID ||
+      eqSwordId === CITADEL_SSS_SOVEREIGN_SWORD_ID ||
       eqSwordId === VOID_DESTROYER_SWORD_ID ||
       eqSwordId === ASTRAL_TITAN_SWORD_ID ||
       eqSwordId === RAGNA_SWORD_ID ||
@@ -12749,6 +13561,19 @@ export class RawCityEngine {
         this.emitProjectedDamage(kPos, applied, labelAr, 'special');
       }
     } else if (
+      this.animeComboTarget?.kind === 'itachi_boss' &&
+      this.inItachiArena &&
+      this.itachiBoss.isFightable(true)
+    ) {
+      const applied = this.itachiBoss.applyHit(finalDamage, this.playerPos, this.itachiCallbacks);
+      if (applied > 0) {
+        animeHitSomething = true;
+        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+        this.combatVfx.spawnHitSparks(iPos, 'special', 0xdc2626);
+        this.audio.playSwordHit('special');
+        this.emitProjectedDamage(iPos, applied, labelAr, 'special');
+      }
+    } else if (
       this.animeComboTarget?.kind === 'toji_boss' &&
       this.tojiInvasion.isFightable()
     ) {
@@ -12849,6 +13674,25 @@ export class RawCityEngine {
       if (ccRes.hitApplied) {
         animeHitSomething = true;
         this.combatVfx.spawnHitSparks(targetPos, 'special', 0xfbbf24);
+        this.audio.playSwordHit('special');
+      }
+    } else if (
+      this.animeComboTarget?.kind === 'citadel_mob' &&
+      this.citadel.isInsideUpperFloor()
+    ) {
+      const citadelHits = this.citadel.damageMobsInRadius(
+        targetPos,
+        isFinisher ? 5.2 : 3.4,
+        finalDamage,
+        this.physics,
+        this.shadows,
+        this.combatVfx,
+        this.getLuckMultiplier(),
+        this.getCitadelCallbacks(),
+        (pos, dmg) => this.emitProjectedDamage(pos, dmg, labelAr, 'special'),
+      );
+      if (citadelHits > 0) {
+        animeHitSomething = true;
         this.audio.playSwordHit('special');
       }
     } else if (
@@ -13078,6 +13922,7 @@ export class RawCityEngine {
   public setDeveloperPrivileges(isDeveloper: boolean): boolean {
     this.isDeveloperAccount = Boolean(isDeveloper);
     const levelChanged = this.applyDeveloperLevelIfActive(true);
+    this.evaluatePlayerRankPromotions(false);
     if (levelChanged) {
       this.emitHud();
     }
@@ -13100,6 +13945,7 @@ export class RawCityEngine {
         this.hudInventoryDirty = true;
         this.syncCharacterEquipment();
         this.syncPlayerDerivedStats(false);
+        this.evaluatePlayerRankPromotions(false);
         if (inActiveGame) {
           this.callbacks.onProgressChanged(true);
         }
@@ -13118,6 +13964,7 @@ export class RawCityEngine {
       this.hudInventoryDirty = true;
       this.syncCharacterEquipment();
       this.syncPlayerDerivedStats(false);
+      this.evaluatePlayerRankPromotions(false);
       if (inActiveGame) {
         this.callbacks.onProgressChanged(true);
       }
@@ -13377,6 +14224,7 @@ export class RawCityEngine {
     const grantedTotalCoins = this.grantEarnedCoins(totalCoinsEarned);
     const effectiveGuardianXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned);
+    this.evaluatePlayerRankPromotions(true);
     this.audio.playVictoryFanfare();
     this.callbacks.onToast(
       `انتصار عظيم! +${grantedTotalCoins.toLocaleString()} د.س و+${shadowShardsEarned} شظية ظلال!`,
@@ -13478,6 +14326,7 @@ export class RawCityEngine {
     if (darknessCollectedCount > 0) {
       this.recordDailyMetric('collect_resources', darknessCollectedCount);
     }
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onProgressChanged(true);
     this.callbacks.onToast(
       spawnedRemnant
@@ -13626,6 +14475,7 @@ export class RawCityEngine {
           : `هزمت ساسكي أوتشيها! (+${grantedSasukeCoins.toLocaleString('en-US')} د.س · حاول مجدداً لإسقاط السيف أو الشارينغان)`,
     );
 
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onProgressChanged(true);
     this.emitHud();
 
@@ -13710,6 +14560,7 @@ export class RawCityEngine {
     const guaranteedCoins = 500_000;
     const xpEarned = 6_000;
     this.gojoClearCount += 1;
+    this.itachiArena.setUnlocked(true);
     const newlyUnlockedInfinity = !this.infinityAbilityUnlocked;
     this.infinityAbilityUnlocked = true;
 
@@ -13781,6 +14632,7 @@ export class RawCityEngine {
           : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
     );
 
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onProgressChanged(true);
     this.emitHud();
 
@@ -13913,6 +14765,7 @@ export class RawCityEngine {
           : `هزمت وحش العناصر الأربعة (+${effectiveElementalXp.toLocaleString('en-US')} XP)! يعاد ظهوره تلقائياً بعد 5 ثوانٍ.`,
     );
 
+    this.evaluatePlayerRankPromotions(true);
     this.callbacks.onProgressChanged(true);
     this.emitHud();
 
@@ -14121,6 +14974,12 @@ export class RawCityEngine {
         this.exitRandomGateWorld(false, 'defeated');
       } else if (this.inCityConquest) {
         this.exitCityConquest('defeated');
+      } else if (this.citadel.isInsideUpperFloor()) {
+        const cpFloor = this.citadel.getCheckpointFloor();
+        this.teleportToCitadelFloor(cpFloor);
+        this.callbacks.onToast(
+          `سقطت داخل القلعة · تمت إعادتك إلى نقطة التقدم (الطابق ${cpFloor}) دون خسارة تقدمك!`,
+        );
       } else {
         this.standUpFromSofa();
         if (this.activeHomeId !== 'default' && this.ownedHouses.has(this.activeHomeId)) {
@@ -14171,7 +15030,9 @@ export class RawCityEngine {
                 ? 3.85
                 : k === 'kplus_boss'
                   ? 3.2
-                  : k === 'elemental_boss'
+                  : k === 'itachi_boss'
+                    ? 3.5
+                    : k === 'elemental_boss'
                     ? 3.3
                     : k === 'sasuke_boss' || k === 'gojo_boss' || k === 'muzan_boss' || k === 'toji_boss' || k === 'city_conquest_king'
                       ? 2.45
@@ -14261,6 +15122,7 @@ export class RawCityEngine {
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
+      sword.id === CITADEL_SSS_SOVEREIGN_SWORD_ID ||
       sword.id === ASTRAL_TITAN_SWORD_ID ||
       isRagnaSword ||
       isTojiSword ||
@@ -14278,8 +15140,8 @@ export class RawCityEngine {
         ? 5.8
         : specialId === 'void-destroyer-cataclysm' || specialId === 'elemental-lightning-thunder' || specialId === 'muzan-crimson-twin-storm'
           ? 5.6
-          : specialId === 'odo-sovereign-slash'
-            ? 5.2
+          : specialId === 'odo-sovereign-slash' || specialId === 'citadel-sss-sovereign-slash'
+            ? 5.4
             : specialId === 'darkness-king-combo'
               ? 4.9
               : specialId === 'infinity-ten-slash'
@@ -14479,7 +15341,7 @@ export class RawCityEngine {
                   ? 0x7dd3fc
                   : specialId === 'void-destroyer-cataclysm' || isVoidSword
                     ? 0xa855f7
-                    : specialId === 'odo-sovereign-slash'
+                    : specialId === 'odo-sovereign-slash' || specialId === 'citadel-sss-sovereign-slash'
                       ? 0xf59e0b
                       : specialId === 'darkness-king-combo'
                         ? 0xd946ef
@@ -14698,6 +15560,26 @@ export class RawCityEngine {
           }
         }
       }
+    } else if (this.inItachiArena) {
+      if (this.itachiBoss.isFightable(true)) {
+        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+        const idx = iPos.x - this.playerPos.x;
+        const idz = iPos.z - this.playerPos.z;
+        const iDist = Math.hypot(idx, idz);
+        const iReach = maxRange + this.itachiBoss.getCombatRadius() + 0.6;
+        const iDot = (idx / Math.max(0.01, iDist)) * fwdX + (idz / Math.max(0.01, iDist)) * fwdZ;
+        if (iDist <= iReach && (isAoe || iDist <= 2.9 || iDot >= (isExecution ? 0.16 : -0.08))) {
+          const applied = this.itachiBoss.applyHit(finalDamage, this.playerPos, this.itachiCallbacks);
+          if (applied > 0) {
+            hitSomething = true;
+            executionHitPos = executionHitPos ?? iPos.clone();
+            if (!isExecution) {
+              this.combatVfx.spawnHitSparks(iPos, attackKind, 0xdc2626);
+            }
+            this.emitProjectedDamage(iPos, applied, labelAr, attackKind);
+          }
+        }
+      }
     } else if (this.inSecondBossWorld) {
       if (this.darknessKing.status === 'fighting') {
         const dx = this.darknessKing.position.x - this.playerPos.x;
@@ -14798,10 +15680,46 @@ export class RawCityEngine {
           this.combatVfx.spawnHitSparks(executionHitPos, attackKind, sparkHex);
         }
       }
+    } else if (this.citadel.isInsideUpperFloor()) {
+      _camFwdTmp.set(fwdX, 0, fwdZ);
+      const citadelHits = isAoe
+        ? this.citadel.damageMobsInRadius(
+            this.playerPos,
+            maxRange,
+            finalDamage,
+            this.physics,
+            this.shadows,
+            this.combatVfx,
+            this.getLuckMultiplier(),
+            this.getCitadelCallbacks(),
+            (pos, dmg) => {
+              executionHitPos = executionHitPos ?? pos.clone();
+              this.emitProjectedDamage(pos, dmg, labelAr, attackKind);
+            },
+          )
+        : this.citadel.damageMobsInSwing(
+            this.playerPos,
+            _camFwdTmp,
+            maxRange,
+            minDotRequired,
+            finalDamage,
+            this.physics,
+            this.shadows,
+            this.combatVfx,
+            this.getLuckMultiplier(),
+            this.getCitadelCallbacks(),
+            (pos, dmg) => {
+              executionHitPos = executionHitPos ?? pos.clone();
+              this.emitProjectedDamage(pos, dmg, labelAr, attackKind);
+            },
+          );
+      if (citadelHits > 0) {
+        hitSomething = true;
+      }
     }
 
     // 1. Immortal Training Dummy & Invincible Evolution Guardian checks
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena && !this.inCityConquest && !this.citadel.isInsideUpperFloor()) {
       const dx = this.trainingDummy.position.x - this.playerPos.x;
       const dz = this.trainingDummy.position.z - this.playerPos.z;
       const dist = Math.hypot(dx, dz);
@@ -14941,7 +15859,7 @@ export class RawCityEngine {
     }
 
     // 2. Enemy Bots check (grants coin reward on defeat, never triggers civilian penalty)
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena && !this.inCityConquest) {
       for (let i = 0; i < this.npcs.enemies.length; i++) {
         const enemy = this.npcs.enemies[i];
         if (enemy.state === 'defeated') continue;
@@ -15056,7 +15974,7 @@ export class RawCityEngine {
     }
 
     // 3. Smart City Civilian NPCs check (defeat deducts 200 coins, allowing negative balance)
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inCityConquest && !isExecution && !isBrooksCombo) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inRandomGateWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena && !this.inCityConquest && !this.citadel.isInsideUpperFloor() && !isExecution && !isBrooksCombo) {
       for (let i = 0; i < this.npcs.actors.length; i++) {
         const actor = this.npcs.actors[i];
         if (actor.state === 'defeated') continue;
@@ -15203,9 +16121,13 @@ export class RawCityEngine {
         this.triggerImpactFrame('electric-surge', 'انفجار مدمّر الفراغ!', 0.22);
         this.cameraShake = Math.max(this.cameraShake, 0.68);
         this.audio.playSwordHit('special');
-      } else if (specialId === 'odo-sovereign-slash') {
+      } else if (specialId === 'odo-sovereign-slash' || specialId === 'citadel-sss-sovereign-slash') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf59e0b, 11.2);
-        this.triggerImpactFrame('execution', 'قاطعة أودو السيادية!', 0.2);
+        this.triggerImpactFrame(
+          'execution',
+          specialId === 'citadel-sss-sovereign-slash' ? 'قاطعة السيادة SSS!' : 'قاطعة أودو السيادية!',
+          0.22,
+        );
         this.cameraShake = Math.max(this.cameraShake, 0.62);
         this.audio.playSwordHit('special');
       } else if (specialId === 'darkness-king-combo') {
@@ -15255,6 +16177,7 @@ export class RawCityEngine {
     if (this.inAstralDimension) this.exitAstralDimension();
     if (this.inRagnaArena) this.exitRagnaArena();
     if (this.inKPlusGateArena) this.exitKPlusGateArena(true);
+    if (this.inItachiArena) this.exitItachiArena();
     if (this.inMuzanTunnel) this.exitMuzanTunnel();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
@@ -15364,6 +16287,7 @@ export class RawCityEngine {
     if (this.inAstralDimension) this.exitAstralDimension();
     if (this.inRagnaArena) this.exitRagnaArena();
     if (this.inKPlusGateArena) this.exitKPlusGateArena(true);
+    if (this.inItachiArena) this.exitItachiArena();
     if (this.inMuzanTunnel) this.exitMuzanTunnel();
     if (this.inRandomGateWorld) this.exitRandomGateWorld(false, 'teleport');
     if (this.inCityConquest) this.exitCityConquest('teleport');
@@ -16837,8 +17761,27 @@ export class RawCityEngine {
         this.muzanTunnelArena.resolveArenaConstraints(this.playerPos, 0.38);
       } else if (this.inKPlusGateArena) {
         this.kPlusGateArena.resolveArenaConstraints(this.playerPos, 0.4);
+      } else if (this.inItachiArena) {
+        this.itachiArena.clampPlayerInsideArena(this.playerPos);
       } else if (this.inRandomGateWorld) {
         this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
+      } else if (this.citadel.isInsideUpperFloor()) {
+        const floorY = getCitadelFloorElevation(this.citadel.getCurrentFloor());
+        this.playerPos.x = THREE.MathUtils.clamp(
+          this.playerPos.x,
+          CITADEL_CHAMBER_BOUNDS.minX + 0.4,
+          CITADEL_CHAMBER_BOUNDS.maxX - 0.4,
+        );
+        this.playerPos.z = THREE.MathUtils.clamp(
+          this.playerPos.z,
+          CITADEL_CHAMBER_BOUNDS.minZ + 0.4,
+          CITADEL_CHAMBER_BOUNDS.maxZ - 0.4,
+        );
+        if (this.playerPos.y < floorY) {
+          this.playerPos.y = floorY;
+          if (this.playerVel.y < 0) this.playerVel.y = 0;
+          this.isGrounded = true;
+        }
       }
 
       this.playerVel.y -= 18.5 * delta;
@@ -16875,7 +17818,7 @@ export class RawCityEngine {
       }
 
       // Flat-ground Training Ember Brazier contact check (surface only)
-      if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inRandomGateWorld && !this.inCityConquest) {
+      if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena && !this.inRandomGateWorld && !this.inCityConquest && !this.citadel.isInsideUpperFloor()) {
         const distBrazier = Math.hypot(
           this.playerPos.x - this.brazierPos.x,
           this.playerPos.z - this.brazierPos.z,
@@ -17368,12 +18311,49 @@ export class RawCityEngine {
         this.exitKPlusGateArena(false);
         return;
       }
+    } else if (this.inItachiArena) {
+      this.itachiArena.update(delta);
+      this.itachiBoss.update(
+        delta,
+        true,
+        this.playerPos,
+        this.mode === 'playing' && this.hp > 0 && !rescueActive,
+        this.maxHp,
+        this.itachiCallbacks,
+      );
+      if (!skipPlayerPush && this.itachiBoss.isFightable(true)) {
+        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+        const dxI = this.playerPos.x - iPos.x;
+        const dzI = this.playerPos.z - iPos.z;
+        const distI = Math.hypot(dxI, dzI);
+        const minDistI = this.itachiBoss.getCombatRadius();
+        if (distI < minDistI && distI > 0.001) {
+          const overlap = minDistI - distI;
+          this.playerPos.x += (dxI / distI) * overlap;
+          this.playerPos.z += (dzI / distI) * overlap;
+        }
+      }
+      this.itachiArena.clampPlayerInsideArena(this.playerPos);
+      this.character.root.position.copy(this.playerPos);
     } else if (this.inRandomGateWorld) {
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);
       this.character.root.position.copy(this.playerPos);
     } else {
       if (!this.inCityConquest) {
+        this.citadel.update(
+          delta,
+          elapsed,
+          this.playerPos,
+          this.isCitadelEntryUnlocked(),
+          this.physics,
+          this.shadows,
+          this.combatVfx,
+          this.getLuckMultiplier(),
+          this.getCitadelCallbacks(),
+        );
+      }
+      if (!this.inCityConquest && !this.citadel.isInsideUpperFloor()) {
         this.surfaceTick = (this.surfaceTick + 1) & 1023;
         const towerDistSq =
           (this.playerPos.x - TOWER_CENTER_POS.x) * (this.playerPos.x - TOWER_CENTER_POS.x) +
@@ -17589,6 +18569,7 @@ export class RawCityEngine {
           this.astralPortalArena.update(pDt, false);
           this.ragnaArena.update(pDt, false);
           this.muzanTunnelArena.update(pDt, false);
+          this.itachiArena.update(pDt);
         } else {
           this.portalArenasSkipAccum += delta;
         }
@@ -17711,6 +18692,7 @@ export class RawCityEngine {
       !this.inKPlusGateArena &&
       !this.inRandomGateWorld &&
       !this.inCityConquest &&
+      !this.citadel.isInsideUpperFloor() &&
       this.level >= 5 &&
       this.war.tryTriggerSuddenLevel5Attack(this.level, false)
     ) {
@@ -17993,7 +18975,7 @@ export class RawCityEngine {
       },
       sasukeBoss: this.sasukeBoss,
       onSasukeBossHit: (rawDamage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inRandomGateWorld || this.inCityConquest || !this.sasukeBoss.isFightable()) return;
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena || this.inRandomGateWorld || this.inCityConquest || !this.sasukeBoss.isFightable()) return;
         const applied = this.sasukeBoss.applyHit(rawDamage, attackerPos, this.sasukeCallbacks);
         if (applied > 0) {
           const sPos = this.sasukeBoss.getCombatPosition(_sasukePosTmp);
@@ -18002,7 +18984,7 @@ export class RawCityEngine {
       },
       elementalBoss: this.elementalBoss,
       onElementalBossHit: (rawDamage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inRandomGateWorld || this.inCityConquest || !this.elementalBoss.isFightable()) return;
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena || this.inRandomGateWorld || this.inCityConquest || !this.elementalBoss.isFightable()) return;
         const applied = this.elementalBoss.applyHit(rawDamage, attackerPos, this.elementalCallbacks);
         if (applied > 0) {
           const ePos = this.elementalBoss.getCombatPosition(_elementalPosTmp);
@@ -18011,7 +18993,7 @@ export class RawCityEngine {
       },
       gojoBoss: this.gojoBoss,
       onGojoBossHit: (rawDamage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inRandomGateWorld || this.inCityConquest || !this.gojoBoss.isFightable()) return;
+        if (this.inBossArena || this.inSecondBossWorld || this.inAstralDimension || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena || this.inRandomGateWorld || this.inCityConquest || !this.gojoBoss.isFightable()) return;
         const applied = this.gojoBoss.applyHit(rawDamage, attackerPos, this.gojoCallbacks);
         if (applied > 0) {
           const gPos = this.gojoBoss.getCombatPosition(_gojoPosTmp);
@@ -18060,6 +19042,17 @@ export class RawCityEngine {
           this.emitProjectedDamage(kPos, applied, labelAr, 'combo');
         }
       },
+      itachiBoss: this.itachiBoss,
+      itachiArena: this.itachiArena,
+      inItachiArena: this.inItachiArena,
+      onItachiBossHit: (rawDamage, attackerPos, labelAr) => {
+        if (!this.inItachiArena || !this.itachiBoss.isFightable(true)) return;
+        const applied = this.itachiBoss.applyHit(rawDamage, attackerPos, this.itachiCallbacks);
+        if (applied > 0) {
+          const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+          this.emitProjectedDamage(iPos, applied, labelAr, 'combo');
+        }
+      },
       tojiInvasion: inSurfaceCity
         ? {
             isFightable: () => this.tojiInvasion.isFightable(),
@@ -18089,6 +19082,7 @@ export class RawCityEngine {
         } else if (companion.rank === 'K+') {
           this.recordDailyMetric('extract_shadow_k_plus', 1);
         }
+        this.evaluatePlayerRankPromotions(true);
         this.audio.playShadowExtractSuccess(true);
         this.callbacks.onToast(
           `أَنهَض! تمت إضافة ${companion.nameAr} إلى الحقيبة وقائمة الظلال وحفظه بشكل دائم!`,
@@ -18106,7 +19100,8 @@ export class RawCityEngine {
         this.inAstralDimension ||
         this.inRagnaArena ||
         this.inMuzanTunnel ||
-        this.inKPlusGateArena,
+        this.inKPlusGateArena ||
+        this.inItachiArena,
       inGojoVoidDomain: this.inGojoVoidDomain,
       gojoVoidCenter: GOJO_VOID_CENTER,
       gojoVoidRadius: GOJO_VOID_RADIUS,
@@ -18134,7 +19129,10 @@ export class RawCityEngine {
       onFloatingDamage: (pos, dmg, label, kind) => this.emitProjectedDamage(pos, dmg, label, kind),
       onShadowAttackSound: () => this.audio.playShadowAttack(),
       findWarTarget: (origin, maxRange) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) return null;
+        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena) return null;
+        if (this.citadel.isInsideUpperFloor()) {
+          return this.citadel.findNearestMobTarget(origin, Math.max(maxRange, 28))?.pos ?? null;
+        }
         if (this.inRandomGateWorld) {
           return this.randomGates.getNearestTarget(origin, Math.max(maxRange, 28))?.pos ?? null;
         }
@@ -18144,7 +19142,21 @@ export class RawCityEngine {
         return this.war.getNearestCombatTarget(origin, maxRange);
       },
       onHitWarTarget: (origin, range, damage, attackerPos, labelAr) => {
-        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena) return false;
+        if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena) return false;
+        if (this.citadel.isInsideUpperFloor()) {
+          const hits = this.citadel.damageMobsInRadius(
+            origin,
+            Math.max(2.6, range),
+            damage,
+            this.physics,
+            this.shadows,
+            this.combatVfx,
+            this.getLuckMultiplier(),
+            this.getCitadelCallbacks(),
+            (pos, dmg, lbl) => this.emitProjectedDamage(pos, dmg, `${labelAr} · ${lbl}`, 'combo'),
+          );
+          return hits > 0;
+        }
         if (this.inRandomGateWorld) {
           const gateRes = this.randomGates.applyPlayerOrShadowAoE(
             origin,
@@ -18259,6 +19271,7 @@ export class RawCityEngine {
           this.giantInvasionTriggeredForRun = true;
           this.giantInvasion.startSequence(this.bossArena, this.giantCallbacks);
         }
+        this.evaluatePlayerRankPromotions(true);
         this.callbacks.onProgressChanged();
         this.emitHud();
       },
@@ -18705,7 +19718,9 @@ export class RawCityEngine {
             ? ASTRAL_ARENA_CENTER.y
             : this.inKPlusGateArena
               ? K_PLUS_ARENA_FLOOR_Y
-              : this.inMuzanTunnel
+              : this.inItachiArena
+                ? ITACHI_ARENA_FLOOR_Y
+                : this.inMuzanTunnel
                 ? MUZAN_TUNNEL_FLOOR_Y
                 : this.inRagnaArena
                   ? RAGNA_ARENA_FLOOR_Y
@@ -18846,7 +19861,9 @@ export class RawCityEngine {
           ? ASTRAL_ARENA_CENTER.y
           : this.inKPlusGateArena
             ? K_PLUS_ARENA_FLOOR_Y
-            : this.inMuzanTunnel
+            : this.inItachiArena
+              ? ITACHI_ARENA_FLOOR_Y
+              : this.inMuzanTunnel
               ? MUZAN_TUNNEL_FLOOR_Y
               : this.inRagnaArena
                 ? RAGNA_ARENA_FLOOR_Y
@@ -18910,7 +19927,7 @@ export class RawCityEngine {
     this.atmosphere.update(this.playerPos, elapsed);
     this.combatVfx.updateAmbientDust(this.playerPos, elapsed, delta);
     const gateProx =
-      !this.inBossArena && !this.inSecondBossWorld && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inRandomGateWorld && !this.inCityConquest
+      !this.inBossArena && !this.inSecondBossWorld && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena && !this.inRandomGateWorld && !this.inCityConquest
         ? THREE.MathUtils.clamp(
             1 -
               Math.hypot(
@@ -18926,7 +19943,7 @@ export class RawCityEngine {
     if (this.inSecondBossWorld) {
       this.audio.setSecondBossMusicCinematicDuck(summonCineActive || secondGateCineActive);
     }
-    if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inRandomGateWorld && !this.inCityConquest) {
+    if (!this.inBossArena && !this.inSecondBossWorld && !this.inAstralDimension && !this.inRagnaArena && !this.inMuzanTunnel && !this.inKPlusGateArena && !this.inItachiArena && !this.inRandomGateWorld && !this.inCityConquest) {
       let nearestWaterDist = 999;
       for (let i = 0; i < this.city.waterSpots.length; i++) {
         const ws = this.city.waterSpots[i];
@@ -18971,6 +19988,7 @@ export class RawCityEngine {
         if (!this.discoveredIds.has(lm.id)) {
           this.discoveredIds.add(lm.id);
           this.hudLandmarksDirty = true;
+          this.evaluatePlayerRankPromotions(true);
           this.callbacks.onLandmarkDiscovered(lm);
         }
         break;
@@ -18987,7 +20005,8 @@ export class RawCityEngine {
       this.inAstralDimension ||
       this.inRagnaArena ||
       this.inMuzanTunnel ||
-      this.inKPlusGateArena;
+      this.inKPlusGateArena ||
+      this.inItachiArena;
     const inAnyArena = inAnyBossArena || this.inRandomGateWorld || this.inCityConquest;
     const district = this.inGojoVoidDomain
       ? {
@@ -19004,6 +20023,11 @@ export class RawCityEngine {
             arabicName: 'بوابة K+ · الإمبراطور القرمزي',
             subtitle: 'ساحة بوابة K+ المنفصلة عن حارس النفق',
           }
+        : this.inItachiArena
+          ? {
+              arabicName: 'بوابة إيتاتشي · السوسانو القرمزي',
+              subtitle: 'ساحة سيف توتسوكا ومرآة ياتا وتسوكيومي',
+            }
         : this.inMuzanTunnel
           ? {
               arabicName: 'النفق السري تحت KIRO CITY',
@@ -19037,12 +20061,24 @@ export class RawCityEngine {
                     this.firstGuardian.phase === 2 ? 'عرين العملاق المؤسس' : 'عرين العملاق المهاجم',
                   subtitle: 'الساحة السرية تحت الأرض',
                 }
-              : this.playerPos.z >= 68
+              : this.citadel.isInsideUpperFloor()
                 ? {
-                    arabicName: 'الطريق الملكي · نحو CITY CONQUEST',
-                    subtitle: 'الممر المباشر بين KIRO CITY ومدينة الغزو الملكية',
+                    arabicName: `قلعة الـ100 طابق — الطابق ${this.citadel.getCurrentFloor()}`,
+                    subtitle: 'قلعة كيرو الضخمة داخل المدينة',
                   }
-                : findDistrictAt(this.playerPos.x, this.playerPos.z);
+                : this.citadel.isInsideCitadelGroundOrTower(this.playerPos)
+                  ? {
+                      arabicName: 'بهو قلعة الـ100 طابق',
+                      subtitle: this.isCitadelEntryUnlocked()
+                        ? 'المصعد المركزي مفتوح'
+                        : `يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK} للدخول`,
+                    }
+                  : this.playerPos.z >= 68
+                    ? {
+                        arabicName: 'الطريق الملكي · نحو CITY CONQUEST',
+                        subtitle: 'الممر المباشر بين KIRO CITY ومدينة الغزو الملكية',
+                      }
+                    : findDistrictAt(this.playerPos.x, this.playerPos.z);
     const headingRad = ((-this.cameraYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     const headingDeg = Math.round(THREE.MathUtils.radToDeg(headingRad));
     const equippedSword = this.getEquippedSword();
@@ -19160,7 +20196,14 @@ export class RawCityEngine {
       }
     }
 
-    if (!inAnyArena) {
+    if (this.citadel.isInsideUpperFloor()) {
+      const cBars = this.citadel.getHealthBars(this.camera, w, h);
+      for (let i = 0; i < cBars.length; i++) {
+        npcHealthBars.push(cBars[i]);
+      }
+    }
+
+    if (!inAnyArena && !this.citadel.isInsideUpperFloor()) {
       for (let i = 0; i < this.npcs.actors.length; i++) {
         const a = this.npcs.actors[i];
         if (a.state === 'defeated') continue;
@@ -19339,13 +20382,17 @@ export class RawCityEngine {
                 ? this.muzanGuard.getHudSnapshot(false)
                 : voidBossKind === 'kplus_boss'
                   ? this.kPlusGateArena.getHudSnapshot()
-                  : voidBossKind === 'sasuke_boss'
+                  : voidBossKind === 'itachi_boss'
+                    ? this.itachiBoss.getHudSnapshot()
+                    : voidBossKind === 'sasuke_boss'
                     ? this.sasukeBoss.getHudSnapshot()
                     : voidBossKind === 'elemental_boss'
                       ? this.elementalBoss.getHudSnapshot()
                       : voidBossKind === 'gojo_boss'
                         ? this.gojoBoss.getHudSnapshot()
                         : null
+      : this.inItachiArena
+      ? this.itachiBoss.getHudSnapshot()
       : this.inKPlusGateArena
       ? this.kPlusGateArena.getHudSnapshot()
       : this.inMuzanTunnel
@@ -19403,6 +20450,7 @@ export class RawCityEngine {
     let militaryBaseBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null =
       null;
     let gojoBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
+    let itachiBeaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null = null;
     if (
       !inAnyArena &&
       !insideBuilding &&
@@ -19617,6 +20665,33 @@ export class RawCityEngine {
           onScreen: gOnScreen,
         };
       }
+
+      if (this.itachiArena.isUnlocked()) {
+        const itachiDist = Math.round(
+          Math.hypot(this.playerPos.x - ITACHI_ENTRANCE_POS.x, this.playerPos.z - ITACHI_ENTRANCE_POS.z),
+        );
+        if (itachiDist > 5) {
+          _projVec.copy(ITACHI_BEACON_WORLD).project(this.camera);
+          const toIx = ITACHI_BEACON_WORLD.x - this.camera.position.x;
+          const toIy = ITACHI_BEACON_WORLD.y - this.camera.position.y;
+          const toIz = ITACHI_BEACON_WORLD.z - this.camera.position.z;
+          const iInFront =
+            toIx * _camLookTarget.x + toIy * _camLookTarget.y + toIz * _camLookTarget.z > 0;
+          let isx = ((_projVec.x + 1) * 0.5) * w;
+          let isy = ((-_projVec.y + 1) * 0.5) * h;
+          if (!iInFront) {
+            isx = w - isx;
+            isy = h - 76;
+          }
+          const iOnScreen = iInFront && isx >= 44 && isx <= w - 44 && isy >= 48 && isy <= h - 72;
+          itachiBeaconScreen = {
+            x: Math.round(THREE.MathUtils.clamp(isx, 54, Math.max(54, w - 54))),
+            y: Math.round(THREE.MathUtils.clamp(isy, 64, Math.max(64, h - 84))),
+            distance: itachiDist,
+            onScreen: iOnScreen,
+          };
+        }
+      }
     }
 
     let randomGateBeacon: { x: number; y: number; onScreen: boolean } | null = null;
@@ -19750,6 +20825,10 @@ export class RawCityEngine {
       ragnaAmbushActive: this.isRagnaAmbushLocked(),
       inMuzanTunnel: this.inMuzanTunnel,
       inKPlusGateArena: this.inKPlusGateArena,
+      inItachiArena: this.inItachiArena,
+      itachiPortalUnlocked: this.itachiArena.isUnlocked(),
+      itachiClearCount: this.itachiClearCount,
+      itachiBeaconScreen,
       muzanTunnelDoorUnlocked: this.muzanTunnelArena.isDoorUnlocked(),
       muzanRespawnRemainingSec: this.muzanGuard.getRespawnRemainingSec(),
       coinsBoost2xRemainingSec: Math.ceil(this.coinsBoost2xRemainingSec),
@@ -19806,7 +20885,9 @@ export class RawCityEngine {
       foundingExtraction: this.shadows.getFoundingExtractionHudSnapshot(),
       activeCombatShadow: this.shadows.getSRankCombatShadowHud(
         inAnyBossArena,
-        this.inKPlusGateArena
+        this.inItachiArena
+          ? this.itachiBoss.getStatus()
+          : this.inKPlusGateArena
           ? this.kPlusGateArena.getStatus()
           : this.inMuzanTunnel
             ? this.muzanGuard.getStatus()
@@ -19815,7 +20896,7 @@ export class RawCityEngine {
               : this.inSecondBossWorld
                 ? this.darknessKing.status
                 : this.firstGuardian.status,
-        this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena,
+        this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena,
       ),
       rescueState: this.buildRescueHudSnapshot(),
       kingdomWar: this.war.getHudSnapshot(
@@ -19863,6 +20944,21 @@ export class RawCityEngine {
         Math.ceil((this.temporaryGojoOutfitExpiresAtMs - Date.now()) / 1000),
       ),
       redeemedCodes: [...this.redeemedCodes],
+      playerRank: this.getPlayerRankHudSnapshot(),
+      citadel: this.citadel.getHudSnapshot(
+        this.playerPos,
+        this.isCitadelEntryUnlocked(),
+        this.camera,
+        w,
+        h,
+        shadowHud.nearShadowRemnant
+          ? {
+              nameAr: shadowHud.nearShadowRemnant.nameAr,
+              rank: shadowHud.nearShadowRemnant.rank,
+              isCitadel: shadowHud.nearShadowRemnant.sourceEnemyId.startsWith('citadel-'),
+            }
+          : null,
+      ),
     });
   }
 
@@ -19879,6 +20975,7 @@ export class RawCityEngine {
       this.inRagnaArena ||
       this.inMuzanTunnel ||
       this.inKPlusGateArena ||
+      this.inItachiArena ||
       this.inRandomGateWorld
     ) {
       return;
@@ -19947,6 +21044,7 @@ export class RawCityEngine {
       this.inRagnaArena ||
       this.inMuzanTunnel ||
       this.inKPlusGateArena ||
+      this.inItachiArena ||
       this.inRandomGateWorld
     ) {
       return;
@@ -20070,6 +21168,8 @@ export class RawCityEngine {
     this.muzanGuard.dispose();
     this.muzanTunnelArena.dispose();
     this.kPlusGateArena.dispose();
+    this.itachiBoss.dispose();
+    this.itachiArena.dispose();
     this.gojoVoidArena.dispose();
     this.tojiInvasion.dispose();
     this.giantInvasion.dispose();
@@ -20079,6 +21179,7 @@ export class RawCityEngine {
     this.defense.dispose();
     this.militaryBase.dispose();
     this.cityConquest.dispose();
+    this.citadel.exitFloorToLobby(this.physics, this.shadows, false);
     this.randomGates.dispose();
     this.npcs.dispose();
     this.starterChest.dispose();

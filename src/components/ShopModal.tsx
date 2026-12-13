@@ -319,7 +319,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         { id: 'all', label: 'كل الظلال', count: sellableShadows.length },
       ];
       const kCount = sellableShadows.filter(
-        ({ shadow }) => shadow.rank === 'M+' || shadow.rank === 'K+' || shadow.rank === 'K',
+        ({ shadow }) => getShadowRankIndex(shadow.rank) >= getShadowRankIndex('K'),
       ).length;
       const ssCount = sellableShadows.filter(
         ({ shadow }) => shadow.rank === 'SSS' || shadow.rank === 'SS' || shadow.rank === 'S',
@@ -330,7 +330,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       const ceCount = sellableShadows.filter(
         ({ shadow }) => shadow.rank === 'C' || shadow.rank === 'D' || shadow.rank === 'E',
       ).length;
-      if (kCount > 0) entries.push({ id: 'rank-k', label: 'رتب M+ / K+ / K', count: kCount });
+      if (kCount > 0) entries.push({ id: 'rank-k', label: 'رتب K .. Z+', count: kCount });
       if (ssCount > 0) entries.push({ id: 'rank-ss-s', label: 'رتب SSS / SS / S', count: ssCount });
       if (abCount > 0) entries.push({ id: 'rank-a-b', label: 'رتب A / B', count: abCount });
       if (ceCount > 0) entries.push({ id: 'rank-c-e', label: 'رتب C / D / E', count: ceCount });
@@ -381,7 +381,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     if (activeShopType !== 'shadows') return [];
     let list = [...sellableShadows];
     if (sidebarFilter === 'rank-k') {
-      list = list.filter(({ shadow }) => shadow.rank === 'M+' || shadow.rank === 'K+' || shadow.rank === 'K');
+      list = list.filter(({ shadow }) => getShadowRankIndex(shadow.rank) >= getShadowRankIndex('K'));
     } else if (sidebarFilter === 'rank-ss-s') {
       list = list.filter(({ shadow }) => shadow.rank === 'SSS' || shadow.rank === 'SS' || shadow.rank === 'S');
     } else if (sidebarFilter === 'rank-a-b') {

@@ -99,7 +99,8 @@ export type SwordSpecialAnimId =
   | 'toji-inverted-spear'
   | 'muzan-crimson-twin-storm'
   | 'elemental-lightning-thunder'
-  | 'totsuka-sealing-slash';
+  | 'totsuka-sealing-slash'
+  | 'citadel-sss-sovereign-slash';
 
 export interface CharacterAnimResult {
   footstep: boolean;
@@ -3932,7 +3933,8 @@ export class PlayerCharacter {
                     abilityId === 'iron-chain-tempest' ||
                     abilityId === 'dimension-cutter-rift' ||
                     abilityId === 'ragna-heaven-inversion' ||
-                    abilityId === 'totsuka-sealing-slash'
+                    abilityId === 'totsuka-sealing-slash' ||
+                    abilityId === 'citadel-sss-sovereign-slash'
                   ? 1.15
                   : abilityId === 'guardian-execution'
                     ? 1.05
@@ -5547,6 +5549,7 @@ export class PlayerCharacter {
         this.activeSpecial !== 'brooks-fire-combo' &&
         this.activeSpecial !== 'darkness-king-combo' &&
         this.activeSpecial !== 'odo-sovereign-slash' &&
+        this.activeSpecial !== 'citadel-sss-sovereign-slash' &&
         this.activeSpecial !== 'void-destroyer-cataclysm' &&
         this.activeSpecial !== 'dimension-cutter-rift' &&
         this.activeSpecial !== 'iron-chain-tempest' &&
@@ -5608,6 +5611,7 @@ export class PlayerCharacter {
             ? 0.72
             : this.activeSpecial === 'darkness-king-combo' ||
                 this.activeSpecial === 'odo-sovereign-slash' ||
+                this.activeSpecial === 'citadel-sss-sovereign-slash' ||
                 this.activeSpecial === 'void-destroyer-cataclysm' ||
                 this.activeSpecial === 'dimension-cutter-rift' ||
                 this.activeSpecial === 'iron-chain-tempest'
@@ -5718,6 +5722,7 @@ export class PlayerCharacter {
       } else if (
         this.activeSpecial === 'darkness-king-combo' ||
         this.activeSpecial === 'odo-sovereign-slash' ||
+        this.activeSpecial === 'citadel-sss-sovereign-slash' ||
         this.activeSpecial === 'void-destroyer-cataclysm'
       ) {
         if (t < 0.25) {

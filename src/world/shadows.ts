@@ -93,8 +93,18 @@ export const SHADOW_RANK_ORDER: readonly ShadowRank[] = [
   'SSS',
   'K',
   'K+',
+  'M',
   'M+',
   'M++',
+  'N',
+  'N+',
+  'G',
+  'G+',
+  'T',
+  'T+',
+  'T++',
+  'Z',
+  'Z+',
 ];
 export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   E: 'رتبة E',
@@ -107,8 +117,18 @@ export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   SSS: 'رتبة SSS · أسطوري مطلق',
   K: 'رتبة K · السيادة المطلقة',
   'K+': 'رتبة K+ · شيطان الدم الأعلى',
+  M: 'رتبة M · سليل الملوك',
   'M+': 'رتبة M+ · هجين مطلق',
   'M++': 'رتبة M++ · القمة المطلقة',
+  N: 'رتبة N · سديم البُعد',
+  'N+': 'رتبة N+ · نجم متوهج',
+  G: 'رتبة G · حارس المجرة',
+  'G+': 'رتبة G+ · عاهل الكواكب',
+  T: 'رتبة T · جبروت العمالقة',
+  'T+': 'رتبة T+ · متجاوز الفناء',
+  'T++': 'رتبة T++ · هيمنة الأزل',
+  Z: 'رتبة Z · سيد النهايات',
+  'Z+': 'رتبة Z+ · القمة الأبدية',
 };
 
 export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
@@ -122,8 +142,18 @@ export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
   SSS: 8500,
   K: 18000,
   'K+': 32000,
+  M: 42000,
   'M+': 50000,
   'M++': 120000,
+  N: 180000,
+  'N+': 260000,
+  G: 360000,
+  'G+': 500000,
+  T: 700000,
+  'T+': 950000,
+  'T++': 1300000,
+  Z: 1800000,
+  'Z+': 2500000,
 };
 
 export function getShadowRankIndex(rank: ShadowRank): number {
@@ -137,11 +167,10 @@ export function getNextShadowRank(rank: ShadowRank): ShadowRank | null {
   return SHADOW_RANK_ORDER[idx + 1];
 }
 
-/** Standard fusion ladder stays capped at SSS (Rank K requires dedicated evolution). */
+/** Full fusion ladder from E all the way up to Z+. */
 export function getNextMergeRank(rank: ShadowRank): ShadowRank | null {
   const idx = getShadowRankIndex(rank);
-  const maxMergeIdx = SHADOW_RANK_ORDER.indexOf('SSS');
-  if (idx < 0 || idx >= maxMergeIdx) return null;
+  if (idx < 0 || idx >= SHADOW_RANK_ORDER.length - 1) return null;
   return SHADOW_RANK_ORDER[idx + 1];
 }
 
@@ -245,12 +274,12 @@ export function canMergeShadowPair(
       reasonAr: `يجب أن يكون الظلان بنفس الرتبة للدمج (${primary.rank} ≠ ${secondary.rank})`,
     };
   }
-  if (primary.rank === 'M++') {
+  if (primary.rank === 'Z+') {
     return {
       allowed: false,
       nextRank: null,
       nextPower: 0,
-      reasonAr: 'الرتبة M++ هي أعلى رتبة في اللعبة ولا يمكن دمجها مجدداً',
+      reasonAr: 'الرتبة Z+ هي أعلى رتبة في اللعبة ولا يمكن دمجها مجدداً',
     };
   }
   if (isItachiShadow(primary) && isItachiShadow(secondary) && primary.rank === 'M+') {
@@ -265,35 +294,11 @@ export function canMergeShadowPair(
   }
   const nextRank = getNextMergeRank(primary.rank);
   if (!nextRank) {
-    if (primary.rank === 'M+') {
-      return {
-        allowed: false,
-        nextRank: null,
-        nextPower: 0,
-        reasonAr: 'دمج رتبة M+ إلى M++ حصري لدمج نسختين من ظل إيتاتشي M+ فقط',
-      };
-    }
-    if (primary.rank === 'K' || primary.rank === 'K+') {
-      return {
-        allowed: false,
-        nextRank: null,
-        nextPower: 0,
-        reasonAr: `الرتبة السيادية ${primary.rank} لا يمكن دمجها مجدداً`,
-      };
-    }
-    if (primary.sourceEnemyId === DARKNESS_KING_SOURCE_ID && primary.rank === 'SSS') {
-      return {
-        allowed: false,
-        nextRank: null,
-        nextPower: 0,
-        reasonAr: 'ملك الظلام في رتبة SSS يتطور إلى رتبة K من تبويب (تطوير رتبة K)!',
-      };
-    }
     return {
       allowed: false,
       nextRank: null,
       nextPower: 0,
-      reasonAr: 'الرتبة SSS هي أقصى رتبة للدمج العادي ولا يمكن دمجها مجدداً',
+      reasonAr: 'هذا الظل بلغ أقصى رتبة دمج ممكنة (Z+)',
     };
   }
   return {
@@ -325,10 +330,30 @@ export function getRankLabelAr(rank: ShadowRank): string {
       return 'الرتبة K · السيادة المطلقة';
     case 'K+':
       return 'الرتبة K+ · شيطان الدم الأعلى';
+    case 'M':
+      return 'الرتبة M · سليل الملوك';
     case 'M+':
       return 'الرتبة M+ · هجين مطلق';
     case 'M++':
       return 'الرتبة M++ · القمة المطلقة';
+    case 'N':
+      return 'الرتبة N · سديم البُعد';
+    case 'N+':
+      return 'الرتبة N+ · نجم متوهج';
+    case 'G':
+      return 'الرتبة G · حارس المجرة';
+    case 'G+':
+      return 'الرتبة G+ · عاهل الكواكب';
+    case 'T':
+      return 'الرتبة T · جبروت العمالقة';
+    case 'T+':
+      return 'الرتبة T+ · متجاوز الفناء';
+    case 'T++':
+      return 'الرتبة T++ · هيمنة الأزل';
+    case 'Z':
+      return 'الرتبة Z · سيد النهايات';
+    case 'Z+':
+      return 'الرتبة Z+ · القمة الأبدية';
   }
 }
 
@@ -376,8 +401,18 @@ export const NEBULA_WING_HEAL_BY_RANK: Record<
   SSS: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
   K: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
   'K+': { directHealPct: 0.25, flatMinHeal: 380, cooldownSec: 11.5 },
+  M: { directHealPct: 0.25, flatMinHeal: 420, cooldownSec: 11 },
   'M+': { directHealPct: 0.25, flatMinHeal: 450, cooldownSec: 11 },
-  'M++': { directHealPct: 0.25, flatMinHeal: 450, cooldownSec: 11 },
+  'M++': { directHealPct: 0.25, flatMinHeal: 480, cooldownSec: 10.8 },
+  N: { directHealPct: 0.25, flatMinHeal: 520, cooldownSec: 10.5 },
+  'N+': { directHealPct: 0.25, flatMinHeal: 560, cooldownSec: 10.3 },
+  G: { directHealPct: 0.25, flatMinHeal: 620, cooldownSec: 10 },
+  'G+': { directHealPct: 0.25, flatMinHeal: 680, cooldownSec: 9.8 },
+  T: { directHealPct: 0.25, flatMinHeal: 750, cooldownSec: 9.6 },
+  'T+': { directHealPct: 0.25, flatMinHeal: 850, cooldownSec: 9.5 },
+  'T++': { directHealPct: 0.25, flatMinHeal: 950, cooldownSec: 9.5 },
+  Z: { directHealPct: 0.25, flatMinHeal: 1100, cooldownSec: 9.5 },
+  'Z+': { directHealPct: 0.25, flatMinHeal: 1300, cooldownSec: 9.5 },
 };
 
 export function isNebulaWingShadow(
@@ -1071,6 +1106,156 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0x38bdf8,
+  },
+  'citadel-mob-e': {
+    id: 'shadow-citadel-mob-e',
+    sourceEnemyId: 'citadel-mob-e',
+    nameEn: 'Citadel Sentry Shadow',
+    nameAr: 'ظل حارس القلعة (E)',
+    roleAr: 'حرس الطوابق السفلى بالقلعة',
+    rank: 'E',
+    rankAr: getRankLabelAr('E'),
+    isBossShadow: false,
+    attackPower: 22,
+    maxHp: 90,
+    maxAttempts: 2,
+    successChancePct: 68,
+    accentHex: 0x94a3b8,
+  },
+  'citadel-mob-d': {
+    id: 'shadow-citadel-mob-d',
+    sourceEnemyId: 'citadel-mob-d',
+    nameEn: 'Citadel Pike Shadow',
+    nameAr: 'ظل حامل الرمح (D)',
+    roleAr: 'مقاتل رماح القلعة',
+    rank: 'D',
+    rankAr: getRankLabelAr('D'),
+    isBossShadow: false,
+    attackPower: 65,
+    maxHp: 210,
+    maxAttempts: 2,
+    successChancePct: 62,
+    accentHex: 0x38bdf8,
+  },
+  'citadel-mob-c': {
+    id: 'shadow-citadel-mob-c',
+    sourceEnemyId: 'citadel-mob-c',
+    nameEn: 'Citadel Duelist Shadow',
+    nameAr: 'ظل مبارز الرماد (C)',
+    roleAr: 'فارس القلعة المدرع',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 180,
+    maxHp: 520,
+    maxAttempts: 2,
+    successChancePct: 56,
+    accentHex: 0x22c55e,
+  },
+  'citadel-mob-b': {
+    id: 'shadow-citadel-mob-b',
+    sourceEnemyId: 'citadel-mob-b',
+    nameEn: 'Citadel Storm Shadow',
+    nameAr: 'ظل قاطع العاصفة (B)',
+    roleAr: 'سفاح الطوابق الوسطى بالقلعة',
+    rank: 'B',
+    rankAr: getRankLabelAr('B'),
+    isBossShadow: false,
+    attackPower: 520,
+    maxHp: 1_400,
+    maxAttempts: 2,
+    successChancePct: 50,
+    accentHex: 0xa855f7,
+  },
+  'citadel-mob-a': {
+    id: 'shadow-citadel-mob-a',
+    sourceEnemyId: 'citadel-mob-a',
+    nameEn: 'Citadel Vanguard Shadow',
+    nameAr: 'ظل حارس النخبة (A)',
+    roleAr: 'طليعة القلعة الذهبية',
+    rank: 'A',
+    rankAr: getRankLabelAr('A'),
+    isBossShadow: false,
+    attackPower: 1_500,
+    maxHp: 3_600,
+    maxAttempts: 2,
+    successChancePct: 45,
+    accentHex: 0xf59e0b,
+  },
+  'citadel-mob-s': {
+    id: 'shadow-citadel-mob-s',
+    sourceEnemyId: 'citadel-mob-s',
+    nameEn: 'Citadel Infernal Shadow',
+    nameAr: 'ظل القائد القرمزي (S)',
+    roleAr: 'قائد جيش الطبقة الثانية بالقلعة',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
+    isBossShadow: false,
+    attackPower: 5_200,
+    maxHp: 11_000,
+    maxAttempts: 2,
+    successChancePct: 40,
+    accentHex: 0xf43f5e,
+  },
+  'citadel-mob-ss': {
+    id: 'shadow-citadel-mob-ss',
+    sourceEnemyId: 'citadel-mob-ss',
+    nameEn: 'Citadel Wyrm Shadow',
+    nameAr: 'ظل تنين الهاوية (SS)',
+    roleAr: 'حارس الطوابق العليا بالقلعة',
+    rank: 'SS',
+    rankAr: getRankLabelAr('SS'),
+    isBossShadow: false,
+    attackPower: 16_000,
+    maxHp: 28_000,
+    maxAttempts: 2,
+    successChancePct: 35,
+    accentHex: 0xd946ef,
+  },
+  'citadel-mob-sss': {
+    id: 'shadow-citadel-mob-sss',
+    sourceEnemyId: 'citadel-mob-sss',
+    nameEn: 'Citadel Chaos Shadow',
+    nameAr: 'ظل فارس الفوضى (SSS)',
+    roleAr: 'نخبة الحرس الإمبراطوري بالقلعة',
+    rank: 'SSS',
+    rankAr: getRankLabelAr('SSS'),
+    isBossShadow: false,
+    attackPower: 48_000,
+    maxHp: 75_000,
+    maxAttempts: 2,
+    successChancePct: 30,
+    accentHex: 0xfacc15,
+  },
+  'citadel-boss-10': {
+    id: 'shadow-citadel-boss-10',
+    sourceEnemyId: 'citadel-boss-10',
+    nameEn: 'VALGOR SHADOW',
+    nameAr: 'ظل فالغور — حارس البوابة العاشرة (S)',
+    roleAr: 'زعيم الطابق العاشر بالقلعة · قاهر البوابة الأولى',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
+    isBossShadow: true,
+    attackPower: 22_000,
+    maxHp: 45_000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xef4444,
+  },
+  'citadel-boss-20': {
+    id: 'shadow-citadel-boss-20',
+    sourceEnemyId: 'citadel-boss-20',
+    nameEn: 'AZRAEL SHADOW',
+    nameAr: 'ظل أزرائيل — حاكم الطابق 20 (SSS)',
+    roleAr: 'زعيم الطابق العشرين بالقلعة · سيف السيادة SSS',
+    rank: 'SSS',
+    rankAr: getRankLabelAr('SSS'),
+    isBossShadow: true,
+    attackPower: 180_000,
+    maxHp: 220_000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xfacc15,
   },
 };
 
@@ -2253,6 +2438,8 @@ export class ShadowSystem {
         const clampedLvl = Math.max(1, Math.min(RAGNA_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minRagnaAtk = RAGNA_SHADOW_BASE_ATTACK + (clampedLvl - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS;
         const preservedMaxHp = Math.max(RAGNA_SHADOW_MAX_HP, Math.round(s.maxHp || RAGNA_SHADOW_MAX_HP));
+        const ragnaRank: ShadowRank =
+          getShadowRankIndex(s.rank) > getShadowRankIndex('M+') ? s.rank : 'M+';
         cleanShadows.push({
           ...s,
           id: RAGNA_SHADOW_ID,
@@ -2260,8 +2447,8 @@ export class ShadowSystem {
           nameEn: 'RAGNA SHADOW M+',
           nameAr: 'ظل راغنا M+ (RAGNA SHADOW M+)',
           roleAr: 'ظل الزعيم السري راغنا · السيف المتصدع والسلاسل القرمزية',
-          rank: 'M+',
-          rankAr: getRankLabelAr('M+'),
+          rank: ragnaRank,
+          rankAr: getRankLabelAr(ragnaRank),
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
@@ -2282,6 +2469,8 @@ export class ShadowSystem {
         const clampedLvl = Math.max(1, Math.min(TOJI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minTojiAtk = TOJI_SHADOW_BASE_ATTACK + (clampedLvl - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS;
         const preservedMaxHp = Math.max(TOJI_SHADOW_MAX_HP, Math.round(s.maxHp || TOJI_SHADOW_MAX_HP));
+        const tojiRank: ShadowRank =
+          getShadowRankIndex(s.rank) > getShadowRankIndex('K') ? s.rank : 'K';
         cleanShadows.push({
           ...s,
           id: TOJI_SHADOW_ID,
@@ -2289,8 +2478,8 @@ export class ShadowSystem {
           nameEn: 'TOJI SHADOW',
           nameAr: 'ظل توجي (TOJI SHADOW)',
           roleAr: 'صياد اللعنات السريع · الرمح المقلوب والوميض القرمزي (قابل للتطوير)',
-          rank: 'K',
-          rankAr: 'الرتبة K · صياد اللعنات',
+          rank: tojiRank,
+          rankAr: tojiRank === 'K' ? 'الرتبة K · صياد اللعنات' : getRankLabelAr(tojiRank),
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
@@ -2311,6 +2500,8 @@ export class ShadowSystem {
         const clampedLvl = Math.max(1, Math.min(MUZAN_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const muzanAtk = MUZAN_SHADOW_BASE_ATTACK + (clampedLvl - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
         const preservedMaxHp = Math.max(MUZAN_SHADOW_MAX_HP, Math.round(s.maxHp || MUZAN_SHADOW_MAX_HP));
+        const muzanRank: ShadowRank =
+          getShadowRankIndex(s.rank) > getShadowRankIndex('K+') ? s.rank : 'K+';
         cleanShadows.push({
           ...s,
           id: MUZAN_SHADOW_ID,
@@ -2318,12 +2509,12 @@ export class ShadowSystem {
           nameEn: 'MUZAN SHADOW K+',
           nameAr: 'ظل موزان +K (MUZAN SHADOW K+)',
           roleAr: 'شيطان الدم الأعلى · سياط الجسد والذراعين وقدرة DEMONIC EXPANSION',
-          rank: 'K+',
-          rankAr: getRankLabelAr('K+'),
+          rank: muzanRank,
+          rankAr: getRankLabelAr(muzanRank),
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: muzanAtk,
+          attackPower: Math.max(muzanAtk, Math.round(s.attackPower || muzanAtk)),
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0xe11d48,
@@ -2341,6 +2532,8 @@ export class ShadowSystem {
         const clampedLvl = Math.max(1, Math.min(GOJO_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const gojoAtk = GOJO_SHADOW_BASE_ATTACK + (clampedLvl - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
         const preservedMaxHp = Math.max(GOJO_SHADOW_MAX_HP, Math.round(s.maxHp || GOJO_SHADOW_MAX_HP));
+        const gojoRank: ShadowRank =
+          getShadowRankIndex(s.rank) > getShadowRankIndex('M+') ? s.rank : 'M+';
         cleanShadows.push({
           ...s,
           id: GOJO_SHADOW_ID,
@@ -2348,12 +2541,12 @@ export class ShadowSystem {
           nameEn: 'GOJO SHADOW M+',
           nameAr: 'ظل غوجو M+ (GOJO SHADOW M+)',
           roleAr: 'الأقوى بلا منازع · تقنيات Blue و Red و Hollow Purple وقدرة INFINITY',
-          rank: 'M+',
-          rankAr: getRankLabelAr('M+'),
+          rank: gojoRank,
+          rankAr: getRankLabelAr(gojoRank),
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: gojoAtk,
+          attackPower: Math.max(gojoAtk, Math.round(s.attackPower || gojoAtk)),
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0x38bdf8,
@@ -2367,8 +2560,9 @@ export class ShadowSystem {
           ],
         });
       } else if (isItachiShadow(s)) {
-        const preservedRank: ShadowRank = s.rank === 'M++' ? 'M++' : 'M+';
-        const isApex = preservedRank === 'M++';
+        const preservedRank: ShadowRank =
+          getShadowRankIndex(s.rank) >= getShadowRankIndex('M++') ? s.rank : 'M+';
+        const isApex = getShadowRankIndex(preservedRank) >= getShadowRankIndex('M++');
         const clampedLvl = Math.max(1, Math.min(ITACHI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const baseForRank = isApex ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
         const minItachiAtk = baseForRank + (clampedLvl - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
@@ -3861,6 +4055,17 @@ export class ShadowSystem {
     this.remnants.length = 0;
   }
 
+  private readonly extractedInstanceKeys = new Set<string>();
+
+  public clearCitadelRemnants(): void {
+    for (let i = this.remnants.length - 1; i >= 0; i--) {
+      if (this.remnants[i].template.sourceEnemyId.startsWith('citadel-')) {
+        this.root.remove(this.remnants[i].group);
+        this.remnants.splice(i, 1);
+      }
+    }
+  }
+
   public spawnMonsterRemnant(
     sourceEnemyId: string,
     pos: THREE.Vector3,
@@ -3870,6 +4075,9 @@ export class ShadowSystem {
   ): boolean {
     const template = SHADOW_TEMPLATES[sourceEnemyId];
     if (!template) return false;
+    if (instanceKey && this.extractedInstanceKeys.has(instanceKey)) {
+      return false;
+    }
 
     // Prevent duplicate remnant or duplicate boss shadow
     if (template.isBossShadow) {
@@ -4700,7 +4908,17 @@ export class ShadowSystem {
                             'قوى العناصر الأربعة المتكاملة',
                             'صاعقة البرق الكاسحة',
                           ]
-                        : undefined;
+                        : tpl.sourceEnemyId === 'citadel-boss-10'
+                          ? [
+                              'درع البوابة العاشرة الثقيل',
+                              'سحق فالغور الملكي (22,000 ضرر أساسي)',
+                            ]
+                          : tpl.sourceEnemyId === 'citadel-boss-20'
+                            ? [
+                                'صولجان السيادة العشرين SSS (180,000 ضرر أساسي)',
+                                'موجة العرش الساحقة كل ثالث ضربة',
+                              ]
+                            : undefined;
         companion = {
           id: newId,
           sourceEnemyId: tpl.sourceEnemyId,
@@ -4754,6 +4972,9 @@ export class ShadowSystem {
               ? `تم استخراج نسخة جديدة من ${tpl.nameAr} (${tpl.rankAr}) — يمكنك دمجها في بيت تطوير الظلال!`
               : `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى رفاق الظل!`;
 
+      if (remnant.instanceKey) {
+        this.extractedInstanceKeys.add(remnant.instanceKey);
+      }
       this.removeRemnant(remnant.id);
       const feedback: ShadowExtractionFeedback = {
         key: this.feedbackSeq++,
@@ -4775,6 +4996,9 @@ export class ShadowSystem {
 
     const exhausted = remnant.attemptsRemaining <= 0;
     if (exhausted) {
+      if (remnant.instanceKey) {
+        this.extractedInstanceKeys.add(remnant.instanceKey);
+      }
       this.removeRemnant(remnant.id);
     }
 

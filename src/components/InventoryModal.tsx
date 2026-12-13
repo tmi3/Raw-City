@@ -164,17 +164,33 @@ function getEffectiveSellPrice(item: GameItem): number {
   if (item.sellPrice > 0) return item.sellPrice;
   if (!isShadowBagItem(item)) return item.sellPrice;
   const r = item.rarityAr ?? '';
-  if (r.includes('M+')) return SHADOW_SELL_VALUES_BY_RANK['M+'];
-  if (r.includes('K+')) return SHADOW_SELL_VALUES_BY_RANK['K+'];
-  if (r.includes('K')) return SHADOW_SELL_VALUES_BY_RANK.K;
-  if (r.includes('SSS')) return SHADOW_SELL_VALUES_BY_RANK.SSS;
-  if (r.includes('SS')) return SHADOW_SELL_VALUES_BY_RANK.SS;
-  if (r.includes('S')) return SHADOW_SELL_VALUES_BY_RANK.S;
-  if (r.includes('A')) return SHADOW_SELL_VALUES_BY_RANK.A;
-  if (r.includes('B')) return SHADOW_SELL_VALUES_BY_RANK.B;
-  if (r.includes('C')) return SHADOW_SELL_VALUES_BY_RANK.C;
-  if (r.includes('D')) return SHADOW_SELL_VALUES_BY_RANK.D;
-  if (r.includes('E')) return SHADOW_SELL_VALUES_BY_RANK.E;
+  const orderedRanks: Array<keyof typeof SHADOW_SELL_VALUES_BY_RANK> = [
+    'Z+',
+    'Z',
+    'T++',
+    'T+',
+    'T',
+    'G+',
+    'G',
+    'N+',
+    'N',
+    'M++',
+    'M+',
+    'M',
+    'K+',
+    'K',
+    'SSS',
+    'SS',
+    'S',
+    'A',
+    'B',
+    'C',
+    'D',
+    'E',
+  ];
+  for (const rank of orderedRanks) {
+    if (r.includes(rank)) return SHADOW_SELL_VALUES_BY_RANK[rank];
+  }
   return 500;
 }
 

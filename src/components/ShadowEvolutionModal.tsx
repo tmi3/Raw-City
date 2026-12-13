@@ -60,8 +60,18 @@ interface ShadowEvolutionModalProps {
 }
 
 const RANK_STYLE: Record<ShadowRank, string> = {
+  'Z+': 'bg-gradient-to-l from-[#7f1d1d] via-[#6d28d9] to-[#d97706] border-[#fef08a] text-white shadow-[0_0_20px_rgba(250,204,21,0.65)]',
+  Z: 'bg-gradient-to-l from-[#450a0a] via-[#581c87] to-[#713f12] border-[#fde047] text-[#fef9c3] shadow-[0_0_18px_rgba(253,224,71,0.5)]',
+  'T++': 'bg-gradient-to-l from-[#7f1d1d] via-[#b91c1c] to-[#7c2d12] border-[#fca5a5] text-[#fef2f2] shadow-[0_0_16px_rgba(239,68,68,0.5)]',
+  'T+': 'bg-gradient-to-l from-[#9a3412] via-[#c2410c] to-[#7f1d1d] border-[#fdba74] text-[#fff7ed]',
+  T: 'bg-gradient-to-l from-[#7c2d12] via-[#b45309] to-[#451a03] border-[#fb923c] text-[#ffedd5]',
+  'G+': 'bg-gradient-to-l from-[#365314] via-[#15803d] to-[#0f172a] border-[#a3e635] text-[#ecfccb]',
+  G: 'bg-gradient-to-l from-[#14532d] via-[#047857] to-[#0f172a] border-[#4ade80] text-[#dcfce7]',
+  'N+': 'bg-gradient-to-l from-[#064e3b] via-[#0e7490] to-[#164e63] border-[#34d399] text-[#d1fae5]',
+  N: 'bg-gradient-to-l from-[#083344] via-[#0e7490] to-[#1e1b4b] border-[#22d3ee] text-[#cffafe]',
   'M++': 'bg-gradient-to-l from-[#7f1d1d] via-[#991b1b] to-[#b45309] border-[#fbbf24] text-[#fef3c7] shadow-[0_0_16px_rgba(248,113,113,0.45)]',
   'M+': 'bg-gradient-to-l from-[#3b0764] via-[#4c0519] to-[#78350f] border-[#e879f9] text-[#fae8ff] shadow-[0_0_14px_rgba(232,121,249,0.35)]',
+  M: 'bg-gradient-to-l from-[#3b0764] via-[#581c87] to-[#1e1b4b] border-[#d946ef] text-[#fae8ff]',
   'K+': 'bg-gradient-to-l from-[#4c0519] via-[#9f1239] to-[#1e1b4b] border-[#fb7185] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.42)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.3)]',
   SSS: 'bg-gradient-to-l from-[#3a0d2e] via-[#2c124f] to-[#4a2b09] border-[#fbbf24] text-[#fef08a]',
@@ -82,6 +92,20 @@ const MERGE_LADDER: Array<[ShadowRank, ShadowRank]> = [
   ['A', 'S'],
   ['S', 'SS'],
   ['SS', 'SSS'],
+  ['SSS', 'K'],
+  ['K', 'K+'],
+  ['K+', 'M'],
+  ['M', 'M+'],
+  ['M+', 'M++'],
+  ['M++', 'N'],
+  ['N', 'N+'],
+  ['N+', 'G'],
+  ['G', 'G+'],
+  ['G+', 'T'],
+  ['T', 'T+'],
+  ['T+', 'T++'],
+  ['T++', 'Z'],
+  ['Z', 'Z+'],
 ];
 
 const RANK_K_ABILITY_PREVIEW: string[] = [
@@ -594,8 +618,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                     {MERGE_SHADOW_SHARD_COST} شظية ظلال
                   </strong>{' '}
                   لإنتاج ظل واحد بالرتبة التالية وبـ<strong className="text-[#fde047]">ضعف القوة (بحد أدنى 1,000)</strong>{' '}
-                  حتى <strong className="text-[#fef08a]">SSS</strong> (لتطوير ملك الظلام إلى{' '}
-                  <strong className="text-[#facc15]">K</strong> استخدم تبويب تطوير رتبة K).
+                  وصولاً إلى القمة <strong className="text-[#fef08a]">Z+</strong> (كما يمكنك تطوير ملك الظلام إلى{' '}
+                  <strong className="text-[#facc15]">K</strong> من تبويب تطوير رتبة K).
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {MERGE_LADDER.map(([from, to]) => (
@@ -606,9 +630,6 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                       {from} + {from} ← {to}
                     </span>
                   ))}
-                  <span className="px-2 py-0.5 rounded bg-[#3b0d2c] border border-[#facc15]/55 text-[10px] font-mono-tabular font-extrabold text-[#fef08a]">
-                    SSS ← K (تطوير خاص)
-                  </span>
                 </div>
               </div>
 
@@ -667,24 +688,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   ) : !mergeNextRank ? (
                     <div className="p-4 rounded-xl bg-[#291722] border border-[#fbbf24]/45 text-xs text-[#fef08a] leading-relaxed flex flex-col gap-2">
                       <span>
-                        {selectedPrimary.rank === 'K' ||
-                        selectedPrimary.rank === 'K+' ||
-                        selectedPrimary.rank === 'M+'
-                          ? `هذا الظل بلغ رتبة سيادية عليا (${selectedPrimary.rank}) ولا يمكن دمجه مجدداً.`
-                          : selectedPrimary.sourceEnemyId === DARKNESS_KING_SOURCE_ID
-                            ? 'ملك الظلام في رتبة SSS جاهز للارتقاء إلى الرتبة السيادية K من تبويب (تطوير رتبة K)!'
-                            : 'هذا الظل يحمل أقصى رتبة للدمج العادي (SSS) ولا يمكن دمجه مجدداً.'}
+                        هذا الظل بلغ أعلى رتبة نهائية ({selectedPrimary.rank}) ولا يمكن دمجه مجدداً.
                       </span>
-                      {selectedPrimary.sourceEnemyId === DARKNESS_KING_SOURCE_ID &&
-                        selectedPrimary.rank === 'SSS' && (
-                          <button
-                            type="button"
-                            onClick={() => switchTab('rankK')}
-                            className="self-start px-3 py-1.5 rounded-lg bg-[#9f1239] hover:bg-[#be123c] border border-[#facc15]/60 text-[11px] font-extrabold text-[#fef08a] cursor-pointer"
-                          >
-                            الانتقال إلى تطوير رتبة K
-                          </button>
-                        )}
                     </div>
                   ) : eligibleSecondaries.length === 0 ? (
                     <div className="p-4 rounded-xl bg-[#14182b] border border-[#f5f0e8]/10 text-xs text-[#cbd5e1] leading-relaxed">

@@ -103,6 +103,14 @@ import {
   createDefaultDailyMissionsState,
   normalizeDailyMissionsState,
 } from './dailyMissions';
+import {
+  createDefaultPlayerRankState,
+  normalizePlayerRankState,
+} from '../world/playerRank';
+import {
+  createInitialCitadelSaveState,
+  normalizeCitadelSaveState,
+} from '../world/citadelData';
 
 export const CURRENT_SAVE_SCHEMA_VERSION = 6;
 
@@ -530,6 +538,8 @@ export function createFreshSave(): SaveData {
     tojiInvasion: createDefaultTojiInvasionState(),
     dailyMissions: createDefaultDailyMissionsState(),
     redeemState: createDefaultRedeemState(),
+    playerRank: createDefaultPlayerRankState(),
+    citadel: createInitialCitadelSaveState(),
   };
 }
 
@@ -985,7 +995,8 @@ function isUniqueShadowBagId(itemId: string): boolean {
     itemId.startsWith('redeem-') ||
     itemId.startsWith('shadow-war-boss-') ||
     itemId.startsWith('shadow-enemy-') ||
-    itemId.startsWith('shadow-giant-')
+    itemId.startsWith('shadow-giant-') ||
+    itemId.startsWith('shadow-citadel-')
   );
 }
 
@@ -1268,7 +1279,30 @@ const VALID_WAR_PHASES = new Set<KingdomWarPhase>([
   'victory',
   'liberated',
 ]);
-const VALID_RANKS = new Set<ShadowRank>(['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'K', 'K+', 'M+']);
+const VALID_RANKS = new Set<ShadowRank>([
+  'E',
+  'D',
+  'C',
+  'B',
+  'A',
+  'S',
+  'SS',
+  'SSS',
+  'K',
+  'K+',
+  'M',
+  'M+',
+  'M++',
+  'N',
+  'N+',
+  'G',
+  'G+',
+  'T',
+  'T+',
+  'T++',
+  'Z',
+  'Z+',
+]);
 
 function normalizeClaimedBossShardRewardIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -1863,8 +1897,18 @@ const SHADOW_RANK_WEIGHT: Record<ShadowRank, number> = {
   SSS: 128,
   K: 260,
   'K+': 360,
-  'M+': 500,
+  M: 440,
+  'M+': 520,
   'M++': 900,
+  N: 1200,
+  'N+': 1600,
+  G: 2100,
+  'G+': 2700,
+  T: 3400,
+  'T+': 4200,
+  'T++': 5200,
+  Z: 6400,
+  'Z+': 8000,
 };
 
 function dedupeStrings(arr: unknown, maxLen: number): string[] {
@@ -1916,7 +1960,9 @@ function hasAnyRecognizableSaveField(parsed: Record<string, unknown>): boolean {
     (typeof parsed.gojoClearCount === 'number' && parsed.gojoClearCount > 0) ||
     (typeof parsed.itachiClearCount === 'number' && parsed.itachiClearCount > 0) ||
     parsed.infinityAbilityUnlocked === true ||
-    (parsed.redeemState !== undefined && typeof parsed.redeemState === 'object')
+    (parsed.redeemState !== undefined && typeof parsed.redeemState === 'object') ||
+    (parsed.playerRank !== undefined && typeof parsed.playerRank === 'object') ||
+    (parsed.citadel !== undefined && typeof parsed.citadel === 'object')
   );
 }
 
@@ -2177,6 +2223,8 @@ export function normalizeSaveData(
     tojiInvasion: normalizeTojiInvasionState(parsed.tojiInvasion),
     dailyMissions: normalizeDailyMissionsState(parsed.dailyMissions, playerId),
     redeemState: normalizeRedeemState(parsed.redeemState),
+    playerRank: normalizePlayerRankState(parsed.playerRank),
+    citadel: normalizeCitadelSaveState(parsed.citadel),
     ...(parsed.settings && typeof parsed.settings === 'object'
       ? { settings: normalizeSettings(parsed.settings) }
       : {}),
@@ -2342,7 +2390,12 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.redeemState?.lifelongCoinBonusPct ?? 0) === 0 &&
     (save.redeemState?.luckBoost2xRemainingSec ?? 0) === 0 &&
     (save.redeemState?.powerBoost50RemainingSec ?? 0) === 0 &&
-    (save.redeemState?.damageBoost25RemainingSec ?? 0) === 0
+    (save.redeemState?.damageBoost25RemainingSec ?? 0) === 0 &&
+    (save.playerRank?.highestRankIndex ?? 0) === 0 &&
+    (save.playerRank?.currentRank ?? 'E') === 'E' &&
+    (save.citadel?.clearedFloors?.length ?? 0) === 0 &&
+    (save.citadel?.claimedSecretFloors?.length ?? 0) === 0 &&
+    (save.citadel?.totalCitadelKills ?? 0) === 0
   );
 }
 
@@ -2464,6 +2517,10 @@ export function computeSaveProgressScore(save: SaveData): number {
     militaryBaseScore +
     dailyMissionsScore +
     (save.redeemState?.redeemedCodes?.length ?? 0) * 100 +
+    (save.playerRank?.highestRankIndex ?? 0) * 1500 +
+    (save.citadel?.clearedFloors?.length ?? 0) * 450 +
+    (save.citadel?.defeatedBossFloors?.length ?? 0) * 3500 +
+    (save.citadel?.claimedSecretFloors?.length ?? 0) * 220 +
     Math.min(save.playTimeSeconds ?? 0, 360000) * 0.5
   );
 }

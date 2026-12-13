@@ -14,6 +14,7 @@ interface MobileControlsProps {
   onDodge: () => void;
   onJump: () => void;
   onInteract: () => void;
+  onExtractShadow: () => void;
   onOpenShadows: () => void;
   onQuickSummonShadow: () => void;
   onOpenCityConquestCommand?: () => void;
@@ -32,6 +33,7 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
   onDodge,
   onJump,
   onInteract,
+  onExtractShadow,
   onOpenShadows,
   onQuickSummonShadow,
   onOpenCityConquestCommand,
@@ -182,16 +184,26 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
                                         ? 'متجر المدينة'
                                         : hud.activePrompt?.kind === 'city_conquest_royal_bed'
                                           ? 'استراحة 100%'
-                                          : hud.activePrompt?.kind === 'arena_exit' ||
-                                              hud.activePrompt?.kind === 'second_arena_exit' ||
-                                              hud.activePrompt?.kind === 'astral_arena_exit' ||
-                                              hud.activePrompt?.kind === 'itachi_arena_exit' ||
-                                              hud.activePrompt?.kind === 'ragna_arena_exit' ||
-                                              hud.activePrompt?.kind === 'muzan_tunnel_exit' ||
-                                              hud.activePrompt?.kind === 'k_plus_gate_exit' ||
-                                              hud.activePrompt?.kind === 'random_gate_exit'
-                                            ? 'خروج'
-                                            : 'تفاعل';
+                                          : hud.activePrompt?.kind === 'citadel_elevator'
+                                            ? 'المصعد'
+                                            : hud.activePrompt?.kind === 'citadel_locked_gate'
+                                              ? 'بوابة K+'
+                                              : hud.activePrompt?.kind === 'citadel_secret_chest'
+                                                ? 'صندوق سري'
+                                                : hud.activePrompt?.kind === 'citadel_secret_wall'
+                                                  ? 'حطم الجدار'
+                                                  : hud.activePrompt?.kind === 'citadel_secret_puzzle'
+                                                    ? 'لغز الغرفة'
+                                                    : hud.activePrompt?.kind === 'arena_exit' ||
+                                                        hud.activePrompt?.kind === 'second_arena_exit' ||
+                                                        hud.activePrompt?.kind === 'astral_arena_exit' ||
+                                                        hud.activePrompt?.kind === 'itachi_arena_exit' ||
+                                                        hud.activePrompt?.kind === 'ragna_arena_exit' ||
+                                                        hud.activePrompt?.kind === 'muzan_tunnel_exit' ||
+                                                        hud.activePrompt?.kind === 'k_plus_gate_exit' ||
+                                                        hud.activePrompt?.kind === 'random_gate_exit'
+                                                      ? 'خروج'
+                                                      : 'تفاعل';
   const cdReady = hud.abilityCooldownRemaining <= 0.05;
   const hoodieAbilityActive = hud.isGuardianAnimeComboActive || hud.isGuardianThunderActive;
   const guardianComboReady =
@@ -252,22 +264,32 @@ const MobileControlsInner: React.FC<MobileControlsProps> = ({
 
       {/* Right Action Buttons Cluster (compact, close to edge) */}
       <div className="pointer-events-auto absolute bottom-3 right-3 flex flex-col items-end gap-1.5">
-        {canInteract && (
+        {hud.nearShadowRemnant && (
+          <button
+            type="button"
+            data-testid="mobile-extract-shadow-btn"
+            onClick={onExtractShadow}
+            className="px-3 py-1.5 rounded-md bg-gradient-to-l from-[#6d28d9] to-[#a21caf] border border-[#e879f9]/85 text-white font-extrabold text-[10.5px] flex items-center gap-1 shadow-[0_0_16px_rgba(168,85,247,0.5)] active:scale-95 transition-transform"
+          >
+            <Ghost className="w-3.5 h-3.5" />
+            <span>استخراج الظل ({hud.nearShadowRemnant.rankAr})</span>
+          </button>
+        )}
+
+        {canInteract && !nearShadow && (
           <button
             onClick={onInteract}
             className={`px-2.5 py-1 rounded-md font-bold text-[10px] flex items-center gap-1 shadow-md active:scale-95 transition-transform ${
-              nearShadow
-                ? hud.boss?.awaitingAstralExtraction
-                  ? 'bg-gradient-to-l from-[#be123c] to-[#7e22ce] text-white border border-[#f5d0fe]/80'
-                  : 'bg-[#6d28d9] text-white border border-[#a855f7]/70'
-                : isRagnaGatePrompt
-                  ? 'bg-[#2b0610] text-[#ffe4e6] border border-[#f43f5e]/90'
-                  : isAstralGatePrompt
-                    ? 'bg-[#1c052b] text-[#fecdd3] border border-[#f43f5e]/85'
-                    : isSecondGatePrompt
-                      ? 'bg-[#3b0b3f] text-[#f3d4ff] border border-[#d946ef]/75'
-                      : isRandomGatePrompt
-                        ? 'bg-[#0b2529] text-[#cffafe] border border-[#22d3ee]/75'
+              isRagnaGatePrompt
+                ? 'bg-[#2b0610] text-[#ffe4e6] border border-[#f43f5e]/90'
+                : isAstralGatePrompt
+                  ? 'bg-[#1c052b] text-[#fecdd3] border border-[#f43f5e]/85'
+                  : isSecondGatePrompt
+                    ? 'bg-[#3b0b3f] text-[#f3d4ff] border border-[#d946ef]/75'
+                    : isRandomGatePrompt
+                      ? 'bg-[#0b2529] text-[#cffafe] border border-[#22d3ee]/75'
+                      : hud.activePrompt?.kind?.startsWith('citadel_')
+                        ? 'bg-[#240e3d] text-[#f5d0fe] border border-[#c084fc]/85'
                         : 'bg-[#d4a359] text-[#14110d]'
             }`}
           >

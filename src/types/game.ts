@@ -60,7 +60,8 @@ export interface SwordAbilitySpec {
     | 'toji-inverted-spear'
     | 'elemental-lightning-thunder'
     | 'muzan-crimson-twin-storm'
-    | 'totsuka-sealing-slash';
+    | 'totsuka-sealing-slash'
+    | 'citadel-sss-sovereign-slash';
   nameAr: string;
   descriptionAr: string;
   cooldownSec: number;
@@ -138,7 +139,72 @@ export interface Vec3Tuple {
   z: number;
 }
 
-export type ShadowRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | 'K' | 'K+' | 'M+' | 'M++';
+export type ShadowRank =
+  | 'E'
+  | 'D'
+  | 'C'
+  | 'B'
+  | 'A'
+  | 'S'
+  | 'SS'
+  | 'SSS'
+  | 'K'
+  | 'K+'
+  | 'M'
+  | 'M+'
+  | 'M++'
+  | 'N'
+  | 'N+'
+  | 'G'
+  | 'G+'
+  | 'T'
+  | 'T+'
+  | 'T++'
+  | 'Z'
+  | 'Z+';
+
+export type PlayerRank = ShadowRank;
+
+export interface PlayerRankSaveState {
+  currentRank: PlayerRank;
+  highestRankIndex: number;
+  promotedAtByRank: Partial<Record<PlayerRank, number>>;
+  rankUpCount: number;
+}
+
+export interface PlayerRankConditionProgress {
+  key: 'shadows' | 'swordPower' | 'playerPower' | 'achievements';
+  labelAr: string;
+  current: number;
+  required: number;
+  met: boolean;
+  detailAr: string;
+}
+
+export interface PlayerRankHudSnapshot {
+  currentRank: PlayerRank;
+  currentRankIndex: number;
+  totalRanks: number;
+  currentTitleAr: string;
+  nextRank: PlayerRank | null;
+  nextTitleAr: string | null;
+  isMaxRank: boolean;
+  rankUpCount: number;
+  promotedAtByRank: Partial<Record<PlayerRank, number>>;
+  bestSwordPower: number;
+  bestSwordNameAr: string | null;
+  playerPower: number;
+  unlockedAchievementsCount: number;
+  nextShadowCondition: {
+    rank: ShadowRank;
+    requiredCount: number;
+    ownedCount: number;
+    met: boolean;
+  } | null;
+  nextConditions: PlayerRankConditionProgress[];
+  allNextConditionsMet: boolean;
+  readyProgressPct: number;
+}
 
 export type ShadowKind = 's-combat' | 'rescue-support' | 'extracted';
 
@@ -583,6 +649,8 @@ export interface SaveData {
   pendingCloudSync?: boolean;
   explicitResetAt?: number;
   redeemState?: RedeemSaveState;
+  playerRank?: PlayerRankSaveState;
+  citadel?: CitadelSaveState;
 }
 
 export type RedeemShadowGrantKind =
@@ -1715,7 +1783,13 @@ export type BuildingInteractionKind =
   | 'k_plus_gate_enter'
   | 'k_plus_gate_exit'
   | 'itachi_arena_enter'
-  | 'itachi_arena_exit';
+  | 'itachi_arena_exit'
+  | 'citadel_locked_gate'
+  | 'citadel_elevator'
+  | 'citadel_secret_chest'
+  | 'citadel_secret_wall'
+  | 'citadel_secret_puzzle'
+  | 'citadel_extract';
 
 export interface ActivePromptInfo {
   id: string;
@@ -1729,6 +1803,8 @@ export interface ActivePromptInfo {
   floorNumber?: 1 | 2;
   sofaPos?: Vec3Tuple;
   sofaYaw?: number;
+  citadelFloor?: number;
+  citadelSecretFloor?: number;
 }
 
 export interface SpeechBubbleSnapshot {
@@ -2015,6 +2091,119 @@ export interface HudSnapshot {
   itachiPortalUnlocked?: boolean;
   itachiClearCount?: number;
   itachiBeaconScreen?: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  playerRank?: PlayerRankHudSnapshot | null;
+  citadel?: CitadelHudSnapshot | null;
+}
+
+export type CitadelSecretKind = 'chest' | 'breakable-wall' | 'puzzle';
+
+export interface CitadelPuzzleSpec {
+  questionAr: string;
+  hintAr: string;
+  optionsAr: string[];
+  correctIndex: number;
+}
+
+export interface CitadelSecretRewardSpec {
+  id: string;
+  kind: CitadelSecretKind;
+  titleAr: string;
+  hintAr: string;
+  coins?: number;
+  xp?: number;
+  shadowShards?: number;
+  itemId?: string;
+  itemQuantity?: number;
+  coinsBoost2xSec?: number;
+  xpBoost2xSec?: number;
+  localOffset: [number, number, number];
+  puzzle?: CitadelPuzzleSpec;
+}
+
+export interface CitadelFloorConfig {
+  floor: number;
+  bracketIndex: number;
+  nameAr: string;
+  subtitleAr: string;
+  isBossFloor: boolean;
+  monsterRank: ShadowRank;
+  monsterNameAr: string;
+  monsterNameEn: string;
+  monsterCount: number;
+  monsterHp: number;
+  monsterRawDamage: number;
+  monsterSpeed: number;
+  sourceEnemyId: string;
+  accentHex: number;
+  coinDropPerKill: number;
+  xpDropPerKill: number;
+  weakSwordDropPool: string[];
+  weakSwordDropChance: number;
+  bossSwordDropId?: string;
+  bossSwordDropChance?: number;
+  secret: CitadelSecretRewardSpec;
+}
+
+export interface CitadelBracketBlueprint {
+  bracketIndex: number;
+  startFloor: number;
+  endFloor: number;
+  titleAr: string;
+  bossFloor: number;
+  bossRank: string;
+  bossNameAr: string;
+  plannedMaxHp: number;
+  implemented: boolean;
+}
+
+export interface CitadelSaveState {
+  highestUnlockedFloor: number;
+  clearedFloors: number[];
+  checkpointFloor: number;
+  defeatedBossFloors: number[];
+  claimedSecretFloors: number[];
+  currentFloor: number;
+  totalCitadelKills: number;
+  sssSwordDropCount: number;
+}
+
+export interface CitadelFloorMobHud {
+  id: string;
+  nameAr: string;
+  rank: ShadowRank;
+  hp: number;
+  maxHp: number;
+  isBoss: boolean;
+}
+
+export interface CitadelHudSnapshot {
+  insideCitadel: boolean;
+  inLobby: boolean;
+  currentFloor: number;
+  totalFloors: number;
+  implementedFloors: number;
+  rankRequirement: string;
+  entryUnlocked: boolean;
+  highestUnlockedFloor: number;
+  checkpointFloor: number;
+  clearedFloors: number[];
+  defeatedBossFloors: number[];
+  claimedSecretFloors: number[];
+  floorTitleAr: string;
+  floorRankBadge: ShadowRank | null;
+  floorCleared: boolean;
+  isBossFloor: boolean;
+  mobsAlive: number;
+  mobsTotal: number;
+  activeBoss: CitadelFloorMobHud | null;
+  secretFoundOnCurrentFloor: boolean;
+  secretHintAr: string | null;
+  canExtractRemnant: boolean;
+  extractRemnantLabelAr: string | null;
+  extractRemnantRank: ShadowRank | null;
+  distanceToCitadelMeters: number;
+  beaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null;
+  lastBannerAr: string | null;
 }
 
 export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;

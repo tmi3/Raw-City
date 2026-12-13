@@ -20,12 +20,14 @@ import {
   type FieldValue,
 } from 'firebase/firestore';
 import type {
+  CitadelSaveState,
   CityConquestSaveState,
   DailyMissionsSaveState,
   GameSettings,
   KingdomDefenseSaveState,
   KingdomWarSaveState,
   MilitaryBaseSaveState,
+  PlayerRankSaveState,
   RandomGateSaveState,
   RawCityLifeSaveState,
   RedeemSaveState,
@@ -78,6 +80,8 @@ import {
   createDefaultMilitaryBaseState,
   normalizeMilitaryBaseState,
 } from '../world/militaryBaseData';
+import { normalizePlayerRankState } from '../world/playerRank';
+import { normalizeCitadelSaveState } from '../world/citadelData';
 import {
   getAllCatalogItems,
   syncOwnerCatalogInventory,
@@ -397,6 +401,8 @@ function boundRandomGates(
   gojoState?: { gojoClearCount: number; infinityAbilityUnlocked: boolean },
   redeemState?: RedeemSaveState,
   itachiState?: { itachiClearCount: number },
+  playerRank?: PlayerRankSaveState,
+  citadel?: CitadelSaveState,
 ): Record<string, unknown> {
   const base = raw ?? createDefaultRandomGateState();
   const bounded: RandomGateSaveState = {
@@ -445,6 +451,12 @@ function boundRandomGates(
     out.__itachiState = {
       itachiClearCount: toSafeInt(itachiState.itachiClearCount, 0, 0, 100000),
     };
+  }
+  if (playerRank) {
+    out.__playerRank = stripUndefinedForFirestore(normalizePlayerRankState(playerRank));
+  }
+  if (citadel) {
+    out.__citadelTower = stripUndefinedForFirestore(normalizeCitadelSaveState(citadel));
   }
   return out;
 }
@@ -673,6 +685,8 @@ export function buildMutableCloudSavePayload(
       {
         itachiClearCount: normalized.itachiClearCount ?? 0,
       },
+      normalized.playerRank,
+      normalized.citadel,
     ),
   };
 }
@@ -1005,7 +1019,23 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
       delete clone.__gojoState;
       delete clone.__itachiState;
       delete clone.__redeemState;
+      delete clone.__playerRank;
+      delete clone.__citadelTower;
       return clone as unknown as RandomGateSaveState;
+    })(),
+    playerRank: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg?.__playerRank && typeof rg.__playerRank === 'object') {
+        return normalizePlayerRankState(rg.__playerRank);
+      }
+      return rawDoc.playerRank ? normalizePlayerRankState(rawDoc.playerRank) : undefined;
+    })(),
+    citadel: (() => {
+      const rg = rawDoc.randomGates as Record<string, unknown> | undefined;
+      if (rg?.__citadelTower && typeof rg.__citadelTower === 'object') {
+        return normalizeCitadelSaveState(rg.__citadelTower as Partial<CitadelSaveState>);
+      }
+      return rawDoc.citadel ? normalizeCitadelSaveState(rawDoc.citadel as Partial<CitadelSaveState>) : undefined;
     })(),
     redeemState: (() => {
       const rg = rawDoc.randomGates as Record<string, unknown> | undefined;

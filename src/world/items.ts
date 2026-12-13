@@ -100,6 +100,20 @@ export const INFINITY_SWORD_ID = 'infinity-sword';
 export const IRON_CHAIN_SWORD_ID = 'iron-chain-sword';
 export const DIMENSION_CUTTER_SWORD_ID = 'dimension-cutter-sword';
 
+// 100-Floor Citadel Swords (Weak mob drops Floors 1-19, Rare room secrets, Floor 20 SSS Boss Drop)
+export const CITADEL_RUSTED_BLADE_ID = 'citadel-rusted-blade';
+export const CITADEL_IRON_DAGGER_ID = 'citadel-iron-dagger';
+export const CITADEL_GUARD_SABRE_ID = 'citadel-guard-sabre';
+export const CITADEL_AMETHYST_KATANA_ID = 'citadel-amethyst-katana';
+export const CITADEL_CRIMSON_GREATSWORD_ID = 'citadel-crimson-greatsword';
+export const CITADEL_SSS_SOVEREIGN_SWORD_ID = 'citadel-sss-sovereign-sword';
+export const CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL = [
+  500_000, 625_000, 775_000, 950_000, 1_150_000, 1_400_000,
+] as const;
+export const CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS = [
+  120_000, 220_000, 360_000, 550_000, 800_000,
+] as const;
+
 export interface LevelGatedSwordUpgradeSpec {
   requiredLevel: number;
   buyPrice: number;
@@ -909,6 +923,26 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       ...(mult ? { powerMultiplier: mult } : {}),
     };
   }
+  if (item.id === CITADEL_SSS_SOVEREIGN_SWORD_ID) {
+    const maxLevel = CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level] ?? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
   const gatedCatalog = ITEM_CATALOG[item.id];
   if (gatedSpec && gatedCatalog) {
@@ -2709,6 +2743,157 @@ export const LUCKY_BOX_SSS_ITEM: GameItem = {
   quantity: 1,
 };
 
+export const CITADEL_RUSTED_BLADE_ITEM: GameItem = {
+  id: CITADEL_RUSTED_BLADE_ID,
+  name: 'Citadel Rusted Blade',
+  nameAr: 'نصل القلعة الصدئ (ضعيف)',
+  rarity: 'Common',
+  rarityAr: 'شائع · سقوط طوابق 1-4',
+  category: 'sword',
+  description: 'A worn iron blade dropped by low-floor Citadel monsters.',
+  descriptionAr: 'نصل حديدي قديم يسقط من وحوش الطوابق الأولى داخل القلعة (ضرر 28).',
+  stats: {
+    damage: 28,
+    attackSpeed: 1.05,
+    weightKg: 1.1,
+  },
+  specialAbility: null,
+  sellPrice: 140,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 3,
+};
+
+export const CITADEL_IRON_DAGGER_ITEM: GameItem = {
+  id: CITADEL_IRON_DAGGER_ID,
+  name: 'Citadel Iron Dagger',
+  nameAr: 'خنجر الحرس الحديدي',
+  rarity: 'Common',
+  rarityAr: 'شائع · سقوط طوابق 3-6',
+  category: 'sword',
+  description: 'A light iron dagger carried by early Citadel sentries.',
+  descriptionAr: 'خنجر حديدي خفيف يسقط من وحوش الطوابق السفلية في القلعة (ضرر 72).',
+  stats: {
+    damage: 72,
+    attackSpeed: 1.18,
+    weightKg: 0.85,
+  },
+  specialAbility: null,
+  sellPrice: 320,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 3,
+};
+
+export const CITADEL_GUARD_SABRE_ITEM: GameItem = {
+  id: CITADEL_GUARD_SABRE_ID,
+  name: 'Citadel Guard Sabre',
+  nameAr: 'سيف حارس القلعة',
+  rarity: 'Rare',
+  rarityAr: 'نادر · سقوط وحوش القلعة',
+  category: 'sword',
+  description: 'Standard-issue steel sabre recovered from Citadel defenders.',
+  descriptionAr: 'سيف فولاذي متوازن يسقط من حرس القلعة في الطوابق المتوسطة (ضرر 180).',
+  stats: {
+    damage: 180,
+    attackSpeed: 1.15,
+    weightKg: 1.2,
+  },
+  specialAbility: null,
+  sellPrice: 820,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 4,
+};
+
+export const CITADEL_AMETHYST_KATANA_ITEM: GameItem = {
+  id: CITADEL_AMETHYST_KATANA_ID,
+  name: 'Amethyst Secret Katana',
+  nameAr: 'كاتانا الجمشت السرية',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · كنز سري',
+  category: 'sword',
+  description: 'A hidden amethyst-infused katana sealed inside Citadel secret chambers.',
+  descriptionAr: 'سيف كاتانا سري مخبأ خلف جدران القلعة بضرر 18,000 وضربة إيايدو خاطفة.',
+  stats: {
+    damage: 18_000,
+    attackSpeed: 1.45,
+    speedBonusPct: 12,
+    weightKg: 1.05,
+  },
+  specialAbility: {
+    id: 'katana-iaido-slash',
+    nameAr: 'قاطعة الجمشت الخاطفة',
+    descriptionAr: 'اندفاع قاطع سريع يضاعف الضرر ضد حرس القلعة.',
+    cooldownSec: 6,
+    damageMultiplier: 1.75,
+  },
+  sellPrice: 18_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const CITADEL_CRIMSON_GREATSWORD_ITEM: GameItem = {
+  id: CITADEL_CRIMSON_GREATSWORD_ID,
+  name: 'Crimson Secret Greatsword',
+  nameAr: 'السيف القرمزي السري',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · جائزة لغز القلعة',
+  category: 'sword',
+  description: 'A crimson greatsword unlocked from Citadel rune puzzles.',
+  descriptionAr: 'سيف قرمزي ثقيل من خزائن الألغاز السرية بضرر 125,000 وموجة تمزيق هاوية.',
+  stats: {
+    damage: 125_000,
+    attackSpeed: 1.42,
+    swordDamagePct: 14,
+    speedBonusPct: 14,
+    weightKg: 1.45,
+  },
+  specialAbility: {
+    id: 'darkness-abyss-rend',
+    nameAr: 'موجة العرش القرمزية',
+    descriptionAr: 'شقّ قرمزي واسع يكتسح الوحوش بضرر مضاعف.',
+    cooldownSec: 7.5,
+    damageMultiplier: 2.0,
+  },
+  sellPrice: 75_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const CITADEL_SSS_SOVEREIGN_SWORD_ITEM: GameItem = {
+  id: CITADEL_SSS_SOVEREIGN_SWORD_ID,
+  name: 'Citadel Sovereign SSS Blade',
+  nameAr: 'سيف السيادة SSS (قلعة الـ100 طابق)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · رتبة SSS · سقوط الطابق 20',
+  category: 'sword',
+  description:
+    'Imperial SSS-rank relic dropped by Azrael on Floor 20. Deals 500,000 base damage per hit before any upgrades.',
+  descriptionAr:
+    'سيف خرافي من رتبة SSS يسقط من زعيم الطابق العشرين؛ ضرره الأساسي 500,000 لكل ضربة بدون تطوير وقابل للترقية!',
+  stats: {
+    damage: CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[0],
+    attackSpeed: 1.65,
+    speedBonusPct: 24,
+    swordDamagePct: 22,
+    weightKg: 1.35,
+  },
+  specialAbility: {
+    id: 'citadel-sss-sovereign-slash',
+    nameAr: 'قاطعة السيادة SSS',
+    descriptionAr: 'تُطلق صدمة إمبراطورية ذهبية بنفسجية بضرر هائل تتجاوز الدروع.',
+    cooldownSec: 7.5,
+    damageMultiplier: 2.35,
+  },
+  sellPrice: 320_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
@@ -2785,6 +2970,12 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [UPGRADE_TOKEN_ID]: UPGRADE_TOKEN_ITEM,
   [LUCKY_BOX_K_ID]: LUCKY_BOX_K_ITEM,
   [LUCKY_BOX_SSS_ID]: LUCKY_BOX_SSS_ITEM,
+  [CITADEL_RUSTED_BLADE_ID]: CITADEL_RUSTED_BLADE_ITEM,
+  [CITADEL_IRON_DAGGER_ID]: CITADEL_IRON_DAGGER_ITEM,
+  [CITADEL_GUARD_SABRE_ID]: CITADEL_GUARD_SABRE_ITEM,
+  [CITADEL_AMETHYST_KATANA_ID]: CITADEL_AMETHYST_KATANA_ITEM,
+  [CITADEL_CRIMSON_GREATSWORD_ID]: CITADEL_CRIMSON_GREATSWORD_ITEM,
+  [CITADEL_SSS_SOVEREIGN_SWORD_ID]: CITADEL_SSS_SOVEREIGN_SWORD_ITEM,
 };
 
 export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
@@ -5984,8 +6175,83 @@ export function createSwordModelById(
     return sword;
   }
 
-  const isDamascus = swordId === DAMASCUS_SWORD_ID;
-  const isCitadel = swordId === CITADEL_SABRE_ID;
+  if (swordId === CITADEL_SSS_SOVEREIGN_SWORD_ID) {
+    const sovereign = new THREE.Group();
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.019, 0.017, 0.27, 12)),
+      mats.gripLeather,
+    );
+    grip.castShadow = true;
+    sovereign.add(grip);
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.036, 0)),
+      mats.proHoodieGoldTrim,
+    );
+    pommel.position.y = -0.15;
+    sovereign.add(pommel);
+
+    const guard = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.38, 0.034, 0.052)),
+      mats.proHoodieGoldTrim,
+    );
+    guard.position.y = 0.135;
+    sovereign.add(guard);
+
+    const gem = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.034, 1)),
+      mats.warBossVioletGlow,
+    );
+    gem.position.set(0, 0.145, 0.018);
+    sovereign.add(gem);
+
+    const bladeCore = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.068, 1.18, 0.017)),
+      mats.darknessBladeObsidian,
+    );
+    bladeCore.position.y = 0.76;
+    bladeCore.castShadow = true;
+    sovereign.add(bladeCore);
+
+    const goldEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.095, 1.15, 0.008)),
+      mats.proHoodieGoldTrim,
+    );
+    goldEdge.position.y = 0.76;
+    sovereign.add(goldEdge);
+
+    const tip = new THREE.Mesh(
+      reg(new THREE.ConeGeometry(0.052, 0.24, 4)),
+      mats.warBossVioletGlow,
+    );
+    tip.scale.set(1.0, 1.0, 0.32);
+    tip.rotation.y = Math.PI / 4;
+    tip.position.y = 1.45;
+    sovereign.add(tip);
+
+    const halo = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.092, 0.006, 8, 22)),
+      mats.warBossVioletGlow,
+    );
+    halo.position.set(0, 0.36, 0);
+    halo.rotation.x = Math.PI / 2;
+    sovereign.add(halo);
+
+    const light = new THREE.PointLight(0xfacc15, 2.2, 4.8, 1.7);
+    light.position.set(0, 0.75, 0.06);
+    sovereign.add(light);
+    return sovereign;
+  }
+
+  if (swordId === CITADEL_AMETHYST_KATANA_ID) {
+    return createSwordModelById(KATANA_SWORD_ID, mats, disposables);
+  }
+  if (swordId === CITADEL_CRIMSON_GREATSWORD_ID) {
+    return createSwordModelById(DARKNESS_SWORD_ID, mats, disposables);
+  }
+
+  const isDamascus = swordId === DAMASCUS_SWORD_ID || swordId === CITADEL_IRON_DAGGER_ID;
+  const isCitadel = swordId === CITADEL_SABRE_ID || swordId === CITADEL_GUARD_SABRE_ID;
   const isGuardian = swordId === GUARDIAN_SWORD_ID;
   const isSlayer = swordId === GUARDIAN_SLAYER_SWORD_ID;
   const isBrooks = swordId === BROOKS_SWORD_ID;

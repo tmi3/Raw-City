@@ -74,7 +74,18 @@ interface ShadowsModalProps {
 }
 
 const RANK_STYLE: Record<string, string> = {
+  'Z+': 'bg-gradient-to-l from-[#7f1d1d] via-[#6d28d9] to-[#d97706] border-[#fef08a] text-white shadow-[0_0_18px_rgba(250,204,21,0.65)]',
+  Z: 'bg-gradient-to-l from-[#450a0a] via-[#581c87] to-[#713f12] border-[#fde047] text-[#fef9c3] shadow-[0_0_16px_rgba(253,224,71,0.45)]',
+  'T++': 'bg-gradient-to-l from-[#7f1d1d] via-[#b91c1c] to-[#7c2d12] border-[#fca5a5] text-[#fef2f2]',
+  'T+': 'bg-gradient-to-l from-[#9a3412] via-[#c2410c] to-[#7f1d1d] border-[#fdba74] text-[#fff7ed]',
+  T: 'bg-gradient-to-l from-[#7c2d12] via-[#b45309] to-[#451a03] border-[#fb923c] text-[#ffedd5]',
+  'G+': 'bg-gradient-to-l from-[#365314] via-[#15803d] to-[#0f172a] border-[#a3e635] text-[#ecfccb]',
+  G: 'bg-gradient-to-l from-[#14532d] via-[#047857] to-[#0f172a] border-[#4ade80] text-[#dcfce7]',
+  'N+': 'bg-gradient-to-l from-[#064e3b] via-[#0e7490] to-[#164e63] border-[#34d399] text-[#d1fae5]',
+  N: 'bg-gradient-to-l from-[#083344] via-[#0e7490] to-[#1e1b4b] border-[#22d3ee] text-[#cffafe]',
+  'M++': 'bg-gradient-to-l from-[#7f1d1d] via-[#991b1b] to-[#b45309] border-[#fbbf24] text-[#fef3c7] shadow-[0_0_16px_rgba(248,113,113,0.45)]',
   'M+': 'bg-gradient-to-l from-[#4c0519] via-[#7f1d1d] to-[#1f2937] border-[#f43f5e] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.45)]',
+  M: 'bg-gradient-to-l from-[#3b0764] via-[#581c87] to-[#1e1b4b] border-[#d946ef] text-[#fae8ff]',
   'K+': 'bg-gradient-to-l from-[#4c0519] via-[#9f1239] to-[#1e1b4b] border-[#fb7185] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.42)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.35)]',
   SSS: 'bg-[#3b0764] border-[#f472b6] text-[#fdf2f8]',

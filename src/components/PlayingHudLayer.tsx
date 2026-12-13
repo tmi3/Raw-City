@@ -35,6 +35,7 @@ interface PlayingHudLayerProps {
   onOpenInventory: () => void;
   onOpenDailyMissions?: () => void;
   onOpenShadows: () => void;
+  onOpenPlayerRank?: () => void;
   onQuickSummonShadow: () => void;
   onOpenRedeemCodes?: () => void;
   onOpenSettings: () => void;
@@ -61,6 +62,7 @@ interface PlayingHudLayerProps {
     tab?: 'command' | 'missiles' | 'armory' | 'soldiers' | 'shadows' | 'expansion' | 'build_repair' | 'shop' | 'buildings' | 'logs',
   ) => void;
   onOpenSoldierControl: () => void;
+  onOpenCitadelElevator?: () => void;
   onVirtualMove: (vx: number, vy: number) => void;
   onVirtualSprint: (sprinting: boolean) => void;
   onLookDelta: (dx: number, dy: number) => void;
@@ -96,6 +98,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
   onOpenInventory,
   onOpenDailyMissions,
   onOpenShadows,
+  onOpenPlayerRank,
   onQuickSummonShadow,
   onOpenRedeemCodes,
   onOpenSettings,
@@ -120,6 +123,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
   onOpenCityConquestEconomy,
   onOpenMilitaryBase,
   onOpenSoldierControl,
+  onOpenCitadelElevator,
   onVirtualMove,
   onVirtualSprint,
   onLookDelta,
@@ -290,6 +294,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
         onOpenInventory={onOpenInventory}
         onOpenDailyMissions={onOpenDailyMissions}
         onOpenShadows={onOpenShadows}
+        onOpenPlayerRank={onOpenPlayerRank}
         onQuickSummonShadow={onQuickSummonShadow}
         onOpenRedeemCodes={onOpenRedeemCodes}
         onOpenSettings={onOpenSettings}
@@ -313,6 +318,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
         onOpenCityConquestEconomy={onOpenCityConquestEconomy}
         onOpenMilitaryBase={onOpenMilitaryBase}
         onOpenSoldierControl={onOpenSoldierControl}
+        onOpenCitadelElevator={onOpenCitadelElevator}
       />
 
       {canShowSurveillanceModal &&
@@ -352,6 +358,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
             onDodge={onTriggerDodge}
             onJump={onTriggerJump}
             onInteract={onInteractWorld}
+            onExtractShadow={onExtractShadow}
             onOpenShadows={onOpenShadows}
             onQuickSummonShadow={onQuickSummonShadow}
             onOpenCityConquestCommand={onOpenCityConquestCommand}

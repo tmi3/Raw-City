@@ -120,6 +120,49 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
               {/* Military Boulevard (x: -22..18, z: 88..96) linking War Commander HQ (-16, 92) & Military Base (18..66, 72..114) */}
               <rect x={toSvgX(-22)} y={toSvgY(88)} width={40} height={8} fill="#2b2d31" />
               <line x1={toSvgX(-20)} y1={toSvgY(92)} x2={toSvgX(18)} y2={toSvgY(92)} stroke="#38bdf8" strokeOpacity={0.65} strokeWidth={0.55} strokeDasharray="2.5 2.2" />
+
+              {/* 100-Floor Citadel Physical Structure inside KIRO CITY (x: -91..-53, z: 75..109) */}
+              <line x1={toSvgX(-53)} y1={toSvgY(92)} x2={toSvgX(-7)} y2={toSvgY(92)} stroke="#a855f7" strokeOpacity={0.75} strokeWidth={3.2} />
+              <rect
+                x={toSvgX(-90)}
+                y={toSvgY(75)}
+                width={37}
+                height={34}
+                rx={3}
+                fill="#160926"
+                fillOpacity={0.94}
+                stroke={hud.citadel?.entryUnlocked ? '#c084fc' : '#f43f5e'}
+                strokeWidth={1.6}
+              />
+              <circle
+                cx={toSvgX(-72)}
+                cy={toSvgY(92)}
+                r={7.5}
+                fill="#3b0764"
+                fillOpacity={0.7}
+                stroke="#e879f9"
+                strokeWidth={1.1}
+              />
+              <text
+                x={toSvgX(-72)}
+                y={toSvgY(83)}
+                textAnchor="middle"
+                fontSize="4.2"
+                fill="#f5d0fe"
+                fontWeight="800"
+              >
+                قلعة الـ100 طابق
+              </text>
+              <text
+                x={toSvgX(-72)}
+                y={toSvgY(104)}
+                textAnchor="middle"
+                fontSize="3.8"
+                fill={hud.citadel?.entryUnlocked ? '#6ee7b7' : '#fda4af'}
+                fontWeight="800"
+              >
+                {hud.citadel?.entryUnlocked ? 'مفتوحة (K+)' : 'مقفلة · K+'}
+              </text>
               <rect
                 x={toSvgX(18)}
                 y={toSvgY(72)}
@@ -317,12 +360,25 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                 const isAstralEsplanade = lm.id === 'astral-titan-esplanade';
                 const isRagnaGate = lm.id === 'ragna-underground-gate';
                 const isMuzanTunnel = lm.id === 'muzan-secret-tunnel';
+                const isCitadel = lm.id === 'hundred-floor-citadel';
                 return (
                   <g
                     key={lm.id}
                     className="cursor-pointer"
                     onClick={() => onTeleport(lm)}
                   >
+                    {isCitadel && (
+                      <circle
+                        cx={toSvgX(lm.position.x)}
+                        cy={toSvgY(lm.position.z)}
+                        r={8.4}
+                        fill="#581c87"
+                        fillOpacity={0.35}
+                        stroke="#e879f9"
+                        strokeWidth={1.1}
+                        strokeDasharray="2.2 1.4"
+                      />
+                    )}
                     {isGojoArena && (
                       <circle
                         cx={toSvgX(lm.position.x)}
@@ -374,42 +430,46 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                     <circle
                       cx={toSvgX(lm.position.x)}
                       cy={toSvgY(lm.position.z)}
-                      r={isGojoArena || isAstralEsplanade || isRagnaGate || isMuzanTunnel ? 5.8 : isSecondGate ? 5.6 : isBossGate || isSasukeArena ? 5.2 : 4.5}
+                      r={isCitadel || isGojoArena || isAstralEsplanade || isRagnaGate || isMuzanTunnel ? 5.8 : isSecondGate ? 5.6 : isBossGate || isSasukeArena ? 5.2 : 4.5}
                       fill={
-                        isGojoArena
-                          ? '#0284c7'
-                          : isMuzanTunnel
-                            ? '#7f1d1d'
-                            : isRagnaGate
-                              ? '#9f1239'
-                              : isAstralEsplanade
-                                ? '#2e0844'
-                                : isSasukeArena
-                                  ? '#dc2626'
-                                  : isSecondGate
-                                    ? '#c026d3'
-                                    : isBossGate
-                                      ? '#38d9ff'
-                                      : discovered
-                                        ? '#d4a359'
-                                        : '#575046'
+                        isCitadel
+                          ? '#7e22ce'
+                          : isGojoArena
+                            ? '#0284c7'
+                            : isMuzanTunnel
+                              ? '#7f1d1d'
+                              : isRagnaGate
+                                ? '#9f1239'
+                                : isAstralEsplanade
+                                  ? '#2e0844'
+                                  : isSasukeArena
+                                    ? '#dc2626'
+                                    : isSecondGate
+                                      ? '#c026d3'
+                                      : isBossGate
+                                        ? '#38d9ff'
+                                        : discovered
+                                          ? '#d4a359'
+                                          : '#575046'
                       }
                       stroke={
-                        isGojoArena
-                          ? '#bae6fd'
-                          : isMuzanTunnel
-                            ? '#fecdd3'
-                            : isRagnaGate
-                              ? '#ffe4e6'
-                              : isAstralEsplanade
-                                ? '#f43f5e'
-                                : isSasukeArena
-                                  ? '#fca5a5'
-                                  : isSecondGate
-                                    ? '#ff4d6d'
-                                    : '#161310'
+                        isCitadel
+                          ? '#f5d0fe'
+                          : isGojoArena
+                            ? '#bae6fd'
+                            : isMuzanTunnel
+                              ? '#fecdd3'
+                              : isRagnaGate
+                                ? '#ffe4e6'
+                                : isAstralEsplanade
+                                  ? '#f43f5e'
+                                  : isSasukeArena
+                                    ? '#fca5a5'
+                                    : isSecondGate
+                                      ? '#ff4d6d'
+                                      : '#161310'
                       }
-                      strokeWidth={isGojoArena || isMuzanTunnel || isRagnaGate || isAstralEsplanade || isSecondGate || isSasukeArena ? 1.5 : 1.1}
+                      strokeWidth={isCitadel || isGojoArena || isMuzanTunnel || isRagnaGate || isAstralEsplanade || isSecondGate || isSasukeArena ? 1.5 : 1.1}
                     />
                     {isAstralEsplanade && (
                       <circle
@@ -421,25 +481,27 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
                     )}
                     <text
                       x={isAstralEsplanade ? toSvgX(lm.position.x) - 8 : toSvgX(lm.position.x)}
-                      y={toSvgY(lm.position.z) - (isGojoArena || isAstralEsplanade || isRagnaGate || isMuzanTunnel ? 9.5 : 6.5)}
+                      y={toSvgY(lm.position.z) - (isCitadel || isGojoArena || isAstralEsplanade || isRagnaGate || isMuzanTunnel ? 9.5 : 6.5)}
                       textAnchor="middle"
                       fontSize="5.2"
                       fill={
-                        isGojoArena
-                          ? '#7dd3fc'
-                          : isMuzanTunnel
-                            ? '#fecdd3'
-                            : isRagnaGate
-                              ? '#ffe4e6'
-                              : isAstralEsplanade
-                                ? '#fecdd3'
-                                : isSasukeArena
-                                  ? '#fca5a5'
-                                  : isSecondGate
-                                    ? '#f5b8ff'
-                                    : isBossGate
-                                      ? '#7ef3ff'
-                                      : '#f5f0e8'
+                        isCitadel
+                          ? '#f5d0fe'
+                          : isGojoArena
+                            ? '#7dd3fc'
+                            : isMuzanTunnel
+                              ? '#fecdd3'
+                              : isRagnaGate
+                                ? '#ffe4e6'
+                                : isAstralEsplanade
+                                  ? '#fecdd3'
+                                  : isSasukeArena
+                                    ? '#fca5a5'
+                                    : isSecondGate
+                                      ? '#f5b8ff'
+                                      : isBossGate
+                                        ? '#7ef3ff'
+                                        : '#f5f0e8'
                       }
                       fontWeight="700"
                     >
@@ -637,48 +699,58 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
               const isAstralEsplanade = lm.id === 'astral-titan-esplanade';
               const isRagnaGate = lm.id === 'ragna-underground-gate';
               const isMuzanTunnel = lm.id === 'muzan-secret-tunnel';
+              const isCitadel = lm.id === 'hundred-floor-citadel';
               return (
                 <button
                   key={lm.id}
                   onClick={() => onTeleport(lm)}
                   className={`text-right p-3 rounded-lg transition-colors cursor-pointer flex flex-col gap-1 border ${
-                    isGojoArena
-                      ? 'bg-gradient-to-l from-[#0a2942] to-[#121833] hover:from-[#0f385c] hover:to-[#1a2247] border-[#38bdf8]/80'
-                      : isMuzanTunnel
-                        ? 'bg-gradient-to-l from-[#2d0611] to-[#13070b] hover:from-[#3d0817] hover:to-[#1d0a10] border-[#e11d48]/80'
-                        : isRagnaGate
-                          ? 'bg-gradient-to-l from-[#360714] to-[#1a0a10] hover:from-[#4a091c] hover:to-[#240d15] border-[#f43f5e]/75'
-                          : isAstralEsplanade
-                            ? 'bg-gradient-to-l from-[#260836] to-[#1a081d] hover:from-[#340b4a] hover:to-[#240a28] border-[#f43f5e]/65'
-                            : isSasukeArena
-                              ? 'bg-[#281014] hover:bg-[#38141a] border-[#ef4444]/55'
-                              : isSecondGate
-                                ? 'bg-[#22112a] hover:bg-[#2d1638] border-[#c026d3]/55'
-                                : 'bg-[#1d1915] hover:bg-[#26211c] border-[#f5f0e8]/10'
+                    isCitadel
+                      ? 'bg-gradient-to-l from-[#260b47] to-[#12071f] hover:from-[#340f61] hover:to-[#1a0b2e] border-[#c084fc]/80'
+                      : isGojoArena
+                        ? 'bg-gradient-to-l from-[#0a2942] to-[#121833] hover:from-[#0f385c] hover:to-[#1a2247] border-[#38bdf8]/80'
+                        : isMuzanTunnel
+                          ? 'bg-gradient-to-l from-[#2d0611] to-[#13070b] hover:from-[#3d0817] hover:to-[#1d0a10] border-[#e11d48]/80'
+                          : isRagnaGate
+                            ? 'bg-gradient-to-l from-[#360714] to-[#1a0a10] hover:from-[#4a091c] hover:to-[#240d15] border-[#f43f5e]/75'
+                            : isAstralEsplanade
+                              ? 'bg-gradient-to-l from-[#260836] to-[#1a081d] hover:from-[#340b4a] hover:to-[#240a28] border-[#f43f5e]/65'
+                              : isSasukeArena
+                                ? 'bg-[#281014] hover:bg-[#38141a] border-[#ef4444]/55'
+                                : isSecondGate
+                                  ? 'bg-[#22112a] hover:bg-[#2d1638] border-[#c026d3]/55'
+                                  : 'bg-[#1d1915] hover:bg-[#26211c] border-[#f5f0e8]/10'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#f5f0e8] flex items-center gap-1.5">
                       <MapPin
                         className={`w-3.5 h-3.5 ${
-                          isGojoArena
-                            ? 'text-[#38bdf8]'
-                            : isMuzanTunnel
-                              ? 'text-[#fb7185]'
-                              : isRagnaGate
+                          isCitadel
+                            ? 'text-[#e879f9]'
+                            : isGojoArena
+                              ? 'text-[#38bdf8]'
+                              : isMuzanTunnel
                                 ? 'text-[#fb7185]'
-                                : isAstralEsplanade
-                                  ? 'text-[#f43f5e]'
-                                  : isSasukeArena
-                                    ? 'text-[#f87171]'
-                                    : isSecondGate
-                                      ? 'text-[#e879f9]'
-                                      : discovered
-                                        ? 'text-[#d4a359]'
-                                        : 'text-[#6e665b]'
+                                : isRagnaGate
+                                  ? 'text-[#fb7185]'
+                                  : isAstralEsplanade
+                                    ? 'text-[#f43f5e]'
+                                    : isSasukeArena
+                                      ? 'text-[#f87171]'
+                                      : isSecondGate
+                                        ? 'text-[#e879f9]'
+                                        : discovered
+                                          ? 'text-[#d4a359]'
+                                          : 'text-[#6e665b]'
                         }`}
                       />
                       {lm.arabicName}
+                      {isCitadel && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#3b0764] border border-[#c084fc]/60 text-[9px] font-bold text-[#f5d0fe]">
+                          {hud.citadel?.entryUnlocked ? 'مفتوحة (K+)' : 'مقفلة · K+'}
+                        </span>
+                      )}
                     </span>
                     <Navigation className="w-3 h-3 text-[#9e9484] shrink-0" />
                   </div>

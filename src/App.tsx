@@ -18,6 +18,7 @@ import { MilitaryBaseModalTab, MilitaryCommandModal } from './components/Militar
 import { NpcDialogueModal } from './components/NpcDialogueModal';
 import { OwnerAdminModal } from './components/OwnerAdminModal';
 import { PlayerHomeModal } from './components/PlayerHomeModal';
+import { PlayerRankModal } from './components/PlayerRankModal';
 import { PlayingHudLayer } from './components/PlayingHudLayer';
 import { PreBossGiftModal } from './components/PreBossGiftModal';
 import { PrivateMapModal } from './components/PrivateMapModal';
@@ -132,6 +133,10 @@ import {
   syncOwnerCatalogInventory,
   syncShopCatalogInventory,
 } from './world/items';
+import {
+  buildPlayerRankHudSnapshot,
+  createDefaultPlayerRankState,
+} from './world/playerRank';
 
 const INITIAL_HUD: HudSnapshot = {
   districtName: 'باب السلام وساحة الياسمين',
@@ -259,6 +264,13 @@ const INITIAL_HUD: HudSnapshot = {
   itachiPortalUnlocked: false,
   itachiClearCount: 0,
   itachiBeaconScreen: null,
+  playerRank: buildPlayerRankHudSnapshot(createDefaultPlayerRankState(), {
+    shadows: [],
+    bestSwordPower: 0,
+    bestSwordNameAr: null,
+    playerPower: 165,
+    unlockedAchievementsCount: 0,
+  }),
 };
 
 type ActiveWorldSession =
@@ -313,6 +325,7 @@ export default function App() {
   const [showInventory, setShowInventory] = useState(false);
   const [showDailyMissions, setShowDailyMissions] = useState(false);
   const [showShadows, setShowShadows] = useState(false);
+  const [showPlayerRank, setShowPlayerRank] = useState(false);
   const [activeShop, setActiveShop] = useState<{
     shopType: ShopType;
     npcNameAr: string;
@@ -374,6 +387,7 @@ export default function App() {
       showInventory ||
       showDailyMissions ||
       showShadows ||
+      showPlayerRank ||
       activeShop ||
       activeDialogue ||
       showHomeModal ||
@@ -1668,6 +1682,7 @@ export default function App() {
           showPreBossGift ||
           showSettings ||
           showDailyMissions ||
+          showPlayerRank ||
           showPrivateMapModal ||
           showDeveloperStudio ||
           showOwnerAdmin ||
@@ -1760,6 +1775,9 @@ export default function App() {
         } else if (showDailyMissions) {
           setShowDailyMissions(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
+        } else if (showPlayerRank) {
+          setShowPlayerRank(false);
+          engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
         } else if (showShadows) {
           setShowShadows(false);
           engineRef.current?.setMode(isPaused ? 'paused' : 'playing');
@@ -1787,6 +1805,7 @@ export default function App() {
     showInventory,
     showDailyMissions,
     showShadows,
+    showPlayerRank,
     activeShop,
     activeDialogue,
     showHomeModal,
@@ -2802,6 +2821,7 @@ export default function App() {
     setShowInventory(false);
     setShowDailyMissions(false);
     setShowShadows(false);
+    setShowPlayerRank(false);
     setShowMap(true);
     engineRef.current?.setMode('paused');
   }, []);
@@ -2810,6 +2830,7 @@ export default function App() {
     setShowMap(false);
     setShowDailyMissions(false);
     setShowShadows(false);
+    setShowPlayerRank(false);
     setShowInventory(true);
     engineRef.current?.setMode('paused');
   }, []);
@@ -2818,6 +2839,7 @@ export default function App() {
     setShowMap(false);
     setShowInventory(false);
     setShowShadows(false);
+    setShowPlayerRank(false);
     setShowDailyMissions(true);
     engineRef.current?.setMode('paused');
   }, []);
@@ -2826,7 +2848,17 @@ export default function App() {
     setShowMap(false);
     setShowInventory(false);
     setShowDailyMissions(false);
+    setShowPlayerRank(false);
     setShowShadows(true);
+    engineRef.current?.setMode('paused');
+  }, []);
+
+  const handleOpenPlayerRank = useCallback(() => {
+    setShowMap(false);
+    setShowInventory(false);
+    setShowDailyMissions(false);
+    setShowShadows(false);
+    setShowPlayerRank(true);
     engineRef.current?.setMode('paused');
   }, []);
 
@@ -2840,6 +2872,7 @@ export default function App() {
     setShowInventory(false);
     setShowDailyMissions(false);
     setShowShadows(false);
+    setShowPlayerRank(false);
     setShowRedeemModal(true);
     if (screenRef.current === 'playing') {
       engineRef.current?.setMode('paused');
@@ -3246,6 +3279,7 @@ export default function App() {
           onOpenInventory={handleOpenInventory}
           onOpenDailyMissions={handleOpenDailyMissions}
           onOpenShadows={handleOpenShadows}
+          onOpenPlayerRank={handleOpenPlayerRank}
           onQuickSummonShadow={handleQuickSummonShadow}
           onOpenRedeemCodes={handleOpenRedeemCodes}
           onOpenSettings={handleOpenSettings}
@@ -3755,6 +3789,18 @@ export default function App() {
           }}
           onClose={() => {
             setShowWarCommander(false);
+            if (screen === 'playing' && !isPaused) {
+              engineRef.current?.setMode('playing');
+            }
+          }}
+        />
+      )}
+
+      {showPlayerRank && hud.playerRank && (
+        <PlayerRankModal
+          playerRank={hud.playerRank}
+          onClose={() => {
+            setShowPlayerRank(false);
             if (screen === 'playing' && !isPaused) {
               engineRef.current?.setMode('playing');
             }

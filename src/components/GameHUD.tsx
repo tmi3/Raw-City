@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowUpDown,
+  Award,
   Backpack,
   Clock,
   Code2,
@@ -12,6 +14,7 @@ import {
   Ghost,
   Gift,
   Hammer,
+  HelpCircle,
   Home,
   Landmark,
   Lock,
@@ -42,6 +45,7 @@ import {
   LandmarkInfo,
 } from '../types/game';
 import { BASIC_HOODIE_ITEM, BASIC_SWORD_ITEM, VOID_DESTROYER_SWORD_PRICE } from '../world/items';
+import { PLAYER_RANK_STYLES } from '../world/playerRank';
 
 export interface ItemCollectionNotice {
   id: number;
@@ -64,6 +68,7 @@ interface GameHUDProps {
   onOpenInventory: () => void;
   onOpenDailyMissions?: () => void;
   onOpenShadows: () => void;
+  onOpenPlayerRank?: () => void;
   onQuickSummonShadow: () => void;
   onOpenRedeemCodes?: () => void;
   onOpenSettings: () => void;
@@ -93,6 +98,7 @@ interface GameHUDProps {
     tab?: 'command' | 'missiles' | 'armory' | 'soldiers' | 'shadows' | 'expansion' | 'build_repair' | 'shop' | 'buildings' | 'logs',
   ) => void;
   onOpenSoldierControl?: () => void;
+  onOpenCitadelElevator?: () => void;
 }
 
 const GameHUDInner: React.FC<GameHUDProps> = ({
@@ -108,6 +114,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onOpenInventory,
   onOpenDailyMissions,
   onOpenShadows,
+  onOpenPlayerRank,
   onQuickSummonShadow,
   onOpenRedeemCodes,
   onOpenSettings,
@@ -133,6 +140,7 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
   onOpenCityConquestEconomy,
   onOpenMilitaryBase,
   onOpenSoldierControl,
+  onOpenCitadelElevator,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -563,6 +571,43 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
               </div>
             )}
 
+          {!hud.citadel?.insideCitadel &&
+            !hud.insideBuildingName &&
+            !hud.inBossArena &&
+            !hud.inSecondBossWorld &&
+            !hud.inRandomGateWorld &&
+            !hud.inAstralDimension &&
+            !hud.inRagnaArena &&
+            !hud.inMuzanTunnel &&
+            !hud.inKPlusGateArena &&
+            !hud.inItachiArena &&
+            !hud.inCityConquest &&
+            !hud.bossGateEntering &&
+            !hud.secondBossGateEntering &&
+            hud.citadel?.beaconScreen && (
+              <div
+                data-testid="citadel-beacon-marker"
+                style={{
+                  left: `${hud.citadel.beaconScreen.x}px`,
+                  top: `${hud.citadel.beaconScreen.y}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute px-2 py-0.5 rounded-full border backdrop-blur-xs flex items-center gap-1 shadow-sm ${
+                  hud.citadel.beaconScreen.onScreen
+                    ? 'bg-[#1a092e]/88 border-[#c084fc]/75 text-[#f5d0fe]'
+                    : 'bg-[#1a092e]/78 border-[#a855f7]/50 text-[#e9d5ff] opacity-85'
+                }`}
+              >
+                <Crown className="w-2.5 h-2.5 text-[#e879f9] shrink-0" />
+                <span className="text-[9px] font-bold whitespace-nowrap">
+                  قلعة الـ100 طابق ({hud.citadel.rankRequirement})
+                </span>
+                <span className="text-[9px] font-mono-tabular text-[#f5d0fe] whitespace-nowrap">
+                  {hud.citadel.beaconScreen.distance}م
+                </span>
+              </div>
+            )}
+
           {tojiInvasionActive && tojiInvasion && tojiInvasion.onScreen && (
             <div
               data-testid="toji-invasion-marker"
@@ -760,6 +805,42 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {hud.playerRank && (() => {
+                  const pr = hud.playerRank;
+                  const rankVisual = PLAYER_RANK_STYLES[pr.currentRank];
+                  return (
+                    <button
+                      type="button"
+                      data-testid="hud-player-rank-btn"
+                      onClick={onOpenPlayerRank}
+                      title="عرض نظام الرتب وشروط الترقية التالية"
+                      className="pointer-events-auto w-[152px] sm:w-[196px] px-2.5 py-1.5 rounded-lg bg-[#090512]/84 hover:bg-[#170c2b] backdrop-blur-sm border border-[#a855f7]/40 shadow-[0_6px_18px_rgba(5,3,9,0.5)] flex flex-col gap-1 cursor-pointer transition-colors text-right"
+                    >
+                      <div className="flex items-center justify-between gap-1.5 w-full">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border font-mono-tabular text-[10px] font-black leading-none shrink-0 ${rankVisual.badgeClass}`}
+                          >
+                            {pr.currentRank}
+                          </span>
+                          <span className="text-[10px] font-bold text-[#f4f1fb] truncate">
+                            {pr.isMaxRank ? 'القمة المطلقة' : `التالي: ${pr.nextRank}`}
+                          </span>
+                        </div>
+                        <span className="text-[9.5px] font-mono-tabular font-extrabold text-[#d8b4fe] shrink-0">
+                          {pr.readyProgressPct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300 bg-gradient-to-l from-[#e879f9] via-[#a855f7] to-[#38bdf8]"
+                          style={{ width: `${pr.readyProgressPct}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })()}
 
                 {((hud.lifelongCoinBonusPct ?? 0) > 0 ||
                   (hud.powerBoost50RemainingSec ?? 0) > 0 ||
@@ -992,6 +1073,26 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                       </button>
                     )}
 
+                    {onOpenPlayerRank && (
+                      <button
+                        type="button"
+                        data-testid="play-menu-player-rank"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenPlayerRank();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg bg-[#160d29]/85 hover:bg-[#231442] border border-[#a855f7]/35 text-xs font-bold text-[#e9d5ff] flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Award className="w-3.5 h-3.5 text-[#e879f9]" />
+                          <span>نظام الرتب</span>
+                        </span>
+                        <span className="text-[10px] font-mono-tabular font-black text-[#fde68a]">
+                          {hud.playerRank?.currentRank ?? 'E'}
+                        </span>
+                      </button>
+                    )}
+
                     {onOpenRedeemCodes && (
                       <button
                         type="button"
@@ -1147,6 +1248,108 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                   className="px-3 py-1 rounded-md bg-[#2b050d]/88 backdrop-blur-sm border border-[#f43f5e]/70 text-[10px] font-bold text-[#ffe4e6]"
                 >
                   كمين مفاجئ من الخلف · راغنا يطاردك في الممر السري!
+                </div>
+              )}
+
+              {hud.citadel?.insideCitadel && (
+                <div
+                  data-testid="citadel-hud-strip"
+                  className="w-full max-w-[360px] sm:max-w-[430px] px-3 py-1.5 rounded-xl bg-[#0e061b]/88 backdrop-blur-sm border border-[#c084fc]/55 shadow-[0_8px_24px_rgba(88,28,135,0.35)] flex flex-col gap-1"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {hud.citadel.floorRankBadge && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#4c1d95] border border-[#e879f9]/65 text-[9px] font-mono-tabular font-black text-[#fae8ff] shrink-0">
+                          {hud.citadel.floorRankBadge}
+                        </span>
+                      )}
+                      <span className="font-extrabold text-[#f5f3ff] truncate">
+                        {hud.citadel.inLobby
+                          ? 'قلعة الـ100 طابق · البهو الأرضي'
+                          : hud.citadel.floorTitleAr}
+                      </span>
+                    </div>
+                    {onOpenCitadelElevator && hud.citadel.entryUnlocked && (
+                      <button
+                        type="button"
+                        data-testid="citadel-hud-elevator-btn"
+                        onClick={onOpenCitadelElevator}
+                        className="pointer-events-auto px-2 py-0.5 rounded bg-[#6d28d9] hover:bg-[#7c3aed] border border-[#e879f9]/65 text-[9.5px] font-extrabold text-white flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <ArrowUpDown className="w-2.5 h-2.5" />
+                        <span>المصعد</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {hud.citadel.inLobby ? (
+                    <div className="flex items-center justify-between gap-2 text-[9.5px] text-[#d8b4fe]">
+                      <span>
+                        {hud.citadel.entryUnlocked
+                          ? `الدخول مفتوح · نقطة التقدم: ط ${hud.citadel.checkpointFloor}`
+                          : `مقفل · يتطلب رتبة ${hud.citadel.rankRequirement}`}
+                      </span>
+                      <span className="font-mono-tabular text-[#fde68a]">
+                        {hud.citadel.clearedFloors.length}/{hud.citadel.implementedFloors} مكتمل
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono-tabular">
+                        <span className={hud.citadel.floorCleared ? 'text-[#6ee7b7] font-bold' : 'text-[#fda4af] font-bold'}>
+                          {hud.citadel.floorCleared
+                            ? '✓ تم تطهير الطابق'
+                            : `الوحوش: ${hud.citadel.mobsAlive}/${hud.citadel.mobsTotal}`}
+                        </span>
+                        <span className="text-[#c4b5fd]">
+                          نقطة العودة: ط {hud.citadel.checkpointFloor}
+                        </span>
+                      </div>
+
+                      {hud.citadel.activeBoss && (
+                        <div className="flex flex-col gap-0.5 pt-0.5">
+                          <div className="flex items-center justify-between gap-2 text-[9.5px] leading-none">
+                            <span className="font-bold text-[#ffe4e6] truncate flex items-center gap-1">
+                              <Crown className="w-3 h-3 text-[#facc15] shrink-0" />
+                              <span className="truncate">{hud.citadel.activeBoss.nameAr}</span>
+                            </span>
+                            <span className="font-mono-tabular text-[#fda4af] shrink-0">
+                              {hud.citadel.activeBoss.hp.toLocaleString('en-US')}/
+                              {hud.citadel.activeBoss.maxHp.toLocaleString('en-US')}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-[#1f0812] border border-[#f43f5e]/55 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-l from-[#facc15] via-[#f43f5e] to-[#991b1b] transition-all duration-150"
+                              style={{
+                                width: `${Math.max(
+                                  0,
+                                  Math.min(
+                                    100,
+                                    (hud.citadel.activeBoss.hp /
+                                      Math.max(1, hud.citadel.activeBoss.maxHp)) *
+                                      100,
+                                  ),
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="text-[9.5px] leading-snug truncate">
+                        {hud.citadel.secretFoundOnCurrentFloor ? (
+                          <span className="text-[#6ee7b7] font-bold">
+                            ✓ تم كشف واستلام سر هذا الطابق
+                          </span>
+                        ) : hud.citadel.secretHintAr ? (
+                          <span className="text-[#fde68a]">
+                            ★ تلميح السر: {hud.citadel.secretHintAr}
+                          </span>
+                        ) : null}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1833,15 +2036,17 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
 
             {hud.nearShadowRemnant && (
               <button
+                type="button"
+                data-testid="manual-extract-shadow-btn"
                 onClick={onExtractShadow}
-                className={`pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-md text-white text-[11px] font-bold cursor-pointer transition-colors ${
+                className={`pointer-events-auto flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-white text-[11px] font-bold cursor-pointer transition-colors shadow-[0_0_18px_rgba(139,92,246,0.45)] ${
                   hud.nearShadowRemnant.isBossShadow && hud.boss?.awaitingAstralExtraction
                     ? 'bg-gradient-to-l from-[#be123c] to-[#7e22ce] hover:from-[#e11d48] hover:to-[#9333ea] border border-[#f5d0fe]/85 shadow-[0_0_20px_rgba(244,63,94,0.5)]'
                     : hud.nearShadowRemnant.isBossShadow && hud.boss?.awaitingFoundingExtraction
                       ? 'bg-[#0284c7] hover:bg-[#0ea5e9] border border-[#7dd3fc]/70'
                       : hud.nearShadowRemnant.isBossShadow && hud.boss?.awaitingDarknessExtraction
                         ? 'bg-[#9333ea] hover:bg-[#a855f7] border border-[#f0abfc]/75'
-                        : 'bg-[#6d28d9] hover:bg-[#7c3aed] border border-[#a855f7]/60'
+                        : 'bg-gradient-to-l from-[#6d28d9] to-[#9333ea] hover:from-[#7c3aed] hover:to-[#a855f7] border border-[#e879f9]/75'
                 }`}
               >
                 <Ghost className="w-3.5 h-3.5" />
@@ -1851,7 +2056,9 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     : hud.nearShadowRemnant.isBossShadow &&
                         (hud.boss?.awaitingFoundingExtraction || hud.boss?.awaitingDarknessExtraction)
                       ? `أَنهَض · استخراج الظل (${hud.nearShadowRemnant.attemptsRemaining} محاولة) (F)`
-                      : `استخراج الظل ${hud.nearShadowRemnant.successChancePct}% (F)`}
+                      : hud.citadel?.insideCitadel
+                        ? `استخراج الظل يدوياً · ${hud.nearShadowRemnant.nameAr} (${hud.nearShadowRemnant.rankAr}) ${hud.nearShadowRemnant.successChancePct}% (F)`
+                        : `استخراج الظل ${hud.nearShadowRemnant.successChancePct}% (F)`}
                 </span>
               </button>
             )}
@@ -1938,13 +2145,30 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                                                   hud.activePrompt.kind === 'military_training_yard' ||
                                                   hud.activePrompt.kind === 'military_base_gate'
                                                 ? 'bg-[#0a1d2e]/95 hover:bg-[#0f2d47] border border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.36)]'
-                                                : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
+                                                : hud.activePrompt.kind === 'citadel_elevator' ||
+                                                    hud.activePrompt.kind === 'citadel_secret_puzzle' ||
+                                                    hud.activePrompt.kind === 'citadel_secret_chest'
+                                                  ? 'bg-[#1c0c33]/95 hover:bg-[#2a124d] border border-[#c084fc]/85 text-[#f5d0fe] shadow-[0_0_18px_rgba(168,85,247,0.38)]'
+                                                  : hud.activePrompt.kind === 'citadel_locked_gate' ||
+                                                      hud.activePrompt.kind === 'citadel_secret_wall'
+                                                    ? 'bg-[#290814]/95 hover:bg-[#3d0c1e] border border-[#f43f5e]/85 text-[#ffe4e6] shadow-[0_0_18px_rgba(244,63,94,0.38)]'
+                                                    : 'bg-[#171411]/92 hover:bg-[#231e19] border border-[#d4a359]/60'
                   }`}
                 >
                   {hud.activePrompt.kind === 'shop' ? (
                     <Store className="w-3.5 h-3.5 text-[#d4a359]" />
                   ) : hud.activePrompt.kind === 'npc' ? (
                     <MessageSquare className="w-3.5 h-3.5 text-[#d4a359]" />
+                  ) : hud.activePrompt.kind === 'citadel_elevator' ? (
+                    <ArrowUpDown className="w-3.5 h-3.5 text-[#e879f9]" />
+                  ) : hud.activePrompt.kind === 'citadel_locked_gate' ? (
+                    <Lock className="w-3.5 h-3.5 text-[#fb7185]" />
+                  ) : hud.activePrompt.kind === 'citadel_secret_chest' ? (
+                    <PackageOpen className="w-3.5 h-3.5 text-[#fde68a]" />
+                  ) : hud.activePrompt.kind === 'citadel_secret_wall' ? (
+                    <Sword className="w-3.5 h-3.5 text-[#fb7185]" />
+                  ) : hud.activePrompt.kind === 'citadel_secret_puzzle' ? (
+                    <HelpCircle className="w-3.5 h-3.5 text-[#e879f9]" />
                   ) : hud.activePrompt.kind === 'arena_enter' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#38d9ff]" />
                   ) : hud.activePrompt.kind === 'itachi_arena_enter' ||
@@ -2215,6 +2439,23 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 >
                   <span>🎁 استبدال كود</span>
                   <Gift className="w-4 h-4 text-[#fbbf24]" />
+                </button>
+              )}
+
+              {onOpenPlayerRank && (
+                <button
+                  type="button"
+                  data-testid="pause-menu-player-rank"
+                  onClick={onOpenPlayerRank}
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-[#160d29] hover:bg-[#231442] text-[#e9d5ff] border border-[#a855f7]/45 text-sm font-bold rounded-lg transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <span>نظام الرتب</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#a855f7]/25 border border-[#a855f7]/50 text-[#fde68a] text-[10px] font-black font-mono-tabular">
+                      {hud.playerRank?.currentRank ?? 'E'}
+                    </span>
+                  </span>
+                  <Award className="w-4 h-4 text-[#e879f9]" />
                 </button>
               )}
 
