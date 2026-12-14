@@ -1360,16 +1360,11 @@ export class RawCityEngine {
         this.emitHud();
       },
       onAudioEvent: (kind) => {
-        if (kind === 'sword') {
-          this.audio.playSwordSlash({ powerScale: 1.22, isSpecial: true });
-          this.audio.playSwordSwing(3);
-        } else if (kind === 'thunder') {
+        if (kind === 'thunder') {
           this.audio.playExplosionImpact(1.05);
           this.audio.playBossSlam();
         } else if (kind === 'magic') {
-          this.audio.playBossParry();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('special', 1.25);
+          this.audio.playSkillCharge(1.05);
         }
       },
     };
@@ -1404,19 +1399,13 @@ export class RawCityEngine {
         this.emitHud();
       },
       onAudioEvent: (kind) => {
-        if (kind === 'sword') {
-          this.audio.playSwordSlash({ powerScale: 1.26, isSpecial: true });
-          this.audio.playSwordSwing(3);
-        } else if (kind === 'fire' || kind === 'genjutsu') {
+        if (kind === 'fire' || kind === 'genjutsu') {
           this.audio.playExplosionImpact(1.1);
           this.audio.playBossSlam();
         } else if (kind === 'shield') {
-          this.audio.playBlockImpact(true, 1.15);
-          this.audio.playBossParry();
+          this.audio.playBlockImpact(false, 1.15);
         } else if (kind === 'clone') {
           this.audio.playShadowSummonCalm();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('special', 1.28);
         }
       },
     };
@@ -1460,15 +1449,11 @@ export class RawCityEngine {
       },
       onAudioEvent: (kind) => {
         if (kind === 'whip') {
-          this.audio.playSwordSlash({ powerScale: 1.12 });
-          this.audio.playSwordSwing(2);
+          this.audio.playGuardianExecutionDash();
         } else if (kind === 'surge' || kind === 'phase') {
           this.audio.playSkillCharge(1.1);
-          this.audio.playBossParry();
         } else if (kind === 'dash') {
           this.audio.playGuardianExecutionDash();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('special', 1.2);
         }
       },
     };
@@ -1496,16 +1481,11 @@ export class RawCityEngine {
         this.emitHud();
       },
       onAudioEvent: (kind) => {
-        if (kind === 'sword') {
-          this.audio.playSwordSlash({ powerScale: 1.28, isSpecial: true });
-          this.audio.playSwordSwing(3);
-        } else if (kind === 'slam' || kind === 'phase') {
+        if (kind === 'slam' || kind === 'phase') {
           this.audio.playExplosionImpact(1.15);
           this.audio.playBossSlam();
         } else if (kind === 'dash') {
           this.audio.playGuardianExecutionDash();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('special', 1.3);
         }
       },
     };
@@ -1566,15 +1546,10 @@ export class RawCityEngine {
         this.combatVfx.spawnGuardianThunderStrike(pos);
       },
       onAudioEvent: (kind) => {
-        if (kind === 'sword') {
-          this.audio.playSwordSlash({ powerScale: 1.1 });
-          this.audio.playSwordSwing(2);
-        } else if (kind === 'thunder') {
+        if (kind === 'thunder') {
           this.audio.playGuardianThunderStrike();
         } else if (kind === 'magic') {
           this.audio.playShadowRemnantAppear();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('combo', 1.15);
         }
       },
       onDefeated: (pos) => this.handleSasukeBossDefeated(pos),
@@ -1615,8 +1590,6 @@ export class RawCityEngine {
           this.audio.playAirVortex();
         } else if (kind === 'earth') {
           this.audio.playEarthQuakeSlam();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('combo');
         }
       },
       onDefeated: (pos) => this.handleElementalBossDefeated(pos),
@@ -1686,7 +1659,6 @@ export class RawCityEngine {
           startedAtMs: Date.now(),
           durationSec: overlayDur,
         };
-        this.audio.playGojoUnlimitedVoidSound();
         this.emitHud();
       },
       onPullPlayer: (deltaPull) => {
@@ -1715,10 +1687,9 @@ export class RawCityEngine {
           this.audio.playGojoInfinityActivate();
         } else if (kind === 'void') {
           this.audio.playGojoUnlimitedVoidSound();
-        } else if (kind === 'impact') {
-          this.audio.playSwordHit('combo');
         }
       },
+      onInfinityAudioStop: () => this.audio.stopGojoInfinityAudio(),
       onDefeated: (pos) => this.handleGojoBossDefeated(pos),
       onRespawned: () => {
         this.bossRewardRunSeq += 1;
@@ -1786,9 +1757,7 @@ export class RawCityEngine {
       onCameraShake: (amount) => {
         this.cameraShake = Math.max(this.cameraShake, amount);
       },
-      onParrySound: () => {
-        this.audio.playBossParry();
-      },
+      onParrySound: () => {},
       onSlamSound: () => {
         this.audio.playBossSlam();
       },
@@ -2033,7 +2002,6 @@ export class RawCityEngine {
         if (!this.rewardedGiantIdsForRun.has(giant.id)) {
           this.rewardedGiantIdsForRun.add(giant.id);
           grantedWallCoins = this.grantEarnedCoins(wallTitanRewardCoins);
-          this.audio.playCoin();
           this.callbacks.onProgressChanged(true);
         }
 
@@ -2095,7 +2063,6 @@ export class RawCityEngine {
         this.recordDailyMetric('defeat_bosses', 1);
         if (collectedCount > 0) this.recordDailyMetric('collect_resources', collectedCount);
         this.evaluatePlayerRankPromotions(true);
-        this.audio.playCoin();
         this.callbacks.onToast(
           `هزمت ${nameAr}! +${grantedCoins.toLocaleString('en-US')} عملة وسلاح أسطوري!`,
         );
@@ -3226,6 +3193,7 @@ export class RawCityEngine {
     this.darknessKing.setIntroSeen(this.darknessKingIntroSeen);
     this.audio.stopAllDarknessVoices(0.15);
     this.audio.resetDarknessEntranceSequence();
+    this.audio.stopGojoInfinityAudio();
     this.shadows.clearArenaRemnants();
     this.bossGateEntryPhase = 'idle';
     this.bossGateEntryTimer = 0;
@@ -3838,7 +3806,6 @@ export class RawCityEngine {
           this.grantXp(payload.xp);
         }
         this.recordDailyMetric('kill_monsters', 1);
-        this.audio.playCoin();
 
         const extraDropNames: string[] = [];
         for (const mat of payload.droppedMaterials ?? []) {
@@ -11056,7 +11023,6 @@ export class RawCityEngine {
       }
       this.consumeEnergy(2);
       this.audio.resume();
-      this.playSwordSwingWithEffects(sword, res.comboStep);
       if (this.inSecondBossWorld && this.darknessKing.status === 'fighting') {
         this.darknessKing.notifyPlayerAttackNear(this.playerPos, false, this.darknessCallbacks);
       }
@@ -11529,8 +11495,7 @@ export class RawCityEngine {
 
     this.character.setPlayerInfinityActive(true);
     this.character.triggerPlayerInfinityCast();
-    this.audio.playGojoUnlimitedVoidSound();
-    this.audio.playGojoInfinityActivate();
+    this.audio.playGojoInfinityAudio({ restart: true });
     this.cameraShake = Math.max(this.cameraShake, 0.44);
     this.triggerImpactFrame(
       'execution',
@@ -12204,11 +12169,8 @@ export class RawCityEngine {
     this.playerInfinityPulseAccum = 0;
     this.character.setPlayerInfinityActive(false);
 
-    if (reason === 'expired' || reason === 'target_defeated') {
-      this.audio.playGojoInfinityEnd();
-    }
+    this.audio.stopGojoInfinityAudio();
     if (reason === 'player_defeated' || reason === 'teleport') {
-      this.audio.stopGojoUnlimitedVoidSound();
       this.unlimitedVoidOverlayTimer = 0;
       this.unlimitedVoidOverlayState = null;
       this.playerVoidOverlayDelayTimer = 0;
@@ -12670,15 +12632,12 @@ export class RawCityEngine {
             },
             onPortalPullComplete: () => {},
             onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-            onBossSwingSfx: (heavy) => {
-              this.audio.playSwordSlash({ powerScale: heavy ? 1.28 : 1.0, isSpecial: Boolean(heavy) });
-              this.audio.playSwordSwing(heavy ? 3 : 1);
-            },
+            onBossSwingSfx: () => {},
             onBossSlamSfx: () => {
               this.audio.playExplosionImpact(1.05);
               this.audio.playBossSlam();
             },
-            onBossBurstSfx: () => this.audio.playBossParry(),
+            onBossBurstSfx: () => this.audio.playBossAdaptiveFlare(),
           },
         );
         break;
@@ -12734,10 +12693,10 @@ export class RawCityEngine {
           onDamageBuilding: () => {},
           onSpecialCue: (phase) => {
             if (phase === 'windup') {
-              this.audio.playBossParry();
+              this.audio.playSkillCharge(1.1);
               this.cameraShake = Math.max(this.cameraShake, 0.25);
             } else if (phase === 'slash') {
-              this.audio.playSwordSwing(3);
+              this.audio.playGuardianExecutionDash();
               this.cameraShake = Math.max(this.cameraShake, 0.22);
             } else {
               this.audio.playMissileExplosion(true);
@@ -13208,27 +13167,10 @@ export class RawCityEngine {
           );
           this.character.root.rotation.y = this.playerRotY;
         }
-        const isMultiStrikeSpecial =
-          ability.id === 'infinity-ten-slash' ||
-          ability.id === 'muzan-crimson-twin-storm' ||
-          ability.id === 'elemental-lightning-thunder';
-        if (isMultiStrikeSpecial) {
-          this.audio.playSkillCharge(1.1);
-        } else {
-          this.audio.playSwordSlash({
-            powerScale: Math.min(1.5, swordScale * 1.15),
-            isFinisher: true,
-            isSpecial: true,
-          });
-        }
+        this.audio.playSkillCharge(1.1);
         this.audio.playSpecialAbility(ability.id);
         this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, ability.id);
       } else {
-        this.audio.playSwordSlash({
-          powerScale: Math.min(1.45, swordScale * 1.12),
-          isFinisher: ability.id === 'whirlwind' || ability.id === 'seismic-lava-smash',
-          isSpecial: true,
-        });
         this.audio.playSpecialAbility(ability.id);
         this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, ability.id);
 
@@ -13661,7 +13603,6 @@ export class RawCityEngine {
             this.grantXp(45);
             this.recordDailyMetric('kill_monsters', 1);
             this.recordDailyMetric('collect_resources', 1);
-            this.audio.playCoin();
             this.callbacks.onToast(
               `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
             );
@@ -14068,7 +14009,6 @@ export class RawCityEngine {
             this.grantXp(45);
             this.recordDailyMetric('kill_monsters', 1);
             this.recordDailyMetric('collect_resources', 1);
-            this.audio.playCoin();
             this.callbacks.onToast(
               `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
             );
@@ -14522,7 +14462,6 @@ export class RawCityEngine {
     this.grantXp(45);
     this.recordDailyMetric('kill_monsters', 1);
     this.recordDailyMetric('collect_resources', 1);
-    this.audio.playCoin();
     this.callbacks.onToast(
       `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
     );
@@ -14982,6 +14921,7 @@ export class RawCityEngine {
     this.playerVoidOverlayDelayTimer = 0;
     this.pendingPlayerVoidOverlayState = null;
     this.gojoInfinityCineTimer = 0;
+    this.audio.stopGojoInfinityAudio();
 
     this.audio.playBossDefeatCollapse();
     this.audio.playVictoryFanfare();
@@ -15382,6 +15322,14 @@ export class RawCityEngine {
     this.audio.playHurt(mitigated / Math.max(1, this.maxHp));
 
     if (this.hp <= 0) {
+      this.audio.stopGojoInfinityAudio();
+      this.playerInfinityActiveTimer = 0;
+      this.playerInfinityPulseAccum = 0;
+      this.character.setPlayerInfinityActive(false);
+      this.unlimitedVoidOverlayTimer = 0;
+      this.unlimitedVoidOverlayState = null;
+      this.playerVoidOverlayDelayTimer = 0;
+      this.pendingPlayerVoidOverlayState = null;
       if (this.inGojoVoidDomain) {
         this.exitGojoVoidDomain('player_defeated');
       }
@@ -15854,14 +15802,12 @@ export class RawCityEngine {
       if (hitSomething) {
         if (isExecution && executionHitPos) {
           this.combatVfx.spawnGuardianExecutionThrust(this.playerPos, this.playerRotY, executionHitPos);
-          this.audio.playSwordSlash({ powerScale: Math.max(1.25, swordScale), isFinisher: true, isSpecial: true });
           this.audio.playGuardianExecutionThrust();
           this.cameraShake = Math.max(this.cameraShake, 0.45);
           this.triggerImpactFrame('execution', 'إعدام الحارس!', 0.22);
         } else if (isBrooksCombo && executionHitPos) {
           this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
           this.combatVfx.spawnBrooksFireImpact(executionHitPos);
-          this.audio.playSwordSlash({ powerScale: Math.max(1.22, swordScale), isFinisher: true, isSpecial: true });
           this.audio.playExplosionImpact(1.15);
           this.audio.playBrooksFireImpact();
           this.cameraShake = Math.max(this.cameraShake, 0.5);
@@ -15876,7 +15822,6 @@ export class RawCityEngine {
           }
         }
       } else if (isExecution || isBrooksCombo) {
-        this.audio.playSwordSlash({ powerScale: Math.max(1.15, swordScale), isFinisher: true, isSpecial: true });
         this.audio.playSwordSwing(2);
       }
       return;
@@ -16344,7 +16289,6 @@ export class RawCityEngine {
             this.grantXp(45);
             this.recordDailyMetric('kill_monsters', 1);
             this.recordDailyMetric('collect_resources', 1);
-            this.audio.playCoin();
             this.callbacks.onToast(
               `انتصرت على ${defeatedEnemy.nameAr} (+${grantedCoins} د.س)`,
             );
@@ -16381,7 +16325,6 @@ export class RawCityEngine {
           this.grantXp(45);
           this.recordDailyMetric('kill_monsters', 1);
           this.recordDailyMetric('collect_resources', 1);
-          this.audio.playCoin();
           this.callbacks.onToast(
             `انتصرت على ${defeated.spec.nameAr} (+${grantedCoins} د.س)`,
           );
@@ -16492,14 +16435,12 @@ export class RawCityEngine {
     if (isExecution && !hitSomething) {
       // Visual-only forward blade thrust trail on miss (no fake damage or impact frame)
       this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'guardian-execution');
-      this.audio.playSwordSlash({ powerScale: Math.max(1.15, swordScale), isFinisher: true, isSpecial: true });
       this.audio.playSwordSwing(2);
     }
 
     if (isBrooksCombo && !hitSomething) {
       // Visual-only fiery thrust trail on miss (damage is strictly dealt on real hitbox contact)
       this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
-      this.audio.playSwordSlash({ powerScale: Math.max(1.15, swordScale), isFinisher: true, isSpecial: true });
       this.audio.playSwordSwing(2);
     }
 
@@ -16619,14 +16560,12 @@ export class RawCityEngine {
       } else if (isBrooksCombo && executionHitPos) {
         this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, 0, 'brooks-fire-combo');
         this.combatVfx.spawnBrooksFireImpact(executionHitPos);
-        this.audio.playSwordSlash({ powerScale: Math.max(1.22, swordScale), isFinisher: true, isSpecial: true });
         this.audio.playExplosionImpact(1.15);
         this.audio.playBrooksFireImpact();
         this.triggerImpactFrame('execution', 'ضربة بروكس النارية!', 0.16);
         this.cameraShake = Math.max(this.cameraShake, 0.54);
       } else if (isExecution && executionHitPos) {
         this.combatVfx.spawnGuardianExecutionThrust(this.playerPos, this.playerRotY, executionHitPos);
-        this.audio.playSwordSlash({ powerScale: Math.max(1.25, swordScale), isFinisher: true, isSpecial: true });
         this.audio.playGuardianExecutionThrust();
         this.triggerImpactFrame('execution', 'إعدام الحارس!', 0.16);
         this.cameraShake = Math.max(this.cameraShake, 0.48);
@@ -16662,6 +16601,7 @@ export class RawCityEngine {
   }
 
   public teleportToLandmark(landmark: LandmarkInfo): void {
+    this.audio.stopGojoInfinityAudio();
     if (this.inGojoVoidDomain) this.exitGojoVoidDomain('teleport');
     if (this.inBossArena) this.exitBossArena();
     if (this.inSecondBossWorld) this.exitSecondBossWorld(false);
@@ -17615,7 +17555,7 @@ export class RawCityEngine {
           this.exitGojoVoidDomain('expired');
         } else {
           this.character.setPlayerInfinityActive(false);
-          this.audio.playGojoInfinityEnd();
+          this.audio.stopGojoInfinityAudio();
           this.callbacks.onToast('انتهت مدة INFINITY · عاد القتال إلى وضعه الطبيعي');
           this.emitHud();
         }
@@ -18455,13 +18395,21 @@ export class RawCityEngine {
     } else {
       this.sprintStreakTimer = 0;
     }
-    if (!rescueActive && animRes.swingStarted) {
-      const chainedSword = this.getEquippedSword();
-      if (chainedSword) {
-        this.playSwordSwingWithEffects(chainedSword, animRes.swingComboStep || 1);
+    if (!rescueActive && animRes.hitWindowTriggered) {
+      const activeSword = this.getEquippedSword();
+      if (activeSword) {
+        if (animRes.attackKind === 'special') {
+          const swordScale = this.getEquippedSwordAudioScale();
+          this.audio.playSwordSlash({
+            powerScale: Math.min(1.5, swordScale * 1.18),
+            comboStep: animRes.comboStep || 1,
+            isFinisher: true,
+            isSpecial: true,
+          });
+        } else {
+          this.playSwordSwingWithEffects(activeSword, animRes.comboStep || 1);
+        }
       }
-    }
-    if (animRes.hitWindowTriggered) {
       this.resolveMeleeHit(animRes.attackKind, animRes.comboStep, animRes.specialId);
     }
     if (animRes.specialMultiStrikeIndex > 0 && animRes.specialId === 'infinity-ten-slash') {
@@ -18703,15 +18651,12 @@ export class RawCityEngine {
           },
           onPortalPullComplete: () => {},
           onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-          onBossSwingSfx: (heavy) => {
-            this.audio.playSwordSlash({ powerScale: heavy ? 1.28 : 1.0, isSpecial: Boolean(heavy) });
-            this.audio.playSwordSwing(heavy ? 3 : 1);
-          },
+          onBossSwingSfx: () => {},
           onBossSlamSfx: () => {
             this.audio.playExplosionImpact(1.05);
             this.audio.playBossSlam();
           },
-          onBossBurstSfx: () => this.audio.playBossParry(),
+          onBossBurstSfx: () => this.audio.playBossAdaptiveFlare(),
           canAutoRespawn: () => !this.shadows.isAstralExtractionActive(),
           onRespawned: () => {
             this.astralTitanDefeated = false;
@@ -19161,15 +19106,12 @@ export class RawCityEngine {
                 this.enterAstralDimension();
               },
               onPortalSurge: (amt) => this.astralPortalArena.triggerPortalSurge(amt),
-              onBossSwingSfx: (heavy) => {
-                this.audio.playSwordSlash({ powerScale: heavy ? 1.28 : 1.0, isSpecial: Boolean(heavy) });
-                this.audio.playSwordSwing(heavy ? 3 : 1);
-              },
+              onBossSwingSfx: () => {},
               onBossSlamSfx: () => {
                 this.audio.playExplosionImpact(1.05);
                 this.audio.playBossSlam();
               },
-              onBossBurstSfx: () => this.audio.playBossParry(),
+              onBossBurstSfx: () => this.audio.playBossAdaptiveFlare(),
             },
           );
         } else {
@@ -19334,12 +19276,7 @@ export class RawCityEngine {
           }
         }
       },
-      onInterceptSound: () => {
-        if (this.defenseAudioCooldown <= 0) {
-          this.defenseAudioCooldown = 0.45;
-          this.audio.playBossParry();
-        }
-      },
+      onInterceptSound: () => {},
       onRaiderDefeated: () => this.recordDailyMetric('kill_monsters', 1),
       onPerimeterDefenseCleared: () => this.recordDailyMetric('complete_defense', 1),
     });
@@ -19434,11 +19371,9 @@ export class RawCityEngine {
         onSpecialCue: (phase) => {
           if (phase === 'windup') {
             this.audio.playSkillCharge(1.1);
-            this.audio.playBossParry();
             this.cameraShake = Math.max(this.cameraShake, 0.25);
           } else if (phase === 'slash') {
-            this.audio.playSwordSlash({ powerScale: 1.25, isSpecial: true });
-            this.audio.playSwordSwing(3);
+            this.audio.playGuardianExecutionDash();
             this.cameraShake = Math.max(this.cameraShake, 0.22);
           } else {
             this.audio.playExplosionImpact(1.25);
@@ -19676,7 +19611,7 @@ export class RawCityEngine {
       playerPos: this.playerPos,
       playerRotY: this.playerRotY,
       rescueActive,
-      onSRankSlashSound: (comboIdx) => this.audio.playSRankShadowSlash(comboIdx),
+      onSRankSlashSound: () => this.audio.playShadowAttack(),
       onSRankDodgeSound: () => this.audio.playSRankShadowDodge(),
       onEnemyDefeated: (defeatedEnemy) => this.handleEnemyDefeatedReward(defeatedEnemy),
       onBossDefeatStart: () => this.startBossDefeatCinematic(),

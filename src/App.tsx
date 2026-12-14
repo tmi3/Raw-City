@@ -35,11 +35,14 @@ import { WarCommanderModal } from './components/WarCommanderModal';
 import { AudioEngine } from './systems/audio';
 import { IS_DEVELOPER_TEST_MODE } from './systems/devTestMode';
 import {
+  canUseFirestoreForIdentity,
   CloudSaveCoordinator,
   type CloudSyncStatus,
   type CloudUserIdentity,
   type CloudWriteKind,
   consumeGoogleRedirectResult,
+  fetchGoogleOAuthServerConfig,
+  fetchServerGoogleSession,
   formatGoogleAuthError,
   getPrivateMapSlotId,
   loadCloudSaveSlot,
@@ -67,8 +70,7 @@ import {
 import { auth, isFirebaseConfigured, isOfflineError, isQuotaExceededError } from './systems/firebase';
 import {
   getVerifiedOwnerFirebaseIdToken,
-  isVerifiedCloudOwnerIdentity,
-  isVerifiedFirebaseOwner,
+  isVerifiedActiveOwnerIdentity,
   OWNER_EMAIL,
   syncOwnerAdminDocInFirestore,
 } from './systems/ownerAccount';
@@ -360,6 +362,11 @@ export default function App() {
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [existingSave, setExistingSave] = useState<SaveData | null>(() => loadSaveData());
   const [stableLocalPlayerId] = useState<string>(() => getOrCreateStableLocalPlayerId());
+  const [serverOAuthConfigured, setServerOAuthConfigured] = useState(false);
+  const isCloudAuthAvailable = isFirebaseConfigured || serverOAuthConfigured;
+  const isCloudAuthAvailableRef = useRef<boolean>(isCloudAuthAvailable);
+  isCloudAuthAvailableRef.current = isCloudAuthAvailable;
+  const serverOAuthSessionActiveRef = useRef<boolean>(false);
   const [cloudUser, setCloudUser] = useState<CloudUserIdentity | null>(null);
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
     isFirebaseConfigured ? 'signed_out' : 'unconfigured',
@@ -470,13 +477,7 @@ export default function App() {
   activeWorldSessionRef.current = activeWorldSession;
   const activePlayerId = cloudUser?.uid ?? stableLocalPlayerId;
   const isVerifiedOwner = useMemo(
-    () =>
-      Boolean(
-        cloudUser &&
-          cloudUser.isVerifiedOwner &&
-          isVerifiedCloudOwnerIdentity(cloudUser) &&
-          isVerifiedFirebaseOwner(auth?.currentUser),
-      ),
+    () => isVerifiedActiveOwnerIdentity(cloudUser),
     [cloudUser],
   );
   const isVerifiedOwnerRef = useRef(isVerifiedOwner);
@@ -487,10 +488,17 @@ export default function App() {
 
   const handleGoogleOwnerCollabLogin = useCallback(async (): Promise<CollabSessionInfo | null> => {
     const idToken = await getVerifiedOwnerFirebaseIdToken();
-    if (!idToken) return null;
-    const sessionRes = await loginGoogleOwner(idToken);
-    setCollabSession(sessionRes);
-    return sessionRes;
+    if (idToken) {
+      const sessionRes = await loginGoogleOwner(idToken);
+      setCollabSession(sessionRes);
+      return sessionRes;
+    }
+    if (isVerifiedActiveOwnerIdentity(cloudUserRef.current)) {
+      const sessionRes = await loginGoogleOwner();
+      setCollabSession(sessionRes);
+      return sessionRes;
+    }
+    return null;
   }, []);
 
   // Detect touch/mobile environment automatically
@@ -608,7 +616,7 @@ export default function App() {
         if (
           user &&
           user.emailVerified &&
-          isFirebaseConfigured &&
+          (user.authSource === 'server_oauth' || isFirebaseConfigured) &&
           needsInitialReconcileUidRef.current !== user.uid
         ) {
           cloudCoordinatorRef.current?.scheduleSave(
@@ -629,7 +637,7 @@ export default function App() {
         );
         if (!wrote) return false;
         void saveRemotePrivateProgress(world.entry.visitorToken, stamped).catch(() => {});
-        if (user && user.emailVerified && isFirebaseConfigured) {
+        if (canUseFirestoreForIdentity(user) && user) {
           const slotId = getPrivateMapSlotId(world.entry.mapData.mapId);
           const meta = privateCloudRevRef.current[slotId];
           void writeCloudSaveSlot(user, stamped, {
@@ -720,11 +728,7 @@ export default function App() {
       isCancelled: () => boolean,
       explicitLocal?: SaveData | null,
     ): Promise<{ synced: boolean; liveOwner: boolean }> => {
-      const liveOwner =
-        identity.isVerifiedOwner &&
-        isVerifiedCloudOwnerIdentity(identity) &&
-        auth?.currentUser?.uid === identity.uid &&
-        isVerifiedFirebaseOwner(auth.currentUser);
+      const liveOwner = isVerifiedActiveOwnerIdentity(identity);
       engineRef.current?.setOwnerPrivileges(liveOwner);
 
       let localCandidate =
@@ -1013,7 +1017,13 @@ export default function App() {
 
     const handleOnline = () => {
       const user = cloudUserRef.current;
-      if (!user || !user.emailVerified || !isFirebaseConfigured) return;
+      if (
+        !user ||
+        !user.emailVerified ||
+        (user.authSource !== 'server_oauth' && !isFirebaseConfigured)
+      ) {
+        return;
+      }
       if (needsInitialReconcileUidRef.current === user.uid) {
         void runInitialReconcileForIdentity(user, coordinator, () => cancelled).then(
           ({ synced }) => {
@@ -1039,6 +1049,7 @@ export default function App() {
       if (cancelled) return;
       unsubscribeMainDocRef.current?.();
       unsubscribeMainDocRef.current = null;
+      serverOAuthSessionActiveRef.current = identity?.authSource === 'server_oauth';
       setCloudUser(identity);
       cloudUserRef.current = identity;
       if (identity) {
@@ -1054,14 +1065,13 @@ export default function App() {
         engineRef.current?.setOwnerPrivileges(false);
         setCollabSession((prev) => (prev?.user.role === 'OWNER' ? null : prev));
         coordinator.setSession(null, false, 0);
+        if (!isCloudAuthAvailableRef.current) {
+          setCloudStatus('unconfigured');
+        }
         return;
       }
 
-      const liveOwner =
-        identity.isVerifiedOwner &&
-        isVerifiedCloudOwnerIdentity(identity) &&
-        auth?.currentUser?.uid === identity.uid &&
-        isVerifiedFirebaseOwner(auth.currentUser);
+      const liveOwner = isVerifiedActiveOwnerIdentity(identity);
       engineRef.current?.setOwnerPrivileges(liveOwner);
 
       if (!identity.emailVerified) {
@@ -1092,6 +1102,24 @@ export default function App() {
       );
     };
     handleIdentityTransitionRef.current = handleIdentityTransition;
+
+    void fetchGoogleOAuthServerConfig(true).then((cfg) => {
+      if (cancelled || !cfg) return;
+      if (cfg.configured) {
+        setServerOAuthConfigured(true);
+        if (!cloudUserRef.current) {
+          setCloudStatus((prev) => (prev === 'unconfigured' ? 'signed_out' : prev));
+        }
+      }
+    });
+
+    void fetchServerGoogleSession().then((srv) => {
+      if (cancelled || !srv.identity) return;
+      setServerOAuthConfigured(true);
+      if (cloudUserRef.current?.uid !== srv.identity.uid || cloudUserRef.current?.authSource !== 'server_oauth') {
+        handleIdentityTransition(srv.identity);
+      }
+    });
 
     void consumeGoogleRedirectResult({
       onBeforeAccountSwitch: preserveAnonymousGuestSaveBeforeLinkSwitch,
@@ -1124,7 +1152,13 @@ export default function App() {
       }
     });
 
-    const unsubscribeAuth = subscribeToCloudAuth(handleIdentityTransition);
+    const unsubscribeAuth = subscribeToCloudAuth((fbIdentity) => {
+      if (cancelled) return;
+      if (serverOAuthSessionActiveRef.current || cloudUserRef.current?.authSource === 'server_oauth') {
+        return;
+      }
+      handleIdentityTransition(fbIdentity);
+    });
 
     return () => {
       cancelled = true;
@@ -1147,7 +1181,7 @@ export default function App() {
     showSaveToast,
   ]);
 
-  // Sync per-account Redeem Code history when signed into Firebase
+  // Sync per-account Redeem Code history when signed into Google (Server OAuth or Firebase)
   useEffect(() => {
     if (!cloudUser) {
       setAccountRedeemedCodes([]);
@@ -1170,7 +1204,17 @@ export default function App() {
 
       try {
         const fbUser = auth?.currentUser;
-        if (fbUser && fbUser.uid === cloudUser.uid) {
+        if (cloudUser.authSource === 'server_oauth') {
+          const serverRes = await fetchServerRedeemHistory();
+          for (const c of serverRes.redeemedCodes) {
+            const clean = normalizeClientRedeemCode(c);
+            if (clean) codeSet.add(clean);
+          }
+          for (const h of serverRes.history) {
+            const clean = normalizeClientRedeemCode(h.code);
+            if (clean) historyMap.set(clean, { ...h, code: clean });
+          }
+        } else if (fbUser && fbUser.uid === cloudUser.uid) {
           const idToken = await fbUser.getIdToken();
           const serverRes = await fetchServerRedeemHistory(idToken);
           for (const c of serverRes.redeemedCodes) {
@@ -1187,10 +1231,12 @@ export default function App() {
       }
 
       try {
-        const fsCodes = await fetchFirestoreRedeemedCodeIds(cloudUser.uid);
-        for (const c of fsCodes) {
-          const clean = normalizeClientRedeemCode(c);
-          if (clean) codeSet.add(clean);
+        if (canUseFirestoreForIdentity(cloudUser)) {
+          const fsCodes = await fetchFirestoreRedeemedCodeIds(cloudUser.uid);
+          for (const c of fsCodes) {
+            const clean = normalizeClientRedeemCode(c);
+            if (clean) codeSet.add(clean);
+          }
         }
       } catch {
         // Ignore Firestore read errors here
@@ -1238,7 +1284,12 @@ export default function App() {
 
       const user = cloudUserRef.current;
       const coordinator = cloudCoordinatorRef.current;
-      if (user && user.emailVerified && isFirebaseConfigured && coordinator) {
+      if (
+        user &&
+        user.emailVerified &&
+        (user.authSource === 'server_oauth' || isFirebaseConfigured) &&
+        coordinator
+      ) {
         if (needsInitialReconcileUidRef.current === user.uid) {
           void runInitialReconcileForIdentity(user, coordinator, () => false, data).then(
             ({ synced }) => {
@@ -1955,13 +2006,15 @@ export default function App() {
       audioRef.current?.setVolumes(normalized.masterVolume, normalized.ambientVolume);
 
       const user = cloudUserRef.current;
-      if (user && user.emailVerified && isFirebaseConfigured) {
-        window.clearTimeout(settingsCloudSyncTimerRef.current);
-        settingsCloudSyncTimerRef.current = window.setTimeout(() => {
-          if (cloudUserRef.current?.uid === user.uid) {
-            void syncCloudProfileSettings(user, normalized).catch(() => false);
-          }
-        }, 650);
+      if (user && user.emailVerified && (user.authSource === 'server_oauth' || isFirebaseConfigured)) {
+        if (canUseFirestoreForIdentity(user)) {
+          window.clearTimeout(settingsCloudSyncTimerRef.current);
+          settingsCloudSyncTimerRef.current = window.setTimeout(() => {
+            if (cloudUserRef.current?.uid === user.uid) {
+              void syncCloudProfileSettings(user, normalized).catch(() => false);
+            }
+          }, 650);
+        }
 
         if (IS_DEVELOPER_TEST_MODE) {
           return;
@@ -2114,7 +2167,7 @@ export default function App() {
         persistSaveData(fresh, { allowOverwriteWithDefault: true, skipBackupArchive: true });
         setExistingSave(fresh);
 
-        if (user && user.emailVerified && isFirebaseConfigured) {
+        if (user && user.emailVerified && (user.authSource === 'server_oauth' || isFirebaseConfigured)) {
           setCloudStatus('syncing');
           void resetMainCloudSaveWithBackup(
             user,
@@ -2196,7 +2249,7 @@ export default function App() {
       }
 
       const user = cloudUserRef.current;
-      if (user && user.emailVerified && isFirebaseConfigured) {
+      if (canUseFirestoreForIdentity(user) && user) {
         const slotId = getPrivateMapSlotId(entry.mapData.mapId);
         try {
           const cloudSlot = await loadCloudSaveSlot(user.uid, slotId);
@@ -2512,7 +2565,13 @@ export default function App() {
     clearSaveData({ archiveBackup: true, uid: user?.uid });
     setExistingSave(null);
 
-    if (user && user.emailVerified && isFirebaseConfigured && prev && hasRealProgress(prev)) {
+    if (
+      user &&
+      user.emailVerified &&
+      (user.authSource === 'server_oauth' || isFirebaseConfigured) &&
+      prev &&
+      hasRealProgress(prev)
+    ) {
       setCloudStatus('syncing');
       void resetMainCloudSaveWithBackup(
         user,
@@ -2545,7 +2604,7 @@ export default function App() {
   }, [showSaveToast, stableLocalPlayerId]);
 
   const handleSignInGoogle = useCallback(() => {
-    if (!isFirebaseConfigured || cloudAuthBusy) return;
+    if (!isCloudAuthAvailableRef.current || cloudAuthBusy) return;
     setCloudAuthBusy(true);
     setCloudAuthError(null);
     setCloudAuthSuccess(null);
@@ -2559,6 +2618,9 @@ export default function App() {
           return;
         }
         if (res.status === 'already_linked' && res.identity) {
+          if (cloudUserRef.current?.uid !== res.identity.uid) {
+            handleIdentityTransitionRef.current?.(res.identity);
+          }
           const accountLabel =
             res.identity.googleVerifiedEmail || res.identity.email || res.identity.displayName;
           const alreadyMsg = `الحساب مربوط بالفعل بحساب Google (${accountLabel}) — بياناتك محفوظة دون إنشاء حساب مكرر.`;
@@ -2581,9 +2643,12 @@ export default function App() {
           return;
         }
         if (
-          res.status === 'linked_current_account' &&
           res.identity &&
-          (!cloudUserRef.current?.hasGoogleLinked || !cloudUserRef.current?.emailVerified)
+          (res.status === 'signed_in' || res.status === 'linked_current_account') &&
+          (res.identity.authSource === 'server_oauth' ||
+            cloudUserRef.current?.uid !== res.identity.uid ||
+            !cloudUserRef.current?.hasGoogleLinked ||
+            !cloudUserRef.current?.emailVerified)
         ) {
           handleIdentityTransitionRef.current?.(res.identity);
         }
@@ -2607,12 +2672,13 @@ export default function App() {
   ]);
 
   const handleSignOutGoogle = useCallback(() => {
-    if (!isFirebaseConfigured || cloudAuthBusy) return;
+    if ((!isCloudAuthAvailableRef.current && !cloudUserRef.current) || cloudAuthBusy) return;
     setCloudAuthBusy(true);
     explicitGoogleAuthPendingRef.current = false;
     setCloudAuthSuccess(null);
     setCloudAuthError(null);
     const uidToClear = cloudUserRef.current?.uid ?? null;
+    const wasServerOAuth = cloudUserRef.current?.authSource === 'server_oauth';
     const flushFirst: Promise<unknown> =
       !IS_DEVELOPER_TEST_MODE &&
       screenRef.current === 'playing' &&
@@ -2636,6 +2702,11 @@ export default function App() {
         window.clearTimeout(settingsCloudSyncTimerRef.current);
         unsubscribeMainDocRef.current?.();
         unsubscribeMainDocRef.current = null;
+        serverOAuthSessionActiveRef.current = false;
+        if (wasServerOAuth || !auth?.currentUser) {
+          handleIdentityTransitionRef.current?.(null);
+          setCloudStatus(isCloudAuthAvailableRef.current ? 'signed_out' : 'unconfigured');
+        }
         if (uidToClear) {
           const remainingGuest = clearActiveSessionIfBelongsToUid(uidToClear);
           setExistingSave(remainingGuest);
@@ -2682,7 +2753,7 @@ export default function App() {
   const handleSyncNow = useCallback(() => {
     const user = cloudUserRef.current;
     const coordinator = cloudCoordinatorRef.current;
-    if (!user || !isFirebaseConfigured || !coordinator) {
+    if (!user || !user.emailVerified || (user.authSource !== 'server_oauth' && !isFirebaseConfigured) || !coordinator) {
       showSaveToast('سجّل الدخول بحساب Google أولاً لتفعيل المزامنة السحابية');
       return;
     }
@@ -2764,7 +2835,12 @@ export default function App() {
       showSaveToast(`تمت استعادة النسخة الاحتياطية (${sourceLabel}) — المستوى ${uidRestored.level ?? 1}`);
     };
 
-    if (user && user.emailVerified && isFirebaseConfigured && hasCloudBackup) {
+    if (
+      user &&
+      user.emailVerified &&
+      (user.authSource === 'server_oauth' || isFirebaseConfigured) &&
+      hasCloudBackup
+    ) {
       setCloudStatus('syncing');
       void restoreMainSaveFromCloudBackup(
         user,
@@ -2810,7 +2886,7 @@ export default function App() {
       return;
     }
     applyRestored(localBkp, 'المحلية');
-    if (user && user.emailVerified && isFirebaseConfigured) {
+    if (user && user.emailVerified && (user.authSource === 'server_oauth' || isFirebaseConfigured)) {
       cloudCoordinatorRef.current?.scheduleSave(localBkp, 'restore', true);
     }
   }, [hasCloudBackup, showSaveToast, stableLocalPlayerId]);
@@ -2868,7 +2944,7 @@ export default function App() {
       ) {
         engineRef.current.loadSave(imported);
       }
-      if (user && user.emailVerified && isFirebaseConfigured) {
+      if (user && user.emailVerified && (user.authSource === 'server_oauth' || isFirebaseConfigured)) {
         cloudCoordinatorRef.current?.scheduleSave(
           imported,
           parsed.fromLegacy ? 'migration' : 'restore',
@@ -3023,7 +3099,7 @@ export default function App() {
           setExistingSave(stamped);
           if (
             identity?.emailVerified &&
-            isFirebaseConfigured &&
+            (identity.authSource === 'server_oauth' || isFirebaseConfigured) &&
             needsInitialReconcileUidRef.current !== uid
           ) {
             cloudCoordinatorRef.current?.scheduleSave(stamped, 'manual', true);
@@ -3313,7 +3389,7 @@ export default function App() {
           cloudAuthBusy={cloudAuthBusy}
           cloudAuthError={cloudAuthError}
           cloudAuthSuccess={cloudAuthSuccess}
-          isFirebaseConfigured={isFirebaseConfigured}
+          isFirebaseConfigured={isCloudAuthAvailable}
           infiniteCoins={hud.infiniteCoins ?? true}
           isOwner={isVerifiedOwner}
           onSignInGoogle={handleSignInGoogle}
@@ -3343,7 +3419,9 @@ export default function App() {
           floatingDamages={floatingDamages}
           worldModeLabel={worldModeLabel}
           isCloudSignedIn={Boolean(
-            cloudUser && cloudUser.emailVerified && isFirebaseConfigured,
+            cloudUser &&
+              cloudUser.emailVerified &&
+              (cloudUser.authSource === 'server_oauth' || isFirebaseConfigured),
           )}
           onOpenDeveloperStudio={
             activeWorldSession.kind === 'dev_test' || collabSession || isVerifiedOwner
@@ -4365,7 +4443,7 @@ export default function App() {
           cloudAuthBusy={cloudAuthBusy}
           cloudAuthError={cloudAuthError}
           cloudAuthSuccess={cloudAuthSuccess}
-          isFirebaseConfigured={isFirebaseConfigured}
+          isFirebaseConfigured={isCloudAuthAvailable}
           isOwner={isVerifiedOwner}
           hasBackupAvailable={hasLocalBackup || hasCloudBackup}
           onSignInGoogle={handleSignInGoogle}
@@ -4431,7 +4509,7 @@ export default function App() {
             cloudAuthBusy={cloudAuthBusy}
             cloudAuthError={cloudAuthError}
             cloudAuthSuccess={cloudAuthSuccess}
-            isFirebaseConfigured={isFirebaseConfigured}
+            isFirebaseConfigured={isCloudAuthAvailable}
             redeemedCodes={combinedCodes}
             redeemHistory={
               accountRedeemHistory.length > 0

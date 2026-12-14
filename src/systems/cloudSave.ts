@@ -88,8 +88,10 @@ import {
 } from '../world/items';
 import {
   clampUtf8String,
+  isVerifiedActiveOwnerIdentity,
   isVerifiedCloudOwnerIdentity,
   isVerifiedFirebaseOwner,
+  OWNER_EMAIL,
   OWNER_FULL_PERMISSIONS,
   PLAYER_DEFAULT_PERMISSIONS,
   syncOwnerAdminDocInFirestore,
@@ -124,6 +126,7 @@ export interface CloudUserIdentity {
   isVerifiedOwner: boolean;
   isAnonymous?: boolean;
   hasGoogleLinked?: boolean;
+  authSource?: 'firebase' | 'server_oauth';
 }
 
 export interface CloudSaveFlags {
@@ -247,10 +250,7 @@ export function buildPlayerProfileRoleFields(identity: CloudUserIdentity): {
   unlimitedCoins: boolean;
   permissions: OwnerAdminPermissions;
 } {
-  const liveOwner =
-    isVerifiedCloudOwnerIdentity(identity) &&
-    auth?.currentUser?.uid === identity.uid &&
-    isVerifiedFirebaseOwner(auth.currentUser);
+  const liveOwner = isVerifiedActiveOwnerIdentity(identity);
   if (liveOwner) {
     return {
       role: 'OWNER',
@@ -1121,6 +1121,270 @@ export function cloudDocToSaveData(rawDoc: Record<string, unknown> | null | unde
   return normalizeSaveData(assembled);
 }
 
+export interface GoogleOAuthConfigResponse {
+  configured: boolean;
+  hasClientId: boolean;
+  hasClientSecret: boolean;
+  missingSecrets: string[];
+  redirectUri: string;
+  expectedOrigin: string;
+  expectedHost: string;
+  scopes: string[];
+}
+
+export interface ServerGoogleSessionResponse {
+  authenticated: boolean;
+  firebaseBridgeAvailable: boolean;
+  user: {
+    uid: string;
+    googleSub: string;
+    email: string;
+    emailVerified: boolean;
+    displayName: string;
+    photoURL: string | null;
+    providerId: string;
+    isOwner: boolean;
+    linkedFirebaseUids?: string[];
+    aliasUids?: string[];
+  } | null;
+}
+
+let lastFetchedOAuthConfig: GoogleOAuthConfigResponse | null = null;
+
+export function getCachedGoogleOAuthServerConfig(): GoogleOAuthConfigResponse | null {
+  return lastFetchedOAuthConfig;
+}
+
+export function canUseFirestoreForIdentity(
+  identity: CloudUserIdentity | null | undefined,
+): boolean {
+  if (!db || !isFirebaseConfigured || !identity || !identity.emailVerified || identity.isAnonymous) {
+    return false;
+  }
+  const fbUser = auth?.currentUser;
+  if (!fbUser || fbUser.isAnonymous || !fbUser.emailVerified) {
+    return false;
+  }
+  return fbUser.uid === identity.uid;
+}
+
+export function serverSessionUserToCloudIdentity(
+  user: NonNullable<ServerGoogleSessionResponse['user']>,
+): CloudUserIdentity {
+  const email = (user.email ?? '').trim().toLowerCase();
+  const base = {
+    uid: user.uid,
+    displayName: clampUtf8String(
+      user.displayName || email.split('@')[0],
+      80,
+      'لاعب مدينة كيرو',
+    ),
+    email: email || null,
+    emailVerified: Boolean(user.emailVerified),
+    photoURL: user.photoURL ?? null,
+    providerId: 'google.com',
+    googleVerifiedEmail: email || null,
+    isAnonymous: false,
+    hasGoogleLinked: true,
+    authSource: 'server_oauth' as const,
+  };
+  return {
+    ...base,
+    isVerifiedOwner:
+      Boolean(user.isOwner && email === OWNER_EMAIL) && isVerifiedCloudOwnerIdentity(base),
+  };
+}
+
+export async function fetchGoogleOAuthServerConfig(
+  force = false,
+): Promise<GoogleOAuthConfigResponse | null> {
+  if (!force && lastFetchedOAuthConfig) {
+    return lastFetchedOAuthConfig;
+  }
+  if (typeof fetch === 'undefined') return null;
+  try {
+    const res = await fetch('/api/auth/google/config', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as GoogleOAuthConfigResponse;
+    lastFetchedOAuthConfig = data;
+    return data;
+  } catch {
+    return lastFetchedOAuthConfig;
+  }
+}
+
+export async function fetchServerGoogleSession(): Promise<{
+  identity: CloudUserIdentity | null;
+  firebaseBridgeAvailable: boolean;
+  aliasUids: string[];
+}> {
+  if (typeof fetch === 'undefined') {
+    return { identity: null, firebaseBridgeAvailable: false, aliasUids: [] };
+  }
+  try {
+    const res = await fetch('/api/auth/google/session', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return { identity: null, firebaseBridgeAvailable: false, aliasUids: [] };
+    }
+    const data = (await res.json()) as ServerGoogleSessionResponse;
+    if (!data.authenticated || !data.user) {
+      return { identity: null, firebaseBridgeAvailable: false, aliasUids: [] };
+    }
+    const identity = serverSessionUserToCloudIdentity(data.user);
+    const aliasUids = Array.isArray(data.user.aliasUids)
+      ? data.user.aliasUids
+      : [identity.uid, ...(data.user.linkedFirebaseUids ?? [])];
+    return {
+      identity,
+      firebaseBridgeAvailable: Boolean(data.firebaseBridgeAvailable),
+      aliasUids,
+    };
+  } catch {
+    return { identity: null, firebaseBridgeAvailable: false, aliasUids: [] };
+  }
+}
+
+export async function signOutServerGoogleSession(): Promise<void> {
+  if (typeof fetch === 'undefined') return;
+  try {
+    await fetch('/api/auth/google/logout', {
+      method: 'POST',
+      credentials: 'include',
+    });
+  } catch {
+    // Ignore transient errors during logout
+  }
+}
+
+async function getOptionalFirebaseBearerForIdentity(
+  identity: CloudUserIdentity | null | undefined,
+): Promise<string | null> {
+  const fbUser = auth?.currentUser;
+  if (!fbUser || !identity || fbUser.uid !== identity.uid) return null;
+  try {
+    return await fbUser.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
+export async function loadServerAccountSave(
+  identity: CloudUserIdentity,
+): Promise<{
+  save: SaveData | null;
+  backupSave: SaveData | null;
+  saveRevision: number;
+  updatedAt: number | null;
+  aliasUids: string[];
+} | null> {
+  if (typeof fetch === 'undefined' || !identity.emailVerified) return null;
+  const headers: Record<string, string> = {};
+  const bearer = await getOptionalFirebaseBearerForIdentity(identity);
+  if (bearer) {
+    headers.Authorization = `Bearer ${bearer}`;
+  }
+  const res = await fetch('/api/player/save', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers,
+  });
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw createCodedAuthError(`server/save-auth-${res.status}`, 'انتهت جلسة الحساب — أعد تسجيل الدخول بحساب Google.');
+    }
+    throw new Error(`Failed to fetch server player save (${res.status})`);
+  }
+  const data = (await res.json()) as {
+    save?: Record<string, unknown> | null;
+    backupSave?: Record<string, unknown> | null;
+    saveRevision?: number;
+    updatedAt?: number | null;
+    aliasUids?: string[];
+  };
+  return {
+    save: data.save ? normalizeSaveData(data.save) : null,
+    backupSave: data.backupSave ? normalizeSaveData(data.backupSave) : null,
+    saveRevision:
+      typeof data.saveRevision === 'number' && Number.isFinite(data.saveRevision)
+        ? data.saveRevision
+        : 0,
+    updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : null,
+    aliasUids: Array.isArray(data.aliasUids) ? data.aliasUids : [identity.uid],
+  };
+}
+
+export async function writeServerAccountSave(
+  identity: CloudUserIdentity,
+  save: SaveData,
+  options?: { allowOverwriteWithDefault?: boolean },
+): Promise<{ saved: boolean; save: SaveData; saveRevision: number; updatedAt: number | null }> {
+  const normalized = normalizeSaveData(save);
+  if (!normalized) {
+    return { saved: false, save, saveRevision: save.saveRevision ?? 0, updatedAt: null };
+  }
+  const { pendingCloudSync: _dropPending, ...cleanSave } = normalized;
+  const payloadSave: SaveData = {
+    ...cleanSave,
+    settings: normalizeSettings(cleanSave.settings ?? loadSettings()),
+    playerId: identity.uid,
+    lastSavedAt: Date.now(),
+  };
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const bearer = await getOptionalFirebaseBearerForIdentity(identity);
+  if (bearer) {
+    headers.Authorization = `Bearer ${bearer}`;
+  }
+
+  const res = await fetch('/api/player/save', {
+    method: 'PUT',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify({
+      save: stripUndefinedForFirestore(payloadSave),
+      allowOverwriteWithDefault: Boolean(options?.allowOverwriteWithDefault),
+    }),
+  });
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw createCodedAuthError(`server/save-auth-${res.status}`, 'انتهت جلسة الحساب — أعد تسجيل الدخول بحساب Google.');
+    }
+    throw new Error(`Failed to save player progress to server (${res.status})`);
+  }
+  const data = (await res.json()) as {
+    saved?: boolean;
+    saveRevision?: number;
+    updatedAt?: number | null;
+    save?: Record<string, unknown> | null;
+  };
+  const returnedSave = (data.save ? normalizeSaveData(data.save) : null) ?? payloadSave;
+  const stampedRev =
+    typeof data.saveRevision === 'number' && Number.isFinite(data.saveRevision)
+      ? Math.max(1, data.saveRevision)
+      : Math.max(1, payloadSave.saveRevision ?? 1);
+  return {
+    saved: Boolean(data.saved),
+    save: {
+      ...returnedSave,
+      playerId: identity.uid,
+      saveRevision: stampedRev,
+    },
+    saveRevision: stampedRev,
+    updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : null,
+  };
+}
+
 export function subscribeToCloudAuth(
   callback: (user: CloudUserIdentity | null) => void,
 ): () => void {
@@ -1233,6 +1497,15 @@ export function formatGoogleAuthError(error: unknown): {
       : '';
   const rawMsg = error instanceof Error ? error.message : String(error ?? '');
   const combined = `${code} ${rawMsg}`.toLowerCase();
+  const cachedCfg = lastFetchedOAuthConfig;
+  const runtimeOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : cachedCfg?.expectedOrigin || '';
+  const runtimeRedirectUri =
+    cachedCfg?.redirectUri || (runtimeOrigin ? `${runtimeOrigin}/auth/callback` : '/auth/callback');
+  const runtimeHost =
+    (typeof window !== 'undefined' && window.location?.hostname) || cachedCfg?.expectedHost || '';
 
   if (combined.includes('cancelled-popup-request')) {
     return {
@@ -1251,7 +1524,80 @@ export function formatGoogleAuthError(error: unknown): {
       cancelled: true,
       code: code || 'auth/popup-closed-by-user',
       messageAr:
-        'تم إغلاق نافذة Google قبل إتمام الربط. إذا أُغلقت تلقائياً تأكد من السماح بالنوافذ المنبثقة وإضافة النطاق في Firebase Auth.',
+        'تم إغلاق نافذة تسجيل الدخول عبر Google قبل إتمام الربط. أعد المحاولة وتأكد من إكمال الموافقة.',
+    };
+  }
+
+  if (code === 'oauth/not-configured' || combined.includes('oauth_not_configured')) {
+    const missing =
+      cachedCfg?.missingSecrets && cachedCfg.missingSecrets.length > 0
+        ? cachedCfg.missingSecrets.join(' و ')
+        : 'GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET';
+    return {
+      cancelled: false,
+      code: 'oauth/not-configured',
+      messageAr: `تعذر تسجيل الدخول عبر Google: بيانات الخادم غير مضبوطة (${missing}) والنطاق (${runtimeHost || runtimeOrigin}) غير مضاف في Firebase Authorized Domains. أضف المتغيرات في أسرار التطبيق مع Callback: ${runtimeRedirectUri}`,
+    };
+  }
+
+  if (combined.includes('redirect_uri_mismatch')) {
+    return {
+      cancelled: false,
+      code: code || 'redirect_uri_mismatch',
+      messageAr: `عدم تطابق Redirect URI في Google Cloud Console — يجب إضافة هذا العنوان تماماً في Authorized Redirect URIs: ${runtimeRedirectUri}`,
+    };
+  }
+
+  if (combined.includes('deleted_client')) {
+    return {
+      cancelled: false,
+      code: code || 'deleted_client',
+      messageAr:
+        'عميل OAuth Client ID محذوف في Google Cloud Console — أنشئ عميلاً جديداً وحدّث GOOGLE_CLIENT_ID وGOOGLE_CLIENT_SECRET.',
+    };
+  }
+
+  if (combined.includes('disabled_client')) {
+    return {
+      cancelled: false,
+      code: code || 'disabled_client',
+      messageAr:
+        'عميل OAuth معطّل في Google Cloud Console — أعد تفعيله في Credentials.',
+    };
+  }
+
+  if (combined.includes('invalid_client') || combined.includes('unauthorized_client')) {
+    return {
+      cancelled: false,
+      code: code || 'invalid_client',
+      messageAr:
+        'بيانات GOOGLE_CLIENT_ID أو GOOGLE_CLIENT_SECRET غير صحيحة أو نوع التطبيق ليس Web application في Google Cloud Console.',
+    };
+  }
+
+  if (combined.includes('access_denied')) {
+    return {
+      cancelled: false,
+      code: code || 'access_denied',
+      messageAr:
+        'تم رفض المصادقة من Google: تحقق من أن التطبيق في OAuth Consent Screen إما منشور (In production) أو أن حسابك مضاف ضمن Test users إذا كان في وضع Testing.',
+    };
+  }
+
+  if (combined.includes('org_internal') || combined.includes('admin_policy_enforced')) {
+    return {
+      cancelled: false,
+      code: code || 'org_internal',
+      messageAr:
+        'تطبيق OAuth Consent Screen مضبوط على Internal — يجب تحويله إلى External ليتمكن اللاعبون من تسجيل الدخول.',
+    };
+  }
+
+  if (combined.includes('invalid_state') || combined.includes('invalid_grant') || combined.includes('token_exchange_failed')) {
+    return {
+      cancelled: false,
+      code: code || 'oauth/session_error',
+      messageAr: rawMsg || 'تعذر التحقق من جلسة Google OAuth — أعد المحاولة وتأكد من تمكين الكوكيز.',
     };
   }
 
@@ -1265,16 +1611,16 @@ export function formatGoogleAuthError(error: unknown): {
   }
 
   if (combined.includes('unauthorized-domain')) {
-    const host =
-      typeof window !== 'undefined' && window.location?.hostname
-        ? window.location.hostname
+    const missingSecretsNote =
+      cachedCfg && !cachedCfg.configured
+        ? ` كما يمكن تفعيل OAuth الخادمي بإضافة ${cachedCfg.missingSecrets.join(' و ')} مع Callback: ${runtimeRedirectUri}.`
         : '';
     return {
       cancelled: false,
       code: code || 'auth/unauthorized-domain',
-      messageAr: host
-        ? `النطاق الحالي (${host}) غير مضاف في Authorized domains داخل Firebase Auth — أضفه في لوحة Firebase لتفعيل ربط Google.`
-        : 'النطاق الحالي غير مصرح به في إعدادات Authorized domains داخل Firebase Auth.',
+      messageAr: runtimeHost
+        ? `النطاق (${runtimeHost}) غير مضاف في Authorized domains داخل Firebase Auth.${missingSecretsNote}`
+        : `النطاق الحالي غير مصرح به في Firebase Auth Authorized domains.${missingSecretsNote}`,
     };
   }
 
@@ -1293,7 +1639,7 @@ export function formatGoogleAuthError(error: unknown): {
       cancelled: false,
       code: code || 'auth/operation-not-supported-in-this-environment',
       messageAr:
-        'هذا المتصفح أو العرض المدمج لا يدعم نافذة مصادقة Google أو ملفات تعريف الارتباط اللازمة — افتح اللعبة مباشرة في Chrome أو Safari.',
+        'هذا المتصفح أو العرض المدمج لا يدعم نافذة مصادقة Google أو الكوكيز — افتح اللعبة مباشرة في Chrome أو Safari واسمح بالكوكيز.',
     };
   }
 
@@ -1342,8 +1688,7 @@ export function formatGoogleAuthError(error: unknown): {
     return {
       cancelled: false,
       code: code || 'auth/app-not-authorized',
-      messageAr:
-        'إعدادات OAuth Client ID أو Redirect URI أو مفتاح التطبيق غير متطابقة في Google Cloud Console / Firebase.',
+      messageAr: `إعدادات OAuth Client ID أو Redirect URI (${runtimeRedirectUri}) أو النطاق (${runtimeHost}) غير متطابقة في Google Cloud Console / Firebase.`,
     };
   }
 
@@ -1372,20 +1717,25 @@ export function formatGoogleAuthError(error: unknown): {
   }
 
   if (combined.includes('internal-error')) {
+    const missingSecretsNote =
+      cachedCfg && !cachedCfg.configured
+        ? ` في الخادم ينقص: ${cachedCfg.missingSecrets.join(' و ')}.`
+        : '';
     return {
       cancelled: false,
       code: code || 'auth/internal-error',
-      messageAr:
-        'حدث خطأ من خادم المصادقة (تحقق من إعدادات Google OAuth Consent Screen و Authorized Redirect URI في Google Cloud Console).',
+      messageAr: `تعذر إتمام المصادقة من خادم المصادقة: تأكد من إضافة النطاق (${runtimeHost}) في Firebase Authorized Domains أو تفعيل Google OAuth الخادمي على Callback: ${runtimeRedirectUri}.${missingSecretsNote}`,
     };
   }
 
   return {
     cancelled: false,
     code,
-    messageAr: code
-      ? `تعذر ربط حساب Google (${code}). حاول مرة أخرى.`
-      : 'تعذر ربط حساب Google. حاول مرة أخرى.',
+    messageAr: rawMsg && rawMsg.length > 3 && /[\u0600-\u06FF]/.test(rawMsg)
+      ? rawMsg
+      : code
+        ? `تعذر ربط حساب Google (${code}). حاول مرة أخرى.`
+        : 'تعذر ربط حساب Google. حاول مرة أخرى.',
   };
 }
 
@@ -1518,18 +1868,200 @@ export async function consumeGoogleRedirectResult(options?: {
   return redirectResultPromise;
 }
 
+async function tryOptionalFirebaseLinkAfterServerOAuth(): Promise<void> {
+  if (!auth || !isFirebaseConfigured || !googleProvider) return;
+  try {
+    const bridgeResp = await fetch('/api/auth/google/firebase-bridge', {
+      method: 'POST',
+      credentials: 'include',
+    });
+    if (!bridgeResp.ok) return;
+    const bridgeData = (await bridgeResp.json()) as {
+      available?: boolean;
+      idToken?: string | null;
+    };
+    if (!bridgeData.available || !bridgeData.idToken) return;
+    const cred = GoogleAuthProvider.credential(bridgeData.idToken);
+    const fbRes = await signInWithCredential(auth, cred);
+    const fbIdToken = await fbRes.user.getIdToken();
+    await fetch('/api/auth/google/link-firebase', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Authorization: `Bearer ${fbIdToken}` },
+    });
+  } catch {
+    // Non-fatal: Server OAuth session remains primary and authoritative
+  }
+}
+
+export async function signInWithGoogleServerOAuth(): Promise<GoogleAuthActionResult> {
+  if (typeof window === 'undefined') {
+    throw createCodedAuthError('auth/operation-not-supported-in-this-environment', 'Browser required');
+  }
+
+  const existingSession = await fetchServerGoogleSession();
+  if (existingSession.identity) {
+    return {
+      status: 'already_linked',
+      identity: existingSession.identity,
+    };
+  }
+
+  const urlResp = await fetch('/api/auth/google/url', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  const urlData = (await urlResp.json().catch(() => ({}))) as {
+    configured?: boolean;
+    url?: string;
+    errorCode?: string;
+    error?: string;
+  };
+  if (!urlResp.ok || !urlData.configured || !urlData.url) {
+    throw createCodedAuthError(
+      urlData.errorCode === 'OAUTH_NOT_CONFIGURED' ? 'oauth/not-configured' : (urlData.errorCode || 'oauth/url_error'),
+      urlData.error || 'تعذر تجهيز رابط تسجيل الدخول عبر Google.',
+    );
+  }
+
+  const popup = window.open(
+    urlData.url,
+    'kiro_google_oauth',
+    'width=560,height=680,menubar=no,toolbar=no,status=no',
+  );
+  if (!popup || popup.closed) {
+    throw createCodedAuthError('auth/popup-blocked', 'Popup blocked by browser');
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let pollTimer: number | null = null;
+    let timeoutTimer: number | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (timeoutTimer !== null) window.clearTimeout(timeoutTimer);
+    };
+
+    const finishOk = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+
+    const finishErr = (err: Error & { code: string }) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source && event.source !== popup) return;
+      const payload = event.data as
+        | { type?: string; error?: string; errorCode?: string }
+        | null
+        | undefined;
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'OAUTH_AUTH_SUCCESS') {
+        finishOk();
+      } else if (payload.type === 'OAUTH_AUTH_ERROR') {
+        finishErr(
+          createCodedAuthError(
+            payload.errorCode || 'oauth_error',
+            payload.error || 'فشل تسجيل الدخول عبر Google',
+          ),
+        );
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+
+    pollTimer = window.setInterval(() => {
+      if (settled) return;
+      if (popup.closed) {
+        if (pollTimer !== null) {
+          window.clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        window.setTimeout(() => {
+          if (settled) return;
+          void fetchServerGoogleSession().then((sess) => {
+            if (settled) return;
+            if (sess.identity) {
+              finishOk();
+            } else {
+              finishErr(
+                createCodedAuthError(
+                  'auth/popup-closed-by-user',
+                  'Popup closed before completing Google authentication.',
+                ),
+              );
+            }
+          });
+        }, 350);
+      }
+    }, 350);
+
+    timeoutTimer = window.setTimeout(() => {
+      try {
+        if (!popup.closed) popup.close();
+      } catch {
+        // Ignore cross-origin close error
+      }
+      finishErr(
+        createCodedAuthError(
+          'auth/popup-closed-by-user',
+          'انتهت مهلة نافذة تسجيل الدخول عبر Google.',
+        ),
+      );
+    }, 5 * 60 * 1000);
+  });
+
+  const confirmed = await fetchServerGoogleSession();
+  if (!confirmed.identity) {
+    throw createCodedAuthError(
+      'oauth/session_missing',
+      'اكتملت الموافقة لكن لم يتم تثبيت جلسة Google — تأكد من السماح بالكوكيز (SameSite=None) ثم أعد المحاولة.',
+    );
+  }
+
+  if (confirmed.firebaseBridgeAvailable) {
+    await tryOptionalFirebaseLinkAfterServerOAuth();
+  }
+
+  return {
+    status: 'signed_in',
+    identity: confirmed.identity,
+  };
+}
+
 export async function signInWithGoogleCloud(options?: {
   onBeforeAccountSwitch?: (previousUid: string) => void;
 }): Promise<GoogleAuthActionResult> {
-  if (!auth || !googleProvider || !isFirebaseConfigured) {
-    throw createCodedAuthError('auth/app-not-authorized', 'إعدادات Firebase السحابية غير مكتملة.');
-  }
-
   if (googleAuthInFlight) {
     return googleAuthInFlight;
   }
 
   const run = (async (): Promise<GoogleAuthActionResult> => {
+    const serverCfg = await fetchGoogleOAuthServerConfig(true);
+    if (serverCfg?.configured && !isCapacitorNativePlatform()) {
+      return signInWithGoogleServerOAuth();
+    }
+
+    if (!auth || !googleProvider || !isFirebaseConfigured) {
+      throw createCodedAuthError(
+        'oauth/not-configured',
+        serverCfg?.missingSecrets?.length
+          ? `إعدادات Google OAuth غير مكتملة (${serverCfg.missingSecrets.join(' و ')}).`
+          : 'إعدادات المصادقة السحابية غير مكتملة.',
+      );
+    }
+
     const currentUser = auth.currentUser;
 
     // Prevent duplicate accounts: reuse already-linked verified Google account
@@ -1606,8 +2138,13 @@ export async function signInWithGoogleCloud(options?: {
 }
 
 export async function signOutFromGoogleCloud(): Promise<void> {
+  await signOutServerGoogleSession();
   if (!auth || !isFirebaseConfigured) return;
-  await signOut(auth);
+  try {
+    await signOut(auth);
+  } catch {
+    // Ignore Firebase signout error when server OAuth session was primary
+  }
 }
 
 export function getQuotaUpgradeUrl(): string | null {
@@ -1620,8 +2157,8 @@ export async function ensurePlayerProfile(
   activeSaveRevision = 0,
   preferredSettings?: GameSettings,
 ): Promise<{ exists: boolean; activeSaveRevision: number; settings: GameSettings | null }> {
-  if (!db || !isFirebaseConfigured) {
-    throw new Error('Firestore not configured');
+  if (!canUseFirestoreForIdentity(identity) || !db) {
+    return { exists: false, activeSaveRevision, settings: null };
   }
   const profilePath = `players/${identity.uid}`;
   const profileRef = doc(db, 'players', identity.uid);
@@ -1701,7 +2238,7 @@ export async function syncCloudProfileSettings(
   identity: CloudUserIdentity,
   nextSettings: GameSettings,
 ): Promise<boolean> {
-  if (!db || !isFirebaseConfigured || !identity.emailVerified) return false;
+  if (!canUseFirestoreForIdentity(identity) || !db) return false;
   const profilePath = `players/${identity.uid}`;
   const profileRef = doc(db, 'players', identity.uid);
   const cleanSettings = normalizeSettings(nextSettings);
@@ -1738,7 +2275,7 @@ export async function loadCloudSaveSlot(
   uid: string,
   slotId = 'main',
 ): Promise<LoadedCloudSlot> {
-  if (!db || !isFirebaseConfigured) {
+  if (!db || !isFirebaseConfigured || !auth?.currentUser || auth.currentUser.uid !== uid) {
     return { exists: false, save: null, revision: 0 };
   }
   const safeSlot = sanitizeSlotId(slotId);
@@ -1772,7 +2309,13 @@ export function subscribeToMainCloudSave(
     onError?: (error: unknown, kind: 'offline' | 'quota_exceeded' | 'error') => void;
   },
 ): () => void {
-  if (!db || !isFirebaseConfigured || !VALID_ID_PATTERN.test(uid)) {
+  if (
+    !db ||
+    !isFirebaseConfigured ||
+    !VALID_ID_PATTERN.test(uid) ||
+    !auth?.currentUser ||
+    auth.currentUser.uid !== uid
+  ) {
     return () => {};
   }
   const mainPath = `players/${uid}/saves/main`;
@@ -1816,7 +2359,7 @@ export async function writeCloudSaveSlot(
     knownProfileRevision?: number;
   },
 ): Promise<{ saved: boolean; revision: number; save: SaveData }> {
-  if (!db || !isFirebaseConfigured) {
+  if (!canUseFirestoreForIdentity(identity) || !db) {
     return { saved: false, revision: options.knownRevision ?? 0, save };
   }
   const safeSlot = sanitizeSlotId(options.slotId ?? 'main');
@@ -2018,7 +2561,21 @@ export async function resetMainCloudSaveWithBackup(
   freshSave: SaveData,
   knownMainRevision = 0,
 ): Promise<{ revision: number; save: SaveData; hasBackup: boolean }> {
-  if (!db || !isFirebaseConfigured) {
+  if (!canUseFirestoreForIdentity(identity) || !db) {
+    if (identity.emailVerified) {
+      try {
+        const srvRes = await writeServerAccountSave(identity, freshSave, {
+          allowOverwriteWithDefault: true,
+        });
+        return {
+          revision: srvRes.saveRevision,
+          save: srvRes.save,
+          hasBackup: Boolean(previousSave && hasRealProgress(previousSave)),
+        };
+      } catch {
+        // Fallback below
+      }
+    }
     return { revision: knownMainRevision + 1, save: freshSave, hasBackup: false };
   }
   const mainPath = `players/${identity.uid}/saves/main`;
@@ -2112,6 +2669,7 @@ export async function resetMainCloudSaveWithBackup(
     });
 
     await batch.commit();
+    void writeServerAccountSave(identity, stampedFresh, { allowOverwriteWithDefault: true }).catch(() => {});
     return {
       revision: nextMainRev,
       save: stampedFresh,
@@ -2133,7 +2691,7 @@ export async function syncCloudBackupSnapshot(
     knownRevision?: number;
   },
 ): Promise<{ saved: boolean; revision: number }> {
-  if (!db || !isFirebaseConfigured || !identity.emailVerified) {
+  if (!canUseFirestoreForIdentity(identity)) {
     return { saved: false, revision: options?.knownRevision ?? 0 };
   }
   const normalized = normalizeSaveData(save);
@@ -2162,7 +2720,15 @@ export async function restoreMainSaveFromCloudBackup(
   identity: CloudUserIdentity,
   knownMainRevision = 0,
 ): Promise<{ restored: boolean; save: SaveData | null; revision: number }> {
-  if (!db || !isFirebaseConfigured) {
+  if (!canUseFirestoreForIdentity(identity)) {
+    if (identity.emailVerified) {
+      const srv = await loadServerAccountSave(identity).catch(() => null);
+      if (srv?.backupSave) {
+        const writeSrv = await writeServerAccountSave(identity, srv.backupSave);
+        persistSaveData(writeSrv.save, { allowOverwriteWithDefault: false });
+        return { restored: true, save: writeSrv.save, revision: writeSrv.saveRevision };
+      }
+    }
     return { restored: false, save: null, revision: knownMainRevision };
   }
   await ensurePlayerProfile(identity, knownMainRevision);
@@ -2178,6 +2744,7 @@ export async function restoreMainSaveFromCloudBackup(
     knownRevision: Math.max(knownMainRevision, mainSlot.revision),
   });
   persistSaveData(writeRes.save, { allowOverwriteWithDefault: false });
+  void writeServerAccountSave(identity, writeRes.save).catch(() => {});
   return { restored: writeRes.saved, save: writeRes.save, revision: writeRes.revision };
 }
 
@@ -2199,7 +2766,9 @@ export async function reconcileMainSaveOnSignIn(
   localSave: SaveData | null,
   currentSettings?: GameSettings,
 ): Promise<ReconcileOnSignInResult> {
-  if (!db || !isFirebaseConfigured) {
+  const useFirestore = canUseFirestoreForIdentity(identity);
+  const useServerSync = Boolean(identity.emailVerified && (identity.authSource === 'server_oauth' || useFirestore));
+  if (!useFirestore && !useServerSync) {
     return {
       save: localSave,
       source: localSave ? 'local' : 'none',
@@ -2224,55 +2793,79 @@ export async function reconcileMainSaveOnSignIn(
 
   const run = (async (): Promise<ReconcileOnSignInResult> => {
     const fallbackSettings = normalizeSettings(currentSettings ?? loadSettings());
-    const profileInfo = await ensurePlayerProfile(
-      identity,
-      safeLocalSave?.saveRevision ?? 0,
-      fallbackSettings,
-    );
-    const [mainSlot, backupSlot] = await Promise.all([
-      loadCloudSaveSlot(identity.uid, 'main'),
-      loadCloudSaveSlot(identity.uid, 'backup'),
+
+    const serverFetchPromise = useServerSync
+      ? loadServerAccountSave(identity).catch((err) => {
+          if (!useFirestore) throw err;
+          return null;
+        })
+      : Promise.resolve(null);
+
+    const [profileInfo, mainSlot, backupSlot, serverSaveRes] = await Promise.all([
+      useFirestore
+        ? ensurePlayerProfile(identity, safeLocalSave?.saveRevision ?? 0, fallbackSettings)
+        : Promise.resolve({
+            exists: false,
+            activeSaveRevision: 0,
+            settings: null as GameSettings | null,
+          }),
+      useFirestore
+        ? loadCloudSaveSlot(identity.uid, 'main')
+        : Promise.resolve<LoadedCloudSlot>({ exists: false, save: null, revision: 0 }),
+      useFirestore
+        ? loadCloudSaveSlot(identity.uid, 'backup')
+        : Promise.resolve<LoadedCloudSlot>({ exists: false, save: null, revision: 0 }),
+      serverFetchPromise,
     ]);
 
+    const hasServerBackup = Boolean(
+      serverSaveRes?.backupSave && hasRealProgress(serverSaveRes.backupSave),
+    );
     const hasCloudBackup = Boolean(
-      backupSlot.exists && backupSlot.save && hasRealProgress(backupSlot.save),
+      (backupSlot.exists && backupSlot.save && hasRealProgress(backupSlot.save)) || hasServerBackup,
     );
     const mainIsExplicitReset =
       mainSlot.exists &&
       mainSlot.lastWriteKind === 'explicit_reset' &&
       !hasRealProgress(mainSlot.save);
 
-    // Auto-recover from cloud backup if main slot is missing/corrupted or accidentally untouched without explicit_reset
     const recoveredFromCloudBackup = Boolean(
       hasCloudBackup &&
-        backupSlot.save &&
         !mainIsExplicitReset &&
-        (!mainSlot.exists || !mainSlot.save || !hasRealProgress(mainSlot.save)),
+        (backupSlot.save || serverSaveRes?.backupSave) &&
+        ((!mainSlot.exists || !mainSlot.save || !hasRealProgress(mainSlot.save)) &&
+          (!serverSaveRes?.save || !hasRealProgress(serverSaveRes.save))),
     );
+    const firestoreRemoteCandidate: SaveData | null =
+      useFirestore
+        ? mainIsExplicitReset && mainSlot.save
+          ? { ...mainSlot.save, explicitResetAt: mainSlot.save.lastSavedAt || Date.now() }
+          : mainSlot.save
+        : null;
+    const serverRemoteCandidate: SaveData | null = serverSaveRes?.save ?? null;
+    const mergedRemoteChoice = chooseSafestSave(serverRemoteCandidate, firestoreRemoteCandidate);
     const effectiveRemoteSave: SaveData | null = recoveredFromCloudBackup
-      ? backupSlot.save
-      : mainIsExplicitReset && mainSlot.save
-        ? { ...mainSlot.save, explicitResetAt: mainSlot.save.lastSavedAt || Date.now() }
-        : mainSlot.save;
+      ? (backupSlot.save ?? serverSaveRes?.backupSave ?? null)
+      : mergedRemoteChoice?.chosen ?? null;
+
+    const remoteExistsInAnyCloud = Boolean(
+      mainSlot.exists || serverSaveRes?.save || recoveredFromCloudBackup,
+    );
 
     const decision = chooseSafestSave(safeLocalSave, effectiveRemoteSave);
+    const isOwnerSession = isVerifiedActiveOwnerIdentity(identity);
 
-    const isOwnerSession =
-      identity.isVerifiedOwner &&
-      isVerifiedCloudOwnerIdentity(identity) &&
-      auth?.currentUser?.uid === identity.uid &&
-      isVerifiedFirebaseOwner(auth.currentUser);
-
-    if (isOwnerSession) {
+    if (useFirestore && isOwnerSession && auth?.currentUser) {
       const catalogIds = getAllCatalogItems().map((item) => item.id);
-      void syncOwnerAdminDocInFirestore(auth?.currentUser, catalogIds).catch(() => false);
+      void syncOwnerAdminDocInFirestore(auth.currentUser, catalogIds).catch(() => false);
     }
 
     if (!decision) {
       if (isOwnerSession) {
         const freshOwnerSave = createFreshSave();
         const catalogSync = syncOwnerCatalogInventory(freshOwnerSave.inventory);
-        const ownerSettings = mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings;
+        const ownerSettings =
+          effectiveRemoteSave?.settings ?? profileInfo.settings ?? fallbackSettings;
         const ownerSaveWithArsenal: SaveData = {
           ...freshOwnerSave,
           level: Math.max(35, freshOwnerSave.level ?? 1),
@@ -2280,27 +2873,44 @@ export async function reconcileMainSaveOnSignIn(
           settings: ownerSettings,
           playerId: identity.uid,
         };
-        const baseRev = Math.max(mainSlot.revision, profileInfo.activeSaveRevision, 0);
-        const res = await writeCloudSaveSlot(identity, ownerSaveWithArsenal, {
-          slotId: 'main',
-          writeKind: mainSlot.exists ? 'autosave' : 'migration',
-          knownExists: mainSlot.exists,
-          knownRevision: baseRev,
-        });
-        persistSaveData(res.save, { skipBackupArchive: true });
+        const baseRev = Math.max(
+          mainSlot.revision,
+          profileInfo.activeSaveRevision,
+          serverSaveRes?.saveRevision ?? 0,
+          0,
+        );
+        let finalSave = ownerSaveWithArsenal;
+        let finalRev = baseRev + 1;
+        if (useFirestore) {
+          const res = await writeCloudSaveSlot(identity, ownerSaveWithArsenal, {
+            slotId: 'main',
+            writeKind: mainSlot.exists ? 'autosave' : 'migration',
+            knownExists: mainSlot.exists,
+            knownRevision: baseRev,
+          });
+          finalSave = res.save;
+          finalRev = res.revision;
+          void writeServerAccountSave(identity, finalSave).catch(() => {});
+        } else {
+          const srvRes = await writeServerAccountSave(identity, ownerSaveWithArsenal);
+          finalSave = srvRes.save;
+          finalRev = srvRes.saveRevision;
+        }
+        persistSaveData(finalSave, { skipBackupArchive: true });
         return {
-          save: res.save,
+          save: finalSave,
           source: 'local',
-          revision: res.revision,
+          revision: finalRev,
           mainExistsInCloud: true,
           hasCloudBackup,
-          migratedLocalToCloud: !mainSlot.exists,
-          settings: res.save.settings ?? ownerSettings,
+          migratedLocalToCloud: !remoteExistsInAnyCloud,
+          settings: finalSave.settings ?? ownerSettings,
           messageAr: `تم تفعيل حساب المالك ومزامنة ${catalogSync.syncedIds.length} عنصراً ومورداً تلقائياً`,
         };
       }
 
-      const restoredSettings = mainSlot.save?.settings ?? profileInfo.settings ?? null;
+      const restoredSettings =
+        effectiveRemoteSave?.settings ?? profileInfo.settings ?? null;
       if (restoredSettings) {
         saveSettings(restoredSettings);
       }
@@ -2308,12 +2918,16 @@ export async function reconcileMainSaveOnSignIn(
       return {
         save: null,
         source: 'none',
-        revision: Math.max(mainSlot.revision, profileInfo.activeSaveRevision),
-        mainExistsInCloud: mainSlot.exists,
+        revision: Math.max(
+          mainSlot.revision,
+          profileInfo.activeSaveRevision,
+          serverSaveRes?.saveRevision ?? 0,
+        ),
+        mainExistsInCloud: remoteExistsInAnyCloud,
         hasCloudBackup,
         migratedLocalToCloud: false,
         settings: restoredSettings,
-        messageAr: 'تم ربط الحفظ السحابي بنجاح',
+        messageAr: 'تم ربط حساب Google بنجاح',
       };
     }
 
@@ -2350,16 +2964,29 @@ export async function reconcileMainSaveOnSignIn(
         (mainSlot.rawVersion ?? CURRENT_SAVE_SCHEMA_VERSION) < CURRENT_SAVE_SCHEMA_VERSION &&
         hasRealProgress(resolvedChosen),
     );
+    const needsRemoteWrite = Boolean(
+      (decision.source === 'local' && decision.shouldUploadLocal) ||
+        ownerCatalogChanged ||
+        ownerLevelChanged ||
+        remoteNeedsSchemaMigration ||
+        (decision.source === 'remote' && recoveredFromCloudBackup) ||
+        (useFirestore && !mainSlot.exists && hasRealProgress(resolvedChosen)) ||
+        (!serverSaveRes?.save && hasRealProgress(resolvedChosen)),
+    );
 
-    if ((decision.source === 'local' && decision.shouldUploadLocal) || ownerCatalogChanged || ownerLevelChanged || remoteNeedsSchemaMigration || (decision.source === 'remote' && recoveredFromCloudBackup)) {
+    if (needsRemoteWrite) {
       const mergedSettings = normalizeSettings(
         decision.source === 'local'
           ? (resolvedChosen.settings ?? fallbackSettings)
-          : (effectiveRemoteSave?.settings ?? mainSlot.save?.settings ?? profileInfo.settings ?? fallbackSettings),
+          : (effectiveRemoteSave?.settings ??
+            mainSlot.save?.settings ??
+            profileInfo.settings ??
+            fallbackSettings),
       );
       const baseRev = Math.max(
         mainSlot.revision,
         profileInfo.activeSaveRevision,
+        serverSaveRes?.saveRevision ?? 0,
         resolvedChosen.saveRevision ?? 0,
       );
       const writeKind: CloudWriteKind =
@@ -2367,11 +2994,12 @@ export async function reconcileMainSaveOnSignIn(
           ? 'restore'
           : remoteNeedsSchemaMigration
             ? 'migration'
-            : mainSlot.exists
+            : remoteExistsInAnyCloud
               ? 'autosave'
               : 'migration';
       let finalHasCloudBackup = hasCloudBackup;
       if (
+        useFirestore &&
         decision.source === 'local' &&
         mainSlot.exists &&
         mainSlot.save &&
@@ -2388,27 +3016,42 @@ export async function reconcileMainSaveOnSignIn(
           // Non-fatal: displaced cloud snapshot is still archived locally
         }
       }
-      const res = await writeCloudSaveSlot(
-        identity,
-        { ...resolvedChosen, settings: mergedSettings },
-        {
+
+      const candidatePayload: SaveData = { ...resolvedChosen, settings: mergedSettings };
+      let finalSave: SaveData = candidatePayload;
+      let finalRev = baseRev + 1;
+      if (useFirestore) {
+        const res = await writeCloudSaveSlot(identity, candidatePayload, {
           slotId: 'main',
           writeKind,
           knownExists: mainSlot.exists,
           knownRevision: baseRev,
-        },
-      );
-      persistSaveData(res.save, {
+        });
+        finalSave = { ...res.save, settings: res.save.settings ?? mergedSettings };
+        finalRev = res.revision;
+        void writeServerAccountSave(identity, finalSave, {
+          allowOverwriteWithDefault: Boolean(finalSave.explicitResetAt),
+        }).catch(() => {});
+      } else {
+        const srvRes = await writeServerAccountSave(identity, candidatePayload, {
+          allowOverwriteWithDefault: Boolean(candidatePayload.explicitResetAt),
+        });
+        finalSave = { ...srvRes.save, settings: srvRes.save.settings ?? mergedSettings };
+        finalRev = Math.max(baseRev, srvRes.saveRevision);
+      }
+
+      persistSaveData(finalSave, {
         skipBackupArchive: false,
-        allowOverwriteWithDefault: Boolean(res.save.explicitResetAt),
+        allowOverwriteWithDefault: Boolean(finalSave.explicitResetAt),
       });
       const backupNeedsSchemaMigration = Boolean(
-        backupSlot.exists &&
+        useFirestore &&
+          backupSlot.exists &&
           (backupSlot.rawVersion ?? CURRENT_SAVE_SCHEMA_VERSION) < CURRENT_SAVE_SCHEMA_VERSION,
       );
-      if ((!finalHasCloudBackup || backupNeedsSchemaMigration) && hasRealProgress(res.save)) {
+      if (useFirestore && (!finalHasCloudBackup || backupNeedsSchemaMigration) && hasRealProgress(finalSave)) {
         try {
-          const bkpRes = await syncCloudBackupSnapshot(identity, res.save, {
+          const bkpRes = await syncCloudBackupSnapshot(identity, finalSave, {
             knownExists: backupSlot.exists,
             knownRevision: backupSlot.revision,
           });
@@ -2418,22 +3061,22 @@ export async function reconcileMainSaveOnSignIn(
         }
       }
       return {
-        save: res.save,
+        save: finalSave,
         source: decision.source === 'remote' ? 'remote' : 'local',
-        revision: res.revision,
+        revision: finalRev,
         mainExistsInCloud: true,
         hasCloudBackup: finalHasCloudBackup,
-        migratedLocalToCloud: !mainSlot.exists,
-        settings: res.save.settings ?? mergedSettings,
+        migratedLocalToCloud: !remoteExistsInAnyCloud,
+        settings: finalSave.settings ?? mergedSettings,
         messageAr: ownerCatalogChanged
           ? ownerCatalogAddedCount > 0
             ? `تمت مزامنة حساب المالك وإضافة ${ownerCatalogAddedCount} عنصر ومورد إلى الحقيبة`
             : 'تمت مزامنة موارد وعناصر حساب المالك في الحقيبة'
           : recoveredFromCloudBackup
-            ? `تمت استعادة تقدمك تلقائياً من النسخة السحابية (المستوى ${res.save.level ?? 1})`
-            : !mainSlot.exists
-              ? `تم ربط حساب Google وحفظ تقدمك بالكامل (المستوى ${res.save.level ?? 1})`
-              : `تمت مزامنة أحدث تقدمك مع حساب Google بنجاح (المستوى ${res.save.level ?? 1})`,
+            ? `تمت استعادة تقدمك تلقائياً من النسخة السحابية (المستوى ${finalSave.level ?? 1})`
+            : !remoteExistsInAnyCloud
+              ? `تم ربط حساب Google وحفظ تقدمك بالكامل (المستوى ${finalSave.level ?? 1})`
+              : `تمت مزامنة أحدث تقدمك مع حساب Google بنجاح (المستوى ${finalSave.level ?? 1})`,
       };
     }
 
@@ -2444,7 +3087,11 @@ export async function reconcileMainSaveOnSignIn(
       const syncedRemote: SaveData = {
         ...cleanChosen,
         ...(restoredSettings ? { settings: normalizeSettings(restoredSettings) } : {}),
-        saveRevision: Math.max(mainSlot.revision, resolvedChosen.saveRevision ?? 1),
+        saveRevision: Math.max(
+          mainSlot.revision,
+          serverSaveRes?.saveRevision ?? 0,
+          resolvedChosen.saveRevision ?? 1,
+        ),
         playerId: identity.uid,
       };
       if (syncedRemote.settings) {
@@ -2453,8 +3100,11 @@ export async function reconcileMainSaveOnSignIn(
       persistSaveData(syncedRemote, {
         allowOverwriteWithDefault: Boolean(syncedRemote.explicitResetAt),
       });
+      if (!serverSaveRes?.save && hasRealProgress(syncedRemote)) {
+        void writeServerAccountSave(identity, syncedRemote).catch(() => {});
+      }
       let finalHasCloudBackup = hasCloudBackup;
-      if (!finalHasCloudBackup && hasRealProgress(syncedRemote)) {
+      if (useFirestore && !finalHasCloudBackup && hasRealProgress(syncedRemote)) {
         try {
           const bkpRes = await syncCloudBackupSnapshot(identity, syncedRemote, {
             knownExists: backupSlot.exists,
@@ -2462,7 +3112,7 @@ export async function reconcileMainSaveOnSignIn(
           });
           if (bkpRes.saved) finalHasCloudBackup = true;
         } catch {
-          // Non-fatal: remote main save is already healthy
+          // Non-fatal
         }
       }
       return {
@@ -2471,6 +3121,7 @@ export async function reconcileMainSaveOnSignIn(
         revision: Math.max(
           syncedRemote.saveRevision ?? mainSlot.revision,
           profileInfo.activeSaveRevision,
+          serverSaveRes?.saveRevision ?? 0,
         ),
         mainExistsInCloud: true,
         hasCloudBackup: finalHasCloudBackup,
@@ -2485,7 +3136,7 @@ export async function reconcileMainSaveOnSignIn(
       saveSettings(syncedSettings);
     }
     let finalHasCloudBackup = hasCloudBackup;
-    if (!finalHasCloudBackup && hasRealProgress(resolvedChosen)) {
+    if (useFirestore && !finalHasCloudBackup && hasRealProgress(resolvedChosen)) {
       try {
         const bkpRes = await syncCloudBackupSnapshot(identity, resolvedChosen, {
           knownExists: backupSlot.exists,
@@ -2502,13 +3153,14 @@ export async function reconcileMainSaveOnSignIn(
       revision: Math.max(
         mainSlot.revision,
         profileInfo.activeSaveRevision,
+        serverSaveRes?.saveRevision ?? 0,
         resolvedChosen.saveRevision ?? 0,
       ),
-      mainExistsInCloud: mainSlot.exists,
+      mainExistsInCloud: remoteExistsInAnyCloud,
       hasCloudBackup: finalHasCloudBackup,
       migratedLocalToCloud: false,
       settings: syncedSettings,
-      messageAr: 'تم ربط الحفظ السحابي بنجاح',
+      messageAr: 'تم ربط حساب Google ومزامنة التقدم بنجاح',
     };
   })();
 
@@ -2573,6 +3225,14 @@ export class CloudSaveCoordinator {
     this.onBackupStateChange = callbacks?.onBackupStateChange;
   }
 
+  private canSyncIdentity(identity: CloudUserIdentity | null): identity is CloudUserIdentity {
+    return Boolean(
+      identity &&
+        identity.emailVerified &&
+        (identity.authSource === 'server_oauth' || isFirebaseConfigured),
+    );
+  }
+
   public setSession(
     identity: CloudUserIdentity | null,
     mainExists: boolean | undefined,
@@ -2602,7 +3262,8 @@ export class CloudSaveCoordinator {
         globalThis.clearTimeout(this.debounceTimer);
         this.debounceTimer = null;
       }
-      this.onStateChange?.(isFirebaseConfigured ? 'signed_out' : 'unconfigured', 0);
+      const anyConfigured = Boolean(isFirebaseConfigured || lastFetchedOAuthConfig?.configured);
+      this.onStateChange?.(anyConfigured ? 'signed_out' : 'unconfigured', 0);
     }
   }
 
@@ -2664,7 +3325,7 @@ export class CloudSaveCoordinator {
   }
 
   private maybeTriggerBackgroundCloudBackup(actor: CloudUserIdentity, saved: SaveData, contentFp: string): void {
-    if (!hasRealProgress(saved)) return;
+    if (!canUseFirestoreForIdentity(actor) || !hasRealProgress(saved)) return;
     if (this.lastBackupFingerprint === contentFp && this.backupExistsInCloud) return;
     const now = Date.now();
     if (this.backupExistsInCloud && now - this.lastCloudBackupAt < CLOUD_BACKUP_MIN_INTERVAL_MS) {
@@ -2685,8 +3346,7 @@ export class CloudSaveCoordinator {
   }
 
   public scheduleSave(save: SaveData, kind: CloudWriteKind = 'autosave', immediate = false): void {
-    if (!this.identity || !isFirebaseConfigured) return;
-    if (!this.identity.emailVerified) return;
+    if (!this.canSyncIdentity(this.identity)) return;
 
     // Skip redundant automatic cloud writes when no real progress/settings changed
     if (
@@ -2726,7 +3386,7 @@ export class CloudSaveCoordinator {
   }
 
   public async flushNow(): Promise<CloudFlushResult> {
-    if (!this.identity || !isFirebaseConfigured || !this.identity.emailVerified) {
+    if (!this.canSyncIdentity(this.identity)) {
       return { ok: false, outcome: 'error', revision: this.mainRevision };
     }
     this.clearTimers();
@@ -2768,7 +3428,62 @@ export class CloudSaveCoordinator {
     this.onStateChange?.('syncing', this.mainRevision);
 
     const run = async (): Promise<CloudFlushResult> => {
+      const useFirestore = canUseFirestoreForIdentity(actor);
       try {
+        if (!useFirestore) {
+          if (writeKind === 'manual') {
+            const srvRemote = await loadServerAccountSave(actor);
+            if (srvRemote?.save) {
+              this.mainExists = true;
+              this.mainRevision = Math.max(this.mainRevision, srvRemote.saveRevision);
+              const safe = chooseSafestSave(saveToWrite, srvRemote.save);
+              if (safe && safe.source === 'remote') {
+                const { pendingCloudSync: _dropPending, ...cleanRemote } = srvRemote.save;
+                const syncedRemote: SaveData = {
+                  ...cleanRemote,
+                  playerId: actor.uid,
+                  saveRevision: srvRemote.saveRevision,
+                };
+                if (syncedRemote.settings) {
+                  saveSettings(syncedRemote.settings);
+                }
+                persistSaveData(syncedRemote, { skipBackupArchive: true });
+                this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedRemote);
+                this.consecutiveErrorCount = 0;
+                this.onSaveStamped?.(syncedRemote, 'pulled_remote');
+                this.onStateChange?.('synced', this.mainRevision, syncedRemote.lastSavedAt);
+                return {
+                  ok: true,
+                  outcome: 'pulled_remote',
+                  save: syncedRemote,
+                  revision: this.mainRevision,
+                };
+              }
+            }
+          }
+
+          const srvRes = await writeServerAccountSave(actor, saveToWrite, {
+            allowOverwriteWithDefault: writeKind === 'explicit_reset',
+          });
+          if (this.identity?.uid !== actor.uid) {
+            return { ok: false, outcome: 'error', revision: this.mainRevision };
+          }
+          this.mainExists = true;
+          this.mainRevision = Math.max(this.mainRevision, srvRes.saveRevision);
+          this.lastCloudWriteAt = Date.now();
+          this.consecutiveErrorCount = 0;
+          this.lastSyncedFingerprint = computeSaveContentFingerprint(srvRes.save);
+          persistSaveData(srvRes.save, { skipBackupArchive: true });
+          if (srvRes.saved) {
+            this.onSaveStamped?.(srvRes.save, 'pushed');
+            this.onStateChange?.('synced', this.mainRevision, srvRes.save.lastSavedAt);
+            return { ok: true, outcome: 'pushed', save: srvRes.save, revision: this.mainRevision };
+          }
+          this.onSaveStamped?.(srvRes.save, 'pulled_remote');
+          this.onStateChange?.('synced', this.mainRevision, srvRes.save.lastSavedAt);
+          return { ok: true, outcome: 'pulled_remote', save: srvRes.save, revision: this.mainRevision };
+        }
+
         // On manual sync, reconcile against latest server doc first so Device B pulls
         // newer Device A saves cleanly rather than colliding or reverting progress.
         if (writeKind === 'manual') {
@@ -2819,6 +3534,9 @@ export class CloudSaveCoordinator {
           const savedFp = computeSaveContentFingerprint(res.save);
           this.lastSyncedFingerprint = savedFp;
           persistSaveData(res.save, { skipBackupArchive: true });
+          void writeServerAccountSave(actor, res.save, {
+            allowOverwriteWithDefault: writeKind === 'explicit_reset',
+          }).catch(() => {});
           this.onSaveStamped?.(res.save, 'pushed');
           this.onStateChange?.('synced', this.mainRevision, res.save.lastSavedAt);
           this.maybeTriggerBackgroundCloudBackup(actor, res.save, savedFp);
@@ -2848,76 +3566,78 @@ export class CloudSaveCoordinator {
           return { ok: false, outcome: 'offline', revision: this.mainRevision };
         }
 
-        // Only retry immediately when a real cross-device revision conflict or concurrent creation occurred
-        try {
-          const remote = await loadCloudSaveSlot(actor.uid, 'main');
-          const hasRevisionConflict =
-            remote.exists && (remote.revision > this.mainRevision || this.mainExists === false);
-          if (hasRevisionConflict) {
-            const safe = chooseSafestSave(saveToWrite, remote.save);
-            if (safe && safe.source === 'local' && hasRealProgress(safe.chosen)) {
-              const retryRes = await writeCloudSaveSlot(actor, safe.chosen, {
-                slotId: 'main',
-                writeKind,
-                knownExists: remote.exists,
-                knownRevision: Math.max(remote.revision, this.mainRevision),
-              });
-              this.mainExists = true;
-              this.mainRevision = Math.max(this.mainRevision, retryRes.revision);
-              this.lastCloudWriteAt = Date.now();
-              this.consecutiveErrorCount = 0;
-              if (retryRes.saved) {
-                const retryFp = computeSaveContentFingerprint(retryRes.save);
-                this.lastSyncedFingerprint = retryFp;
-                persistSaveData(retryRes.save, { skipBackupArchive: true });
-                this.onSaveStamped?.(retryRes.save, 'pushed');
-                this.maybeTriggerBackgroundCloudBackup(actor, retryRes.save, retryFp);
+        if (useFirestore) {
+          // Only retry immediately when a real cross-device revision conflict or concurrent creation occurred
+          try {
+            const remote = await loadCloudSaveSlot(actor.uid, 'main');
+            const hasRevisionConflict =
+              remote.exists && (remote.revision > this.mainRevision || this.mainExists === false);
+            if (hasRevisionConflict) {
+              const safe = chooseSafestSave(saveToWrite, remote.save);
+              if (safe && safe.source === 'local' && hasRealProgress(safe.chosen)) {
+                const retryRes = await writeCloudSaveSlot(actor, safe.chosen, {
+                  slotId: 'main',
+                  writeKind,
+                  knownExists: remote.exists,
+                  knownRevision: Math.max(remote.revision, this.mainRevision),
+                });
+                this.mainExists = true;
+                this.mainRevision = Math.max(this.mainRevision, retryRes.revision);
+                this.lastCloudWriteAt = Date.now();
+                this.consecutiveErrorCount = 0;
+                if (retryRes.saved) {
+                  const retryFp = computeSaveContentFingerprint(retryRes.save);
+                  this.lastSyncedFingerprint = retryFp;
+                  persistSaveData(retryRes.save, { skipBackupArchive: true });
+                  this.onSaveStamped?.(retryRes.save, 'pushed');
+                  this.maybeTriggerBackgroundCloudBackup(actor, retryRes.save, retryFp);
+                }
+                this.onStateChange?.('synced', this.mainRevision, retryRes.save.lastSavedAt);
+                return {
+                  ok: retryRes.saved,
+                  outcome: retryRes.saved ? 'pushed' : 'noop',
+                  save: retryRes.save,
+                  revision: this.mainRevision,
+                };
               }
-              this.onStateChange?.('synced', this.mainRevision, retryRes.save.lastSavedAt);
-              return {
-                ok: retryRes.saved,
-                outcome: retryRes.saved ? 'pushed' : 'noop',
-                save: retryRes.save,
-                revision: this.mainRevision,
-              };
-            }
-            if (safe && safe.source === 'remote' && remote.save) {
-              this.mainExists = true;
-              this.mainRevision = remote.revision;
-              this.consecutiveErrorCount = 0;
-              const { pendingCloudSync: _dropPending, ...cleanRemote } = remote.save;
-              const syncedRemote: SaveData = {
-                ...cleanRemote,
-                playerId: actor.uid,
-                saveRevision: remote.revision,
-              };
-              if (syncedRemote.settings) {
-                saveSettings(syncedRemote.settings);
+              if (safe && safe.source === 'remote' && remote.save) {
+                this.mainExists = true;
+                this.mainRevision = remote.revision;
+                this.consecutiveErrorCount = 0;
+                const { pendingCloudSync: _dropPending, ...cleanRemote } = remote.save;
+                const syncedRemote: SaveData = {
+                  ...cleanRemote,
+                  playerId: actor.uid,
+                  saveRevision: remote.revision,
+                };
+                if (syncedRemote.settings) {
+                  saveSettings(syncedRemote.settings);
+                }
+                persistSaveData(syncedRemote, { skipBackupArchive: true });
+                this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedRemote);
+                this.onSaveStamped?.(syncedRemote, 'pulled_remote');
+                this.onStateChange?.('synced', this.mainRevision, syncedRemote.lastSavedAt);
+                return {
+                  ok: true,
+                  outcome: 'pulled_remote',
+                  save: syncedRemote,
+                  revision: this.mainRevision,
+                };
               }
-              persistSaveData(syncedRemote, { skipBackupArchive: true });
-              this.lastSyncedFingerprint = computeSaveContentFingerprint(syncedRemote);
-              this.onSaveStamped?.(syncedRemote, 'pulled_remote');
-              this.onStateChange?.('synced', this.mainRevision, syncedRemote.lastSavedAt);
-              return {
-                ok: true,
-                outcome: 'pulled_remote',
-                save: syncedRemote,
-                revision: this.mainRevision,
-              };
             }
-          }
-        } catch (retryErr) {
-          if (isQuotaExceededError(retryErr)) {
-            this.pendingSave = this.pendingSave ?? saveToWrite;
-            this.pendingKind = writeKind;
-            this.onStateChange?.('quota_exceeded', this.mainRevision);
-            return { ok: false, outcome: 'quota_exceeded', revision: this.mainRevision };
-          }
-          if (isOfflineError(retryErr)) {
-            this.pendingSave = this.pendingSave ?? saveToWrite;
-            this.pendingKind = writeKind;
-            this.onStateChange?.('offline', this.mainRevision);
-            return { ok: false, outcome: 'offline', revision: this.mainRevision };
+          } catch (retryErr) {
+            if (isQuotaExceededError(retryErr)) {
+              this.pendingSave = this.pendingSave ?? saveToWrite;
+              this.pendingKind = writeKind;
+              this.onStateChange?.('quota_exceeded', this.mainRevision);
+              return { ok: false, outcome: 'quota_exceeded', revision: this.mainRevision };
+            }
+            if (isOfflineError(retryErr)) {
+              this.pendingSave = this.pendingSave ?? saveToWrite;
+              this.pendingKind = writeKind;
+              this.onStateChange?.('offline', this.mainRevision);
+              return { ok: false, outcome: 'offline', revision: this.mainRevision };
+            }
           }
         }
         // Keep last healthy pending save intact and schedule bounded automatic retry

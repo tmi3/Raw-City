@@ -26,6 +26,7 @@ import {
   verifyAuthenticatedOwnerRequest,
   verifyAuthenticatedPlayerRequest,
   verifyEnvOwnerPasscode,
+  verifyFirebasePlayerIdToken,
   verifyPassword,
 } from './server/auth.ts';
 import {
@@ -167,6 +168,13 @@ export function configureApiRoutes(app: Express): void {
     path: '/',
   };
 
+  const STATE_COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none' as const,
+    path: '/auth/callback',
+  };
+
   app.get('/api/auth/google/config', (_req, res) => {
     const cfg = getGoogleOAuthServerConfig();
     const missingSecrets: string[] = [];
@@ -179,6 +187,7 @@ export function configureApiRoutes(app: Express): void {
       missingSecrets,
       redirectUri: cfg.redirectUri,
       expectedOrigin: cfg.expectedOrigin,
+      expectedHost: cfg.expectedHost,
       scopes: ['openid', 'email', 'profile'],
     });
   });
@@ -195,14 +204,15 @@ export function configureApiRoutes(app: Express): void {
         missingSecrets: missing,
         redirectUri: cfg.redirectUri,
         expectedOrigin: cfg.expectedOrigin,
+        expectedHost: cfg.expectedHost,
         error: `إعدادات Google OAuth في الخادم غير مكتملة (${missing.join(' و ')})`,
       });
       return;
     }
 
-    const { state, nonce, codeChallenge } = createOAuthState(cfg.redirectUri);
+    const { state, nonce, oidcNonce, codeChallenge } = createOAuthState(cfg.redirectUri);
     res.cookie(STATE_COOKIE_NAME, nonce, {
-      ...OAUTH_COOKIE_OPTIONS,
+      ...STATE_COOKIE_OPTIONS,
       maxAge: 10 * 60 * 1000,
     });
 
@@ -212,6 +222,7 @@ export function configureApiRoutes(app: Express): void {
       response_type: 'code',
       scope: 'openid email profile',
       state,
+      nonce: oidcNonce,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
       prompt: 'select_account',
@@ -223,6 +234,8 @@ export function configureApiRoutes(app: Express): void {
       configured: true,
       url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
       redirectUri: cfg.redirectUri,
+      expectedOrigin: cfg.expectedOrigin,
+      expectedHost: cfg.expectedHost,
     });
   });
 
@@ -233,14 +246,17 @@ export function configureApiRoutes(app: Express): void {
         ? req.cookies[STATE_COOKIE_NAME]
         : undefined;
 
-    res.clearCookie(STATE_COOKIE_NAME, OAUTH_COOKIE_OPTIONS);
+    res.clearCookie(STATE_COOKIE_NAME, STATE_COOKIE_OPTIONS);
 
     const googleError = typeof req.query.error === 'string' ? req.query.error : '';
     const googleErrorDesc =
       typeof req.query.error_description === 'string' ? req.query.error_description : '';
     if (googleError) {
       const mapped = formatServerGoogleOAuthError(googleError, googleErrorDesc, cfg.redirectUri);
-      res.status(200).type('html').send(renderOAuthCallbackHtml(false, mapped.messageAr, mapped.code));
+      res
+        .status(200)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, mapped.messageAr, mapped.code, cfg.expectedOrigin));
       return;
     }
 
@@ -257,6 +273,7 @@ export function configureApiRoutes(app: Express): void {
             false,
             'فشل التحقق الأمني للجلسة (CSRF State / Cookie غير متطابق أو منتهي الصلاحية). يرجى المحاولة مجدداً.',
             'invalid_state',
+            cfg.expectedOrigin,
           ),
         );
       return;
@@ -271,6 +288,7 @@ export function configureApiRoutes(app: Express): void {
             false,
             'لم يصل رمز التحقق (Authorization Code) من Google.',
             'missing_code',
+            cfg.expectedOrigin,
           ),
         );
       return;
@@ -285,6 +303,7 @@ export function configureApiRoutes(app: Express): void {
             false,
             'متغيرات GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET غير مضبوطة على الخادم.',
             'oauth_not_configured',
+            cfg.expectedOrigin,
           ),
         );
       return;
@@ -319,13 +338,17 @@ export function configureApiRoutes(app: Express): void {
           tokenJson.error_description,
           pendingState.redirectUri,
         );
-        res.status(200).type('html').send(renderOAuthCallbackHtml(false, mapped.messageAr, mapped.code));
+        res
+          .status(200)
+          .type('html')
+          .send(renderOAuthCallbackHtml(false, mapped.messageAr, mapped.code, cfg.expectedOrigin));
         return;
       }
 
       const verifiedProfile = await verifyGoogleIdTokenCryptographically(
         tokenJson.id_token,
         cfg.clientId,
+        pendingState.oidcNonce,
       );
 
       const account = upsertLinkedGoogleAccount({
@@ -342,7 +365,10 @@ export function configureApiRoutes(app: Express): void {
         maxAge: 7 * 24 * 60 * 60 * 1000,
       });
 
-      res.status(200).type('html').send(renderOAuthCallbackHtml(true));
+      res
+        .status(200)
+        .type('html')
+        .send(renderOAuthCallbackHtml(true, undefined, undefined, cfg.expectedOrigin));
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'Unknown error';
       res
@@ -353,6 +379,7 @@ export function configureApiRoutes(app: Express): void {
             false,
             `تعذر التحقق من هوية Google وإتمام الجلسة: ${detail}`,
             'token_exchange_failed',
+            cfg.expectedOrigin,
           ),
         );
     }
@@ -400,6 +427,7 @@ export function configureApiRoutes(app: Express): void {
         providerId: 'google.com',
         isOwner: account.isOwner,
         linkedFirebaseUids: account.linkedFirebaseUids,
+        aliasUids: Array.from(new Set([account.accountId, ...account.linkedFirebaseUids])),
       },
     });
   });
@@ -423,6 +451,67 @@ export function configureApiRoutes(app: Express): void {
     const idToken = session.googleIdToken;
     delete session.googleIdToken;
     res.json({ available: true, idToken });
+  });
+
+  app.post('/api/auth/google/link-firebase', async (req, res) => {
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({ error: 'تم رفض الطلب: Origin غير متطابق' });
+      return;
+    }
+    const sessionId =
+      typeof req.cookies?.[GOOGLE_SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[GOOGLE_SESSION_COOKIE_NAME]
+        : undefined;
+    const session = getGoogleOAuthSession(sessionId);
+    if (!session) {
+      res.status(401).json({ error: 'لا توجد جلسة Google نشطة للربط' });
+      return;
+    }
+    const account = getLinkedGoogleAccountBySub(session.googleSub);
+    if (!account) {
+      res.status(401).json({ error: 'تعذر العثور على حساب Google المرتبط' });
+      return;
+    }
+    const bearer = extractBearerToken(req);
+    if (!bearer) {
+      res.status(401).json({ error: 'رمز Firebase Bearer مفقود' });
+      return;
+    }
+    const verifiedFb = await verifyFirebasePlayerIdToken(bearer);
+    if (!verifiedFb.ok) {
+      res.status(verifiedFb.status).json({ error: verifiedFb.error });
+      return;
+    }
+    const matchesSub = verifiedFb.googleSub && verifiedFb.googleSub === account.googleSub;
+    const matchesEmail =
+      verifiedFb.emailVerified &&
+      verifiedFb.email &&
+      verifiedFb.email === account.email.toLowerCase();
+    if (!matchesSub && !matchesEmail) {
+      res.status(403).json({
+        error: 'تم رفض الربط: حساب Firebase لا يطابق حساب Google الموثق في الجلسة الحالية',
+      });
+      return;
+    }
+    try {
+      const updated = upsertLinkedGoogleAccount({
+        googleSub: account.googleSub,
+        email: account.email,
+        emailVerified: account.emailVerified,
+        displayName: account.displayName,
+        photoURL: account.photoURL,
+        firebaseUid: verifiedFb.uid,
+      });
+      res.json({
+        linked: true,
+        uid: updated.accountId,
+        linkedFirebaseUids: updated.linkedFirebaseUids,
+      });
+    } catch (err) {
+      res.status(409).json({
+        error: err instanceof Error ? err.message : 'تعذر ربط معرف Firebase بالحساب',
+      });
+    }
   });
 
   app.post('/api/auth/google/logout', (req, res) => {

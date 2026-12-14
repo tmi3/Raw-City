@@ -18,7 +18,8 @@ export const INTRO_CINEMATIC_MUSIC_PATH =
 /** Place the attached Pixabay MP3 for the Astral Titan dimensional battle at this path. */
 export const ASTRAL_TITAN_MUSIC_PATH = '/assets/aistudio/astral-titan-battle.mp3';
 export const GOJO_UNLIMITED_VOID_AUDIO_PATH =
-  '/assets/aistudio/Sound_Re-Design__Domain_Expansion__Infinite_Void_-__Jujutsu_Kaisen_S2__7faa2ad2.mp4';
+  '/assets/aistudio/Gojo_domain_expansion_-_QuickSounds.com_49693d18.mp3';
+export const GOJO_INFINITY_AUDIO_PATH = GOJO_UNLIMITED_VOID_AUDIO_PATH;
 export const SWORD_SLASH_AUDIO_PATH = '/assets/aistudio/sfxmint-impact-sword-13.mp3';
 
 export type SecondBossMusicIntensity = 'ambient' | 'battle' | 'enraged';
@@ -246,6 +247,14 @@ export class AudioEngine {
   private introMusicGain: GainNode | null = null;
   private introMusicElement: HTMLAudioElement | null = null;
   private gojoVoidAudioEl: HTMLAudioElement | null = null;
+  private gojoInfinityBuffer: AudioBuffer | null = null;
+  private gojoInfinityRawBytes: ArrayBuffer | null = null;
+  private gojoInfinityFetchPromise: Promise<void> | null = null;
+  private gojoInfinityMissing = false;
+  private gojoInfinitySource: AudioBufferSourceNode | null = null;
+  private gojoInfinityGain: GainNode | null = null;
+  private gojoInfinityPlaying = false;
+  private gojoInfinityToken = 0;
 
   // Dedicated Combat Audio Bus (Compressor/Limiter -> combatGain -> masterGain) + Attached Sword Slash Channel
   private combatCompressor: DynamicsCompressorNode | null = null;
@@ -554,6 +563,7 @@ export class AudioEngine {
     this.preloadSecondBossMusic();
     this.preloadIntroCinematicMusic();
     this.preloadSwordSlashAudio();
+    this.preloadGojoUnlimitedVoidAudio();
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx
         .resume()
@@ -605,6 +615,16 @@ export class AudioEngine {
     this.syncIntroCinematicMix();
     if (this.gojoVoidAudioEl) {
       this.gojoVoidAudioEl.volume = Math.max(0, Math.min(1, this.masterVolume * 0.95));
+    }
+    if (this.gojoInfinityGain && this.ctx) {
+      this.gojoInfinityGain.gain.setTargetAtTime(
+        this.masterVolume <= 0.01 ? 0 : 0.95,
+        this.ctx.currentTime,
+        0.02,
+      );
+    }
+    if (master <= 0.01 && this.isGojoInfinityPlaying()) {
+      this.stopGojoInfinityAudio();
     }
   }
 
@@ -872,7 +892,7 @@ export class AudioEngine {
     if (this.disposed || this.masterVolume <= 0.01 || this.swordSlashMissing) return;
     const isFinisher = Boolean(opts?.isFinisher);
     const isSpecial = Boolean(opts?.isSpecial);
-    if (!this.allowCombatSfx('sword-slash', isSpecial || isFinisher ? 42 : 52)) return;
+    if (!this.allowCombatSfx('sword-slash', 32)) return;
 
     this.preloadSwordSlashAudio();
 
@@ -939,8 +959,8 @@ export class AudioEngine {
       return;
     }
 
-    // Immediate HTMLAudioElement fallback only if raw bytes were fetched before decode finished
-    if (this.swordSlashRawBytes && !this.swordSlashMissing && typeof Audio !== 'undefined') {
+    // Immediate HTMLAudioElement fallback if Web Audio buffer is not decoded yet
+    if (!this.swordSlashMissing && typeof Audio !== 'undefined') {
       try {
         const el = new Audio(SWORD_SLASH_AUDIO_PATH);
         el.volume = Math.min(1, Math.max(0, volGain * this.masterVolume));
@@ -2678,6 +2698,7 @@ export class AudioEngine {
   public playShadowAttack(): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     if (this.masterVolume <= 0.01) return;
+    if (!this.allowCombatSfx('shadow-attack', 85)) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -4005,23 +4026,9 @@ export class AudioEngine {
     this.stopBossRoar();
   }
 
-  public playSRankShadowSlash(comboStep = 1): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
-    const now = this.ctx.currentTime;
-    const baseFreq = comboStep === 3 ? 340 : 280 + comboStep * 45;
-
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(92, now + 0.16);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.14, now + 0.018);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(g);
-    g.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.19);
+  public playSRankShadowSlash(_comboStep = 1): void {
+    // Shadows never emit sword-slash or sword-clash sounds; use dark shadow skill pulse instead
+    this.playShadowAttack();
   }
 
   public playSRankShadowDodge(): void {
@@ -6123,56 +6130,184 @@ export class AudioEngine {
   }
 
   public preloadGojoUnlimitedVoidAudio(): void {
-    if (this.disposed || this.gojoVoidAudioEl || typeof Audio === 'undefined') return;
-    try {
-      const el = new Audio(GOJO_UNLIMITED_VOID_AUDIO_PATH);
-      el.preload = 'auto';
-      el.loop = false;
-      el.volume = Math.max(0, Math.min(1, this.masterVolume * 0.95));
-      this.gojoVoidAudioEl = el;
-    } catch {
-      // Ignore audio element setup errors
+    if (this.disposed || this.gojoInfinityMissing) return;
+    if (!this.gojoVoidAudioEl && typeof Audio !== 'undefined') {
+      try {
+        const el = new Audio(GOJO_UNLIMITED_VOID_AUDIO_PATH);
+        el.preload = 'auto';
+        el.loop = false;
+        el.volume = Math.max(0, Math.min(1, this.masterVolume * 0.95));
+        this.gojoVoidAudioEl = el;
+      } catch {
+        // Ignore audio element setup errors
+      }
+    }
+    if (this.gojoInfinityBuffer || this.gojoInfinityFetchPromise) return;
+    this.gojoInfinityFetchPromise = (async () => {
+      try {
+        if (!this.gojoInfinityRawBytes) {
+          const res = await fetch(GOJO_UNLIMITED_VOID_AUDIO_PATH, { cache: 'force-cache' });
+          if (!res.ok) {
+            this.gojoInfinityMissing = true;
+            return;
+          }
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html') || ct.includes('application/json')) {
+            this.gojoInfinityMissing = true;
+            return;
+          }
+          const bytes = await res.arrayBuffer();
+          if (bytes.byteLength < 512) {
+            this.gojoInfinityMissing = true;
+            return;
+          }
+          this.gojoInfinityRawBytes = bytes;
+        }
+        if (this.ctx && this.gojoInfinityRawBytes && !this.disposed) {
+          const decoded = await this.ctx.decodeAudioData(this.gojoInfinityRawBytes.slice(0));
+          if (!this.disposed) {
+            this.gojoInfinityBuffer = decoded;
+          }
+        }
+      } catch {
+        // Allow retry after AudioContext unlock
+      } finally {
+        this.gojoInfinityFetchPromise = null;
+      }
+    })();
+  }
+
+  public isGojoInfinityPlaying(): boolean {
+    if (this.gojoInfinityPlaying) return true;
+    return Boolean(
+      this.gojoVoidAudioEl &&
+        !this.gojoVoidAudioEl.paused &&
+        !this.gojoVoidAudioEl.ended,
+    );
+  }
+
+  public playGojoInfinityAudio(opts?: { restart?: boolean }): boolean {
+    if (this.disposed || this.masterVolume <= 0.01 || this.gojoInfinityMissing) {
+      return false;
+    }
+    const restart = Boolean(opts?.restart);
+    if (!restart && this.isGojoInfinityPlaying()) {
+      return false;
+    }
+    if (!this.allowCombatSfx('gojo-infinity-activate', restart ? 150 : 1200)) {
+      return false;
+    }
+
+    this.preloadGojoUnlimitedVoidAudio();
+    this.stopGojoInfinityAudio();
+
+    const token = ++this.gojoInfinityToken;
+
+    if (this.ctx && this.masterGain && this.gojoInfinityBuffer && this.ctx.state === 'running') {
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.gojoInfinityBuffer;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.95, this.ctx.currentTime);
+        src.connect(gain);
+        gain.connect(this.masterGain);
+        src.onended = () => {
+          if (this.gojoInfinityToken === token && this.gojoInfinitySource === src) {
+            this.gojoInfinitySource = null;
+            this.gojoInfinityGain = null;
+            this.gojoInfinityPlaying = false;
+          }
+        };
+        this.gojoInfinitySource = src;
+        this.gojoInfinityGain = gain;
+        this.gojoInfinityPlaying = true;
+        src.start(0);
+        return true;
+      } catch {
+        this.gojoInfinitySource = null;
+        this.gojoInfinityGain = null;
+        this.gojoInfinityPlaying = false;
+      }
+    }
+
+    if (this.gojoVoidAudioEl) {
+      try {
+        const el = this.gojoVoidAudioEl;
+        el.currentTime = 0;
+        el.volume = Math.max(0, Math.min(1, this.masterVolume * 0.95));
+        el.onended = () => {
+          if (this.gojoInfinityToken === token) {
+            this.gojoInfinityPlaying = false;
+          }
+        };
+        this.gojoInfinityPlaying = true;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            if (this.gojoInfinityToken === token) {
+              this.gojoInfinityPlaying = false;
+            }
+          });
+        }
+        return true;
+      } catch {
+        if (this.gojoInfinityToken === token) {
+          this.gojoInfinityPlaying = false;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  public stopGojoInfinityAudio(): void {
+    this.gojoInfinityToken += 1;
+    this.gojoInfinityPlaying = false;
+    if (this.gojoInfinitySource) {
+      const src = this.gojoInfinitySource;
+      this.gojoInfinitySource = null;
+      try {
+        src.onended = null;
+        src.stop(0);
+      } catch {
+        // Ignore already-stopped source
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.gojoInfinityGain) {
+      const gain = this.gojoInfinityGain;
+      this.gojoInfinityGain = null;
+      try {
+        if (this.ctx) {
+          gain.gain.cancelScheduledValues(this.ctx.currentTime);
+          gain.gain.setValueAtTime(0, this.ctx.currentTime);
+        }
+        gain.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.gojoVoidAudioEl) {
+      try {
+        this.gojoVoidAudioEl.onended = null;
+        this.gojoVoidAudioEl.pause();
+        this.gojoVoidAudioEl.currentTime = 0;
+      } catch {
+        // Ignore
+      }
     }
   }
 
   public playGojoUnlimitedVoidSound(): void {
-    this.preloadGojoUnlimitedVoidAudio();
-    if (this.gojoVoidAudioEl && this.masterVolume > 0.01) {
-      try {
-        this.gojoVoidAudioEl.currentTime = 0;
-        this.gojoVoidAudioEl.volume = Math.max(0, Math.min(1, this.masterVolume * 0.95));
-        const p = this.gojoVoidAudioEl.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => {});
-        }
-      } catch {
-        // Fallback to synthesized resonance below
-      }
-    }
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
-    const now = this.ctx.currentTime;
-    const chime = this.ctx.createOscillator();
-    const cGain = this.ctx.createGain();
-    chime.type = 'sine';
-    chime.frequency.setValueAtTime(1180, now);
-    chime.frequency.exponentialRampToValueAtTime(196, now + 1.4);
-    cGain.gain.setValueAtTime(0.001, now);
-    cGain.gain.linearRampToValueAtTime(0.14, now + 0.08);
-    cGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
-    chime.connect(cGain);
-    cGain.connect(this.masterGain);
-    chime.start(now);
-    chime.stop(now + 1.55);
+    this.playGojoInfinityAudio();
   }
 
   public stopGojoUnlimitedVoidSound(): void {
-    if (!this.gojoVoidAudioEl) return;
-    try {
-      this.gojoVoidAudioEl.pause();
-      this.gojoVoidAudioEl.currentTime = 0;
-    } catch {
-      // Ignore
-    }
+    this.stopGojoInfinityAudio();
   }
 
   public playGojoBlue(): void {
@@ -6236,40 +6371,11 @@ export class AudioEngine {
   }
 
   public playGojoInfinityActivate(): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
-    const now = this.ctx.currentTime;
-    [440, 660, 880, 1320].forEach((freq, idx) => {
-      if (!this.ctx || !this.masterGain) return;
-      const t = now + idx * 0.05;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, t);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t + 0.32);
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.11, t + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start(t);
-      osc.stop(t + 0.44);
-    });
+    this.playGojoInfinityAudio();
   }
 
   public playGojoInfinityEnd(): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, now);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 0.35);
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.4);
+    this.stopGojoInfinityAudio();
   }
 
   public dispose(): void {

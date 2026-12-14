@@ -1,4 +1,4 @@
-import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   getAuth,
@@ -10,6 +10,7 @@ import {
   doc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
   type DocumentData,
   type DocumentReference,
   type DocumentSnapshot,
@@ -63,8 +64,20 @@ let authInstance: Auth | null = null;
 let googleProviderInstance: GoogleAuthProvider | null = null;
 
 if (isFirebaseConfigured) {
-  appInstance = initializeApp(firebaseConfig);
-  dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+  appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  if (typeof window !== 'undefined') {
+    try {
+      dbInstance = initializeFirestore(
+        appInstance,
+        { experimentalForceLongPolling: true },
+        firebaseConfig.firestoreDatabaseId,
+      );
+    } catch {
+      dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+    }
+  } else {
+    dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+  }
   authInstance = getAuth(appInstance);
   if (typeof window !== 'undefined') {
     void setPersistence(authInstance, browserLocalPersistence).catch(() => {});
@@ -171,5 +184,14 @@ export async function testFirestoreConnection(): Promise<boolean> {
 }
 
 if (typeof window !== 'undefined' && isFirebaseConfigured) {
-  void testFirestoreConnection();
+  const scheduleProbe = () => {
+    window.setTimeout(() => {
+      void testFirestoreConnection();
+    }, 1500);
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(scheduleProbe, { timeout: 2500 });
+  } else {
+    scheduleProbe();
+  }
 }

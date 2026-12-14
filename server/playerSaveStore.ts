@@ -106,12 +106,30 @@ export function getServerPlayerSave(
   filePath = SAVES_FILE_PATH,
 ): ServerPlayerSaveEnvelope | null {
   const store = loadFile(filePath);
+  let best: ServerPlayerSaveEnvelope | null = null;
   for (const id of accountIds) {
-    if (id && store.byAccountId[id]) {
-      return store.byAccountId[id];
+    if (!id || !store.byAccountId[id]) continue;
+    const candidate = store.byAccountId[id];
+    if (!best) {
+      best = candidate;
+      continue;
+    }
+    const bestProgressed = serverSaveHasRealProgress(best.save);
+    const candidateProgressed = serverSaveHasRealProgress(candidate.save);
+    if (candidateProgressed && !bestProgressed) {
+      best = candidate;
+    } else if (candidateProgressed === bestProgressed) {
+      if ((candidate.saveRevision ?? 0) > (best.saveRevision ?? 0)) {
+        best = candidate;
+      } else if (
+        (candidate.saveRevision ?? 0) === (best.saveRevision ?? 0) &&
+        (candidate.updatedAt ?? 0) > (best.updatedAt ?? 0)
+      ) {
+        best = candidate;
+      }
     }
   }
-  return null;
+  return best;
 }
 
 export function putServerPlayerSave(

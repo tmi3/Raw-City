@@ -25,6 +25,7 @@ export interface GojoBossCallbacks {
   onDefeated?: (pos: THREE.Vector3) => void;
   onRespawned?: () => void;
   onAudioEvent?: (kind: 'blue' | 'red' | 'purple' | 'infinity' | 'void' | 'impact') => void;
+  onInfinityAudioStop?: () => void;
 }
 
 interface LimitlessProjectile {
@@ -92,6 +93,7 @@ export class GojoBoss {
   private infinityActive = false;
   private infinityPulseTimer = 0;
   private infinityShowcaseTimer = 0;
+  private infinityActivationAudioPlayed = false;
 
   private meleeCooldown = 0.7;
   private blueCooldown = 3.2;
@@ -480,7 +482,10 @@ export class GojoBoss {
       this.warningTimer = 3.0;
       this.purpleCooldown = 0.8;
       this.voidCooldown = 2.6;
-      callbacks.onAudioEvent?.('infinity');
+      if (!this.infinityActivationAudioPlayed) {
+        this.infinityActivationAudioPlayed = true;
+        callbacks.onAudioEvent?.('infinity');
+      }
       this.scratchBurstPos.set(this.pos.x, this.pos.y + 1.3, this.pos.z);
       callbacks.onPhase2Transition?.(this.scratchBurstPos);
       callbacks.onInfinityPulse?.(this.scratchBurstPos);
@@ -501,7 +506,6 @@ export class GojoBoss {
     this.phaseBannerAr = 'M-RANK GOJO — اللانهائي يدخل ساحة القتال';
     this.phaseBannerTimer = 2.8;
     this.yaw = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
-    callbacks.onAudioEvent?.('infinity');
     this.scratchBurstPos.set(this.pos.x, this.pos.y + 1.4, this.pos.z);
     callbacks.onInfinityPulse?.(this.scratchBurstPos);
   }
@@ -513,6 +517,7 @@ export class GojoBoss {
     this.infinityActive = false;
     this.infinityPulseTimer = 0;
     this.infinityShowcaseTimer = 0;
+    this.infinityActivationAudioPlayed = false;
     this.telegraphMesh.visible = false;
     this.voidDomeMesh.visible = false;
     this.beaconMesh.visible = false;
@@ -522,6 +527,7 @@ export class GojoBoss {
     this.bossGroup.visible = false;
     this.warningAr = null;
     this.phaseBannerAr = null;
+    callbacks.onInfinityAudioStop?.();
     this.scratchBurstPos.copy(this.pos);
     callbacks.onDefeated?.(this.scratchBurstPos);
   }
@@ -541,6 +547,7 @@ export class GojoBoss {
     this.infinityActive = false;
     this.infinityPulseTimer = 0;
     this.infinityShowcaseTimer = 0;
+    this.infinityActivationAudioPlayed = false;
     this.pos.set(GOJO_ARENA_CENTER.x, GOJO_ARENA_FLOOR_Y, GOJO_ARENA_CENTER.z);
     this.yaw = 0;
     this.state = 'idle';
@@ -563,6 +570,7 @@ export class GojoBoss {
     this.bossGroup.rotation.y = 0;
     this.bossGroup.visible = this.arenaGroup.visible || Boolean(this.domainOverride);
     this.beaconMesh.visible = this.arenaGroup.visible;
+    callbacks?.onInfinityAudioStop?.();
     callbacks?.onRespawned?.();
   }
 
@@ -1096,7 +1104,10 @@ export class GojoBoss {
       this.stepHitApplied = false;
       this.warningAr = 'غوجو يطلق مجال INFINITY!';
       this.warningTimer = 1.9;
-      callbacks.onAudioEvent?.('infinity');
+      if (!this.infinityActivationAudioPlayed) {
+        this.infinityActivationAudioPlayed = true;
+        callbacks.onAudioEvent?.('infinity');
+      }
       callbacks.onInfinityCinematicStart?.(1.75);
       return;
     }

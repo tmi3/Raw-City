@@ -18,6 +18,7 @@ const SESSIONS_PATH = path.join(DATA_DIR, 'google-sessions.json');
 
 export interface PendingOAuthState {
   nonceHash: string;
+  oidcNonce: string;
   codeVerifier: string;
   redirectUri: string;
   expiresAt: number;
@@ -123,15 +124,24 @@ export function getGoogleOAuthServerConfig(): {
   configured: boolean;
   redirectUri: string;
   expectedOrigin: string;
+  expectedHost: string;
 } {
   const clientId = (process.env['GOOGLE_CLIENT_ID'] || '').trim();
   const clientSecret = (process.env['GOOGLE_CLIENT_SECRET'] || '').trim();
+  const expectedOrigin = getExpectedOrigin();
+  let expectedHost = 'localhost';
+  try {
+    expectedHost = new URL(expectedOrigin).hostname;
+  } catch {
+    expectedHost = 'localhost';
+  }
   return {
     clientId,
     clientSecret,
     configured: Boolean(clientId && clientSecret),
     redirectUri: getRedirectUri('/auth/callback'),
-    expectedOrigin: getExpectedOrigin(),
+    expectedOrigin,
+    expectedHost,
   };
 }
 
@@ -146,6 +156,7 @@ function base64UrlEncode(buf: Buffer): string {
 export function createOAuthState(redirectUri: string): {
   state: string;
   nonce: string;
+  oidcNonce: string;
   codeVerifier: string;
   codeChallenge: string;
 } {
@@ -160,6 +171,7 @@ export function createOAuthState(redirectUri: string): {
   }
   const state = crypto.randomBytes(32).toString('hex');
   const nonce = crypto.randomBytes(32).toString('hex');
+  const oidcNonce = crypto.randomBytes(24).toString('base64url');
   const codeVerifier = base64UrlEncode(crypto.randomBytes(32));
   const codeChallenge = base64UrlEncode(
     crypto.createHash('sha256').update(codeVerifier, 'ascii').digest(),
@@ -167,12 +179,13 @@ export function createOAuthState(redirectUri: string): {
 
   pendingStates.set(state, {
     nonceHash: sha256Hex(nonce),
+    oidcNonce,
     codeVerifier,
     redirectUri,
     expiresAt: now + STATE_TTL_MS,
   });
 
-  return { state, nonce, codeVerifier, codeChallenge };
+  return { state, nonce, oidcNonce, codeVerifier, codeChallenge };
 }
 
 export function consumeOAuthState(
@@ -274,6 +287,13 @@ export function upsertLinkedGoogleAccount(
     .slice(0, 80);
 
   const existing = store.byGoogleSub[safeSub];
+  if (params.firebaseUid && /^[a-zA-Z0-9_-]{1,128}$/.test(params.firebaseUid)) {
+    const existingOwnerSub = store.byFirebaseUid[params.firebaseUid];
+    if (existingOwnerSub && existingOwnerSub !== safeSub) {
+      throw new Error('Firebase UID is already linked to a different Google account');
+    }
+  }
+
   if (existing) {
     const nextLinkedUids = new Set(existing.linkedFirebaseUids || []);
     if (params.firebaseUid && /^[a-zA-Z0-9_-]{1,128}$/.test(params.firebaseUid)) {
@@ -511,6 +531,7 @@ function decodeBase64UrlJson<T>(segment: string): T {
 export async function verifyGoogleIdTokenCryptographically(
   idToken: string,
   expectedClientId: string,
+  expectedNonce?: string,
 ): Promise<VerifiedGoogleIdTokenPayload> {
   const parts = idToken.split('.');
   if (parts.length !== 3) {
@@ -547,6 +568,7 @@ export async function verifyGoogleIdTokenCryptographically(
     aud?: string;
     azp?: string;
     sub?: string;
+    nonce?: string;
     email?: string;
     email_verified?: boolean | string;
     name?: string;
@@ -560,6 +582,9 @@ export async function verifyGoogleIdTokenCryptographically(
   }
   if (claims.aud !== expectedClientId) {
     throw new Error('Google ID token audience mismatch');
+  }
+  if (expectedNonce && claims.nonce !== expectedNonce) {
+    throw new Error('Google ID token nonce mismatch');
   }
   const nowSec = Math.floor(Date.now() / 1000);
   if (typeof claims.exp !== 'number' || claims.exp < nowSec - 30) {
@@ -606,11 +631,32 @@ export function formatServerGoogleOAuthError(
         : 'عدم تطابق Redirect URI في Google Cloud Console.',
     };
   }
+  if (norm.includes('deleted_client')) {
+    return {
+      code: 'deleted_client',
+      messageAr:
+        'معرّف OAuth Client ID تم حذفه في Google Cloud Console — أنشئ عميل OAuth جديداً وحدث GOOGLE_CLIENT_ID وGOOGLE_CLIENT_SECRET.',
+    };
+  }
+  if (norm.includes('disabled_client')) {
+    return {
+      code: 'disabled_client',
+      messageAr:
+        'تم تعطيل OAuth Client في Google Cloud Console — أعد تفعيله أو استخدم عميلاً نشطاً.',
+    };
+  }
   if (norm.includes('invalid_client') || norm.includes('unauthorized_client')) {
     return {
       code: 'invalid_client',
       messageAr:
-        'بيانات GOOGLE_CLIENT_ID أو GOOGLE_CLIENT_SECRET في الخادم غير متطابقة أو تم تعطيل العميل في Google Cloud Console.',
+        'بيانات GOOGLE_CLIENT_ID أو GOOGLE_CLIENT_SECRET في الخادم غير متطابقة أو نوع التطبيق غير صحيح (يجب أن يكون Web application).',
+    };
+  }
+  if (norm.includes('invalid_scope')) {
+    return {
+      code: 'invalid_scope',
+      messageAr:
+        'نطاقات OAuth المطلوبة (openid, email, profile) غير مفعلة في OAuth Consent Screen.',
     };
   }
   if (norm.includes('invalid_grant')) {
@@ -627,6 +673,13 @@ export function formatServerGoogleOAuthError(
         'نوع التطبيق في Google OAuth Consent Screen مضبوط على Internal — يجب تحويله إلى External ليتمكن اللاعبون من تسجيل الدخول.',
     };
   }
+  if (norm.includes('temporarily_unavailable') || norm.includes('server_error')) {
+    return {
+      code: errorCode || 'server_error',
+      messageAr:
+        'خوادم Google OAuth غير متاحة مؤقتاً — انتظر لحظة ثم أعد المحاولة.',
+    };
+  }
   return {
     code: errorCode || 'oauth_error',
     messageAr: description
@@ -635,10 +688,20 @@ export function formatServerGoogleOAuthError(
   };
 }
 
+function escapeHtmlText(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function renderOAuthCallbackHtml(
   success: boolean,
   errorMessage?: string,
   errorCode?: string,
+  expectedOrigin?: string,
 ): string {
   const payload = success
     ? { type: 'OAUTH_AUTH_SUCCESS' }
@@ -648,6 +711,7 @@ export function renderOAuthCallbackHtml(
         errorCode: errorCode || 'oauth_error',
       };
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const safeOriginJson = JSON.stringify(expectedOrigin || '').replace(/</g, '\\u003c');
   const titleText = success ? 'تم ربط حساب Google بنجاح' : 'تعذر إتمام تسجيل الدخول';
   const bodyText = success
     ? 'تم توثيق حساب Google بنجاح. سيتم إغلاق هذه النافذة تلقائياً...'
@@ -658,25 +722,28 @@ export function renderOAuthCallbackHtml(
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${titleText}</title>
+    <title>${escapeHtmlText(titleText)}</title>
     <style>
       body { font-family: system-ui, -apple-system, sans-serif; background: #0a0712; color: #f4f1fb; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; text-align: center; }
-      .card { max-width: 420px; background: #140e24; border: 1px solid rgba(168, 85, 247, 0.38); border-radius: 14px; padding: 24px; }
+      .card { max-width: 440px; background: #140e24; border: 1px solid rgba(168, 85, 247, 0.38); border-radius: 14px; padding: 24px; }
       h1 { font-size: 18px; margin: 0 0 10px; color: ${success ? '#34d399' : '#fb7185'}; }
-      p { font-size: 14px; line-height: 1.7; margin: 0; color: #d5cde8; }
+      p { font-size: 14px; line-height: 1.7; margin: 0 0 16px; color: #d5cde8; word-break: break-word; }
+      a.btn { display: inline-block; padding: 9px 18px; border-radius: 8px; background: #7c3aed; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
     </style>
   </head>
   <body>
     <div class="card">
-      <h1>${titleText}</h1>
-      <p>${bodyText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>
+      <h1>${escapeHtmlText(titleText)}</h1>
+      <p>${escapeHtmlText(bodyText)}</p>
+      <a class="btn" href="/">العودة إلى اللعبة</a>
     </div>
     <script>
       (function () {
         var msg = ${safeJson};
+        var targetOrigin = ${safeOriginJson} || window.location.origin;
         try {
           if (window.opener) {
-            window.opener.postMessage(msg, window.location.origin);
+            window.opener.postMessage(msg, targetOrigin);
             window.close();
             return;
           }
