@@ -58,6 +58,7 @@ async function apiRequest<T>(
     headers.Authorization = `Bearer ${token}`;
   }
   const res = await fetch(url, {
+    credentials: 'include',
     ...options,
     headers: {
       ...headers,
@@ -150,10 +151,10 @@ export function loginCollabAccount(payload: {
   });
 }
 
-export function loginGoogleOwner(idToken: string): Promise<CollabSessionInfo> {
+export function loginGoogleOwner(idToken?: string | null): Promise<CollabSessionInfo> {
   return apiRequest('/api/collab/google-owner-login', {
     method: 'POST',
-    body: JSON.stringify({ idToken }),
+    body: JSON.stringify(idToken ? { idToken } : {}),
   });
 }
 

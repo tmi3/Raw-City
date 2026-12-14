@@ -443,10 +443,13 @@ export function isValidPlayerRank(raw: unknown): raw is PlayerRank {
   return typeof raw === 'string' && PLAYER_RANK_ORDER.includes(raw as PlayerRank);
 }
 
+export const DEFAULT_PLAYER_RANK: PlayerRank = 'K+';
+export const DEFAULT_PLAYER_RANK_INDEX = getPlayerRankIndex(DEFAULT_PLAYER_RANK);
+
 export function createDefaultPlayerRankState(): PlayerRankSaveState {
   return {
-    currentRank: 'E',
-    highestRankIndex: 0,
+    currentRank: DEFAULT_PLAYER_RANK,
+    highestRankIndex: DEFAULT_PLAYER_RANK_INDEX,
     promotedAtByRank: {},
     rankUpCount: 0,
   };
@@ -460,14 +463,14 @@ export function normalizePlayerRankState(raw: unknown): PlayerRankSaveState {
   const obj = raw as Partial<PlayerRankSaveState>;
   const rawRankIdx = isValidPlayerRank(obj.currentRank)
     ? getPlayerRankIndex(obj.currentRank)
-    : 0;
+    : DEFAULT_PLAYER_RANK_INDEX;
   const rawHighestIdx =
     typeof obj.highestRankIndex === 'number' && Number.isFinite(obj.highestRankIndex)
       ? Math.max(0, Math.min(PLAYER_RANK_ORDER.length - 1, Math.floor(obj.highestRankIndex)))
-      : 0;
-  // Monotonic permanence: never allow rank index to drop below highestRankIndex
-  const highestRankIndex = Math.max(rawRankIdx, rawHighestIdx);
-  const currentRank = PLAYER_RANK_ORDER[highestRankIndex] ?? 'E';
+      : DEFAULT_PLAYER_RANK_INDEX;
+  // Monotonic permanence with K+ baseline: never allow rank index to drop below K+ or highestRankIndex
+  const highestRankIndex = Math.max(DEFAULT_PLAYER_RANK_INDEX, rawRankIdx, rawHighestIdx);
+  const currentRank = PLAYER_RANK_ORDER[highestRankIndex] ?? DEFAULT_PLAYER_RANK;
 
   const promotedAtByRank: Partial<Record<PlayerRank, number>> = {};
   if (obj.promotedAtByRank && typeof obj.promotedAtByRank === 'object' && !Array.isArray(obj.promotedAtByRank)) {
@@ -479,10 +482,11 @@ export function normalizePlayerRankState(raw: unknown): PlayerRankSaveState {
     }
   }
 
+  const baseRankUps = Math.max(0, highestRankIndex - DEFAULT_PLAYER_RANK_INDEX);
   const rankUpCount =
     typeof obj.rankUpCount === 'number' && Number.isFinite(obj.rankUpCount)
-      ? Math.max(highestRankIndex, Math.floor(obj.rankUpCount))
-      : highestRankIndex;
+      ? Math.max(baseRankUps, Math.floor(obj.rankUpCount))
+      : baseRankUps;
 
   return {
     currentRank,
@@ -644,7 +648,7 @@ export function evaluateAndApplyPlayerRankPromotions(
   }
 
   working = {
-    currentRank: PLAYER_RANK_ORDER[currentIdx] ?? 'E',
+    currentRank: PLAYER_RANK_ORDER[currentIdx] ?? DEFAULT_PLAYER_RANK,
     highestRankIndex: currentIdx,
     promotedAtByRank,
     rankUpCount,

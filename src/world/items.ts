@@ -114,6 +114,129 @@ export const CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS = [
   120_000, 220_000, 360_000, 550_000, 800_000,
 ] as const;
 
+// Floors 21-30 Exclusive Upgrade Materials (4 Independent Lines, Gradual & Capped, NO x2 multipliers)
+export const CITADEL_MAT_SWORD_T1_ID = 'citadel-mat-sword-t1';
+export const CITADEL_MAT_SWORD_T2_ID = 'citadel-mat-sword-t2';
+export const CITADEL_MAT_SWORD_T3_ID = 'citadel-mat-sword-t3';
+
+export const CITADEL_MAT_SHADOW_T1_ID = 'citadel-mat-shadow-t1';
+export const CITADEL_MAT_SHADOW_T2_ID = 'citadel-mat-shadow-t2';
+export const CITADEL_MAT_SHADOW_T3_ID = 'citadel-mat-shadow-t3';
+
+export const CITADEL_MAT_ARMOR_T1_ID = 'citadel-mat-armor-t1';
+export const CITADEL_MAT_ARMOR_T2_ID = 'citadel-mat-armor-t2';
+export const CITADEL_MAT_ARMOR_T3_ID = 'citadel-mat-armor-t3';
+
+export const CITADEL_MAT_SKILL_T1_ID = 'citadel-mat-skill-t1';
+export const CITADEL_MAT_SKILL_T2_ID = 'citadel-mat-skill-t2';
+export const CITADEL_MAT_SKILL_T3_ID = 'citadel-mat-skill-t3';
+
+// Floors 21-30 Exclusive Chests (4 Rarities + Floor 30 Sasuke Exclusive Chest)
+export const CITADEL_CHEST_RARE_ID = 'citadel-chest-rare';
+export const CITADEL_CHEST_EPIC_ID = 'citadel-chest-epic';
+export const CITADEL_CHEST_LEGENDARY_ID = 'citadel-chest-legendary';
+export const CITADEL_CHEST_SECRET_ID = 'citadel-chest-secret';
+export const CITADEL_SASUKE_CHEST_ID = 'citadel-sasuke-chest';
+
+// Floors 21-30 Rare Passive Artifacts (balanced capped stats, NO x2 damage)
+export const CITADEL_ARTIFACT_ABYSSAL_HEART_ID = 'citadel-artifact-abyssal-heart';
+export const CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID = 'citadel-artifact-susanoo-fragment';
+export const CITADEL_ARTIFACT_UCHIHA_CREST_ID = 'citadel-artifact-uchiha-crest';
+
+export const CITADEL_UPGRADE_LIMITS = {
+  maxSwordEnhanceCount: 8,
+  maxSwordBonusPct: 48,
+  maxShadowEnhanceCount: 10,
+  maxArmorEnhanceCount: 10,
+  maxArmorBonusDefense: 220,
+  maxArmorBonusDefensePct: 25,
+  maxArmorBonusHp: 11_000,
+  maxSkillLevel: 10,
+  maxCooldownLevel: 10,
+  maxSkillDamageBonusPct: 30,
+  maxCooldownReductionPct: 30,
+} as const;
+
+export const CITADEL_SWORD_MATERIAL_SPECS: Record<string, { tier: 1 | 2 | 3; pctBonus: number }> = {
+  [CITADEL_MAT_SWORD_T1_ID]: { tier: 1, pctBonus: 2.5 },
+  [CITADEL_MAT_SWORD_T2_ID]: { tier: 2, pctBonus: 4 },
+  [CITADEL_MAT_SWORD_T3_ID]: { tier: 3, pctBonus: 6 },
+};
+
+export const CITADEL_SHADOW_MATERIAL_SPECS: Record<
+  string,
+  { tier: 1 | 2 | 3; attackPct: number; hpPct: number }
+> = {
+  [CITADEL_MAT_SHADOW_T1_ID]: { tier: 1, attackPct: 4, hpPct: 5 },
+  [CITADEL_MAT_SHADOW_T2_ID]: { tier: 2, attackPct: 6, hpPct: 8 },
+  [CITADEL_MAT_SHADOW_T3_ID]: { tier: 3, attackPct: 8, hpPct: 11 },
+};
+
+export const CITADEL_ARMOR_MATERIAL_SPECS: Record<
+  string,
+  { tier: 1 | 2 | 3; defense: number; defensePct: number; bonusHp: number }
+> = {
+  [CITADEL_MAT_ARMOR_T1_ID]: { tier: 1, defense: 8, defensePct: 1, bonusHp: 350 },
+  [CITADEL_MAT_ARMOR_T2_ID]: { tier: 2, defense: 14, defensePct: 2, bonusHp: 650 },
+  [CITADEL_MAT_ARMOR_T3_ID]: { tier: 3, defense: 22, defensePct: 3, bonusHp: 1_100 },
+};
+
+export const CITADEL_SKILL_MATERIAL_SPECS: Record<
+  string,
+  { tier: 1 | 2 | 3; skillDamagePct: number; cooldownReductionPct: number }
+> = {
+  [CITADEL_MAT_SKILL_T1_ID]: { tier: 1, skillDamagePct: 2, cooldownReductionPct: 2 },
+  [CITADEL_MAT_SKILL_T2_ID]: { tier: 2, skillDamagePct: 3, cooldownReductionPct: 3 },
+  [CITADEL_MAT_SKILL_T3_ID]: { tier: 3, skillDamagePct: 4, cooldownReductionPct: 4 },
+};
+
+export const CITADEL_PASSIVE_ARTIFACT_SPECS: Record<
+  string,
+  { bonusHp: number; defensePct: number; attackPowerPct: number; speedBonusPct: number }
+> = {
+  [CITADEL_ARTIFACT_ABYSSAL_HEART_ID]: {
+    bonusHp: 1_200,
+    defensePct: 5,
+    attackPowerPct: 0,
+    speedBonusPct: 4,
+  },
+  [CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID]: {
+    bonusHp: 2_000,
+    defensePct: 8,
+    attackPowerPct: 8,
+    speedBonusPct: 4,
+  },
+  [CITADEL_ARTIFACT_UCHIHA_CREST_ID]: {
+    bonusHp: 2_800,
+    defensePct: 10,
+    attackPowerPct: 12,
+    speedBonusPct: 8,
+  },
+};
+
+export const CITADEL_EXCLUSIVE_F21_30_ITEM_IDS = new Set<string>([
+  CITADEL_MAT_SWORD_T1_ID,
+  CITADEL_MAT_SWORD_T2_ID,
+  CITADEL_MAT_SWORD_T3_ID,
+  CITADEL_MAT_SHADOW_T1_ID,
+  CITADEL_MAT_SHADOW_T2_ID,
+  CITADEL_MAT_SHADOW_T3_ID,
+  CITADEL_MAT_ARMOR_T1_ID,
+  CITADEL_MAT_ARMOR_T2_ID,
+  CITADEL_MAT_ARMOR_T3_ID,
+  CITADEL_MAT_SKILL_T1_ID,
+  CITADEL_MAT_SKILL_T2_ID,
+  CITADEL_MAT_SKILL_T3_ID,
+  CITADEL_CHEST_RARE_ID,
+  CITADEL_CHEST_EPIC_ID,
+  CITADEL_CHEST_LEGENDARY_ID,
+  CITADEL_CHEST_SECRET_ID,
+  CITADEL_SASUKE_CHEST_ID,
+  CITADEL_ARTIFACT_ABYSSAL_HEART_ID,
+  CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID,
+  CITADEL_ARTIFACT_UCHIHA_CREST_ID,
+]);
+
 export interface LevelGatedSwordUpgradeSpec {
   requiredLevel: number;
   buyPrice: number;
@@ -389,7 +512,11 @@ export function getEffectiveSwordDamage(item: GameItem | null | undefined): numb
     typeof item.powerMultiplier === 'number' && Number.isFinite(item.powerMultiplier)
       ? Math.max(1, item.powerMultiplier)
       : 1;
-  return Math.round(base * mult);
+  const citadelPct =
+    typeof item.citadelDamageBonusPct === 'number' && Number.isFinite(item.citadelDamageBonusPct)
+      ? Math.min(CITADEL_UPGRADE_LIMITS.maxSwordBonusPct, Math.max(0, item.citadelDamageBonusPct))
+      : 0;
+  return Math.round(base * mult * (1 + citadelPct / 100));
 }
 
 // =========================================================================
@@ -788,6 +915,7 @@ export function normalizeSavedItem(item: GameItem): GameItem {
   if (item.id === TOJI_HOODIE_ID) {
     const maxLevel = TOJI_HOODIE_DEFENSE_BY_LEVEL.length - 1;
     const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const baseDef = TOJI_HOODIE_DEFENSE_BY_LEVEL[clampedLevel] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0];
     return {
       ...TOJI_HOODIE_ITEM,
       ...item,
@@ -799,7 +927,23 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       descriptionAr: TOJI_HOODIE_ITEM.descriptionAr,
       stats: {
         ...TOJI_HOODIE_ITEM.stats,
-        defense: TOJI_HOODIE_DEFENSE_BY_LEVEL[clampedLevel] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0],
+        defense: Math.max(baseDef, item.stats?.defense ?? baseDef),
+        ...(typeof item.stats?.defensePct === 'number'
+          ? {
+              defensePct: Math.max(
+                TOJI_HOODIE_ITEM.stats.defensePct ?? 0,
+                item.stats.defensePct,
+              ),
+            }
+          : {}),
+        ...(typeof item.stats?.bonusHp === 'number'
+          ? {
+              bonusHp: Math.max(
+                TOJI_HOODIE_ITEM.stats.bonusHp ?? 0,
+                item.stats.bonusHp,
+              ),
+            }
+          : {}),
       },
       specialAbility: null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
@@ -811,6 +955,7 @@ export function normalizeSavedItem(item: GameItem): GameItem {
   if (item.id === GOJO_OUTFIT_ID) {
     const maxLevel = GOJO_OUTFIT_DEFENSE_BY_LEVEL.length - 1;
     const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const baseDef = GOJO_OUTFIT_DEFENSE_BY_LEVEL[clampedLevel] ?? GOJO_OUTFIT_DEFENSE_BY_LEVEL[0];
     return {
       ...GOJO_OUTFIT_ITEM,
       ...item,
@@ -822,7 +967,23 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       descriptionAr: GOJO_OUTFIT_ITEM.descriptionAr,
       stats: {
         ...GOJO_OUTFIT_ITEM.stats,
-        defense: GOJO_OUTFIT_DEFENSE_BY_LEVEL[clampedLevel] ?? GOJO_OUTFIT_DEFENSE_BY_LEVEL[0],
+        defense: Math.max(baseDef, item.stats?.defense ?? baseDef),
+        ...(typeof item.stats?.defensePct === 'number'
+          ? {
+              defensePct: Math.max(
+                GOJO_OUTFIT_ITEM.stats.defensePct ?? 0,
+                item.stats.defensePct,
+              ),
+            }
+          : {}),
+        ...(typeof item.stats?.bonusHp === 'number'
+          ? {
+              bonusHp: Math.max(
+                GOJO_OUTFIT_ITEM.stats.bonusHp ?? 0,
+                item.stats.bonusHp,
+              ),
+            }
+          : {}),
       },
       specialAbility: null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
@@ -984,6 +1145,7 @@ export function normalizeSavedItem(item: GameItem): GameItem {
   if (gatedHoodieSpec && gatedCatalog) {
     const maxLevel = gatedHoodieSpec.upgradeCoinCosts.length;
     const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const baseDef = gatedHoodieSpec.baseDefense + clampedLevel * gatedHoodieSpec.defensePerLevel;
     return {
       ...gatedCatalog,
       ...item,
@@ -995,8 +1157,16 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       descriptionAr: gatedCatalog.descriptionAr,
       stats: {
         ...gatedCatalog.stats,
-        bonusHp: gatedHoodieSpec.bonusHp,
-        defense: gatedHoodieSpec.baseDefense + clampedLevel * gatedHoodieSpec.defensePerLevel,
+        bonusHp: Math.max(gatedHoodieSpec.bonusHp, item.stats?.bonusHp ?? gatedHoodieSpec.bonusHp),
+        defense: Math.max(baseDef, item.stats?.defense ?? baseDef),
+        ...(typeof item.stats?.defensePct === 'number'
+          ? {
+              defensePct: Math.max(
+                gatedCatalog.stats.defensePct ?? 0,
+                item.stats.defensePct,
+              ),
+            }
+          : {}),
       },
       specialAbility: null,
       buyPrice: gatedHoodieSpec.buyPrice,
@@ -1052,6 +1222,7 @@ export function computePlayerMaxHp(baseMaxHp: number, equippedItems: readonly Ga
     seenIds.add(it.id);
     if (it.id === DARKNESS_KING_HOODIE_ID) {
       fixedOverride = DARKNESS_KING_HOODIE_MAX_HP;
+      if (it.stats.bonusHp && it.stats.bonusHp > 0) bonusHp += it.stats.bonusHp;
       continue;
     }
     if (typeof it.stats.fixedMaxHp === 'number' && it.stats.fixedMaxHp > 0) {
@@ -1067,7 +1238,7 @@ export function computePlayerMaxHp(baseMaxHp: number, equippedItems: readonly Ga
   }
   const pctMult = 1 + bonusPct / 100;
   if (fixedOverride !== null) {
-    return Math.round(fixedOverride * pctMult);
+    return Math.round((fixedOverride + bonusHp) * pctMult);
   }
   return Math.max(100, Math.round((baseMaxHp + bonusHp) * hpMult * pctMult));
 }
@@ -2902,6 +3073,336 @@ export const CITADEL_SSS_SOVEREIGN_SWORD_ITEM: GameItem = {
   maxUpgradeLevel: CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1,
 };
 
+// =========================================================================
+// FLOORS 21-30 EXCLUSIVE MATERIALS (4 LINES, BALANCED & CAPPED, NO x2 WEAPON MULTIPLIER)
+// =========================================================================
+export const CITADEL_MAT_SWORD_T1_ITEM: GameItem = {
+  id: CITADEL_MAT_SWORD_T1_ID,
+  name: 'Abyss Blade Shard (Tier 1)',
+  nameAr: 'شظية نصل الهاوية (تطوير سيوف 1)',
+  rarity: 'Rare',
+  rarityAr: 'نادر · مواد سيوف',
+  category: 'material',
+  description: 'Refines the equipped sword for +2.5% base damage (max 8 refinements / +48% cap).',
+  descriptionAr:
+    'مادة حصرية لصقل السيف المجهز بنسبة +2.5% ضرر أساسي بطريقة متدرجة ومتوازنة (حد أقصى 8 تطويرات / سقف +48%).',
+  stats: { upgradeBonus: 2.5, weightKg: 0.2 },
+  specialAbility: null,
+  sellPrice: 8_500,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SWORD_T2_ITEM: GameItem = {
+  id: CITADEL_MAT_SWORD_T2_ID,
+  name: 'Dark Honing Stone (Tier 2)',
+  nameAr: 'حجر صقل الظلام (تطوير سيوف 2)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مواد سيوف',
+  category: 'material',
+  description: 'Refines the equipped sword for +4% base damage (max 8 refinements / +48% cap).',
+  descriptionAr:
+    'حجر صقل داكن يرفع ضرر السيف المجهز بنسبة +4% بتوازن تدريجي (حد أقصى 8 تطويرات / سقف +48%).',
+  stats: { upgradeBonus: 4, weightKg: 0.25 },
+  specialAbility: null,
+  sellPrice: 18_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SWORD_T3_ITEM: GameItem = {
+  id: CITADEL_MAT_SWORD_T3_ID,
+  name: 'Obsidian Kusanagi Gem (Tier 3)',
+  nameAr: 'جوهرة كوساناغي المظلمة (تطوير سيوف 3)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مواد سيوف',
+  category: 'material',
+  description: 'Refines the equipped sword for +6% base damage (max 8 refinements / +48% cap).',
+  descriptionAr:
+    'جوهرة عليا من الطوابق 28–30 تزيد ضرر السيف المجهز بنسبة +6% بشكل متوازن (سقف +48%، بدون مضاعفة ×2).',
+  stats: { upgradeBonus: 6, weightKg: 0.3 },
+  specialAbility: null,
+  sellPrice: 36_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SHADOW_T1_ITEM: GameItem = {
+  id: CITADEL_MAT_SHADOW_T1_ID,
+  name: 'Royal Shadow Essence (Tier 1)',
+  nameAr: 'جوهر الظل الملكي (تطوير ظلال 1)',
+  rarity: 'Rare',
+  rarityAr: 'نادر · مواد ظلال',
+  category: 'material',
+  description: 'Strengthens active shadow by +4% attack and +5% Max HP (max 10 enhancements).',
+  descriptionAr:
+    'مادة حصرية لتقوية الظل المجهز أو المستدعى: +4% هجوم و+5% صحة قصوى (حد أقصى 10 تطويرات).',
+  stats: { upgradeBonus: 4, weightKg: 0.15 },
+  specialAbility: null,
+  sellPrice: 9_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SHADOW_T2_ITEM: GameItem = {
+  id: CITADEL_MAT_SHADOW_T2_ID,
+  name: 'SSS Soul Core (Tier 2)',
+  nameAr: 'نواة الأرواح SSS (تطوير ظلال 2)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مواد ظلال',
+  category: 'material',
+  description: 'Strengthens active shadow by +6% attack and +8% Max HP (max 10 enhancements).',
+  descriptionAr:
+    'نواة طاقة من رتبة SSS تقوّي الظل المجهز بنسبة +6% هجوم و+8% صحة قصوى (حد أقصى 10 تطويرات).',
+  stats: { upgradeBonus: 6, weightKg: 0.2 },
+  specialAbility: null,
+  sellPrice: 19_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SHADOW_T3_ITEM: GameItem = {
+  id: CITADEL_MAT_SHADOW_T3_ID,
+  name: 'Dark Sharingan Heart (Tier 3)',
+  nameAr: 'قلب الشارينغان المظلم (تطوير ظلال 3)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مواد ظلال',
+  category: 'material',
+  description: 'Strengthens active shadow by +8% attack and +11% Max HP (max 10 enhancements).',
+  descriptionAr:
+    'قلب طاقة نادر يرفع هجوم الظل المجهز بنسبة +8% وصحته القصوى بنسبة +11% بشكل متوازن.',
+  stats: { upgradeBonus: 8, weightKg: 0.25 },
+  specialAbility: null,
+  sellPrice: 38_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_ARMOR_T1_ITEM: GameItem = {
+  id: CITADEL_MAT_ARMOR_T1_ID,
+  name: 'Black Iron Plate (Tier 1)',
+  nameAr: 'صفيحة الحديد الأسود (تطوير دروع 1)',
+  rarity: 'Rare',
+  rarityAr: 'نادر · مواد دروع',
+  category: 'material',
+  description: 'Reinforces equipped armor/hoodie: +8 Defense, +1% Defense%, +350 Bonus HP.',
+  descriptionAr:
+    'صفيحة مدرعة تقوّي السترة المجهزة: +8 دفاع، +1% نسبة دفاع، و+350 صحة إضافية (حد أقصى 10 تطويرات).',
+  stats: { upgradeBonus: 8, weightKg: 0.3 },
+  specialAbility: null,
+  sellPrice: 8_500,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_ARMOR_T2_ITEM: GameItem = {
+  id: CITADEL_MAT_ARMOR_T2_ID,
+  name: 'Crimson Dragon Scale (Tier 2)',
+  nameAr: 'حراشف التنين القرمزي (تطوير دروع 2)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مواد دروع',
+  category: 'material',
+  description: 'Reinforces equipped armor/hoodie: +14 Defense, +2% Defense%, +650 Bonus HP.',
+  descriptionAr:
+    'حراشف متينة تمنح السترة المجهزة +14 دفاع، +2% نسبة دفاع، و+650 صحة إضافية.',
+  stats: { upgradeBonus: 14, weightKg: 0.35 },
+  specialAbility: null,
+  sellPrice: 18_500,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_ARMOR_T3_ITEM: GameItem = {
+  id: CITADEL_MAT_ARMOR_T3_ID,
+  name: 'Susanoo Armored Weave (Tier 3)',
+  nameAr: 'نسيج السوسانو المدرع (تطوير دروع 3)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مواد دروع',
+  category: 'material',
+  description: 'Reinforces equipped armor/hoodie: +22 Defense, +3% Defense%, +1,100 Bonus HP.',
+  descriptionAr:
+    'نسيج دفاعي فائق يدعّم السترة المجهزة بـ +22 دفاع، +3% نسبة دفاع، و+1,100 صحة إضافية.',
+  stats: { upgradeBonus: 22, weightKg: 0.4 },
+  specialAbility: null,
+  sellPrice: 37_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SKILL_T1_ITEM: GameItem = {
+  id: CITADEL_MAT_SKILL_T1_ID,
+  name: 'Cooldown Reduction Scroll (Tier 1)',
+  nameAr: 'لفافة تقليص الانتظار (تطوير مهارات 1)',
+  rarity: 'Rare',
+  rarityAr: 'نادر · مهارات وتبريد',
+  category: 'material',
+  description: 'Permanently grants +2% Skill Damage and -2% Skill Cooldown (capped at 30%).',
+  descriptionAr:
+    'مادة مستقلة ترفع ضرر المهارات والقدرات بنسبة +2% وتقلل وقت انتظار المهارات بنسبة 2% (سقف 30%).',
+  stats: { upgradeBonus: 2, weightKg: 0.1 },
+  specialAbility: null,
+  sellPrice: 9_500,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SKILL_T2_ITEM: GameItem = {
+  id: CITADEL_MAT_SKILL_T2_ID,
+  name: 'Combat Mastery Crystal (Tier 2)',
+  nameAr: 'بلورة المهارات القتالية (تطوير مهارات 2)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · مهارات وتبريد',
+  category: 'material',
+  description: 'Permanently grants +3% Skill Damage and -3% Skill Cooldown (capped at 30%).',
+  descriptionAr:
+    'بلورة مركّزة تزيد ضرر المهارات +3% وتخفض وقت الانتظار بنسبة 3% بشكل دائم ومتوازن.',
+  stats: { upgradeBonus: 3, weightKg: 0.15 },
+  specialAbility: null,
+  sellPrice: 20_000,
+  quantity: 1,
+};
+
+export const CITADEL_MAT_SKILL_T3_ITEM: GameItem = {
+  id: CITADEL_MAT_SKILL_T3_ID,
+  name: 'Eternal Focus Seal (Tier 3)',
+  nameAr: 'ختم التركيز الأبدي (تطوير مهارات 3)',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · مهارات وتبريد',
+  category: 'material',
+  description: 'Permanently grants +4% Skill Damage and -4% Skill Cooldown (capped at 30%).',
+  descriptionAr:
+    'ختم أسمى يرفع ضرر المهارات +4% ويقلص وقت انتظار جميع المهارات بنسبة 4% حتى سقف 30%.',
+  stats: { upgradeBonus: 4, weightKg: 0.2 },
+  specialAbility: null,
+  sellPrice: 40_000,
+  quantity: 1,
+};
+
+// =========================================================================
+// FLOORS 21-30 EXCLUSIVE CHESTS (4 RARITIES + SASUKE EXCLUSIVE CHEST)
+// =========================================================================
+export const CITADEL_CHEST_RARE_ITEM: GameItem = {
+  id: CITADEL_CHEST_RARE_ID,
+  name: 'Citadel Rare Chest (F21-30)',
+  nameAr: 'صندوق القلعة النادر',
+  rarity: 'Rare',
+  rarityAr: 'نادر · صندوق حصري',
+  category: 'other',
+  description: 'Contains coins, Shadow Shards, Tier-1 upgrade materials, and a chance for a rare artifact.',
+  descriptionAr:
+    'صندوق نادر من الطوابق 21–30 يحتوي على عملات وشظايا ظل ومواد تطوير مستوى 1 مع فرصة لأثر نادر.',
+  stats: { weightKg: 1.5 },
+  specialAbility: null,
+  sellPrice: 35_000,
+  quantity: 1,
+};
+
+export const CITADEL_CHEST_EPIC_ITEM: GameItem = {
+  id: CITADEL_CHEST_EPIC_ID,
+  name: 'Citadel Epic Chest (F21-30)',
+  nameAr: 'صندوق القلعة الملحمي',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · صندوق حصري',
+  category: 'other',
+  description: 'Contains higher coins, Shadow Shards, Tier 1-2 upgrade materials, and a higher artifact chance.',
+  descriptionAr:
+    'صندوق ملحمي يحتوي على عملات وشظايا ظل أوفر ومواد تطوير من المستويين 1–2 وفرصة أعلى للآثار النادرة.',
+  stats: { weightKg: 1.8 },
+  specialAbility: null,
+  sellPrice: 75_000,
+  quantity: 1,
+};
+
+export const CITADEL_CHEST_LEGENDARY_ITEM: GameItem = {
+  id: CITADEL_CHEST_LEGENDARY_ID,
+  name: 'Citadel Legendary Chest (F21-30)',
+  nameAr: 'صندوق القلعة الأسطوري',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · صندوق حصري',
+  category: 'other',
+  description: 'Rich coins, Shadow Shards, Tier 2-3 materials, and high chance of rare Citadel artifacts.',
+  descriptionAr:
+    'صندوق أسطوري نفيس يضم عملات كثيرة وشظايا ظل ومواد تطوير متقدمة (2–3) وفرصة كبيرة لقطعة أثرية نادرة.',
+  stats: { weightKg: 2.0 },
+  specialAbility: null,
+  sellPrice: 150_000,
+  quantity: 1,
+};
+
+export const CITADEL_CHEST_SECRET_ITEM: GameItem = {
+  id: CITADEL_CHEST_SECRET_ID,
+  name: 'Secret Ultra-Rare Citadel Chest',
+  nameAr: 'الصندوق السري شديد الندرة',
+  rarity: 'Legendary',
+  rarityAr: 'سري · شديد الندرة',
+  category: 'other',
+  description: 'Ultra-rare secret vault chest granting abundant coins, Shadow Shards, 3 high-tier materials, and rare artifacts.',
+  descriptionAr:
+    'صندوق سري شديد الندرة من أعماق الطوابق 21–30: عملات ضخمة، شظايا ظل وفيرة، 3 مواد تطوير متقدمة وفرصة عالية لأندر الآثار.',
+  stats: { weightKg: 2.2 },
+  specialAbility: null,
+  sellPrice: 260_000,
+  quantity: 1,
+};
+
+export const CITADEL_SASUKE_CHEST_ITEM: GameItem = {
+  id: CITADEL_SASUKE_CHEST_ID,
+  name: "Sasuke's Floor 30 Exclusive Chest",
+  nameAr: 'صندوق ساسكي الخاص (الطابق 30)',
+  rarity: 'Legendary',
+  rarityAr: 'حصري · زعيم الطابق 30 SSS+',
+  category: 'other',
+  description:
+    'Exclusive chest obtainable ONLY by defeating Sasuke Uchiha (SSS+) on Floor 30. Grants elite Tier-3 materials for Swords, Shadows, Armor, Skills, Shadow Shards, Coins, and a rare Uchiha Artifact.',
+  descriptionAr:
+    'صندوق حصري لا يمكن الحصول عليه إلا بهزيمة ساسكي أوتشيها (SSS+) في الطابق 30! يمنح مواد تطوير من المستوى 3 للسيوف والظلال والدروع والمهارات مع عملات وشظايا ظل وأثر أوتشيها الخالد.',
+  stats: { weightKg: 2.5 },
+  specialAbility: null,
+  sellPrice: 450_000,
+  quantity: 1,
+};
+
+// =========================================================================
+// FLOORS 21-30 RARE PASSIVE ARTIFACTS (CAPPED, NO x2 MULTIPLIERS)
+// =========================================================================
+export const CITADEL_ARTIFACT_ABYSSAL_HEART_ITEM: GameItem = {
+  id: CITADEL_ARTIFACT_ABYSSAL_HEART_ID,
+  name: 'Abyssal Heart Relic',
+  nameAr: 'أثر قلب الهاوية الصامد',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · قطعة أثرية نادرة',
+  category: 'other',
+  description: 'Passive artifact kept in inventory: +1,200 Max HP, +5% Defense, +4% Speed.',
+  descriptionAr:
+    'قطعة أثرية نادرة تمنح تأثيراً تلقائياً من الحقيبة دون استهلاك: +1,200 صحة قصوى، +5% دفاع، +4% سرعة.',
+  stats: { bonusHp: 1_200, defensePct: 5, speedBonusPct: 4, weightKg: 0.4 },
+  specialAbility: null,
+  sellPrice: 95_000,
+  quantity: 1,
+};
+
+export const CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ITEM: GameItem = {
+  id: CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID,
+  name: 'Susanoo Armor Fragment',
+  nameAr: 'شظية درع السوسانو',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · قطعة أثرية نادرة',
+  category: 'other',
+  description: 'Passive artifact kept in inventory: +2,000 Max HP, +8% Defense, +8% Balanced Attack.',
+  descriptionAr:
+    'قطعة أثرية نادرة من طاقة السوسانو تفعّل تلقائياً من الحقيبة: +2,000 صحة قصوى، +8% دفاع، +8% هجوم متوازن.',
+  stats: { bonusHp: 2_000, defensePct: 8, attackPowerPct: 8, speedBonusPct: 4, weightKg: 0.45 },
+  specialAbility: null,
+  sellPrice: 185_000,
+  quantity: 1,
+};
+
+export const CITADEL_ARTIFACT_UCHIHA_CREST_ITEM: GameItem = {
+  id: CITADEL_ARTIFACT_UCHIHA_CREST_ID,
+  name: 'Eternal Uchiha Crest',
+  nameAr: 'شعار أوتشيها الخالد',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · قطعة أثرية حصرية',
+  category: 'other',
+  description: 'Passive artifact kept in inventory: +2,800 Max HP, +10% Defense, +12% Attack, +8% Speed.',
+  descriptionAr:
+    'أندر أثر من قمة الطابق 30 يعمل تلقائياً من الحقيبة: +2,800 صحة قصوى، +10% دفاع، +12% هجوم، +8% سرعة.',
+  stats: { bonusHp: 2_800, defensePct: 10, attackPowerPct: 12, speedBonusPct: 8, weightKg: 0.5 },
+  specialAbility: null,
+  sellPrice: 320_000,
+  quantity: 1,
+};
+
 export const ITEM_CATALOG: Record<string, GameItem> = {
   [BASIC_HOODIE_ID]: BASIC_HOODIE_ITEM,
   [ALEPPO_HOODIE_ID]: ALEPPO_HOODIE_ITEM,
@@ -2984,6 +3485,26 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [CITADEL_AMETHYST_KATANA_ID]: CITADEL_AMETHYST_KATANA_ITEM,
   [CITADEL_CRIMSON_GREATSWORD_ID]: CITADEL_CRIMSON_GREATSWORD_ITEM,
   [CITADEL_SSS_SOVEREIGN_SWORD_ID]: CITADEL_SSS_SOVEREIGN_SWORD_ITEM,
+  [CITADEL_MAT_SWORD_T1_ID]: CITADEL_MAT_SWORD_T1_ITEM,
+  [CITADEL_MAT_SWORD_T2_ID]: CITADEL_MAT_SWORD_T2_ITEM,
+  [CITADEL_MAT_SWORD_T3_ID]: CITADEL_MAT_SWORD_T3_ITEM,
+  [CITADEL_MAT_SHADOW_T1_ID]: CITADEL_MAT_SHADOW_T1_ITEM,
+  [CITADEL_MAT_SHADOW_T2_ID]: CITADEL_MAT_SHADOW_T2_ITEM,
+  [CITADEL_MAT_SHADOW_T3_ID]: CITADEL_MAT_SHADOW_T3_ITEM,
+  [CITADEL_MAT_ARMOR_T1_ID]: CITADEL_MAT_ARMOR_T1_ITEM,
+  [CITADEL_MAT_ARMOR_T2_ID]: CITADEL_MAT_ARMOR_T2_ITEM,
+  [CITADEL_MAT_ARMOR_T3_ID]: CITADEL_MAT_ARMOR_T3_ITEM,
+  [CITADEL_MAT_SKILL_T1_ID]: CITADEL_MAT_SKILL_T1_ITEM,
+  [CITADEL_MAT_SKILL_T2_ID]: CITADEL_MAT_SKILL_T2_ITEM,
+  [CITADEL_MAT_SKILL_T3_ID]: CITADEL_MAT_SKILL_T3_ITEM,
+  [CITADEL_CHEST_RARE_ID]: CITADEL_CHEST_RARE_ITEM,
+  [CITADEL_CHEST_EPIC_ID]: CITADEL_CHEST_EPIC_ITEM,
+  [CITADEL_CHEST_LEGENDARY_ID]: CITADEL_CHEST_LEGENDARY_ITEM,
+  [CITADEL_CHEST_SECRET_ID]: CITADEL_CHEST_SECRET_ITEM,
+  [CITADEL_SASUKE_CHEST_ID]: CITADEL_SASUKE_CHEST_ITEM,
+  [CITADEL_ARTIFACT_ABYSSAL_HEART_ID]: CITADEL_ARTIFACT_ABYSSAL_HEART_ITEM,
+  [CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID]: CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ITEM,
+  [CITADEL_ARTIFACT_UCHIHA_CREST_ID]: CITADEL_ARTIFACT_UCHIHA_CREST_ITEM,
 };
 
 export const SHOP_INVENTORIES: Record<ShopType, string[]> = {
@@ -3130,7 +3651,8 @@ export function getAllCatalogItems(): GameItem[] {
       item.id === ROYAL_EXCLUSIVE_HOODIE_ID ||
       item.id === UPGRADE_TOKEN_ID ||
       item.id === LUCKY_BOX_K_ID ||
-      item.id === LUCKY_BOX_SSS_ID
+      item.id === LUCKY_BOX_SSS_ID ||
+      CITADEL_EXCLUSIVE_F21_30_ITEM_IDS.has(item.id)
     ) {
       return;
     }
@@ -3157,7 +3679,8 @@ function coalesceInventoryDuplicates(items: GameItem[]): { items: GameItem[]; ch
 
   for (const item of items) {
     if (!item || typeof item.id !== 'string' || item.id.length === 0) continue;
-    const isStack = isStackableResourceCategory(item.category);
+    const isPassiveArtifact = Boolean(CITADEL_PASSIVE_ARTIFACT_SPECS[item.id]);
+    const isStack = !isPassiveArtifact && isStackableResourceCategory(item.category);
     const existing = ownedById.get(item.id);
     if (!existing) {
       const copy: GameItem = {
@@ -3175,6 +3698,14 @@ function coalesceInventoryDuplicates(items: GameItem[]): { items: GameItem[]; ch
 
     changed = true;
     existing.upgradeLevel = Math.max(existing.upgradeLevel ?? 0, item.upgradeLevel ?? 0);
+    existing.citadelEnhanceCount = Math.max(
+      existing.citadelEnhanceCount ?? 0,
+      item.citadelEnhanceCount ?? 0,
+    );
+    existing.citadelDamageBonusPct = Math.max(
+      existing.citadelDamageBonusPct ?? 0,
+      item.citadelDamageBonusPct ?? 0,
+    );
     const bestMult = Math.max(existing.powerMultiplier ?? 1, item.powerMultiplier ?? 1);
     if (bestMult > 1) {
       existing.powerMultiplier = bestMult;
@@ -3184,6 +3715,15 @@ function coalesceInventoryDuplicates(items: GameItem[]): { items: GameItem[]; ch
     }
     if (typeof item.stats?.defense === 'number' || typeof existing.stats.defense === 'number') {
       existing.stats.defense = Math.max(existing.stats.defense ?? 0, item.stats?.defense ?? 0);
+    }
+    if (typeof item.stats?.defensePct === 'number' || typeof existing.stats.defensePct === 'number') {
+      existing.stats.defensePct = Math.max(
+        existing.stats.defensePct ?? 0,
+        item.stats?.defensePct ?? 0,
+      );
+    }
+    if (typeof item.stats?.bonusHp === 'number' || typeof existing.stats.bonusHp === 'number') {
+      existing.stats.bonusHp = Math.max(existing.stats.bonusHp ?? 0, item.stats?.bonusHp ?? 0);
     }
     if (isStack) {
       existing.quantity = Math.min(

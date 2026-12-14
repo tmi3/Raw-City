@@ -130,7 +130,33 @@ import {
   BASIC_SWORD_ITEM,
   BROOKS_SWORD_DAMAGE_BY_LEVEL,
   BROOKS_SWORD_ID,
+  CITADEL_ARMOR_MATERIAL_SPECS,
+  CITADEL_ARTIFACT_ABYSSAL_HEART_ID,
+  CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID,
+  CITADEL_ARTIFACT_UCHIHA_CREST_ID,
+  CITADEL_CHEST_EPIC_ID,
+  CITADEL_CHEST_LEGENDARY_ID,
+  CITADEL_CHEST_RARE_ID,
+  CITADEL_CHEST_SECRET_ID,
+  CITADEL_MAT_ARMOR_T1_ID,
+  CITADEL_MAT_ARMOR_T2_ID,
+  CITADEL_MAT_ARMOR_T3_ID,
+  CITADEL_MAT_SHADOW_T1_ID,
+  CITADEL_MAT_SHADOW_T2_ID,
+  CITADEL_MAT_SHADOW_T3_ID,
+  CITADEL_MAT_SKILL_T1_ID,
+  CITADEL_MAT_SKILL_T2_ID,
+  CITADEL_MAT_SKILL_T3_ID,
+  CITADEL_MAT_SWORD_T1_ID,
+  CITADEL_MAT_SWORD_T2_ID,
+  CITADEL_MAT_SWORD_T3_ID,
+  CITADEL_PASSIVE_ARTIFACT_SPECS,
   CITADEL_SABRE_ITEM,
+  CITADEL_SASUKE_CHEST_ID,
+  CITADEL_SHADOW_MATERIAL_SPECS,
+  CITADEL_SKILL_MATERIAL_SPECS,
+  CITADEL_SWORD_MATERIAL_SPECS,
+  CITADEL_UPGRADE_LIMITS,
   COINS_BOOST_2X_10M_ID,
   COINS_BOOST_2X_10M_ITEM,
   computePlayerMaxHp,
@@ -445,6 +471,7 @@ export interface EngineCallbacks {
   onItemCollected: (item: GameItem, countAdded: number) => void;
   onFloatingDamage: (event: FloatingDamageEvent) => void;
   onToast: (message: string) => void;
+  onGateAppeared?: (messageAr: string) => void;
   onOpenShop: (shopType: ShopType, npcNameAr: string, buildingNameAr: string) => void;
   onOpenHomeMenu: () => void;
   onOpenFridge: () => void;
@@ -1294,6 +1321,7 @@ export class RawCityEngine {
         this.audio.preloadAstralTitanMusic();
         this.audio.playBossSlam();
         this.triggerImpactFrame('astral-eye', 'ASTRAL EYE — فتح البوابة البُعدية!', 0.42);
+        this.callbacks.onGateAppeared?.('ظهرت البوابة البُعدية للعملاق النجمي!');
         this.callbacks.onToast(
           `تفعيل العين الأسطورية ASTRAL EYE عند ${remainingHp.toLocaleString()} HP! جارٍ سحبك وظلالك إلى البوابة...`,
         );
@@ -2201,6 +2229,7 @@ export class RawCityEngine {
         this.audio.playWarHorn();
         this.syncZoneVisibility(true);
         this.pointLightManager?.refreshRegistry();
+        this.callbacks.onGateAppeared?.(`ظهرت ${titleAr} في ${locationNameAr}!`);
         this.callbacks.onToast(
           `ظهرت ${titleAr} في ${locationNameAr}! اقترب للدخول (تبقى مفتوحة 5 دقائق).`,
         );
@@ -3670,6 +3699,19 @@ export class RawCityEngine {
     return items;
   }
 
+  private getActivePassiveArtifactItems(): GameItem[] {
+    const out: GameItem[] = [];
+    const seen = new Set<string>();
+    for (const it of this.inventory) {
+      if (!it || seen.has(it.id)) continue;
+      if (CITADEL_PASSIVE_ARTIFACT_SPECS[it.id]) {
+        seen.add(it.id);
+        out.push(it);
+      }
+    }
+    return out;
+  }
+
   private getTotalDefense(): number {
     let total = 0;
     for (const it of this.getEquippedItems()) {
@@ -3683,7 +3725,11 @@ export class RawCityEngine {
     for (const it of this.getEquippedItems()) {
       if (it.stats.defensePct) pct += it.stats.defensePct;
     }
-    return Math.min(65, pct);
+    for (const art of this.getActivePassiveArtifactItems()) {
+      const spec = CITADEL_PASSIVE_ARTIFACT_SPECS[art.id];
+      if (spec) pct += spec.defensePct;
+    }
+    return Math.min(68, pct);
   }
 
   private getAttackMultiplier(): number {
@@ -3692,6 +3738,10 @@ export class RawCityEngine {
     for (const it of this.getEquippedItems()) {
       if (it.stats.attackPowerPct) pct += it.stats.attackPowerPct;
       if (hasSword && it.stats.swordDamagePct) pct += it.stats.swordDamagePct;
+    }
+    for (const art of this.getActivePassiveArtifactItems()) {
+      const spec = CITADEL_PASSIVE_ARTIFACT_SPECS[art.id];
+      if (spec?.attackPowerPct) pct += spec.attackPowerPct;
     }
     const infinityDmgMult = this.playerInfinityActiveTimer > 0 ? 2 : 1;
     const powerBoostMult = this.powerBoost50RemainingSec > 0 ? 1.5 : 1;
@@ -3709,6 +3759,10 @@ export class RawCityEngine {
     for (const it of this.getEquippedItems()) {
       if (it.stats.attackPowerPct) pct += it.stats.attackPowerPct;
       if (hasSword && it.stats.swordDamagePct) pct += it.stats.swordDamagePct;
+    }
+    for (const art of this.getActivePassiveArtifactItems()) {
+      const spec = CITADEL_PASSIVE_ARTIFACT_SPECS[art.id];
+      if (spec?.attackPowerPct) pct += spec.attackPowerPct;
     }
     return pct;
   }
@@ -3786,7 +3840,39 @@ export class RawCityEngine {
         this.recordDailyMetric('kill_monsters', 1);
         this.audio.playCoin();
 
-        if (payload.droppedSwordId && ITEM_CATALOG[payload.droppedSwordId]) {
+        const extraDropNames: string[] = [];
+        for (const mat of payload.droppedMaterials ?? []) {
+          const tpl = ITEM_CATALOG[mat.itemId];
+          if (!tpl) continue;
+          const added = this.addItemToInventory(tpl, mat.quantity);
+          this.callbacks.onItemCollected(added, mat.quantity);
+          extraDropNames.push(added.nameAr);
+        }
+        for (const chestId of payload.droppedChests ?? []) {
+          const tpl = ITEM_CATALOG[chestId];
+          if (!tpl) continue;
+          const added = this.addItemToInventory(tpl, 1);
+          this.callbacks.onItemCollected(added, 1);
+          extraDropNames.push(added.nameAr);
+        }
+        if (payload.bossExclusiveChestId && ITEM_CATALOG[payload.bossExclusiveChestId]) {
+          const exclusiveChest = this.addItemToInventory(
+            ITEM_CATALOG[payload.bossExclusiveChestId],
+            1,
+          );
+          this.callbacks.onItemCollected(exclusiveChest, 1);
+          extraDropNames.unshift(exclusiveChest.nameAr);
+          this.audio.playChestOpen();
+          this.audio.playUpgradeSuccess();
+          this.triggerImpactFrame(
+            'shadow-summon',
+            `هزمت ساسكي أوتشيها (SSS+) · ${exclusiveChest.nameAr}!`,
+            0.44,
+          );
+          this.callbacks.onToast(
+            `انتصار أسطوري على ${payload.mobNameAr}! +${payload.coins.toLocaleString('en-US')} عملة + ${exclusiveChest.nameAr}!`,
+          );
+        } else if (payload.droppedSwordId && ITEM_CATALOG[payload.droppedSwordId]) {
           const added = this.addItemToInventory(ITEM_CATALOG[payload.droppedSwordId], 1);
           this.callbacks.onItemCollected(added, 1);
           if (payload.isSssSwordDrop) {
@@ -3796,17 +3882,22 @@ export class RawCityEngine {
               `سقوط أسطوري من ${payload.mobNameAr}: حصلت على ${added.nameAr} (500,000 ضرر أساسي)!`,
             );
           } else {
+            const extraText = extraDropNames.length > 0 ? ` · ${extraDropNames.join(' + ')}` : '';
             this.callbacks.onToast(
-              `هزمت ${payload.mobNameAr} · +${payload.coins.toLocaleString('en-US')} د.س · سقط: ${added.nameAr}`,
+              `هزمت ${payload.mobNameAr} · +${payload.coins.toLocaleString('en-US')} د.س · سقط: ${added.nameAr}${extraText}`,
             );
           }
+        } else if (extraDropNames.length > 0) {
+          this.callbacks.onToast(
+            `هزمت ${payload.mobNameAr} [+${payload.rank}] · غنائم: ${extraDropNames.join(' · ')}`,
+          );
         } else {
           this.callbacks.onToast(
             `هزمت ${payload.mobNameAr} [+${payload.rank}] · اقترب واضغط على زر استخراج الظل!`,
           );
         }
         this.evaluatePlayerRankPromotions(true);
-        this.callbacks.onProgressChanged(payload.isBoss);
+        this.callbacks.onProgressChanged(payload.isBoss || extraDropNames.length > 0);
         this.emitHud();
       },
       onSecretClaimed: (_floor, secret) => {
@@ -3841,8 +3932,10 @@ export class RawCityEngine {
             'shadow-summon',
             payload.floor === 10
               ? 'انتصار! فُتحت الطوابق 11 - 20'
-              : 'مجد القلعة! سقوط زعيم الطابق 20',
-            0.35,
+              : payload.floor === 20
+                ? 'مجد القلعة! فُتحت الطوابق 21 - 30'
+                : 'قمة القلعة 30! سقط ساسكي أوتشيها (SSS+)!',
+            0.38,
           );
         }
         this.callbacks.onToast(
@@ -3873,7 +3966,7 @@ export class RawCityEngine {
     }
     if (floor > 0 && !getCitadelFloorConfig(floor)) {
       this.audio.playPenaltyWarning();
-      this.callbacks.onToast('الطوابق من 21 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
+      this.callbacks.onToast('الطوابق من 31 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
       return false;
     }
     const ok = this.citadel.enterFloor(floor, this.physics, this.shadows);
@@ -3925,26 +4018,35 @@ export class RawCityEngine {
   }
 
   private getSpecialEnergyMultiplier(): number {
-    let pct = 0;
+    let pct = this.citadel?.getUpgradesState().skillDamageBonusPct ?? 0;
     for (const it of this.getEquippedItems()) {
       if (it.stats.specialEnergyPct) pct += it.stats.specialEnergyPct;
     }
     return 1 + pct / 100;
   }
 
+  private getCitadelCooldownMultiplier(): number {
+    const cdr = this.citadel?.getUpgradesState().cooldownReductionPct ?? 0;
+    return Math.max(0.7, 1 - cdr / 100);
+  }
+
   private getSpeedMultiplier(): number {
-    return computePlayerSpeedMultiplier(this.getEquippedItems());
+    return computePlayerSpeedMultiplier([
+      ...this.getEquippedItems(),
+      ...this.getActivePassiveArtifactItems(),
+    ]);
   }
 
   private syncPlayerDerivedStats(scaleHpDelta = true): void {
     const prevMax = this.maxHp;
     const prevMaxEnergy = this.maxEnergy;
     const equippedItems = this.getEquippedItems();
+    const derivedItems = [...equippedItems, ...this.getActivePassiveArtifactItems()];
     let energyPct = 0;
     for (const it of equippedItems) {
       if (it.stats.specialEnergyPct) energyPct += it.stats.specialEnergyPct;
     }
-    const nextMax = computePlayerMaxHp(this.baseMaxHp, equippedItems);
+    const nextMax = computePlayerMaxHp(this.baseMaxHp, derivedItems);
     const nextMaxEnergy = Math.max(100, Math.round(this.baseMaxEnergy * (1 + energyPct / 100)));
     this.maxHp = nextMax;
     this.maxEnergy = nextMaxEnergy;
@@ -4798,18 +4900,22 @@ export class RawCityEngine {
 
   private addItemToInventory(template: GameItem, amount = template.quantity || 1): GameItem {
     this.hudInventoryDirty = true;
+    const isUniqueArtifact = Boolean(CITADEL_PASSIVE_ARTIFACT_SPECS[template.id]);
     const existing = this.inventory.find((i) => i.id === template.id);
     if (existing) {
-      existing.quantity = (existing.quantity || 1) + amount;
+      existing.quantity = isUniqueArtifact ? 1 : (existing.quantity || 1) + amount;
       return existing;
     }
     const added: GameItem = {
       ...template,
       stats: { ...template.stats },
       specialAbility: template.specialAbility ? { ...template.specialAbility } : null,
-      quantity: amount,
+      quantity: isUniqueArtifact ? 1 : amount,
     };
     this.inventory.push(added);
+    if (isUniqueArtifact) {
+      this.syncPlayerDerivedStats(true);
+    }
     return added;
   }
 
@@ -5671,6 +5777,7 @@ export class RawCityEngine {
     this.activeMuzanRunId = null;
 
     this.muzanTunnelArena.setDoorUnlocked(true);
+    this.callbacks.onGateAppeared?.('ظهرت بوابة K+ في النفق السري!');
     this.combatVfx.spawnBossDefeatPulse(defeatPos, true);
     this.combatVfx.spawnBossShockwave(defeatPos.clone(), 0xe11d48, 9.8);
     this.cameraShake = Math.max(this.cameraShake, 0.72);
@@ -10361,6 +10468,257 @@ export class RawCityEngine {
       return;
     }
 
+    if (CITADEL_SWORD_MATERIAL_SPECS[item.id]) {
+      const spec = CITADEL_SWORD_MATERIAL_SPECS[item.id];
+      const sword = this.getEquippedSword();
+      if (!sword) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast('جهّز سيفاً أولاً لاستخدام مادة تطوير السيوف!');
+        return;
+      }
+      const curCount = Math.max(0, Math.floor(sword.citadelEnhanceCount ?? 0));
+      const curBonusPct = Math.max(0, Number(sword.citadelDamageBonusPct ?? 0));
+      if (
+        curCount >= CITADEL_UPGRADE_LIMITS.maxSwordEnhanceCount ||
+        curBonusPct >= CITADEL_UPGRADE_LIMITS.maxSwordBonusPct
+      ) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(
+          `وصل ${sword.nameAr} إلى الحد الأقصى لصقل القلعة (+${CITADEL_UPGRADE_LIMITS.maxSwordBonusPct}% ضرر)!`,
+        );
+        return;
+      }
+      const nextCount = curCount + 1;
+      const nextPct = Math.min(
+        CITADEL_UPGRADE_LIMITS.maxSwordBonusPct,
+        Number((curBonusPct + spec.pctBonus).toFixed(1)),
+      );
+      sword.citadelEnhanceCount = nextCount;
+      sword.citadelDamageBonusPct = nextPct;
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.hudInventoryDirty = true;
+      this.unlockedAchievements.add('ach-first-upgrade');
+      this.recordDailyMetric('upgrade_weapons', 1);
+      this.audio.playUpgradeSuccess();
+      this.evaluatePlayerRankPromotions(true);
+      this.callbacks.onToast(
+        `تم صقل ${sword.nameAr} (+${spec.pctBonus}% ضرر) · إجمالي القلعة +${nextPct}% (${nextCount}/${CITADEL_UPGRADE_LIMITS.maxSwordEnhanceCount})!`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (CITADEL_SHADOW_MATERIAL_SPECS[item.id]) {
+      const spec = CITADEL_SHADOW_MATERIAL_SPECS[item.id];
+      const res = this.shadows.applyCitadelShadowEnhance(
+        this.shadows.getEquippedShadowId(),
+        spec.attackPct,
+        spec.hpPct,
+        CITADEL_UPGRADE_LIMITS.maxShadowEnhanceCount,
+      );
+      if (!res.ok) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(res.messageAr);
+        return;
+      }
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.audio.playUpgradeSuccess();
+      this.evaluatePlayerRankPromotions(true);
+      this.callbacks.onToast(res.messageAr);
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (CITADEL_ARMOR_MATERIAL_SPECS[item.id]) {
+      const spec = CITADEL_ARMOR_MATERIAL_SPECS[item.id];
+      const hoodie = this.getEquippedHoodie();
+      if (!hoodie) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast('جهّز سترة أو درعاً أولاً لاستخدام مادة تطوير الدروع!');
+        return;
+      }
+      const curCount = Math.max(0, Math.floor(hoodie.citadelEnhanceCount ?? 0));
+      if (curCount >= CITADEL_UPGRADE_LIMITS.maxArmorEnhanceCount) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(
+          `وصلت ${hoodie.nameAr} إلى الحد الأقصى لتدعيم القلعة (${CITADEL_UPGRADE_LIMITS.maxArmorEnhanceCount}/${CITADEL_UPGRADE_LIMITS.maxArmorEnhanceCount})!`,
+        );
+        return;
+      }
+      hoodie.citadelEnhanceCount = curCount + 1;
+      hoodie.stats.defense = (hoodie.stats.defense ?? 0) + spec.defense;
+      hoodie.stats.defensePct = Math.min(45, (hoodie.stats.defensePct ?? 0) + spec.defensePct);
+      hoodie.stats.bonusHp = (hoodie.stats.bonusHp ?? 0) + spec.bonusHp;
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.hudInventoryDirty = true;
+      this.syncPlayerDerivedStats(true);
+      this.unlockedAchievements.add('ach-first-upgrade');
+      this.audio.playUpgradeSuccess();
+      this.evaluatePlayerRankPromotions(true);
+      this.callbacks.onToast(
+        `تم تدعيم ${hoodie.nameAr} (+${spec.defense} دفاع، +${spec.defensePct}% صد، +${spec.bonusHp.toLocaleString('en-US')} صحة) · ${hoodie.citadelEnhanceCount}/${CITADEL_UPGRADE_LIMITS.maxArmorEnhanceCount}!`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (CITADEL_SKILL_MATERIAL_SPECS[item.id]) {
+      const spec = CITADEL_SKILL_MATERIAL_SPECS[item.id];
+      const res = this.citadel.applySkillMaterialUpgrade(
+        spec.skillDamagePct,
+        spec.cooldownReductionPct,
+      );
+      if (!res.ok) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(res.messageAr);
+        return;
+      }
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.audio.playUpgradeSuccess();
+      this.callbacks.onToast(res.messageAr);
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (
+      item.id === CITADEL_CHEST_RARE_ID ||
+      item.id === CITADEL_CHEST_EPIC_ID ||
+      item.id === CITADEL_CHEST_LEGENDARY_ID ||
+      item.id === CITADEL_CHEST_SECRET_ID ||
+      item.id === CITADEL_SASUKE_CHEST_ID
+    ) {
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.recordDailyMetric('open_chests', 1);
+
+      const t1Mats = [
+        CITADEL_MAT_SWORD_T1_ID,
+        CITADEL_MAT_SHADOW_T1_ID,
+        CITADEL_MAT_ARMOR_T1_ID,
+        CITADEL_MAT_SKILL_T1_ID,
+      ];
+      const t2Mats = [
+        CITADEL_MAT_SWORD_T2_ID,
+        CITADEL_MAT_SHADOW_T2_ID,
+        CITADEL_MAT_ARMOR_T2_ID,
+        CITADEL_MAT_SKILL_T2_ID,
+      ];
+      const t3Mats = [
+        CITADEL_MAT_SWORD_T3_ID,
+        CITADEL_MAT_SHADOW_T3_ID,
+        CITADEL_MAT_ARMOR_T3_ID,
+        CITADEL_MAT_SKILL_T3_ID,
+      ];
+      const pickRandom = (ids: string[]) => ids[Math.floor(Math.random() * ids.length)];
+      const luckBoost = Math.min(1.35, 1 + (this.getLuckMultiplier() - 1) * 0.25);
+      const rewardNotes: string[] = [];
+
+      let coinsBase = 90_000;
+      let shardsAmt = 12;
+      let xpBase = 25_000;
+      const matGrants: string[] = [];
+      let artifactCandidate: string | null = null;
+      let artifactChance = 0;
+
+      if (item.id === CITADEL_CHEST_RARE_ID) {
+        coinsBase = 90_000;
+        shardsAmt = 12;
+        xpBase = 25_000;
+        matGrants.push(pickRandom(t1Mats));
+        artifactCandidate = CITADEL_ARTIFACT_ABYSSAL_HEART_ID;
+        artifactChance = 0.14 * luckBoost;
+      } else if (item.id === CITADEL_CHEST_EPIC_ID) {
+        coinsBase = 180_000;
+        shardsAmt = 24;
+        xpBase = 55_000;
+        matGrants.push(pickRandom(t1Mats), pickRandom(t2Mats));
+        artifactCandidate =
+          Math.random() < 0.55 ? CITADEL_ARTIFACT_ABYSSAL_HEART_ID : CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID;
+        artifactChance = 0.24 * luckBoost;
+      } else if (item.id === CITADEL_CHEST_LEGENDARY_ID) {
+        coinsBase = 350_000;
+        shardsAmt = 45;
+        xpBase = 110_000;
+        matGrants.push(pickRandom(t2Mats), pickRandom(t3Mats));
+        artifactCandidate =
+          Math.random() < 0.7 ? CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID : CITADEL_ARTIFACT_ABYSSAL_HEART_ID;
+        artifactChance = 0.4 * luckBoost;
+      } else if (item.id === CITADEL_CHEST_SECRET_ID) {
+        coinsBase = 600_000;
+        shardsAmt = 65;
+        xpBase = 180_000;
+        matGrants.push(pickRandom(t3Mats), pickRandom(t3Mats), pickRandom(t2Mats));
+        artifactCandidate =
+          Math.random() < 0.45 ? CITADEL_ARTIFACT_UCHIHA_CREST_ID : CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID;
+        artifactChance = 0.65 * luckBoost;
+      } else {
+        // Sasuke Floor 30 Exclusive Chest: all 4 T3 lines + Uchiha Crest artifact
+        coinsBase = 500_000;
+        shardsAmt = 85;
+        xpBase = 220_000;
+        matGrants.push(
+          CITADEL_MAT_SWORD_T3_ID,
+          CITADEL_MAT_SHADOW_T3_ID,
+          CITADEL_MAT_ARMOR_T3_ID,
+          CITADEL_MAT_SKILL_T3_ID,
+        );
+        artifactCandidate = CITADEL_ARTIFACT_UCHIHA_CREST_ID;
+        artifactChance = 1.0;
+      }
+
+      const grantedCoins = IS_DEVELOPER_TEST_MODE ? 0 : this.grantEarnedCoins(coinsBase);
+      if (!IS_DEVELOPER_TEST_MODE) {
+        this.shadowShards += shardsAmt;
+      }
+      this.grantXp(xpBase, true);
+
+      for (const mId of matGrants) {
+        const tpl = ITEM_CATALOG[mId];
+        if (!tpl) continue;
+        const added = this.addItemToInventory(tpl, 1);
+        this.callbacks.onItemCollected(added, 1);
+        rewardNotes.push(added.nameAr);
+      }
+
+      if (artifactCandidate && Math.random() <= artifactChance && ITEM_CATALOG[artifactCandidate]) {
+        const alreadyOwned = this.inventory.some((it) => it.id === artifactCandidate);
+        if (alreadyOwned) {
+          const dupCoins = IS_DEVELOPER_TEST_MODE ? 0 : this.grantEarnedCoins(100_000);
+          if (!IS_DEVELOPER_TEST_MODE) this.shadowShards += 20;
+          rewardNotes.push(`+${dupCoins.toLocaleString('en-US')} عملة + 20 شظية (أثر مكرر)`);
+        } else {
+          const artAdded = this.addItemToInventory(ITEM_CATALOG[artifactCandidate], 1);
+          this.callbacks.onItemCollected(artAdded, 1);
+          rewardNotes.push(artAdded.nameAr);
+        }
+      }
+
+      this.syncPlayerDerivedStats(true);
+      this.recordDailyMetric('collect_resources', matGrants.length);
+      this.evaluatePlayerRankPromotions(true);
+      this.audio.playChestOpen();
+      this.audio.playUpgradeSuccess();
+      if (item.id === CITADEL_SASUKE_CHEST_ID || item.id === CITADEL_CHEST_SECRET_ID) {
+        this.triggerImpactFrame('shadow-summon', `فتح ${item.nameAr}!`, 0.36);
+      }
+      this.callbacks.onToast(
+        `فتحت ${item.nameAr}! +${grantedCoins.toLocaleString('en-US')} د.س · +${shardsAmt} شظية ظل · ${rewardNotes.join(' · ')}`,
+      );
+      this.emitHud();
+      this.callbacks.onProgressChanged(true);
+      return;
+    }
+
+    if (CITADEL_PASSIVE_ARTIFACT_SPECS[item.id]) {
+      this.callbacks.onToast(
+        `${item.nameAr}: أثر نادر مفعّل تلقائياً من الحقيبة دون استهلاك!`,
+      );
+      return;
+    }
+
     if (item.id === MUZAN_TOKEN_ID) {
       this.callbacks.onToast(
         'MUZAN TOKEN: اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف',
@@ -11164,8 +11522,9 @@ export class RawCityEngine {
 
     this.markActiveGameplayInput();
     this.audio.resume();
+    const infinityCd = Number((60 * this.getCitadelCooldownMultiplier()).toFixed(1));
     this.playerInfinityActiveTimer = 30;
-    this.playerInfinityCooldownTimer = 60;
+    this.playerInfinityCooldownTimer = infinityCd;
     this.playerInfinityPulseAccum = 0.75;
 
     this.character.setPlayerInfinityActive(true);
@@ -12790,8 +13149,9 @@ export class RawCityEngine {
     if (started) {
       this.markActiveGameplayInput();
       this.consumeEnergy(22);
-      this.abilityCooldownTotal = ability.cooldownSec;
-      this.abilityCooldownRemaining = ability.cooldownSec;
+      const reducedCd = Number((ability.cooldownSec * this.getCitadelCooldownMultiplier()).toFixed(1));
+      this.abilityCooldownTotal = reducedCd;
+      this.abilityCooldownRemaining = reducedCd;
       this.audio.resume();
 
       const swordScale = this.getEquippedSwordAudioScale();
@@ -12942,8 +13302,11 @@ export class RawCityEngine {
     this.markActiveGameplayInput();
 
     this.consumeEnergy(28);
-    this.hoodieAbilityCooldownTotal = hoodieAbility.cooldownSec;
-    this.hoodieAbilityCooldownRemaining = hoodieAbility.cooldownSec;
+    const reducedHoodieCd = Number(
+      (hoodieAbility.cooldownSec * this.getCitadelCooldownMultiplier()).toFixed(1),
+    );
+    this.hoodieAbilityCooldownTotal = reducedHoodieCd;
+    this.hoodieAbilityCooldownRemaining = reducedHoodieCd;
     this.animeComboTarget = { kind: bestTarget.kind, id: bestTarget.id };
     this.animeDashTrailTimer = 0;
     this.animeDashSfxPlayed = false;
@@ -12975,8 +13338,9 @@ export class RawCityEngine {
     this.markActiveGameplayInput();
 
     this.consumeEnergy(28);
-    this.hoodieAbilityCooldownTotal = 20;
-    this.hoodieAbilityCooldownRemaining = 20;
+    const reducedThunderCd = Number((20 * this.getCitadelCooldownMultiplier()).toFixed(1));
+    this.hoodieAbilityCooldownTotal = reducedThunderCd;
+    this.hoodieAbilityCooldownRemaining = reducedThunderCd;
     this.thunderTarget = { kind: bestTarget.kind, id: bestTarget.id };
     this.playerRotY = Math.atan2(
       bestTarget.pos.x - this.playerPos.x,
@@ -14643,7 +15007,11 @@ export class RawCityEngine {
     const guaranteedCoins = 500_000;
     const xpEarned = 6_000;
     this.gojoClearCount += 1;
+    const wasItachiUnlocked = this.itachiArena.isUnlocked();
     this.itachiArena.setUnlocked(true);
+    if (!wasItachiUnlocked) {
+      this.callbacks.onGateAppeared?.('ظهرت بوابة إيتاتشي · السوسانو القرمزي (M+)!');
+    }
     const newlyUnlockedInfinity = !this.infinityAbilityUnlocked;
     this.infinityAbilityUnlocked = true;
 
@@ -21038,7 +21406,9 @@ export class RawCityEngine {
       hoodieAbilityId: activeHoodieAbility?.id ?? null,
       hoodieAbilityNameAr: activeHoodieAbility?.nameAr ?? null,
       hoodieAbilityCooldownRemaining: Number(this.hoodieAbilityCooldownRemaining.toFixed(1)),
-      hoodieAbilityCooldownTotal: activeHoodieAbility?.cooldownSec ?? this.hoodieAbilityCooldownTotal,
+      hoodieAbilityCooldownTotal: activeHoodieAbility
+        ? Number((activeHoodieAbility.cooldownSec * this.getCitadelCooldownMultiplier()).toFixed(1))
+        : this.hoodieAbilityCooldownTotal,
       playerInfinity: {
         unlocked:
           this.infinityAbilityUnlocked ||
@@ -21047,7 +21417,7 @@ export class RawCityEngine {
         activeRemainingSec: Number(this.playerInfinityActiveTimer.toFixed(1)),
         activeTotalSec: 30,
         cooldownRemainingSec: Number(this.playerInfinityCooldownTimer.toFixed(1)),
-        cooldownTotalSec: 60,
+        cooldownTotalSec: Number((60 * this.getCitadelCooldownMultiplier()).toFixed(1)),
       },
       unlimitedVoidOverlay: this.unlimitedVoidOverlayState
         ? {

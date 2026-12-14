@@ -23,6 +23,7 @@ interface PlayingHudLayerProps {
   canShowMobileControls: boolean;
   discoveredToast: LandmarkInfo | null;
   saveFeedback: string | null;
+  gateNotice?: { id: number; message: string } | null;
   collectedNotice: ItemCollectionNotice | null;
   floatingDamages: FloatingDamageEvent[];
   worldModeLabel: string | null;
@@ -86,6 +87,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
   canShowMobileControls,
   discoveredToast,
   saveFeedback,
+  gateNotice,
   collectedNotice,
   floatingDamages,
   worldModeLabel,
@@ -282,6 +284,7 @@ export const PlayingHudLayer: React.FC<PlayingHudLayerProps> = React.memo(({
         isMobileMode={isMobileMode}
         discoveredToast={discoveredToast}
         saveFeedback={saveFeedback}
+        gateNotice={gateNotice}
         collectedNotice={collectedNotice}
         floatingDamages={floatingDamages}
         worldModeLabel={worldModeLabel}

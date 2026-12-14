@@ -11,6 +11,7 @@ import {
 import type { RedeemCodeHistoryEntry } from '../types/game';
 import { ensurePlayerProfile, type CloudUserIdentity } from './cloudSave';
 import {
+  auth,
   db,
   getDocFresh,
   handleFirestoreError,
@@ -38,13 +39,16 @@ export interface RedeemSubmitResult {
 }
 
 export async function fetchServerRedeemHistory(
-  idToken: string,
+  idToken?: string | null,
 ): Promise<RedeemHistoryFetchResult> {
+  const headers: Record<string, string> = {};
+  if (idToken) {
+    headers.Authorization = `Bearer ${idToken}`;
+  }
   const res = await fetch('/api/redeem-codes/history', {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-    },
+    credentials: 'include',
+    headers,
   });
   const data = (await res.json().catch(() => ({}))) as {
     redeemedCodes?: string[];
@@ -60,11 +64,19 @@ export async function fetchServerRedeemHistory(
   };
 }
 
+function getActiveFirestoreUidForIdentity(targetUid: string): string | null {
+  const fbUser = auth?.currentUser;
+  if (!fbUser || fbUser.isAnonymous || !fbUser.emailVerified) return null;
+  if (fbUser.uid === targetUid) return fbUser.uid;
+  return null;
+}
+
 export async function fetchFirestoreRedeemedCodeIds(uid: string): Promise<string[]> {
-  if (!db || !isFirebaseConfigured || !uid) return [];
-  const path = `players/${uid}/redeemedCodes`;
+  const fsUid = getActiveFirestoreUidForIdentity(uid);
+  if (!db || !isFirebaseConfigured || !fsUid) return [];
+  const path = `players/${fsUid}/redeemedCodes`;
   try {
-    const colRef = collection(db, 'players', uid, 'redeemedCodes');
+    const colRef = collection(db, 'players', fsUid, 'redeemedCodes');
     const q = query(colRef, limit(50));
     const snap = await getDocs(q);
     const codes: string[] = [];
@@ -93,10 +105,11 @@ export async function hasFirestoreRedeemReceipt(
   uid: string,
   normalizedCode: string,
 ): Promise<boolean> {
-  if (!db || !isFirebaseConfigured || !uid || !normalizedCode) return false;
-  const path = `players/${uid}/redeemedCodes/${normalizedCode}`;
+  const fsUid = getActiveFirestoreUidForIdentity(uid);
+  if (!db || !isFirebaseConfigured || !fsUid || !normalizedCode) return false;
+  const path = `players/${fsUid}/redeemedCodes/${normalizedCode}`;
   try {
-    const ref = doc(db, 'players', uid, 'redeemedCodes', normalizedCode);
+    const ref = doc(db, 'players', fsUid, 'redeemedCodes', normalizedCode);
     const snap = await getDocFresh(ref);
     return snap.exists();
   } catch (error) {
@@ -116,15 +129,16 @@ export async function saveFirestoreRedeemReceipt(
   identity: CloudUserIdentity,
   entry: RedeemCodeHistoryEntry,
 ): Promise<boolean> {
-  if (!db || !isFirebaseConfigured || !identity.uid) return false;
+  const fsUid = getActiveFirestoreUidForIdentity(identity.uid);
+  if (!db || !isFirebaseConfigured || !fsUid) return false;
   const normalizedCode = normalizeClientRedeemCode(entry.code);
   if (normalizedCode.length < 3 || normalizedCode.length > 32) return false;
-  const path = `players/${identity.uid}/redeemedCodes/${normalizedCode}`;
+  const path = `players/${fsUid}/redeemedCodes/${normalizedCode}`;
   try {
     await ensurePlayerProfile(identity);
-    const receiptRef = doc(db, 'players', identity.uid, 'redeemedCodes', normalizedCode);
+    const receiptRef = doc(db, 'players', fsUid, 'redeemedCodes', normalizedCode);
     await setDoc(receiptRef, {
-      ownerUid: identity.uid,
+      ownerUid: fsUid,
       code: normalizedCode,
       titleAr: entry.titleAr.slice(0, 160) || normalizedCode,
       summaryAr: entry.summaryAr.slice(0, 240) || normalizedCode,
@@ -160,7 +174,8 @@ export async function submitRedeemCode(params: {
     };
   }
 
-  if (!params.identity || !params.firebaseUser) {
+  const isServerOAuth = params.identity?.authSource === 'server_oauth' && params.identity.emailVerified;
+  if (!params.identity || (!params.firebaseUser && !isServerOAuth)) {
     return {
       ok: false,
       errorCode: 'AUTH_REQUIRED',
@@ -179,33 +194,40 @@ export async function submitRedeemCode(params: {
     };
   }
 
-  // Check Firestore per-account receipt if configured (protects across server restarts)
-  const cloudAlreadyUsed = await hasFirestoreRedeemReceipt(params.identity.uid, normalized);
-  if (cloudAlreadyUsed) {
-    return {
-      ok: false,
-      errorCode: 'ALREADY_REDEEMED',
-      messageAr: 'هذا الكود مستخدم مسبقاً على حسابك السحابي.',
-    };
+  // Check Firestore per-account receipt if Firebase Auth session is active (protects across server restarts)
+  if (params.firebaseUser && params.firebaseUser.uid === params.identity.uid) {
+    const cloudAlreadyUsed = await hasFirestoreRedeemReceipt(params.identity.uid, normalized);
+    if (cloudAlreadyUsed) {
+      return {
+        ok: false,
+        errorCode: 'ALREADY_REDEEMED',
+        messageAr: 'هذا الكود مستخدم مسبقاً على حسابك السحابي.',
+      };
+    }
   }
 
-  let idToken: string;
-  try {
-    idToken = await params.firebaseUser.getIdToken();
-  } catch {
-    return {
-      ok: false,
-      errorCode: 'TOKEN_ERROR',
-      messageAr: 'تعذر التحقق من جلسة حسابك — أعد تسجيل الدخول وحاول مجدداً.',
-    };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.firebaseUser) {
+    try {
+      const idToken = await params.firebaseUser.getIdToken();
+      headers.Authorization = `Bearer ${idToken}`;
+    } catch {
+      if (!isServerOAuth) {
+        return {
+          ok: false,
+          errorCode: 'TOKEN_ERROR',
+          messageAr: 'تعذر التحقق من جلسة حسابك — أعد تسجيل الدخول وحاول مجدداً.',
+        };
+      }
+    }
   }
 
   const res = await fetch('/api/redeem-code', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
+    credentials: 'include',
+    headers,
     body: JSON.stringify({ code: normalized }),
   });
 
@@ -230,7 +252,9 @@ export async function submitRedeemCode(params: {
   }
 
   // Write immutable per-account Firestore receipt (best-effort; never blocks already verified reward)
-  void saveFirestoreRedeemReceipt(params.identity, payload.entry);
+  if (params.firebaseUser && params.firebaseUser.uid === params.identity.uid) {
+    void saveFirestoreRedeemReceipt(params.identity, payload.entry);
+  }
 
   return {
     ok: true,

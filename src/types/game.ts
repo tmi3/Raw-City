@@ -102,6 +102,8 @@ export interface GameItem {
   requiredLevel?: number;
   upgradeLevel?: number;
   maxUpgradeLevel?: number;
+  citadelEnhanceCount?: number;
+  citadelDamageBonusPct?: number;
   powerMultiplier?: number;
   requiredTokens?: {
     itemId: string;
@@ -224,6 +226,7 @@ export interface ShadowCompanion {
   hp?: number;
   maxHp: number;
   level: number;
+  citadelEnhanceCount?: number;
   extractedAt: number;
   evolvedToKAt?: number;
   specialEntrancePlayed?: boolean;
@@ -2120,13 +2123,41 @@ export interface CitadelSecretRewardSpec {
   puzzle?: CitadelPuzzleSpec;
 }
 
+export type CitadelRank = ShadowRank | 'SSS+';
+
+export type CitadelMonsterArchetype =
+  | 'abyss-juggernaut'
+  | 'crimson-reaper'
+  | 'obsidian-golem'
+  | 'void-caster'
+  | 'thunder-valkyrie'
+  | 'plague-behemoth'
+  | 'bone-warlord'
+  | 'inferno-drake'
+  | 'eclipse-titan'
+  | 'sasuke-sss-plus';
+
+export interface CitadelDropEntry {
+  itemId: string;
+  chance: number;
+  minQty?: number;
+  maxQty?: number;
+}
+
+export interface CitadelUpgradesState {
+  skillLevel: number;
+  cooldownLevel: number;
+  skillDamageBonusPct: number;
+  cooldownReductionPct: number;
+}
+
 export interface CitadelFloorConfig {
   floor: number;
   bracketIndex: number;
   nameAr: string;
   subtitleAr: string;
   isBossFloor: boolean;
-  monsterRank: ShadowRank;
+  monsterRank: CitadelRank;
   monsterNameAr: string;
   monsterNameEn: string;
   monsterCount: number;
@@ -2134,13 +2165,18 @@ export interface CitadelFloorConfig {
   monsterRawDamage: number;
   monsterSpeed: number;
   sourceEnemyId: string;
+  monsterArchetype?: CitadelMonsterArchetype;
+  monsterAiTier?: number;
   accentHex: number;
   coinDropPerKill: number;
   xpDropPerKill: number;
   weakSwordDropPool: string[];
   weakSwordDropChance: number;
+  materialDropPool?: CitadelDropEntry[];
+  chestDropPool?: CitadelDropEntry[];
   bossSwordDropId?: string;
   bossSwordDropChance?: number;
+  bossExclusiveChestId?: string;
   secret: CitadelSecretRewardSpec;
 }
 
@@ -2166,12 +2202,13 @@ export interface CitadelSaveState {
   currentFloor: number;
   totalCitadelKills: number;
   sssSwordDropCount: number;
+  upgrades?: CitadelUpgradesState;
 }
 
 export interface CitadelFloorMobHud {
   id: string;
   nameAr: string;
-  rank: ShadowRank;
+  rank: CitadelRank;
   hp: number;
   maxHp: number;
   isBoss: boolean;
@@ -2191,7 +2228,7 @@ export interface CitadelHudSnapshot {
   defeatedBossFloors: number[];
   claimedSecretFloors: number[];
   floorTitleAr: string;
-  floorRankBadge: ShadowRank | null;
+  floorRankBadge: CitadelRank | null;
   floorCleared: boolean;
   isBossFloor: boolean;
   mobsAlive: number;
@@ -2205,6 +2242,7 @@ export interface CitadelHudSnapshot {
   distanceToCitadelMeters: number;
   beaconScreen: { x: number; y: number; distance: number; onScreen: boolean } | null;
   lastBannerAr: string | null;
+  upgrades?: CitadelUpgradesState;
 }
 
 export const TEMPORARY_ALL_PLAYERS_LEVEL_35 = false;

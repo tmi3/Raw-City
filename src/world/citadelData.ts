@@ -2,12 +2,12 @@ import type {
   CitadelBracketBlueprint,
   CitadelFloorConfig,
   CitadelSaveState,
+  CitadelUpgradesState,
   PlayerRank,
-  ShadowRank,
 } from '../types/game';
 
 export const CITADEL_TOTAL_FLOORS = 100;
-export const CITADEL_IMPLEMENTED_FLOORS = 20;
+export const CITADEL_IMPLEMENTED_FLOORS = 30;
 export const CITADEL_MIN_PLAYER_RANK: PlayerRank = 'K+';
 
 export const CITADEL_CENTER = { x: -72, y: 0, z: 92 } as const;
@@ -90,12 +90,12 @@ export const CITADEL_100_FLOOR_BRACKETS: CitadelBracketBlueprint[] = [
     bracketIndex: 3,
     startFloor: 21,
     endFloor: 30,
-    titleAr: 'قاعات الرماد والملوك (21 - 30)',
+    titleAr: 'عرش الهاوية والشارينغان (21 - 30)',
     bossFloor: 30,
-    bossRank: 'K',
-    bossNameAr: 'إمبراطور الرماد كايلوس',
-    plannedMaxHp: 45_000_000,
-    implemented: false,
+    bossRank: 'SSS+',
+    bossNameAr: 'ساسكي أوتشيها — سيد الشارينغان',
+    plannedMaxHp: 25_000_000,
+    implemented: true,
   },
   {
     bracketIndex: 4,
@@ -836,14 +836,487 @@ export const CITADEL_FLOORS_1_TO_20: CitadelFloorConfig[] = [
   },
 ];
 
+export const CITADEL_FLOORS_21_TO_30: CitadelFloorConfig[] = [
+  {
+    floor: 21,
+    bracketIndex: 3,
+    nameAr: 'الطابق 21: بوابة عمالقة الهاوية (SSS)',
+    subtitleAr: 'حرس الهاوية الفولاذيون — أقوى من أزرائيل الطابق 20',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'عملاق الهاوية المدرع',
+    monsterNameEn: 'Abyssal Iron Juggernaut',
+    monsterCount: 3,
+    monsterHp: 16_200_000,
+    monsterRawDamage: 1_100_000,
+    monsterSpeed: 5.4,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'abyss-juggernaut',
+    monsterAiTier: 1,
+    accentHex: 0xef4444,
+    coinDropPerKill: 110_000,
+    xpDropPerKill: 62_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.25,
+    materialDropPool: [
+      { itemId: 'citadel-mat-sword-t1', chance: 0.22 },
+      { itemId: 'citadel-mat-armor-t1', chance: 0.2 },
+    ],
+    chestDropPool: [{ itemId: 'citadel-chest-rare', chance: 0.08 }],
+    secret: {
+      id: 'secret-f21',
+      kind: 'chest',
+      titleAr: 'خزنة الحديد السفلية',
+      hintAr: 'صندوق داكن مختبئ في الزاوية الشمالية الشرقية.',
+      coins: 190_000,
+      shadowShards: 12,
+      itemId: 'citadel-mat-sword-t1',
+      itemQuantity: 2,
+      localOffset: [12.5, 0, -9.2],
+    },
+  },
+  {
+    floor: 22,
+    bracketIndex: 3,
+    nameAr: 'الطابق 22: ردهة حاصدي الدم (SSS)',
+    subtitleAr: 'ظلال سريعة بمناجل قرمزية وضربات خاطفة',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'حاصد الأرواح القرمزي',
+    monsterNameEn: 'Crimson Void Reaper',
+    monsterCount: 3,
+    monsterHp: 17_100_000,
+    monsterRawDamage: 1_200_000,
+    monsterSpeed: 5.55,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'crimson-reaper',
+    monsterAiTier: 2,
+    accentHex: 0xf43f5e,
+    coinDropPerKill: 122_000,
+    xpDropPerKill: 70_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.24,
+    materialDropPool: [
+      { itemId: 'citadel-mat-shadow-t1', chance: 0.22 },
+      { itemId: 'citadel-mat-skill-t1', chance: 0.18 },
+    ],
+    chestDropPool: [{ itemId: 'citadel-chest-rare', chance: 0.09 }],
+    secret: {
+      id: 'secret-f22',
+      kind: 'breakable-wall',
+      titleAr: 'مخبأ النصل القرمزي',
+      hintAr: 'جدار متصدع قرب الركن الغربي يخفي جواهر الظل.',
+      coins: 210_000,
+      shadowShards: 14,
+      itemId: 'citadel-mat-shadow-t1',
+      itemQuantity: 2,
+      localOffset: [-13.2, 0, 5.4],
+    },
+  },
+  {
+    floor: 23,
+    bracketIndex: 3,
+    nameAr: 'الطابق 23: قاعة تماثيل الأوبسيديان (SSS)',
+    subtitleAr: 'عمالقة صخرية تزلزل الأرض بموجات صدمية',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'غوليم الأوبسيديان الجبار',
+    monsterNameEn: 'Obsidian Dread Golem',
+    monsterCount: 3,
+    monsterHp: 18_000_000,
+    monsterRawDamage: 1_300_000,
+    monsterSpeed: 5.7,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'obsidian-golem',
+    monsterAiTier: 3,
+    accentHex: 0xf97316,
+    coinDropPerKill: 135_000,
+    xpDropPerKill: 78_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.24,
+    materialDropPool: [
+      { itemId: 'citadel-mat-armor-t1', chance: 0.2 },
+      { itemId: 'citadel-mat-sword-t2', chance: 0.14 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-rare', chance: 0.07 },
+      { itemId: 'citadel-chest-epic', chance: 0.05 },
+    ],
+    secret: {
+      id: 'secret-f23',
+      kind: 'puzzle',
+      titleAr: 'ختم الأوبسيديان',
+      hintAr: 'مسلة بركانية تطلب حل لغز صمود المحارب.',
+      coins: 235_000,
+      shadowShards: 16,
+      itemId: 'citadel-mat-armor-t2',
+      itemQuantity: 1,
+      localOffset: [11.2, 0, 7.6],
+      puzzle: {
+        questionAr: 'أي استراتيجية تكسر دروع غوليم الأوبسيديان الثقيلة؟',
+        hintAr: 'الهجمات ذات النطاق الصاعق مع تفادي موجات الأرض.',
+        optionsAr: [
+          'الوقوف في دائرة الصدمة دون مراوغة',
+          'تفادي الصدمة الأرضية ثم توجيه المهارة الخاصة',
+          'القتال بدون سيف',
+        ],
+        correctIndex: 1,
+      },
+    },
+  },
+  {
+    floor: 24,
+    bracketIndex: 3,
+    nameAr: 'الطابق 24: مرصد سحرة الصدع (SSS)',
+    subtitleAr: 'سحرة الفوضى يقذفون كرات الظلام من بعيد',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'ساحر الصدع المظلم',
+    monsterNameEn: 'Void Rift Arcanist',
+    monsterCount: 3,
+    monsterHp: 18_900_000,
+    monsterRawDamage: 1_400_000,
+    monsterSpeed: 5.85,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'void-caster',
+    monsterAiTier: 4,
+    accentHex: 0xa855f7,
+    coinDropPerKill: 148_000,
+    xpDropPerKill: 86_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.22,
+    materialDropPool: [
+      { itemId: 'citadel-mat-skill-t1', chance: 0.2 },
+      { itemId: 'citadel-mat-skill-t2', chance: 0.14 },
+      { itemId: 'citadel-mat-shadow-t2', chance: 0.13 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-rare', chance: 0.06 },
+      { itemId: 'citadel-chest-epic', chance: 0.06 },
+    ],
+    secret: {
+      id: 'secret-f24',
+      kind: 'chest',
+      titleAr: 'صندوق الأختام البنفسجي',
+      hintAr: 'متوارٍ في الممر الخلفي شمال غرب القاعة.',
+      coins: 260_000,
+      shadowShards: 18,
+      itemId: 'citadel-mat-skill-t2',
+      itemQuantity: 1,
+      localOffset: [-12.0, 0, -8.5],
+    },
+  },
+  {
+    floor: 25,
+    bracketIndex: 3,
+    nameAr: 'الطابق 25: رواق فالكيري العاصفة (SSS)',
+    subtitleAr: 'نصف المسافة — محاربات مجنحات بصواعق رعدية متتابعة',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'فالكيري الرعد الأسود',
+    monsterNameEn: 'Black Thunder Valkyrie',
+    monsterCount: 4,
+    monsterHp: 19_800_000,
+    monsterRawDamage: 1_500_000,
+    monsterSpeed: 6.0,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'thunder-valkyrie',
+    monsterAiTier: 5,
+    accentHex: 0x38bdf8,
+    coinDropPerKill: 165_000,
+    xpDropPerKill: 96_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.22,
+    materialDropPool: [
+      { itemId: 'citadel-mat-sword-t2', chance: 0.19 },
+      { itemId: 'citadel-mat-shadow-t2', chance: 0.18 },
+      { itemId: 'citadel-mat-armor-t2', chance: 0.16 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-epic', chance: 0.075 },
+      { itemId: 'citadel-chest-legendary', chance: 0.03 },
+      { itemId: 'citadel-chest-secret', chance: 0.015 },
+    ],
+    secret: {
+      id: 'secret-f25',
+      kind: 'breakable-wall',
+      titleAr: 'خزنة العاصفة الوسطى',
+      hintAr: 'خلف العمود الأيمن في منتصف القاعة مخبأ مشحون بالرعد.',
+      coins: 290_000,
+      shadowShards: 20,
+      itemId: 'citadel-chest-epic',
+      itemQuantity: 1,
+      localOffset: [13.4, 0, -2.5],
+    },
+  },
+  {
+    floor: 26,
+    bracketIndex: 3,
+    nameAr: 'الطابق 26: وكر وحوش الهاوية المجنحة (SSS)',
+    subtitleAr: 'مسوخ ضخمة بأشواك سامة وهجمات اندفاعية',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'مسخ الوباء المجنح',
+    monsterNameEn: 'Winged Abyss Behemoth',
+    monsterCount: 4,
+    monsterHp: 20_800_000,
+    monsterRawDamage: 1_620_000,
+    monsterSpeed: 6.15,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'plague-behemoth',
+    monsterAiTier: 6,
+    accentHex: 0x10b981,
+    coinDropPerKill: 180_000,
+    xpDropPerKill: 108_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.2,
+    materialDropPool: [
+      { itemId: 'citadel-mat-armor-t2', chance: 0.2 },
+      { itemId: 'citadel-mat-skill-t2', chance: 0.18 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-epic', chance: 0.07 },
+      { itemId: 'citadel-chest-legendary', chance: 0.04 },
+      { itemId: 'citadel-chest-secret', chance: 0.018 },
+    ],
+    secret: {
+      id: 'secret-f26',
+      kind: 'chest',
+      titleAr: 'كبسولة الوباء الذهبية',
+      hintAr: 'صندوق مغطى بهالة خضراء في الركن الجنوبي الغربي.',
+      coins: 315_000,
+      shadowShards: 22,
+      itemId: 'citadel-mat-armor-t2',
+      itemQuantity: 2,
+      localOffset: [-12.6, 0, 8.6],
+    },
+  },
+  {
+    floor: 27,
+    bracketIndex: 3,
+    nameAr: 'الطابق 27: ساحة أمراء العظام (SSS)',
+    subtitleAr: 'أسياد قتال بنصلين مزدوجين ودروع صد ذكية',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'أمير العظام المدرع',
+    monsterNameEn: 'Armored Bone Warlord',
+    monsterCount: 4,
+    monsterHp: 21_800_000,
+    monsterRawDamage: 1_740_000,
+    monsterSpeed: 6.3,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'bone-warlord',
+    monsterAiTier: 7,
+    accentHex: 0xe2e8f0,
+    coinDropPerKill: 195_000,
+    xpDropPerKill: 120_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.2,
+    materialDropPool: [
+      { itemId: 'citadel-mat-sword-t2', chance: 0.2 },
+      { itemId: 'citadel-mat-shadow-t2', chance: 0.19 },
+      { itemId: 'citadel-mat-sword-t3', chance: 0.1 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-epic', chance: 0.06 },
+      { itemId: 'citadel-chest-legendary', chance: 0.05 },
+      { itemId: 'citadel-chest-secret', chance: 0.02 },
+    ],
+    secret: {
+      id: 'secret-f27',
+      kind: 'puzzle',
+      titleAr: 'محراب القادة الخالدين',
+      hintAr: 'مسلة منقوشة تطلب سر التوازن بين الهجوم والدفاع.',
+      coins: 340_000,
+      shadowShards: 24,
+      itemId: 'citadel-mat-sword-t3',
+      itemQuantity: 1,
+      localOffset: [12.0, 0, -8.8],
+      puzzle: {
+        questionAr: 'ما الذي يجعل تطور القلعة في الطوابق 21–30 مستداماً أمام الزعماء؟',
+        hintAr: 'التوازن بين تطوير السيف والظل والدرع وتقليص الانتظار.',
+        optionsAr: [
+          'إهمال الدروع والمهارات تماماً',
+          'الجمع المتوازن بين تطوير السيف والدرع والظلال والمهارات',
+          'البقاء في الطابق الأول للأبد',
+        ],
+        correctIndex: 1,
+      },
+    },
+  },
+  {
+    floor: 28,
+    bracketIndex: 3,
+    nameAr: 'الطابق 28: عرين تنانين الجحيم (SSS)',
+    subtitleAr: 'فرسان تنين مجنحون يطلقون وابل كرات النار والصدمات',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'تنين الجحيم القرمزي',
+    monsterNameEn: 'Crimson Inferno Drake',
+    monsterCount: 4,
+    monsterHp: 22_800_000,
+    monsterRawDamage: 1_860_000,
+    monsterSpeed: 6.45,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'inferno-drake',
+    monsterAiTier: 8,
+    accentHex: 0xfb7185,
+    coinDropPerKill: 215_000,
+    xpDropPerKill: 135_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.18,
+    materialDropPool: [
+      { itemId: 'citadel-mat-armor-t3', chance: 0.16 },
+      { itemId: 'citadel-mat-skill-t3', chance: 0.15 },
+      { itemId: 'citadel-mat-shadow-t3', chance: 0.14 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-legendary', chance: 0.065 },
+      { itemId: 'citadel-chest-secret', chance: 0.025 },
+    ],
+    secret: {
+      id: 'secret-f28',
+      kind: 'breakable-wall',
+      titleAr: 'جدار التنين المخفي',
+      hintAr: 'جدار متوهج باللهب في أقصى الشرق يخفي صندوقاً نادراً.',
+      coins: 380_000,
+      shadowShards: 26,
+      itemId: 'citadel-chest-legendary',
+      itemQuantity: 1,
+      localOffset: [13.6, 0, 6.2],
+    },
+  },
+  {
+    floor: 29,
+    bracketIndex: 3,
+    nameAr: 'الطابق 29: بوابة الكسوف الأخيرة (SSS)',
+    subtitleAr: 'أشرس حرس الكسوف قبل مواجهة ساسكي أوتشيها في القمة 30',
+    isBossFloor: false,
+    monsterRank: 'SSS',
+    monsterNameAr: 'عملاق الكسوف الأسود',
+    monsterNameEn: 'Black Eclipse Titan',
+    monsterCount: 4,
+    monsterHp: 23_800_000,
+    monsterRawDamage: 1_980_000,
+    monsterSpeed: 6.6,
+    sourceEnemyId: 'citadel-mob-sss',
+    monsterArchetype: 'eclipse-titan',
+    monsterAiTier: 9,
+    accentHex: 0xd946ef,
+    coinDropPerKill: 240_000,
+    xpDropPerKill: 150_000,
+    weakSwordDropPool: ['citadel-guard-sabre'],
+    weakSwordDropChance: 0.18,
+    materialDropPool: [
+      { itemId: 'citadel-mat-sword-t3', chance: 0.18 },
+      { itemId: 'citadel-mat-shadow-t3', chance: 0.18 },
+      { itemId: 'citadel-mat-armor-t3', chance: 0.17 },
+      { itemId: 'citadel-mat-skill-t3', chance: 0.17 },
+    ],
+    chestDropPool: [
+      { itemId: 'citadel-chest-legendary', chance: 0.08 },
+      { itemId: 'citadel-chest-secret', chance: 0.032 },
+    ],
+    secret: {
+      id: 'secret-f29',
+      kind: 'chest',
+      titleAr: 'كنز طليعة أوتشيها',
+      hintAr: 'صندوق أسود بحواف قرمزية في الجهة الجنوبية الشرقية.',
+      coins: 420_000,
+      shadowShards: 30,
+      itemId: 'citadel-mat-skill-t3',
+      itemQuantity: 2,
+      localOffset: [11.8, 0, 8.8],
+    },
+  },
+  {
+    floor: 30,
+    bracketIndex: 3,
+    nameAr: 'الطابق 30: عرش ساسكي أوتشيها (زعيم SSS+)',
+    subtitleAr: 'مواجهة سيد الشارينغان والسوسانو · المكافأة: 1,000,000 عملة + صندوق ساسكي الخاص',
+    isBossFloor: true,
+    monsterRank: 'SSS+',
+    monsterNameAr: 'ساسكي أوتشيها — سيد الشارينغان (SSS+)',
+    monsterNameEn: 'Sasuke Uchiha, Sovereign of Sharingan',
+    monsterCount: 1,
+    monsterHp: 25_000_000,
+    monsterRawDamage: 2_120_000,
+    monsterSpeed: 7.05,
+    sourceEnemyId: 'citadel-boss-30',
+    monsterArchetype: 'sasuke-sss-plus',
+    monsterAiTier: 10,
+    accentHex: 0xdc2626,
+    coinDropPerKill: 1_000_000,
+    xpDropPerKill: 350_000,
+    weakSwordDropPool: [],
+    weakSwordDropChance: 0,
+    materialDropPool: [
+      { itemId: 'citadel-mat-sword-t3', chance: 0.65 },
+      { itemId: 'citadel-mat-shadow-t3', chance: 0.65 },
+      { itemId: 'citadel-mat-armor-t3', chance: 0.65 },
+      { itemId: 'citadel-mat-skill-t3', chance: 0.65 },
+    ],
+    chestDropPool: [{ itemId: 'citadel-chest-secret', chance: 0.25 }],
+    bossExclusiveChestId: 'citadel-sasuke-chest',
+    secret: {
+      id: 'secret-f30',
+      kind: 'breakable-wall',
+      titleAr: 'غرفة أختام الشارينغان السرية',
+      hintAr: 'جدار مخفي خلف عرش ساسكي في الشمال الغربي يحفظ شظايا الظل والتطوير.',
+      coins: 450_000,
+      shadowShards: 35,
+      itemId: 'citadel-mat-shadow-t3',
+      itemQuantity: 2,
+      localOffset: [-13.5, 0, -9.2],
+    },
+  },
+];
+
+export const CITADEL_FLOORS: CitadelFloorConfig[] = [
+  ...CITADEL_FLOORS_1_TO_20,
+  ...CITADEL_FLOORS_21_TO_30,
+];
+
 export function getCitadelFloorConfig(floor: number): CitadelFloorConfig | null {
   if (floor < 1 || floor > CITADEL_IMPLEMENTED_FLOORS) return null;
-  return CITADEL_FLOORS_1_TO_20[floor - 1] ?? null;
+  return CITADEL_FLOORS[floor - 1] ?? null;
 }
 
 export function getCitadelBracketForFloor(floor: number): CitadelBracketBlueprint {
   const idx = Math.max(0, Math.min(9, Math.floor((Math.max(1, floor) - 1) / 10)));
   return CITADEL_100_FLOOR_BRACKETS[idx] ?? CITADEL_100_FLOOR_BRACKETS[0];
+}
+
+export function createInitialCitadelUpgradesState(): CitadelUpgradesState {
+  return {
+    skillLevel: 0,
+    cooldownLevel: 0,
+    skillDamageBonusPct: 0,
+    cooldownReductionPct: 0,
+  };
+}
+
+export function normalizeCitadelUpgradesState(
+  raw?: Partial<CitadelUpgradesState> | null,
+): CitadelUpgradesState {
+  const base = createInitialCitadelUpgradesState();
+  if (!raw || typeof raw !== 'object') return base;
+  const skillLevel = Math.max(0, Math.min(10, Math.floor(Number(raw.skillLevel) || 0)));
+  const cooldownLevel = Math.max(0, Math.min(10, Math.floor(Number(raw.cooldownLevel) || 0)));
+  const skillDamageBonusPct = Math.max(
+    0,
+    Math.min(30, Number(raw.skillDamageBonusPct) || 0),
+  );
+  const cooldownReductionPct = Math.max(
+    0,
+    Math.min(30, Number(raw.cooldownReductionPct) || 0),
+  );
+  return {
+    skillLevel,
+    cooldownLevel,
+    skillDamageBonusPct,
+    cooldownReductionPct,
+  };
 }
 
 export function createInitialCitadelSaveState(): CitadelSaveState {
@@ -857,6 +1330,7 @@ export function createInitialCitadelSaveState(): CitadelSaveState {
     currentFloor: 0,
     totalCitadelKills: 0,
     sssSwordDropCount: 0,
+    upgrades: createInitialCitadelUpgradesState(),
   };
 }
 
@@ -891,8 +1365,9 @@ export function normalizeCitadelSaveState(raw?: Partial<CitadelSaveState> | null
     : 1;
   const highestCleared = clearedSet.size > 0 ? Math.max(...clearedSet) : 0;
   let maxAllowed = Math.max(1, rawHighest, highestCleared + 1);
-  // Boss gate enforcement: cannot unlock 11+ without Floor 10 boss defeated, nor 21+ (not yet playable)
+  // Boss gate enforcement: cannot unlock 11+ without Floor 10 boss defeated, nor 21+ without Floor 20 boss defeated
   if (!defeatedBossSet.has(10) && maxAllowed > 10) maxAllowed = 10;
+  if (!defeatedBossSet.has(20) && maxAllowed > 20) maxAllowed = 20;
   if (maxAllowed > CITADEL_IMPLEMENTED_FLOORS) maxAllowed = CITADEL_IMPLEMENTED_FLOORS;
 
   const rawCheckpoint = Number.isFinite(Number(raw.checkpointFloor))
@@ -919,5 +1394,6 @@ export function normalizeCitadelSaveState(raw?: Partial<CitadelSaveState> | null
     currentFloor: 0, // Always load safely in world / lobby on fresh boot
     totalCitadelKills: Math.max(0, Math.floor(Number(raw.totalCitadelKills) || 0)),
     sssSwordDropCount: Math.max(0, Math.floor(Number(raw.sssSwordDropCount) || 0)),
+    upgrades: normalizeCitadelUpgradesState(raw.upgrades),
   };
 }

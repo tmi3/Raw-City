@@ -13,11 +13,12 @@ import {
   Sparkles,
   Sword,
   X,
+  Zap,
 } from 'lucide-react';
 import { CitadelFloorConfig, CitadelHudSnapshot } from '../types/game';
 import {
   CITADEL_100_FLOOR_BRACKETS,
-  CITADEL_FLOORS_1_TO_20,
+  CITADEL_FLOORS,
   CITADEL_IMPLEMENTED_FLOORS,
   CITADEL_MIN_PLAYER_RANK,
   CITADEL_TOTAL_FLOORS,
@@ -39,6 +40,8 @@ const RANK_BADGE_COLORS: Record<string, string> = {
   S: 'bg-rose-950/90 text-rose-200 border-rose-500/75',
   SS: 'bg-fuchsia-950/90 text-fuchsia-200 border-fuchsia-500/75',
   SSS: 'bg-gradient-to-l from-[#78350f] to-[#581c87] text-[#fde68a] border-[#facc15]/80',
+  'SSS+':
+    'bg-gradient-to-l from-[#991b1b] via-[#581c87] to-[#b45309] text-[#fef08a] border-[#facc15] shadow-[0_0_12px_rgba(250,204,21,0.45)]',
 };
 
 export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
@@ -48,6 +51,7 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
   onClose,
 }) => {
   const boss10Defeated = citadel.defeatedBossFloors.includes(10);
+  const boss20Defeated = citadel.defeatedBossFloors.includes(20);
   const implementedBrackets = CITADEL_100_FLOOR_BRACKETS.filter((b) => b.implemented);
   const plannedBrackets = CITADEL_100_FLOOR_BRACKETS.filter((b) => !b.implemented);
 
@@ -61,9 +65,11 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
 
     const lockReason = !citadel.entryUnlocked
       ? `يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK}`
-      : cfg.floor >= 11 && !boss10Defeated
-        ? 'اهزم زعيم الطابق 10'
-        : `أكمل الطابق ${cfg.floor - 1}`;
+      : cfg.floor >= 21 && !boss20Defeated
+        ? 'اهزم زعيم الطابق 20 (أزرائيل)'
+        : cfg.floor >= 11 && !boss10Defeated
+          ? 'اهزم زعيم الطابق 10'
+          : `أكمل الطابق ${cfg.floor - 1}`;
 
     return (
       <button
@@ -132,6 +138,11 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
           </span>
           {!unlocked ? (
             <span className="text-[#94a3b8] truncate">{lockReason}</span>
+          ) : cfg.floor === 30 ? (
+            <span className="text-[#fde047] font-bold flex items-center gap-0.5 truncate">
+              <Crown className="w-3 h-3 text-[#facc15] shrink-0" />
+              1M + صندوق ساسكي
+            </span>
           ) : cfg.floor === 20 ? (
             <span className="text-[#facc15] font-bold flex items-center gap-0.5">
               <Sword className="w-3 h-3" />
@@ -247,6 +258,23 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
           </div>
         </div>
 
+        {citadel.upgrades && (
+          <div className="px-4 sm:px-6 py-2 bg-[#140b29]/90 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+            <div className="flex items-center gap-1.5 text-[#e9d5ff] font-bold">
+              <Zap className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+              <span>تطويرات القلعة للمهارات:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 font-mono-tabular">
+              <span className="px-2 py-0.5 rounded bg-[#231042] border border-[#a855f7]/45 text-[#fde68a] font-bold">
+                ضرر المهارات +{citadel.upgrades.skillDamageBonusPct}% ({citadel.upgrades.skillLevel}/10)
+              </span>
+              <span className="px-2 py-0.5 rounded bg-[#0c233a] border border-[#38bdf8]/45 text-[#bae6fd] font-bold">
+                تقليص الانتظار -{citadel.upgrades.cooldownReductionPct}% ({citadel.upgrades.cooldownLevel}/10)
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Scrollable Floors & 100-Floor Directory */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-6">
           {!citadel.entryUnlocked && (
@@ -262,19 +290,21 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
             </div>
           )}
 
-          {/* Playable Brackets 1-10 & 11-20 */}
+          {/* Playable Brackets 1-10, 11-20 & 21-30 */}
           {implementedBrackets.map((bracket) => {
-            const bracketFloors = CITADEL_FLOORS_1_TO_20.filter(
+            const bracketFloors = CITADEL_FLOORS.filter(
               (f) => f.bracketIndex === bracket.bracketIndex,
             );
             const bossDefeated = citadel.defeatedBossFloors.includes(bracket.bossFloor);
-            const bracketLocked = bracket.bracketIndex === 2 && !boss10Defeated;
+            const bracketLocked =
+              (bracket.bracketIndex === 2 && !boss10Defeated) ||
+              (bracket.bracketIndex === 3 && !boss20Defeated);
 
             return (
               <section key={bracket.bracketIndex} className="flex flex-col gap-3">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-white/10">
                   <div className="flex items-center gap-2">
-                    {bracket.bracketIndex === 2 ? (
+                    {bracket.bracketIndex >= 2 ? (
                       <Flame className="w-4 h-4 text-[#f43f5e] shrink-0" />
                     ) : (
                       <Sparkles className="w-4 h-4 text-[#c084fc] shrink-0" />
@@ -284,7 +314,7 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 text-[11px] flex-wrap">
                     <span className="px-2 py-0.5 rounded bg-[#1b0e2e] border border-[#a855f7]/40 text-[#e9d5ff] font-bold">
                       الزعيم (ط {bracket.bossFloor}): {bracket.bossNameAr} · {bracket.bossRank} ·{' '}
                       {bracket.plannedMaxHp.toLocaleString('en-US')} HP
@@ -295,7 +325,9 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
                       </span>
                     ) : bracketLocked ? (
                       <span className="px-2 py-0.5 rounded bg-[#2b0912] border border-[#f43f5e]/50 text-[#fda4af] font-bold">
-                        مغلق حتى هزيمة فالغور (ط 10)
+                        {bracket.bracketIndex === 3
+                          ? 'مغلق حتى هزيمة أزرائيل (ط 20)'
+                          : 'مغلق حتى هزيمة فالغور (ط 10)'}
                       </span>
                     ) : null}
                   </div>
@@ -308,13 +340,13 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
             );
           })}
 
-          {/* Reserved 100-Floor Directory (Floors 21-100) */}
+          {/* Reserved 100-Floor Directory (Remaining Floors) */}
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
               <div className="flex items-center gap-2">
                 <Award className="w-4 h-4 text-[#fbbf24]" />
                 <h3 className="text-sm font-extrabold text-[#fde68a]">
-                  مخطط بقية القلعة (الطوابق 21 – {CITADEL_TOTAL_FLOORS})
+                  مخطط بقية القلعة (الطوابق {CITADEL_IMPLEMENTED_FLOORS + 1} – {CITADEL_TOTAL_FLOORS})
                 </h3>
               </div>
               <span className="text-[11px] text-[#9b8eb8]">

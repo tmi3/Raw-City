@@ -21,6 +21,17 @@ import {
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import { EquippedGear, GameItem, ItemCategory } from '../types/game';
 import {
+  CITADEL_ARMOR_MATERIAL_SPECS,
+  CITADEL_CHEST_EPIC_ID,
+  CITADEL_CHEST_LEGENDARY_ID,
+  CITADEL_CHEST_RARE_ID,
+  CITADEL_CHEST_SECRET_ID,
+  CITADEL_PASSIVE_ARTIFACT_SPECS,
+  CITADEL_SASUKE_CHEST_ID,
+  CITADEL_SHADOW_MATERIAL_SPECS,
+  CITADEL_SKILL_MATERIAL_SPECS,
+  CITADEL_SWORD_MATERIAL_SPECS,
+  CITADEL_UPGRADE_LIMITS,
   COINS_BOOST_2X_10M_ID,
   getEffectiveSwordDamage,
   LUCKY_BOX_K_ID,
@@ -142,12 +153,25 @@ function isShadowBagItem(item: GameItem): boolean {
   );
 }
 
+function isCitadelChestId(itemId: string): boolean {
+  return (
+    itemId === CITADEL_CHEST_RARE_ID ||
+    itemId === CITADEL_CHEST_EPIC_ID ||
+    itemId === CITADEL_CHEST_LEGENDARY_ID ||
+    itemId === CITADEL_CHEST_SECRET_ID ||
+    itemId === CITADEL_SASUKE_CHEST_ID
+  );
+}
+
 function getShortStatSummary(item: GameItem): string {
   const parts: string[] = [];
   if (item.stats.damage !== undefined) {
     const effDmg = getEffectiveSwordDamage(item);
     const mult = (item.powerMultiplier ?? 1) > 1 ? ` (×${item.powerMultiplier})` : '';
     parts.push(`ضرر ${effDmg.toLocaleString('en-US')}${mult}`);
+  }
+  if (item.citadelDamageBonusPct && item.citadelDamageBonusPct > 0) {
+    parts.push(`صقل +${item.citadelDamageBonusPct}%`);
   }
   if (item.stats.bonusHp !== undefined) {
     parts.push(`+${item.stats.bonusHp.toLocaleString('en-US')} صحة`);
@@ -156,6 +180,9 @@ function getShortStatSummary(item: GameItem): string {
   if (item.stats.healHp !== undefined) parts.push(`+${item.stats.healHp} صحة`);
   if (item.stats.upgradeBonus !== undefined) parts.push(`تطوير +${item.stats.upgradeBonus}`);
   if (item.stats.speedBonusPct !== undefined) parts.push(`سرعة +${item.stats.speedBonusPct}%`);
+  if (CITADEL_PASSIVE_ARTIFACT_SPECS[item.id]) {
+    parts.push('مفعّل تلقائياً');
+  }
   if (parts.length === 0) return `${item.rarityAr} · ${CATEGORY_LABEL_AR[item.category]}`;
   return parts.slice(0, 2).join(' · ');
 }
@@ -516,6 +543,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       const eq = isEquipped(item);
                       const equipable = isEquipableCategory(item.category);
                       const isShadowItem = isShadowBagItem(item);
+                      const isPassiveArtifact = Boolean(CITADEL_PASSIVE_ARTIFACT_SPECS[item.id]);
                       const actionLabel = equipable
                         ? eq
                           ? 'إزالة'
@@ -528,11 +556,23 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                               ? 'تفعيل ×2'
                               : item.id === UPGRADE_TOKEN_ID
                                 ? 'تطوير مجاني'
-                                : item.id === LUCKY_BOX_K_ID || item.id === LUCKY_BOX_SSS_ID
-                                  ? 'فتح الصندوق'
-                                  : item.id === MUZAN_TOKEN_ID
-                                    ? 'للمتجر'
-                                    : 'استخدام';
+                                : CITADEL_SWORD_MATERIAL_SPECS[item.id]
+                                  ? 'صقل السيف'
+                                  : CITADEL_SHADOW_MATERIAL_SPECS[item.id]
+                                    ? 'تطوير الظل'
+                                    : CITADEL_ARMOR_MATERIAL_SPECS[item.id]
+                                      ? 'تدعيم الدرع'
+                                      : CITADEL_SKILL_MATERIAL_SPECS[item.id]
+                                        ? 'تطوير المهارات'
+                                        : isPassiveArtifact
+                                          ? 'مفعّل تلقائياً'
+                                          : item.id === LUCKY_BOX_K_ID ||
+                                              item.id === LUCKY_BOX_SSS_ID ||
+                                              isCitadelChestId(item.id)
+                                            ? 'فتح الصندوق'
+                                            : item.id === MUZAN_TOKEN_ID
+                                              ? 'للمتجر'
+                                              : 'استخدام';
 
                       return (
                         <div
@@ -583,6 +623,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             {isShadowItem && (
                               <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#1e1b4b] border border-[#38bdf8]/65 text-[10px] font-bold text-[#bae6fd]">
                                 ظل مستخرج
+                              </span>
+                            )}
+
+                            {isPassiveArtifact && (
+                              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#0c2d23] border border-[#34d399]/65 text-[10px] font-bold text-[#6ee7b7]">
+                                أثر نشط
                               </span>
                             )}
 
@@ -712,6 +758,26 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           </span>
                         </div>
                       )}
+                      {(selectedItem.citadelDamageBonusPct ?? 0) > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-[#9c90b8]">صقل القلعة (الضرر)</span>
+                          <span className="font-mono-tabular font-bold text-[#fbbf24]">
+                            +{selectedItem.citadelDamageBonusPct}% (
+                            {selectedItem.citadelEnhanceCount ?? 0}/
+                            {CITADEL_UPGRADE_LIMITS.maxSwordEnhanceCount})
+                          </span>
+                        </div>
+                      )}
+                      {selectedItem.category === 'hoodie' &&
+                        (selectedItem.citadelEnhanceCount ?? 0) > 0 && (
+                          <div className="flex justify-between">
+                            <span className="text-[#9c90b8]">تدعيم القلعة</span>
+                            <span className="font-mono-tabular font-bold text-[#7dd3fc]">
+                              {selectedItem.citadelEnhanceCount}/
+                              {CITADEL_UPGRADE_LIMITS.maxArmorEnhanceCount}
+                            </span>
+                          </div>
+                        )}
                       {selectedItem.stats.attackSpeed !== undefined && (
                         <div className="flex justify-between">
                           <span className="text-[#9c90b8]">سرعة الهجوم</span>
@@ -872,6 +938,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       </div>
                     ) : (
                       <>
+                        {CITADEL_PASSIVE_ARTIFACT_SPECS[selectedItem.id] && (
+                          <div className="w-full py-2 px-3 rounded-xl text-[11px] font-bold text-center bg-[#0c2d23] border border-[#34d399]/50 text-[#a7f3d0] leading-relaxed">
+                            أثر نادر مفعّل تلقائياً — يمنح تعزيزه المتوازن طالما يوجد في الحقيبة
+                          </div>
+                        )}
                         {(selectedItem.category === 'food' ||
                           selectedItem.category === 'material' ||
                           selectedItem.category === 'other') && (
@@ -895,17 +966,31 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                                       ? 'تفعيل رمز راغنا (مضاعفة ×2)'
                                       : selectedItem.id === UPGRADE_TOKEN_ID
                                         ? 'تطوير مجاني +1 للمعدات المرتداة'
-                                        : selectedItem.id === LUCKY_BOX_K_ID
-                                          ? 'فتح صندوق حظ K'
-                                          : selectedItem.id === LUCKY_BOX_SSS_ID
-                                            ? 'فتح صندوق حظ SSS'
-                                            : selectedItem.id === COINS_BOOST_2X_10M_ID
-                                              ? 'تفعيل تعزيز ×2 عملات (10 د)'
-                                              : selectedItem.id === XP_BOOST_2X_10M_ID
-                                                ? 'تفعيل تعزيز ×2 XP (10 د)'
-                                                : selectedItem.id === S_RANK_CHEST_RARE_ID
-                                                  ? 'فتح صندوق S-RANK النادر'
-                                                  : 'استخدام'}
+                                        : CITADEL_SWORD_MATERIAL_SPECS[selectedItem.id]
+                                          ? `صقل السيف المجهّز (+${CITADEL_SWORD_MATERIAL_SPECS[selectedItem.id].pctBonus}% ضرر)`
+                                          : CITADEL_SHADOW_MATERIAL_SPECS[selectedItem.id]
+                                            ? `تطوير الظل المجهّز (+${CITADEL_SHADOW_MATERIAL_SPECS[selectedItem.id].attackPct}% هجوم)`
+                                            : CITADEL_ARMOR_MATERIAL_SPECS[selectedItem.id]
+                                              ? `تدعيم الدرع المجهّز (+${CITADEL_ARMOR_MATERIAL_SPECS[selectedItem.id].defense} دفاع)`
+                                              : CITADEL_SKILL_MATERIAL_SPECS[selectedItem.id]
+                                                ? `تطوير المهارات (+${CITADEL_SKILL_MATERIAL_SPECS[selectedItem.id].skillDamagePct}% ضرر · -${CITADEL_SKILL_MATERIAL_SPECS[selectedItem.id].cooldownReductionPct}% انتظار)`
+                                                : CITADEL_PASSIVE_ARTIFACT_SPECS[selectedItem.id]
+                                                  ? 'معاينة الأثر (مفعّل تلقائياً)'
+                                                  : selectedItem.id === CITADEL_SASUKE_CHEST_ID
+                                                    ? 'فتح صندوق ساسكي الخاص'
+                                                    : isCitadelChestId(selectedItem.id)
+                                                      ? `فتح ${selectedItem.nameAr}`
+                                                      : selectedItem.id === LUCKY_BOX_K_ID
+                                                        ? 'فتح صندوق حظ K'
+                                                        : selectedItem.id === LUCKY_BOX_SSS_ID
+                                                          ? 'فتح صندوق حظ SSS'
+                                                          : selectedItem.id === COINS_BOOST_2X_10M_ID
+                                                            ? 'تفعيل تعزيز ×2 عملات (10 د)'
+                                                            : selectedItem.id === XP_BOOST_2X_10M_ID
+                                                              ? 'تفعيل تعزيز ×2 XP (10 د)'
+                                                              : selectedItem.id === S_RANK_CHEST_RARE_ID
+                                                                ? 'فتح صندوق S-RANK النادر'
+                                                                : 'استخدام'}
                                 </span>
                               </>
                             )}

@@ -63,15 +63,29 @@ function saveStore(store: RedeemStoreData, storePath = DEFAULT_STORE_PATH): void
   atomicWriteJson(storePath, store);
 }
 
+function normalizeAliasUids(playerUidOrAliases: string | string[]): string[] {
+  const list = Array.isArray(playerUidOrAliases) ? playerUidOrAliases : [playerUidOrAliases];
+  return Array.from(new Set(list.filter((uid): uid is string => typeof uid === 'string' && uid.trim().length > 0)));
+}
+
 export function getPlayerRedeemHistory(
-  playerUid: string,
+  playerUidOrAliases: string | string[],
   storePath = DEFAULT_STORE_PATH,
 ): RedeemCodeHistoryEntry[] {
-  if (!playerUid || typeof playerUid !== 'string') return [];
+  const aliases = normalizeAliasUids(playerUidOrAliases);
+  if (aliases.length === 0) return [];
   const store = loadStore(storePath);
-  const userMap = store.byPlayerUid[playerUid];
-  if (!userMap || typeof userMap !== 'object') return [];
-  return Object.values(userMap).sort((a, b) => b.redeemedAt - a.redeemedAt);
+  const merged = new Map<string, RedeemCodeHistoryEntry>();
+  for (const uid of aliases) {
+    const userMap = store.byPlayerUid[uid];
+    if (!userMap || typeof userMap !== 'object') continue;
+    for (const entry of Object.values(userMap)) {
+      if (entry && entry.code && !merged.has(entry.code)) {
+        merged.set(entry.code, entry);
+      }
+    }
+  }
+  return Array.from(merged.values()).sort((a, b) => b.redeemedAt - a.redeemedAt);
 }
 
 export type RedeemAttemptResult =
@@ -88,12 +102,14 @@ export type RedeemAttemptResult =
     };
 
 export function redeemCodeForPlayer(
-  playerUid: string,
+  playerUidOrAliases: string | string[],
   rawCodeInput: unknown,
   storePath = DEFAULT_STORE_PATH,
 ): RedeemAttemptResult {
+  const aliases = normalizeAliasUids(playerUidOrAliases);
+  const canonicalUid = aliases[0] || '';
   const normalizedCode = normalizeRedeemCodeInput(rawCodeInput);
-  if (!normalizedCode || normalizedCode.length < 3 || normalizedCode.length > 32) {
+  if (!canonicalUid || !normalizedCode || normalizedCode.length < 3 || normalizedCode.length > 32) {
     return {
       ok: false,
       status: 400,
@@ -112,16 +128,18 @@ export function redeemCodeForPlayer(
   }
 
   const store = loadStore(storePath);
-  const existingUserMap = store.byPlayerUid[playerUid] ?? {};
 
-  // Strictly per-account one-time check; no global usage limit so other players are never blocked.
-  if (Object.prototype.hasOwnProperty.call(existingUserMap, normalizedCode)) {
-    return {
-      ok: false,
-      status: 409,
-      code: 'ALREADY_REDEEMED',
-      error: 'تم استبدال هذا الكود مسبقاً على حسابك ولا يمكن استخدامه مرة أخرى',
-    };
+  // Strictly per-account one-time check across canonical ID & any linked prior Firebase UIDs
+  for (const uid of aliases) {
+    const aliasMap = store.byPlayerUid[uid];
+    if (aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, normalizedCode)) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'ALREADY_REDEEMED',
+        error: 'تم استبدال هذا الكود مسبقاً على حسابك ولا يمكن استخدامه مرة أخرى',
+      };
+    }
   }
 
   const reward = resolveRedeemCodeReward(normalizedCode);
@@ -142,16 +160,25 @@ export function redeemCodeForPlayer(
     reward,
   };
 
-  store.byPlayerUid[playerUid] = {
-    ...existingUserMap,
+  const existingCanonicalMap = store.byPlayerUid[canonicalUid] ?? {};
+  store.byPlayerUid[canonicalUid] = {
+    ...existingCanonicalMap,
     [normalizedCode]: entry,
   };
   saveStore(store, storePath);
 
+  const mergedCodes = new Set<string>();
+  for (const uid of aliases) {
+    const aliasMap = store.byPlayerUid[uid];
+    if (aliasMap) {
+      for (const code of Object.keys(aliasMap)) mergedCodes.add(code);
+    }
+  }
+
   return {
     ok: true,
     entry,
-    redeemedCodes: Object.keys(store.byPlayerUid[playerUid]),
+    redeemedCodes: Array.from(mergedCodes),
   };
 }
 

@@ -105,6 +105,8 @@ import {
 } from './dailyMissions';
 import {
   createDefaultPlayerRankState,
+  DEFAULT_PLAYER_RANK,
+  DEFAULT_PLAYER_RANK_INDEX,
   normalizePlayerRankState,
 } from '../world/playerRank';
 import {
@@ -1011,7 +1013,10 @@ export function deduplicateInventoryItems(items: GameItem[]): GameItem[] {
 
   for (const item of items) {
     if (!item || typeof item.id !== 'string' || item.id.length === 0) continue;
-    const isUnique = UNIQUE_EQUIPMENT_CATEGORIES.has(item.category) || isUniqueShadowBagId(item.id);
+    const isUnique =
+      UNIQUE_EQUIPMENT_CATEGORIES.has(item.category) ||
+      isUniqueShadowBagId(item.id) ||
+      item.id.startsWith('citadel-artifact-');
     const existing = byId.get(item.id);
     if (!existing) {
       const cloned: GameItem = {
@@ -1033,6 +1038,20 @@ export function deduplicateInventoryItems(items: GameItem[]): GameItem[] {
     if (bestMult > 1) {
       existing.powerMultiplier = bestMult;
     }
+    const bestCitadelEnhance = Math.max(
+      existing.citadelEnhanceCount ?? 0,
+      item.citadelEnhanceCount ?? 0,
+    );
+    if (bestCitadelEnhance > 0) {
+      existing.citadelEnhanceCount = bestCitadelEnhance;
+    }
+    const bestCitadelDmgPct = Math.max(
+      existing.citadelDamageBonusPct ?? 0,
+      item.citadelDamageBonusPct ?? 0,
+    );
+    if (bestCitadelDmgPct > 0) {
+      existing.citadelDamageBonusPct = bestCitadelDmgPct;
+    }
     if (item.maxUpgradeLevel !== undefined) {
       existing.maxUpgradeLevel = Math.max(existing.maxUpgradeLevel ?? 0, item.maxUpgradeLevel);
     }
@@ -1044,6 +1063,9 @@ export function deduplicateInventoryItems(items: GameItem[]): GameItem[] {
         : {}),
       ...(typeof existing.stats.defense === 'number' || typeof item.stats.defense === 'number'
         ? { defense: Math.max(existing.stats.defense ?? 0, item.stats.defense ?? 0) }
+        : {}),
+      ...(typeof existing.stats.defensePct === 'number' || typeof item.stats.defensePct === 'number'
+        ? { defensePct: Math.max(existing.stats.defensePct ?? 0, item.stats.defensePct ?? 0) }
         : {}),
       ...(typeof existing.stats.bonusHp === 'number' || typeof item.stats.bonusHp === 'number'
         ? { bonusHp: Math.max(existing.stats.bonusHp ?? 0, item.stats.bonusHp ?? 0) }
@@ -1098,6 +1120,13 @@ export function deduplicateShadows(shadows: ShadowCompanion[]): ShadowCompanion[
     const bestMult = Math.max(existing.powerMultiplier ?? 1, sh.powerMultiplier ?? 1);
     if (bestMult > 1) {
       existing.powerMultiplier = bestMult;
+    }
+    const bestCitadelEnhance = Math.max(
+      existing.citadelEnhanceCount ?? 0,
+      sh.citadelEnhanceCount ?? 0,
+    );
+    if (bestCitadelEnhance > 0) {
+      existing.citadelEnhanceCount = bestCitadelEnhance;
     }
     existing.attackPower = Math.max(existing.attackPower ?? 1, sh.attackPower ?? 1);
     existing.maxHp = Math.max(existing.maxHp ?? 1, sh.maxHp ?? 1);
@@ -1175,6 +1204,9 @@ function mergeStarterShadows(
               : {}),
             ...(typeof s.powerMultiplier === 'number' && Number.isFinite(s.powerMultiplier) && s.powerMultiplier > 1
               ? { powerMultiplier: Math.max(1, Math.round(s.powerMultiplier)) }
+              : {}),
+            ...(typeof s.citadelEnhanceCount === 'number' && Number.isFinite(s.citadelEnhanceCount) && s.citadelEnhanceCount > 0
+              ? { citadelEnhanceCount: Math.max(0, Math.floor(s.citadelEnhanceCount)) }
               : {}),
             ...(Array.isArray(s.abilities)
               ? { abilities: s.abilities.filter((a): a is string => typeof a === 'string') }
@@ -2391,8 +2423,8 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
     (save.redeemState?.luckBoost2xRemainingSec ?? 0) === 0 &&
     (save.redeemState?.powerBoost50RemainingSec ?? 0) === 0 &&
     (save.redeemState?.damageBoost25RemainingSec ?? 0) === 0 &&
-    (save.playerRank?.highestRankIndex ?? 0) === 0 &&
-    (save.playerRank?.currentRank ?? 'E') === 'E' &&
+    (save.playerRank?.highestRankIndex ?? DEFAULT_PLAYER_RANK_INDEX) <= DEFAULT_PLAYER_RANK_INDEX &&
+    (save.playerRank?.currentRank ?? DEFAULT_PLAYER_RANK) === DEFAULT_PLAYER_RANK &&
     (save.citadel?.clearedFloors?.length ?? 0) === 0 &&
     (save.citadel?.claimedSecretFloors?.length ?? 0) === 0 &&
     (save.citadel?.totalCitadelKills ?? 0) === 0
@@ -2517,7 +2549,7 @@ export function computeSaveProgressScore(save: SaveData): number {
     militaryBaseScore +
     dailyMissionsScore +
     (save.redeemState?.redeemedCodes?.length ?? 0) * 100 +
-    (save.playerRank?.highestRankIndex ?? 0) * 1500 +
+    Math.max(0, (save.playerRank?.highestRankIndex ?? DEFAULT_PLAYER_RANK_INDEX) - DEFAULT_PLAYER_RANK_INDEX) * 1500 +
     (save.citadel?.clearedFloors?.length ?? 0) * 450 +
     (save.citadel?.defeatedBossFloors?.length ?? 0) * 3500 +
     (save.citadel?.claimedSecretFloors?.length ?? 0) * 220 +

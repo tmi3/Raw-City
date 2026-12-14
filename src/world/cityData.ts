@@ -238,10 +238,10 @@ export const LANDMARKS: LandmarkInfo[] = [
   },
   {
     id: 'hundred-floor-citadel',
-    name: 'قلعة KIRO (مخطط 100 طابق · أول 20 طابق متاحة)',
+    name: 'قلعة KIRO (مخطط 100 طابق · أول 30 طابق متاحة)',
     arabicName: 'قلعة KIRO · 100 طابق',
     districtId: 'military-zone',
-    description: 'صرح ضخم داخل KIRO CITY يضم 100 طابق ومصعداً مركزياً؛ يفتح لأصحاب رتبة K+ ويبدأ بأول 20 طابقاً.',
+    description: 'صرح ضخم داخل KIRO CITY يضم 100 طابق ومصعداً مركزياً؛ يفتح لأصحاب رتبة K+ ويبدأ بأول 30 طابقاً.',
     position: { x: -53.2, y: 0.12, z: 92 },
     radius: 22,
   },

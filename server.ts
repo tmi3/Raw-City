@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import express from 'express';
+import express, { type Express } from 'express';
 import { createServer as createViteServer } from 'vite';
 import type {
   AccessCodeRecord,
@@ -22,11 +23,29 @@ import {
   requireRole,
   requireSession,
   signSessionToken,
+  verifyAuthenticatedOwnerRequest,
+  verifyAuthenticatedPlayerRequest,
   verifyEnvOwnerPasscode,
-  verifyFirebasePlayerIdToken,
-  verifyGoogleOwnerFirebaseIdToken,
   verifyPassword,
 } from './server/auth.ts';
+import {
+  consumeOAuthState,
+  createGoogleOAuthSession,
+  createOAuthState,
+  deleteGoogleOAuthSession,
+  formatServerGoogleOAuthError,
+  getExpectedOrigin,
+  getGoogleOAuthServerConfig,
+  getGoogleOAuthSession,
+  getLinkedGoogleAccountBySub,
+  GOOGLE_SESSION_COOKIE_NAME,
+  isAllowedRequestOrigin,
+  renderOAuthCallbackHtml,
+  STATE_COOKIE_NAME,
+  upsertLinkedGoogleAccount,
+  verifyGoogleIdTokenCryptographically,
+} from './server/googleOAuth.ts';
+import { getServerPlayerSave, putServerPlayerSave } from './server/playerSaveStore.ts';
 import { getPlayerRedeemHistory, redeemCodeForPlayer } from './server/redeemStore.ts';
 import {
   fetchGitHubFileAndCommits,
@@ -132,9 +151,341 @@ function sanitizePatch(raw: unknown): MapDraftPatch {
   };
 }
 
-async function startServer() {
-  const app = express();
+export function configureApiRoutes(app: Express): void {
+  app.set('trust proxy', 1);
+  app.use(cookieParser());
   app.use(express.json({ limit: '2mb' }));
+
+  // =========================================================================
+  // GOOGLE OAUTH 2.0 AUTHORIZATION CODE + PKCE + SESSION & SAVE ENDPOINTS
+  // =========================================================================
+
+  const OAUTH_COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none' as const,
+    path: '/',
+  };
+
+  app.get('/api/auth/google/config', (_req, res) => {
+    const cfg = getGoogleOAuthServerConfig();
+    const missingSecrets: string[] = [];
+    if (!cfg.clientId) missingSecrets.push('GOOGLE_CLIENT_ID');
+    if (!cfg.clientSecret) missingSecrets.push('GOOGLE_CLIENT_SECRET');
+    res.json({
+      configured: cfg.configured,
+      hasClientId: Boolean(cfg.clientId),
+      hasClientSecret: Boolean(cfg.clientSecret),
+      missingSecrets,
+      redirectUri: cfg.redirectUri,
+      expectedOrigin: cfg.expectedOrigin,
+      scopes: ['openid', 'email', 'profile'],
+    });
+  });
+
+  app.get('/api/auth/google/url', (_req, res) => {
+    const cfg = getGoogleOAuthServerConfig();
+    if (!cfg.configured) {
+      const missing: string[] = [];
+      if (!cfg.clientId) missing.push('GOOGLE_CLIENT_ID');
+      if (!cfg.clientSecret) missing.push('GOOGLE_CLIENT_SECRET');
+      res.status(503).json({
+        configured: false,
+        errorCode: 'OAUTH_NOT_CONFIGURED',
+        missingSecrets: missing,
+        redirectUri: cfg.redirectUri,
+        expectedOrigin: cfg.expectedOrigin,
+        error: `إعدادات Google OAuth في الخادم غير مكتملة (${missing.join(' و ')})`,
+      });
+      return;
+    }
+
+    const { state, nonce, codeChallenge } = createOAuthState(cfg.redirectUri);
+    res.cookie(STATE_COOKIE_NAME, nonce, {
+      ...OAUTH_COOKIE_OPTIONS,
+      maxAge: 10 * 60 * 1000,
+    });
+
+    const params = new URLSearchParams({
+      client_id: cfg.clientId,
+      redirect_uri: cfg.redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+      access_type: 'online',
+      include_granted_scopes: 'true',
+    });
+
+    res.json({
+      configured: true,
+      url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
+      redirectUri: cfg.redirectUri,
+    });
+  });
+
+  const handleGoogleOAuthCallback = async (req: express.Request, res: express.Response) => {
+    const cfg = getGoogleOAuthServerConfig();
+    const cookieNonce =
+      typeof req.cookies?.[STATE_COOKIE_NAME] === 'string'
+        ? req.cookies[STATE_COOKIE_NAME]
+        : undefined;
+
+    res.clearCookie(STATE_COOKIE_NAME, OAUTH_COOKIE_OPTIONS);
+
+    const googleError = typeof req.query.error === 'string' ? req.query.error : '';
+    const googleErrorDesc =
+      typeof req.query.error_description === 'string' ? req.query.error_description : '';
+    if (googleError) {
+      const mapped = formatServerGoogleOAuthError(googleError, googleErrorDesc, cfg.redirectUri);
+      res.status(200).type('html').send(renderOAuthCallbackHtml(false, mapped.messageAr, mapped.code));
+      return;
+    }
+
+    const incomingState = typeof req.query.state === 'string' ? req.query.state : undefined;
+    const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+
+    const pendingState = consumeOAuthState(incomingState, cookieNonce);
+    if (!pendingState) {
+      res
+        .status(200)
+        .type('html')
+        .send(
+          renderOAuthCallbackHtml(
+            false,
+            'فشل التحقق الأمني للجلسة (CSRF State / Cookie غير متطابق أو منتهي الصلاحية). يرجى المحاولة مجدداً.',
+            'invalid_state',
+          ),
+        );
+      return;
+    }
+
+    if (!code) {
+      res
+        .status(200)
+        .type('html')
+        .send(
+          renderOAuthCallbackHtml(
+            false,
+            'لم يصل رمز التحقق (Authorization Code) من Google.',
+            'missing_code',
+          ),
+        );
+      return;
+    }
+
+    if (!cfg.configured) {
+      res
+        .status(200)
+        .type('html')
+        .send(
+          renderOAuthCallbackHtml(
+            false,
+            'متغيرات GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET غير مضبوطة على الخادم.',
+            'oauth_not_configured',
+          ),
+        );
+      return;
+    }
+
+    try {
+      const tokenBody = new URLSearchParams({
+        code,
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        redirect_uri: pendingState.redirectUri,
+        grant_type: 'authorization_code',
+        code_verifier: pendingState.codeVerifier,
+      });
+
+      const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: tokenBody.toString(),
+      });
+
+      const tokenJson = (await tokenResp.json().catch(() => ({}))) as {
+        id_token?: string;
+        access_token?: string;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (!tokenResp.ok || !tokenJson.id_token) {
+        const mapped = formatServerGoogleOAuthError(
+          tokenJson.error || `http_${tokenResp.status}`,
+          tokenJson.error_description,
+          pendingState.redirectUri,
+        );
+        res.status(200).type('html').send(renderOAuthCallbackHtml(false, mapped.messageAr, mapped.code));
+        return;
+      }
+
+      const verifiedProfile = await verifyGoogleIdTokenCryptographically(
+        tokenJson.id_token,
+        cfg.clientId,
+      );
+
+      const account = upsertLinkedGoogleAccount({
+        googleSub: verifiedProfile.sub,
+        email: verifiedProfile.email,
+        emailVerified: verifiedProfile.emailVerified,
+        displayName: verifiedProfile.name,
+        photoURL: verifiedProfile.picture,
+      });
+
+      const session = createGoogleOAuthSession(account, tokenJson.id_token);
+      res.cookie(GOOGLE_SESSION_COOKIE_NAME, session.sessionId, {
+        ...OAUTH_COOKIE_OPTIONS,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+
+      res.status(200).type('html').send(renderOAuthCallbackHtml(true));
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Unknown error';
+      res
+        .status(200)
+        .type('html')
+        .send(
+          renderOAuthCallbackHtml(
+            false,
+            `تعذر التحقق من هوية Google وإتمام الجلسة: ${detail}`,
+            'token_exchange_failed',
+          ),
+        );
+    }
+  };
+
+  app.get(['/auth/callback', '/auth/callback/'], handleGoogleOAuthCallback);
+
+  app.get('/api/auth/google/session', (req, res) => {
+    const sessionId =
+      typeof req.cookies?.[GOOGLE_SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[GOOGLE_SESSION_COOKIE_NAME]
+        : undefined;
+    const session = getGoogleOAuthSession(sessionId);
+    if (!session) {
+      res.json({
+        authenticated: false,
+        user: null,
+        firebaseBridgeAvailable: false,
+      });
+      return;
+    }
+
+    const account = getLinkedGoogleAccountBySub(session.googleSub);
+    if (!account) {
+      deleteGoogleOAuthSession(session.sessionId);
+      res.clearCookie(GOOGLE_SESSION_COOKIE_NAME, OAUTH_COOKIE_OPTIONS);
+      res.json({
+        authenticated: false,
+        user: null,
+        firebaseBridgeAvailable: false,
+      });
+      return;
+    }
+
+    res.json({
+      authenticated: true,
+      firebaseBridgeAvailable: Boolean(session.googleIdToken),
+      user: {
+        uid: account.accountId,
+        googleSub: account.googleSub,
+        email: account.email,
+        emailVerified: account.emailVerified,
+        displayName: account.displayName,
+        photoURL: account.photoURL,
+        providerId: 'google.com',
+        isOwner: account.isOwner,
+        linkedFirebaseUids: account.linkedFirebaseUids,
+      },
+    });
+  });
+
+  app.post('/api/auth/google/firebase-bridge', (req, res) => {
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({
+        error: `تم رفض الطلب: Origin غير مسموح (${getExpectedOrigin()})`,
+      });
+      return;
+    }
+    const sessionId =
+      typeof req.cookies?.[GOOGLE_SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[GOOGLE_SESSION_COOKIE_NAME]
+        : undefined;
+    const session = getGoogleOAuthSession(sessionId);
+    if (!session || !session.googleIdToken) {
+      res.status(404).json({ available: false, idToken: null });
+      return;
+    }
+    const idToken = session.googleIdToken;
+    delete session.googleIdToken;
+    res.json({ available: true, idToken });
+  });
+
+  app.post('/api/auth/google/logout', (req, res) => {
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({ error: 'تم رفض الطلب: Origin غير متطابق' });
+      return;
+    }
+    const sessionId =
+      typeof req.cookies?.[GOOGLE_SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[GOOGLE_SESSION_COOKIE_NAME]
+        : undefined;
+    deleteGoogleOAuthSession(sessionId);
+    res.clearCookie(GOOGLE_SESSION_COOKIE_NAME, OAUTH_COOKIE_OPTIONS);
+    res.json({ loggedOut: true });
+  });
+
+  // =========================================================================
+  // SERVER-VERIFIED PLAYER SAVE ENDPOINTS (PER GOOGLE ACCOUNT / UID)
+  // =========================================================================
+
+  app.get('/api/player/save', async (req, res) => {
+    const auth = await verifyAuthenticatedPlayerRequest(req);
+    if (!auth.ok) {
+      res.status(auth.status).json({ error: auth.error });
+      return;
+    }
+    const envelope = getServerPlayerSave(auth.aliasUids);
+    res.json({
+      uid: auth.canonicalUid,
+      aliasUids: auth.aliasUids,
+      save: envelope?.save ?? null,
+      backupSave: envelope?.backupSave ?? null,
+      saveRevision: envelope?.saveRevision ?? 0,
+      updatedAt: envelope?.updatedAt ?? null,
+    });
+  });
+
+  app.put('/api/player/save', async (req, res) => {
+    const auth = await verifyAuthenticatedPlayerRequest(req, {
+      requireOriginOnCookieMutation: true,
+    });
+    if (!auth.ok) {
+      res.status(auth.status).json({ error: auth.error });
+      return;
+    }
+    const incomingSave = req.body?.save;
+    if (!incomingSave || typeof incomingSave !== 'object' || Array.isArray(incomingSave)) {
+      res.status(400).json({ error: 'بيانات حفظ اللاعب غير صالحة' });
+      return;
+    }
+    const result = putServerPlayerSave(
+      auth.canonicalUid,
+      incomingSave as Record<string, unknown>,
+      { allowOverwriteWithDefault: req.body?.allowOverwriteWithDefault === true },
+    );
+    res.json({
+      uid: auth.canonicalUid,
+      saved: result.saved,
+      saveRevision: result.envelope.saveRevision,
+      updatedAt: result.envelope.updatedAt,
+      save: result.envelope.save,
+    });
+  });
 
   // =========================================================================
   // PUBLIC OVERVIEW & PRIVATE MAP ACCESS CODE ENDPOINTS
@@ -257,12 +608,7 @@ async function startServer() {
   // =========================================================================
 
   app.post('/api/collab/google-owner-login', async (req, res) => {
-    const rawIdToken =
-      typeof req.body?.idToken === 'string' && req.body.idToken.trim().length > 0
-        ? req.body.idToken.trim()
-        : extractBearerToken(req) ?? '';
-
-    const check = await verifyGoogleOwnerFirebaseIdToken(rawIdToken);
+    const check = await verifyAuthenticatedOwnerRequest(req);
     if (!check.ok) {
       res.status(check.status).json({ error: check.error });
       return;
@@ -1565,36 +1911,28 @@ async function startServer() {
   // =========================================================================
 
   app.get('/api/redeem-codes/history', async (req, res) => {
-    const idToken = extractBearerToken(req);
-    if (!idToken) {
-      res.status(401).json({ error: 'يلزم تسجيل الدخول أولاً لعرض سجل الأكواد' });
-      return;
-    }
-    const verified = await verifyFirebasePlayerIdToken(idToken);
+    const verified = await verifyAuthenticatedPlayerRequest(req);
     if (!verified.ok) {
       res.status(verified.status).json({ error: verified.error });
       return;
     }
-    const history = getPlayerRedeemHistory(verified.uid);
+    const history = getPlayerRedeemHistory(verified.aliasUids);
     res.json({
-      uid: verified.uid,
+      uid: verified.canonicalUid,
       redeemedCodes: history.map((h) => h.code),
       history,
     });
   });
 
   app.post('/api/redeem-code', async (req, res) => {
-    const idToken = extractBearerToken(req);
-    if (!idToken) {
-      res.status(401).json({ error: 'يلزم تسجيل الدخول بحسابك أولاً لاستبدال الأكواد' });
-      return;
-    }
-    const verified = await verifyFirebasePlayerIdToken(idToken);
+    const verified = await verifyAuthenticatedPlayerRequest(req, {
+      requireOriginOnCookieMutation: true,
+    });
     if (!verified.ok) {
       res.status(verified.status).json({ error: verified.error });
       return;
     }
-    const result = redeemCodeForPlayer(verified.uid, req.body?.code);
+    const result = redeemCodeForPlayer(verified.aliasUids, req.body?.code);
     if (!result.ok) {
       res.status(result.status).json({
         ok: false,
@@ -1605,7 +1943,7 @@ async function startServer() {
     }
     res.json({
       ok: true,
-      uid: verified.uid,
+      uid: verified.canonicalUid,
       entry: result.entry,
       redeemedCodes: result.redeemedCodes,
       messageAr: `تم استبدال الكود ${result.entry.code} بنجاح: ${result.entry.summaryAr}`,
@@ -1649,6 +1987,12 @@ async function startServer() {
     res.sendFile(existingPath);
   });
 
+}
+
+export async function startServer() {
+  const app = express();
+  configureApiRoutes(app);
+
   // =========================================================================
   // VITE MIDDLEWARE (DEV) OR STATIC BUILD (PROD)
   // =========================================================================
@@ -1673,7 +2017,9 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start KIRO CITY server:', err);
-  process.exit(1);
-});
+if (process.env.KIRO_NO_AUTOSTART !== '1') {
+  startServer().catch((err) => {
+    console.error('Failed to start KIRO CITY server:', err);
+    process.exit(1);
+  });
+}

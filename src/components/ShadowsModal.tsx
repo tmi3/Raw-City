@@ -540,6 +540,9 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                 const isSasukeShadow =
                   shadow.id === SASUKE_SHADOW_ID ||
                   shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID;
+                const isCitadelSasukeShadow = shadow.sourceEnemyId === 'citadel-boss-30';
+                const isCitadelMobShadow =
+                  shadow.sourceEnemyId.startsWith('citadel-') && !isCitadelSasukeShadow;
                 const isAstralTitanShadow =
                   shadow.id === ASTRAL_TITAN_SHADOW_ID ||
                   shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID;
@@ -554,6 +557,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   !isElementalShadow &&
                   !isAstralTitanShadow &&
                   !isSasukeShadow &&
+                  !isCitadelSasukeShadow &&
+                  !isCitadelMobShadow &&
                   !isDarknessKingShadow &&
                   !isWarBossShadow &&
                   (shadow.isBossShadow ||
@@ -595,10 +600,12 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                     className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors ${
                       isGojoShadow
                         ? 'bg-gradient-to-bl from-[#082f49] via-[#13193b] to-[#0a0f1e] border-[#38bdf8] shadow-[0_0_20px_rgba(56,189,248,0.35)]'
-                        : isRagnaShadow || isMuzanShadow || isKPlusShadow
-                          ? 'bg-gradient-to-bl from-[#380714] via-[#1c0811] to-[#11131a] border-[#f43f5e] shadow-[0_0_20px_rgba(244,63,94,0.35)]'
-                          : isAstralTitanShadow
-                            ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
+                        : isCitadelSasukeShadow
+                          ? 'bg-gradient-to-bl from-[#3f0717] via-[#1e0a2e] to-[#261408] border-[#facc15] shadow-[0_0_20px_rgba(250,204,21,0.35)]'
+                          : isRagnaShadow || isMuzanShadow || isKPlusShadow
+                            ? 'bg-gradient-to-bl from-[#380714] via-[#1c0811] to-[#11131a] border-[#f43f5e] shadow-[0_0_20px_rgba(244,63,94,0.35)]'
+                            : isAstralTitanShadow
+                              ? 'bg-gradient-to-bl from-[#320726] via-[#1c0733] to-[#0f061c] border-[#f43f5e]/85 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
                             : isRankK
                               ? 'bg-gradient-to-bl from-[#2c071b] via-[#1c0f36] to-[#241808] border-[#facc15]/85'
                               : isDarknessKingShadow
@@ -773,6 +780,18 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                       </div>
                     )}
 
+                    {isCitadelSasukeShadow && (
+                      <div className="px-2.5 py-1 rounded bg-gradient-to-l from-[#3f0717] to-[#281238] border border-[#facc15]/70 text-[11px] text-[#fef08a] font-bold">
+                        ساسكي أوتشيها (SSS+) · زعيم الطابق 30 · سوسانو وتشيدوري وأماتيراس
+                      </div>
+                    )}
+
+                    {isCitadelMobShadow && (
+                      <div className="px-2.5 py-1 rounded bg-[#1b1033] border border-[#a855f7]/45 text-[11px] text-[#e9d5ff]">
+                        ظل قلعة KIRO · {shadow.roleAr}
+                      </div>
+                    )}
+
                     {isFoundingShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#211542] border border-[#a855f7]/35 text-[11px] text-[#d8b4fe]">
                         ظل العملاق المؤسس الأسطوري · {shadow.roleAr}
@@ -785,9 +804,14 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                       </div>
                     )}
 
-                    {!isAnyBossShadow && !isGiantShadow && !isSRankCombat && !isRescueSupport && (
-                      <span className="text-[11px] text-[#94a3b8]">{shadow.roleAr}</span>
-                    )}
+                    {!isAnyBossShadow &&
+                      !isCitadelSasukeShadow &&
+                      !isCitadelMobShadow &&
+                      !isGiantShadow &&
+                      !isSRankCombat &&
+                      !isRescueSupport && (
+                        <span className="text-[11px] text-[#94a3b8]">{shadow.roleAr}</span>
+                      )}
 
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[#cbd5e1] font-mono-tabular">
                       <span className="inline-flex items-center gap-1">
@@ -807,6 +831,11 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                         <Sparkles className="w-3.5 h-3.5" />
                         مستوى {shadow.level}/10
                       </span>
+                      {(shadow.citadelEnhanceCount ?? 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#2b1047] border border-[#c084fc]/60 text-[10px] font-bold text-[#f3e8ff]">
+                          صقل القلعة +{shadow.citadelEnhanceCount}/10
+                        </span>
+                      )}
                     </div>
 
                     {shadow.abilities && shadow.abilities.length > 0 && (

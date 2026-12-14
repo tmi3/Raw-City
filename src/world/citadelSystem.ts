@@ -4,8 +4,10 @@ import type {
   CitadelFloorConfig,
   CitadelFloorMobHud,
   CitadelHudSnapshot,
+  CitadelRank,
   CitadelSaveState,
   CitadelSecretRewardSpec,
+  CitadelUpgradesState,
   NpcHealthBarSnapshot,
   ShadowRank,
 } from '../types/game';
@@ -23,19 +25,33 @@ import {
   getCitadelFloorElevation,
   getCitadelFloorElevatorPoint,
   normalizeCitadelSaveState,
+  normalizeCitadelUpgradesState,
 } from './citadelData';
 import type { CollisionWorld } from './physics';
 import type { CombatVfxSystem } from './combatVfx';
 import type { ShadowSystem } from './shadows';
 import { createEnemyVisualRig, type EnemyVisualRig } from './npcs';
+import { createCitadelMonsterVisualRig, type CitadelMonsterVisualRig } from './citadelMonsters';
 import type { ProceduralTextureSet } from './textures';
+
+type CitadelAiState = 'chase' | 'windup_aoe' | 'windup_dash' | 'dash' | 'evade';
+
+interface CitadelProjectile {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  radius: number;
+  damage: number;
+  attackerNameAr: string;
+  accentHex: number;
+}
 
 interface CitadelLiveMob {
   id: string;
   killInstanceKey: string;
   nameAr: string;
   nameEn: string;
-  rank: ShadowRank;
+  rank: CitadelRank;
   isBoss: boolean;
   sourceEnemyId: string;
   hp: number;
@@ -51,8 +67,22 @@ interface CitadelLiveMob {
   alive: boolean;
   defeatTimer: number;
   remnantSpawned: boolean;
-  rig: EnemyVisualRig;
+  rig: EnemyVisualRig | CitadelMonsterVisualRig;
+  baseScale: number;
   hpBarScale: number;
+  aiTier: number;
+  aiState: CitadelAiState;
+  aiTimer: number;
+  specialCooldown: number;
+  skillStep: number;
+  dashHitDone: boolean;
+  dashDir: THREE.Vector3;
+  aoeCenter: THREE.Vector3;
+  aoeRadius: number;
+  aoeDamageMult: number;
+  powerGlow: number;
+  telegraphRing: THREE.Mesh | null;
+  telegraphLine: THREE.Mesh | null;
 }
 
 export interface CitadelDropCallbacks {
@@ -64,7 +94,10 @@ export interface CitadelDropCallbacks {
     droppedSwordId: string | null;
     isSssSwordDrop: boolean;
     mobNameAr: string;
-    rank: ShadowRank;
+    rank: CitadelRank;
+    droppedMaterials: Array<{ itemId: string; quantity: number }>;
+    droppedChests: string[];
+    bossExclusiveChestId: string | null;
   }) => void;
   onSecretClaimed: (floor: number, secret: CitadelSecretRewardSpec) => void;
   onFloorCleared: (payload: {
@@ -109,6 +142,7 @@ export class CitadelSystem {
 
   private state: CitadelSaveState = createInitialCitadelSaveState();
   private liveMobs: CitadelLiveMob[] = [];
+  private projectiles: CitadelProjectile[] = [];
   private activeFloorConfig: CitadelFloorConfig | null = null;
   private activeFloorClearedThisRun = false;
   private floorRunSeq = 1;
@@ -1298,6 +1332,40 @@ export class CitadelSystem {
     }
   }
 
+  public getUpgradesState(): CitadelUpgradesState {
+    return normalizeCitadelUpgradesState(this.state.upgrades);
+  }
+
+  public applySkillMaterialUpgrade(
+    skillDmgPct: number,
+    cdrPct: number,
+  ): { ok: boolean; upgrades: CitadelUpgradesState; messageAr: string } {
+    const cur = this.getUpgradesState();
+    if (cur.skillLevel >= 10 && cur.cooldownLevel >= 10) {
+      return {
+        ok: false,
+        upgrades: cur,
+        messageAr: 'وصل تطوير المهارات وتقليل وقت الانتظار إلى الحد الأقصى (10/10 · +30% / -30%)!',
+      };
+    }
+    const nextSkillLevel = Math.min(10, cur.skillLevel + 1);
+    const nextCdLevel = Math.min(10, cur.cooldownLevel + 1);
+    const nextSkillDmg = Math.min(30, Number((cur.skillDamageBonusPct + skillDmgPct).toFixed(1)));
+    const nextCdr = Math.min(30, Number((cur.cooldownReductionPct + cdrPct).toFixed(1)));
+    const next: CitadelUpgradesState = {
+      skillLevel: nextSkillLevel,
+      cooldownLevel: nextCdLevel,
+      skillDamageBonusPct: nextSkillDmg,
+      cooldownReductionPct: nextCdr,
+    };
+    this.state.upgrades = next;
+    return {
+      ok: true,
+      upgrades: next,
+      messageAr: `تم تطوير المهارات (+${nextSkillDmg}% ضرر، -${nextCdr}% وقت انتظار) · المستوى ${nextSkillLevel}/10!`,
+    };
+  }
+
   public getSaveState(): CitadelSaveState {
     return {
       highestUnlockedFloor: this.state.highestUnlockedFloor,
@@ -1309,6 +1377,7 @@ export class CitadelSystem {
       currentFloor: this.state.currentFloor,
       totalCitadelKills: this.state.totalCitadelKills,
       sssSwordDropCount: this.state.sssSwordDropCount,
+      upgrades: this.getUpgradesState(),
     };
   }
 
@@ -1326,10 +1395,16 @@ export class CitadelSystem {
 
   private clearActiveChamber(physics: CollisionWorld, shadows: ShadowSystem): void {
     for (const mob of this.liveMobs) {
+      if (mob.telegraphRing) this.floorChamberGroup.remove(mob.telegraphRing);
+      if (mob.telegraphLine) this.floorChamberGroup.remove(mob.telegraphLine);
       this.mobsGroup.remove(mob.rig.root);
       mob.rig.dispose();
     }
     this.liveMobs = [];
+    for (const proj of this.projectiles) {
+      this.floorChamberGroup.remove(proj.mesh);
+    }
+    this.projectiles = [];
     this.activeFloorConfig = null;
     this.activeFloorClearedThisRun = false;
 
@@ -1386,35 +1461,43 @@ export class CitadelSystem {
     const cx = CITADEL_CENTER.x;
     const cz = CITADEL_CENTER.z;
 
-    const stonePalette = [0x161822, 0x1a1e2e, 0x1c1828, 0x142024, 0x22161e];
-    const floorPalette = [0x1e2230, 0x1a2636, 0x201d33, 0x182628, 0x291824];
+    const stonePalette =
+      cfg.floor >= 21
+        ? [0x0f0d17, 0x160c14, 0x120f1c, 0x0d1518, 0x1b0b12]
+        : [0x161822, 0x1a1e2e, 0x1c1828, 0x142024, 0x22161e];
+    const floorPalette =
+      cfg.floor >= 21
+        ? [0x141020, 0x1d1018, 0x171126, 0x101c1f, 0x220f16]
+        : [0x1e2230, 0x1a2636, 0x201d33, 0x182628, 0x291824];
     const layoutVariant = (cfg.floor - 1) % 5;
 
     const stoneMat = this.regChamberMat(
       new THREE.MeshStandardMaterial({
         color: stonePalette[layoutVariant],
-        roughness: 0.72,
-        metalness: 0.28,
+        roughness: cfg.floor >= 21 ? 0.62 : 0.72,
+        metalness: cfg.floor >= 21 ? 0.36 : 0.28,
       }),
     );
     const trimMat = this.regChamberMat(
       new THREE.MeshStandardMaterial({
         color: cfg.accentHex,
         emissive: cfg.accentHex,
-        emissiveIntensity: cfg.floor >= 11 ? 0.72 : 0.55,
-        roughness: 0.35,
-        metalness: 0.55,
+        emissiveIntensity: cfg.floor >= 21 ? 0.95 : cfg.floor >= 11 ? 0.72 : 0.55,
+        roughness: 0.32,
+        metalness: 0.58,
       }),
     );
     const floorMat = this.regChamberMat(
       new THREE.MeshStandardMaterial({
         color: cfg.isBossFloor
-          ? cfg.floor === 20
-            ? 0x24132b
-            : 0x29151c
+          ? cfg.floor === 30
+            ? 0x1f0a12
+            : cfg.floor === 20
+              ? 0x24132b
+              : 0x29151c
           : floorPalette[layoutVariant],
-        roughness: 0.52,
-        metalness: 0.25,
+        roughness: cfg.floor >= 21 ? 0.44 : 0.52,
+        metalness: cfg.floor >= 21 ? 0.32 : 0.25,
       }),
     );
 
@@ -1758,10 +1841,23 @@ export class CitadelSystem {
     const cx = CITADEL_CENTER.x;
     const cz = CITADEL_CENTER.z;
     const count = cfg.monsterCount;
-    const scale = cfg.isBossFloor ? (cfg.floor === 20 ? 2.15 : 1.78) : 1.0 + (cfg.floor % 4) * 0.06;
+    const isSasukeBoss30 = cfg.monsterArchetype === 'sasuke-sss-plus';
+    const scale = isSasukeBoss30
+      ? 1.0
+      : cfg.isBossFloor
+        ? cfg.floor === 20
+          ? 2.15
+          : 1.78
+        : cfg.floor >= 21
+          ? 1.28 + (cfg.floor - 21) * 0.04
+          : 1.0 + (cfg.floor % 4) * 0.06;
+    const hpBarScale = isSasukeBoss30 ? 2.1 : scale;
+    const aiTier = cfg.monsterAiTier ?? 0;
 
     for (let i = 0; i < count; i++) {
-      const rig = createEnemyVisualRig(cfg.sourceEnemyId, this.textures);
+      const customRig = createCitadelMonsterVisualRig(cfg.monsterArchetype, cfg.accentHex);
+      const rig: EnemyVisualRig | CitadelMonsterVisualRig =
+        customRig ?? createEnemyVisualRig(cfg.sourceEnemyId, this.textures);
       rig.root.scale.setScalar(scale);
 
       const spreadX =
@@ -1777,12 +1873,14 @@ export class CitadelSystem {
       const auraMat = this.regChamberMat(
         new THREE.MeshBasicMaterial({ color: cfg.accentHex, transparent: true, opacity: 0.72 }),
       );
-      const auraRing = new THREE.Mesh(auraGeo, auraMat);
-      auraRing.rotation.x = Math.PI / 2;
-      auraRing.position.y = 0.08;
-      rig.root.add(auraRing);
+      if (!customRig) {
+        const auraRing = new THREE.Mesh(auraGeo, auraMat);
+        auraRing.rotation.x = Math.PI / 2;
+        auraRing.position.y = 0.08;
+        rig.root.add(auraRing);
+      }
 
-      if (cfg.isBossFloor) {
+      if (cfg.isBossFloor && !isSasukeBoss30) {
         const crownHalo = new THREE.Mesh(
           this.regChamberGeo(new THREE.TorusGeometry(0.32, 0.032, 6, 18)),
           auraMat,
@@ -1793,6 +1891,44 @@ export class CitadelSystem {
       }
 
       this.mobsGroup.add(rig.root);
+
+      let telegraphRing: THREE.Mesh | null = null;
+      let telegraphLine: THREE.Mesh | null = null;
+      if (aiTier >= 1) {
+        const ringMat = this.regChamberMat(
+          new THREE.MeshBasicMaterial({
+            color: cfg.accentHex,
+            transparent: true,
+            opacity: 0.58,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        telegraphRing = new THREE.Mesh(
+          this.regChamberGeo(new THREE.RingGeometry(0.55, 1.0, 28)),
+          ringMat,
+        );
+        telegraphRing.rotation.x = -Math.PI / 2;
+        telegraphRing.visible = false;
+        this.floorChamberGroup.add(telegraphRing);
+
+        const lineMat = this.regChamberMat(
+          new THREE.MeshBasicMaterial({
+            color: cfg.accentHex,
+            transparent: true,
+            opacity: 0.48,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        telegraphLine = new THREE.Mesh(
+          this.regChamberGeo(new THREE.PlaneGeometry(1.15, 7.2)),
+          lineMat,
+        );
+        telegraphLine.rotation.x = -Math.PI / 2;
+        telegraphLine.visible = false;
+        this.floorChamberGroup.add(telegraphLine);
+      }
 
       const mobId = `citadel-mob-f${cfg.floor}-r${this.floorRunSeq}-${i}`;
       this.liveMobs.push({
@@ -1817,9 +1953,54 @@ export class CitadelSystem {
         defeatTimer: 0,
         remnantSpawned: false,
         rig,
-        hpBarScale: scale,
+        baseScale: scale,
+        hpBarScale,
+        aiTier,
+        aiState: 'chase',
+        aiTimer: 0,
+        specialCooldown: aiTier >= 10 ? 1.5 : 1.8 + i * 0.65,
+        skillStep: i % 3,
+        dashHitDone: false,
+        dashDir: new THREE.Vector3(0, 0, 1),
+        aoeCenter: new THREE.Vector3(spawnX, floorY, spawnZ),
+        aoeRadius: 3.4,
+        aoeDamageMult: 1.25,
+        powerGlow: 0,
+        telegraphRing,
+        telegraphLine,
       });
     }
+  }
+
+  private spawnCitadelProjectile(
+    origin: THREE.Vector3,
+    dirX: number,
+    dirZ: number,
+    speed: number,
+    damage: number,
+    colorHex: number,
+    attackerNameAr: string,
+    radius = 0.42,
+  ): void {
+    const geo = this.regChamberGeo(new THREE.SphereGeometry(radius, 10, 8));
+    const mat = this.regChamberMat(
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        toneMapped: false,
+      }),
+    );
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(origin.x, origin.y + 1.25, origin.z);
+    this.floorChamberGroup.add(mesh);
+    this.projectiles.push({
+      mesh,
+      vel: new THREE.Vector3(dirX * speed, 0, dirZ * speed),
+      life: 3.2,
+      radius: radius + 0.55,
+      damage,
+      attackerNameAr,
+      accentHex: colorHex,
+    });
   }
 
   private setBanner(msg: string, duration = 4.2): void {
@@ -1873,10 +2054,39 @@ export class CitadelSystem {
 
     const floorY = getCitadelFloorElevation(cfg.floor);
 
+    // Update active chamber projectiles (Floors 21-30)
+    for (let pIdx = this.projectiles.length - 1; pIdx >= 0; pIdx--) {
+      const proj = this.projectiles[pIdx];
+      proj.life -= dt;
+      proj.mesh.position.addScaledVector(proj.vel, dt);
+      const outOfBounds =
+        proj.mesh.position.x < CITADEL_CHAMBER_BOUNDS.minX ||
+        proj.mesh.position.x > CITADEL_CHAMBER_BOUNDS.maxX ||
+        proj.mesh.position.z < CITADEL_CHAMBER_BOUNDS.minZ ||
+        proj.mesh.position.z > CITADEL_CHAMBER_BOUNDS.maxZ;
+      const hitDist = Math.hypot(
+        playerPos.x - proj.mesh.position.x,
+        playerPos.z - proj.mesh.position.z,
+      );
+      if (hitDist <= proj.radius && Math.abs(playerPos.y - floorY) <= 2.6) {
+        combatVfx.spawnHitSparks(playerPos, 'special', proj.accentHex);
+        callbacks.onDamagePlayer(proj.damage, proj.attackerNameAr, proj.accentHex);
+        this.floorChamberGroup.remove(proj.mesh);
+        this.projectiles.splice(pIdx, 1);
+        continue;
+      }
+      if (proj.life <= 0 || outOfBounds) {
+        this.floorChamberGroup.remove(proj.mesh);
+        this.projectiles.splice(pIdx, 1);
+      }
+    }
+
     for (let i = 0; i < this.liveMobs.length; i++) {
       const mob = this.liveMobs[i];
 
       if (!mob.alive) {
+        if (mob.telegraphRing) mob.telegraphRing.visible = false;
+        if (mob.telegraphLine) mob.telegraphLine.visible = false;
         if (mob.defeatTimer < 1.2) {
           mob.defeatTimer += dt;
           const p = Math.min(1, mob.defeatTimer / 0.85);
@@ -1889,22 +2099,269 @@ export class CitadelSystem {
         continue;
       }
 
+      const customRig = mob.rig as CitadelMonsterVisualRig;
       if (mob.hitFlashTimer > 0) {
         mob.hitFlashTimer = Math.max(0, mob.hitFlashTimer - dt);
-        const s = (mob.isBoss ? (cfg.floor === 20 ? 2.15 : 1.78) : 1.0 + (cfg.floor % 4) * 0.06) * (1 + Math.sin(elapsed * 40) * 0.03);
-        mob.rig.root.scale.setScalar(s);
+        if (customRig.setFlash) {
+          customRig.setFlash(mob.hitFlashTimer > 0 ? 1 : 0);
+        } else {
+          const s = mob.baseScale * (1 + Math.sin(elapsed * 40) * 0.03);
+          mob.rig.root.scale.setScalar(s);
+        }
+      } else if (!customRig.setFlash && mob.rig.root.scale.x !== mob.baseScale) {
+        mob.rig.root.scale.setScalar(mob.baseScale);
       }
 
       if (mob.attackCooldown > 0) {
         mob.attackCooldown = Math.max(0, mob.attackCooldown - dt);
       }
+      if (mob.specialCooldown > 0) {
+        mob.specialCooldown = Math.max(0, mob.specialCooldown - dt);
+      }
+      mob.powerGlow = Math.max(0, mob.powerGlow - dt * 1.25);
 
       const dx = playerPos.x - mob.pos.x;
       const dz = playerPos.z - mob.pos.z;
       const dist = Math.hypot(dx, dz);
-      const attackReach = mob.isBoss ? 3.2 : 2.35;
+      const attackReach = mob.isBoss ? 3.2 : mob.aiTier >= 1 ? 2.55 : 2.35;
 
-      if (dist > attackReach) {
+      if (customRig.updateExtra) {
+        customRig.updateExtra(elapsed, dt, dist < 14, mob.powerGlow);
+      }
+
+      if (mob.aiTier >= 1) {
+        // Multi-skill tactical AI for Floors 21-29 (SSS) & Floor 30 Sasuke (SSS+)
+        if (mob.aiState === 'windup_aoe') {
+          mob.aiTimer -= dt;
+          mob.powerGlow = 1.1;
+          mob.rig.leftArm.rotation.x = -1.2;
+          mob.rig.rightArm.rotation.x = -1.2;
+          if (mob.telegraphRing) {
+            mob.telegraphRing.visible = true;
+            mob.telegraphRing.position.set(mob.aoeCenter.x, floorY + 0.07, mob.aoeCenter.z);
+            mob.telegraphRing.scale.setScalar(mob.aoeRadius);
+          }
+          if (mob.aiTimer <= 0) {
+            if (mob.telegraphRing) mob.telegraphRing.visible = false;
+            combatVfx.spawnHitSparks(mob.aoeCenter, 'special', mob.accentHex);
+            const hitD = Math.hypot(playerPos.x - mob.aoeCenter.x, playerPos.z - mob.aoeCenter.z);
+            if (hitD <= mob.aoeRadius + 0.45 && Math.abs(playerPos.y - floorY) <= 3.0) {
+              callbacks.onDamagePlayer(
+                Math.round(mob.rawDamage * mob.aoeDamageMult),
+                mob.nameAr,
+                mob.accentHex,
+              );
+            }
+            mob.aiState = 'chase';
+            mob.rig.leftArm.rotation.x = 0;
+            mob.rig.rightArm.rotation.x = 0;
+          }
+        } else if (mob.aiState === 'windup_dash') {
+          mob.aiTimer -= dt;
+          mob.powerGlow = 1.3;
+          mob.yaw = Math.atan2(mob.dashDir.x, mob.dashDir.z);
+          if (mob.telegraphLine) {
+            mob.telegraphLine.visible = true;
+            mob.telegraphLine.position.set(
+              mob.pos.x + mob.dashDir.x * 3.6,
+              floorY + 0.07,
+              mob.pos.z + mob.dashDir.z * 3.6,
+            );
+            mob.telegraphLine.rotation.z = -mob.yaw;
+          }
+          if (mob.aiTimer <= 0) {
+            if (mob.telegraphLine) mob.telegraphLine.visible = false;
+            mob.aiState = 'dash';
+            mob.aiTimer = 0.34;
+            mob.dashHitDone = false;
+          }
+        } else if (mob.aiState === 'dash') {
+          mob.aiTimer -= dt;
+          mob.powerGlow = 1.4;
+          const dashSpeed = mob.speed * (mob.aiTier === 10 ? 3.5 : 2.9);
+          mob.pos.x = THREE.MathUtils.clamp(
+            mob.pos.x + mob.dashDir.x * dashSpeed * dt,
+            CITADEL_CHAMBER_BOUNDS.minX + 1.2,
+            CITADEL_CHAMBER_BOUNDS.maxX - 1.2,
+          );
+          mob.pos.z = THREE.MathUtils.clamp(
+            mob.pos.z + mob.dashDir.z * dashSpeed * dt,
+            CITADEL_CHAMBER_BOUNDS.minZ + 1.2,
+            CITADEL_CHAMBER_BOUNDS.maxZ - 1.2,
+          );
+          mob.pos.y = floorY;
+          mob.rig.rightArm.rotation.x = -1.45;
+          if (!mob.dashHitDone && Math.hypot(playerPos.x - mob.pos.x, playerPos.z - mob.pos.z) <= 2.45) {
+            mob.dashHitDone = true;
+            combatVfx.spawnHitSparks(playerPos, 'special', mob.accentHex);
+            callbacks.onDamagePlayer(
+              Math.round(mob.rawDamage * (mob.aiTier === 10 ? 1.28 : 1.18)),
+              mob.nameAr,
+              mob.accentHex,
+            );
+          }
+          if (mob.aiTimer <= 0) {
+            mob.aiState = 'chase';
+            mob.rig.rightArm.rotation.x = 0;
+          }
+        } else if (mob.aiState === 'evade') {
+          mob.aiTimer -= dt;
+          const evSpeed = mob.speed * 2.15;
+          mob.pos.x = THREE.MathUtils.clamp(
+            mob.pos.x + mob.dashDir.x * evSpeed * dt,
+            CITADEL_CHAMBER_BOUNDS.minX + 1.2,
+            CITADEL_CHAMBER_BOUNDS.maxX - 1.2,
+          );
+          mob.pos.z = THREE.MathUtils.clamp(
+            mob.pos.z + mob.dashDir.z * evSpeed * dt,
+            CITADEL_CHAMBER_BOUNDS.minZ + 1.2,
+            CITADEL_CHAMBER_BOUNDS.maxZ - 1.2,
+          );
+          mob.pos.y = floorY;
+          if (dist > 0.05) mob.yaw = Math.atan2(dx, dz);
+          if (mob.aiTimer <= 0) mob.aiState = 'chase';
+        } else {
+          // Chase + trigger tactical special skills
+          if (mob.specialCooldown <= 0 && dist <= 16) {
+            const nx = dist > 0.05 ? dx / dist : 0;
+            const nz = dist > 0.05 ? dz / dist : 1;
+            const step = mob.skillStep;
+            mob.skillStep = (mob.skillStep + 1) % (mob.aiTier === 10 ? 5 : 4);
+
+            if (mob.aiTier === 10) {
+              // Floor 30 Sasuke Uchiha (SSS+) signature skill rotation
+              mob.specialCooldown = 2.3;
+              if (step === 0) {
+                mob.aiState = 'windup_dash';
+                mob.aiTimer = 0.5;
+                mob.dashDir.set(nx, 0, nz);
+                this.setBanner('ساسكي أوتشيها: تشيدوري الصاعقة!', 2.0);
+              } else if (step === 1) {
+                mob.powerGlow = 1.25;
+                for (const ang of [-0.26, 0, 0.26]) {
+                  const rx = nx * Math.cos(ang) - nz * Math.sin(ang);
+                  const rz = nx * Math.sin(ang) + nz * Math.cos(ang);
+                  this.spawnCitadelProjectile(
+                    mob.pos,
+                    rx,
+                    rz,
+                    11.5,
+                    Math.round(mob.rawDamage * 0.85),
+                    0xf97316,
+                    mob.nameAr,
+                    0.5,
+                  );
+                }
+                this.setBanner('ساسكي أوتشيها: كرة اللهب العظيمة!', 2.0);
+              } else if (step === 2) {
+                mob.aiState = 'windup_aoe';
+                mob.aiTimer = 0.72;
+                mob.aoeCenter.set(playerPos.x, floorY, playerPos.z);
+                mob.aoeRadius = 3.8;
+                mob.aoeDamageMult = 1.35;
+                this.setBanner('ساسكي أوتشيها: نيران أماتيراس السوداء!', 2.0);
+              } else if (step === 3) {
+                mob.aiState = 'windup_aoe';
+                mob.aiTimer = 0.64;
+                mob.aoeCenter.copy(mob.pos);
+                mob.aoeRadius = 5.1;
+                mob.aoeDamageMult = 1.42;
+                this.setBanner('ساسكي أوتشيها: ضربة السوسانو القاطعة!', 2.0);
+              } else {
+                mob.powerGlow = 1.1;
+                for (const ang of [-0.45, -0.15, 0.15, 0.45]) {
+                  const rx = nx * Math.cos(ang) - nz * Math.sin(ang);
+                  const rz = nx * Math.sin(ang) + nz * Math.cos(ang);
+                  this.spawnCitadelProjectile(
+                    mob.pos,
+                    rx,
+                    rz,
+                    10.2,
+                    Math.round(mob.rawDamage * 0.75),
+                    0xdc2626,
+                    mob.nameAr,
+                    0.38,
+                  );
+                }
+                mob.aiState = 'evade';
+                mob.aiTimer = 0.42;
+                mob.dashDir.set(-nz * (Math.random() > 0.5 ? 1 : -1), 0, nx * (Math.random() > 0.5 ? 1 : -1));
+                this.setBanner('ساسكي أوتشيها: وهم الشارينغان!', 2.0);
+              }
+            } else {
+              // Floors 21-29 SSS monsters varied tactical moves
+              mob.specialCooldown = Math.max(2.6, 4.7 - mob.aiTier * 0.2);
+              const arch = cfg.monsterArchetype;
+              const isCaster = arch === 'void-caster' || arch === 'thunder-valkyrie' || arch === 'inferno-drake';
+              const isBruiser = arch === 'abyss-juggernaut' || arch === 'obsidian-golem' || arch === 'plague-behemoth';
+              if ((isCaster && step % 2 === 0) || (!isBruiser && step === 2)) {
+                mob.powerGlow = 1.0;
+                const angles = mob.aiTier >= 6 ? [-0.22, 0, 0.22] : mob.aiTier >= 4 ? [-0.14, 0.14] : [0];
+                for (const ang of angles) {
+                  const rx = nx * Math.cos(ang) - nz * Math.sin(ang);
+                  const rz = nx * Math.sin(ang) + nz * Math.cos(ang);
+                  this.spawnCitadelProjectile(
+                    mob.pos,
+                    rx,
+                    rz,
+                    9.5 + mob.aiTier * 0.25,
+                    Math.round(mob.rawDamage * 0.85),
+                    mob.accentHex,
+                    mob.nameAr,
+                  );
+                }
+              } else if (step === 1 || (isBruiser && step % 2 === 0)) {
+                mob.aiState = 'windup_aoe';
+                mob.aiTimer = 0.72;
+                mob.aoeCenter.copy(mob.pos);
+                mob.aoeRadius = 3.5 + mob.aiTier * 0.1;
+                mob.aoeDamageMult = 1.25;
+              } else {
+                mob.aiState = 'windup_dash';
+                mob.aiTimer = 0.54;
+                mob.dashDir.set(nx, 0, nz);
+              }
+            }
+          } else if (dist > attackReach) {
+            const moveDist = Math.min(dist - attackReach * 0.85, mob.speed * dt);
+            if (dist > 0.05) {
+              mob.pos.x += (dx / dist) * moveDist;
+              mob.pos.z += (dz / dist) * moveDist;
+              mob.yaw = Math.atan2(dx, dz);
+            }
+            mob.pos.x = THREE.MathUtils.clamp(
+              mob.pos.x,
+              CITADEL_CHAMBER_BOUNDS.minX + 1.2,
+              CITADEL_CHAMBER_BOUNDS.maxX - 1.2,
+            );
+            mob.pos.z = THREE.MathUtils.clamp(
+              mob.pos.z,
+              CITADEL_CHAMBER_BOUNDS.minZ + 1.2,
+              CITADEL_CHAMBER_BOUNDS.maxZ - 1.2,
+            );
+            mob.pos.y = floorY;
+
+            mob.walkPhase += dt * mob.speed * 2.3;
+            const swing = Math.sin(mob.walkPhase) * 0.52;
+            mob.rig.leftLeg.rotation.x = swing;
+            mob.rig.rightLeg.rotation.x = -swing;
+            mob.rig.leftArm.rotation.x = -swing * 0.65;
+            mob.rig.rightArm.rotation.x = swing * 0.65;
+          } else {
+            if (dist > 0.05) mob.yaw = Math.atan2(dx, dz);
+            mob.rig.leftLeg.rotation.x = 0;
+            mob.rig.rightLeg.rotation.x = 0;
+            if (mob.attackCooldown <= 0) {
+              mob.attackCooldown = mob.isBoss ? 1.35 : 1.55;
+              mob.rig.rightArm.rotation.x = -1.35;
+              combatVfx.spawnHitSparks(playerPos, 'combo', mob.accentHex);
+              callbacks.onDamagePlayer(mob.rawDamage, mob.nameAr, mob.accentHex);
+            } else {
+              mob.rig.rightArm.rotation.x *= 0.88;
+            }
+          }
+        }
+      } else if (dist > attackReach) {
         const moveDist = Math.min(dist - attackReach * 0.85, mob.speed * dt);
         if (dist > 0.05) {
           mob.pos.x += (dx / dist) * moveDist;
@@ -1975,12 +2432,19 @@ export class CitadelSystem {
         if (this.state.defeatedBossFloors.includes(10)) {
           nextUnlock = Math.max(nextUnlock, 11);
         }
+      } else if (floor === 20) {
+        if (this.state.defeatedBossFloors.includes(20)) {
+          nextUnlock = Math.max(nextUnlock, 21);
+        }
       } else {
         nextUnlock = Math.max(nextUnlock, floor + 1);
       }
     }
     if (!this.state.defeatedBossFloors.includes(10) && nextUnlock > 10) {
       nextUnlock = 10;
+    }
+    if (!this.state.defeatedBossFloors.includes(20) && nextUnlock > 20) {
+      nextUnlock = 20;
     }
     nextUnlock = Math.min(CITADEL_IMPLEMENTED_FLOORS, nextUnlock);
     this.state.highestUnlockedFloor = nextUnlock;
@@ -1990,9 +2454,11 @@ export class CitadelSystem {
       cfg.isBossFloor
         ? floor === 10
           ? 'تم سحق فالغور! فُتحت الطوابق 11 - 20 وحُفظت نقطة التقدم!'
-          : 'مجد عظيم! هُزم أزرائيل في الطابق 20! تبقى الطوابق 21-100 قيد التوسعة!'
+          : floor === 20
+            ? 'مجد عظيم! هُزم أزرائيل في الطابق 20! فُتحت الطوابق الأسطورية 21 - 30!'
+            : 'نصر تاريخي! هزمت ساسكي أوتشيها (SSS+) في الطابق 30 وحصلت على 1,000,000 عملة وصندوق ساسكي الخاص!'
         : `تم تطهير الطابق ${floor}! فُتح الطابق ${nextUnlock} وحُفظ التقدم تلقائياً.`,
-      5.5,
+      6.0,
     );
 
     callbacks.onFloorCleared({
@@ -2015,6 +2481,8 @@ export class CitadelSystem {
     mob.alive = false;
     mob.hp = 0;
     mob.defeatTimer = 0;
+    if (mob.telegraphRing) mob.telegraphRing.visible = false;
+    if (mob.telegraphLine) mob.telegraphLine.visible = false;
     this.state.totalCitadelKills += 1;
     combatVfx.spawnHitSparks(mob.pos, 'special', mob.accentHex);
 
@@ -2051,6 +2519,34 @@ export class CitadelSystem {
       }
     }
 
+    // Probabilistic Upgrade Material & Chest Drops (Floors 21-30; NOT guaranteed per mob)
+    const luckBoost = Math.min(1.35, Math.max(1, 1 + (luckMultiplier - 1) * 0.25));
+    const droppedMaterials: Array<{ itemId: string; quantity: number }> = [];
+    if (cfg.materialDropPool && cfg.materialDropPool.length > 0) {
+      for (const entry of cfg.materialDropPool) {
+        const cap = mob.isBoss ? 0.9 : 0.6;
+        const p = Math.min(cap, entry.chance * luckBoost);
+        if (Math.random() <= p) {
+          droppedMaterials.push({ itemId: entry.itemId, quantity: 1 });
+        }
+      }
+    }
+
+    const droppedChests: string[] = [];
+    if (cfg.chestDropPool && cfg.chestDropPool.length > 0) {
+      for (const entry of cfg.chestDropPool) {
+        const cap = mob.isBoss ? 0.45 : 0.22;
+        const p = Math.min(cap, entry.chance * luckBoost);
+        if (Math.random() <= p) {
+          droppedChests.push(entry.itemId);
+          if (!mob.isBoss) break; // At most 1 chest drop per regular monster
+        }
+      }
+    }
+
+    const bossExclusiveChestId =
+      cfg.isBossFloor && cfg.bossExclusiveChestId ? cfg.bossExclusiveChestId : null;
+
     callbacks.onKillRewards({
       floor: cfg.floor,
       isBoss: mob.isBoss,
@@ -2060,6 +2556,9 @@ export class CitadelSystem {
       isSssSwordDrop,
       mobNameAr: mob.nameAr,
       rank: mob.rank,
+      droppedMaterials,
+      droppedChests,
+      bossExclusiveChestId,
     });
   }
 
@@ -2501,6 +3000,7 @@ export class CitadelSystem {
             }
           : null,
       lastBannerAr: this.bannerTextAr,
+      upgrades: this.getUpgradesState(),
     };
   }
 

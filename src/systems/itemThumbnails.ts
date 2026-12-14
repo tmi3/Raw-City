@@ -2297,6 +2297,169 @@ export function getItemImageUrl(itemId: string): string {
       ctx.fillText(isK ? 'K' : 'SSS', 80, 96);
       break;
     }
+    case 'citadel-mat-sword-t1':
+    case 'citadel-mat-sword-t2':
+    case 'citadel-mat-sword-t3': {
+      const tier = itemId.endsWith('t3') ? 3 : itemId.endsWith('t2') ? 2 : 1;
+      const accent = tier === 3 ? '#f43f5e' : tier === 2 ? '#c084fc' : '#38bdf8';
+      drawBackdrop(ctx, tier === 3 ? '#2c0918' : tier === 2 ? '#1e0e33' : '#0f2238');
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(80, 24);
+      ctx.lineTo(106, 68);
+      ctx.lineTo(94, 128);
+      ctx.lineTo(66, 128);
+      ctx.lineTo(54, 68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`T${tier}`, 80, 86);
+      break;
+    }
+    case 'citadel-mat-shadow-t1':
+    case 'citadel-mat-shadow-t2':
+    case 'citadel-mat-shadow-t3': {
+      const tier = itemId.endsWith('t3') ? 3 : itemId.endsWith('t2') ? 2 : 1;
+      const accent = tier === 3 ? '#ef4444' : tier === 2 ? '#a855f7' : '#6366f1';
+      drawBackdrop(ctx, '#0d071b');
+      const g = ctx.createRadialGradient(80, 80, 8, 80, 80, 56);
+      g.addColorStop(0, accent);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(10, 10, 140, 140);
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(80, 80, 32, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(80, 80, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`ظل ${tier}`, 80, 85);
+      break;
+    }
+    case 'citadel-mat-armor-t1':
+    case 'citadel-mat-armor-t2':
+    case 'citadel-mat-armor-t3': {
+      const tier = itemId.endsWith('t3') ? 3 : itemId.endsWith('t2') ? 2 : 1;
+      const accent = tier === 3 ? '#a855f7' : tier === 2 ? '#f43f5e' : '#94a3b8';
+      drawBackdrop(ctx, '#161322');
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(42, 42);
+      ctx.lineTo(118, 42);
+      ctx.lineTo(110, 96);
+      ctx.lineTo(80, 128);
+      ctx.lineTo(50, 96);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`درع ${tier}`, 80, 86);
+      break;
+    }
+    case 'citadel-mat-skill-t1':
+    case 'citadel-mat-skill-t2':
+    case 'citadel-mat-skill-t3': {
+      const tier = itemId.endsWith('t3') ? 3 : itemId.endsWith('t2') ? 2 : 1;
+      const accent = tier === 3 ? '#facc15' : tier === 2 ? '#22d3ee' : '#34d399';
+      drawBackdrop(ctx, '#0c1c28');
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(80, 80, 38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(80, 80);
+      ctx.lineTo(80, 52);
+      ctx.moveTo(80, 80);
+      ctx.lineTo(100, 92);
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`CDR ${tier}`, 80, 134);
+      break;
+    }
+    case 'citadel-chest-rare':
+    case 'citadel-chest-epic':
+    case 'citadel-chest-legendary':
+    case 'citadel-chest-secret':
+    case 'citadel-sasuke-chest': {
+      const isSasuke = itemId === 'citadel-sasuke-chest';
+      const isSecret = itemId === 'citadel-chest-secret';
+      const isLeg = itemId === 'citadel-chest-legendary';
+      const isEpic = itemId === 'citadel-chest-epic';
+      drawBackdrop(
+        ctx,
+        isSasuke ? '#2b0612' : isSecret ? '#180624' : isLeg ? '#261708' : isEpic ? '#1c0e33' : '#0f2338',
+      );
+      const bodyColor = isSasuke
+        ? '#991b1b'
+        : isSecret
+          ? '#4c1d95'
+          : isLeg
+            ? '#b45309'
+            : isEpic
+              ? '#6d28d9'
+              : '#1d4ed8';
+      const trimColor = isSasuke ? '#f87171' : isSecret ? '#f472b6' : '#facc15';
+      ctx.fillStyle = bodyColor;
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = 3.5;
+      ctx.fillRect(32, 54, 96, 66);
+      ctx.strokeRect(32, 54, 96, 66);
+      ctx.fillRect(26, 38, 108, 22);
+      ctx.strokeRect(26, 38, 108, 22);
+      ctx.fillStyle = trimColor;
+      ctx.fillRect(72, 38, 16, 82);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        isSasuke ? 'SASUKE' : isSecret ? 'SECRET' : isLeg ? 'LEGEND' : isEpic ? 'EPIC' : 'RARE',
+        80,
+        98,
+      );
+      break;
+    }
+    case 'citadel-artifact-abyssal-heart':
+    case 'citadel-artifact-susanoo-fragment':
+    case 'citadel-artifact-uchiha-crest': {
+      const isUchiha = itemId === 'citadel-artifact-uchiha-crest';
+      const isSusanoo = itemId === 'citadel-artifact-susanoo-fragment';
+      drawBackdrop(ctx, isUchiha ? '#280710' : isSusanoo ? '#1e0b36' : '#0f1c2e');
+      const color = isUchiha ? '#ef4444' : isSusanoo ? '#c084fc' : '#38bdf8';
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(80, 26);
+      ctx.lineTo(120, 80);
+      ctx.lineTo(80, 134);
+      ctx.lineTo(40, 80);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#090710';
+      ctx.beginPath();
+      ctx.arc(80, 80, 14, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
     case 'damascus-silk':
     default:
       drawBackdrop(ctx, '#382c1a');
@@ -2438,7 +2601,7 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
               ? '#e11d48'
               : sourceId === 'ragna-boss'
                 ? '#fb7185'
-                : sourceId === 'sasuke-boss'
+                : sourceId === 'sasuke-boss' || sourceId === 'citadel-boss-30'
                   ? '#ef4444'
                   : sourceId === 'elemental-monster'
                     ? '#38bdf8'

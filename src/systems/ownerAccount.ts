@@ -103,6 +103,8 @@ export interface VerifiedOwnerIdentityLike {
   isAnonymous?: boolean | null;
   providerId?: string | null;
   googleVerifiedEmail?: string | null;
+  authSource?: 'firebase' | 'server_oauth';
+  isVerifiedOwner?: boolean;
 }
 
 /**
@@ -129,7 +131,8 @@ export function isVerifiedFirebaseOwner(user: User | null | undefined): boolean 
 }
 
 /**
- * Verifies an immutable CloudUserIdentity derived from Firebase Auth onAuthStateChanged.
+ * Verifies an immutable CloudUserIdentity derived from Firebase Auth onAuthStateChanged
+ * or from the server's cryptographically verified Google OAuth session endpoint.
  */
 export function isVerifiedCloudOwnerIdentity(
   identity: VerifiedOwnerIdentityLike | null | undefined,
@@ -142,6 +145,22 @@ export function isVerifiedCloudOwnerIdentity(
   const email = (identity.email ?? '').trim().toLowerCase();
   const providerEmail = (identity.googleVerifiedEmail ?? '').trim().toLowerCase();
   return email === OWNER_EMAIL && providerEmail === OWNER_EMAIL;
+}
+
+/**
+ * Runtime guard for active owner sessions supporting both Firebase Auth and
+ * server-verified Google OAuth sessions (never trusting unverified/anonymous users).
+ */
+export function isVerifiedActiveOwnerIdentity(
+  identity: VerifiedOwnerIdentityLike | null | undefined,
+): boolean {
+  if (!identity || !identity.isVerifiedOwner || !isVerifiedCloudOwnerIdentity(identity)) {
+    return false;
+  }
+  if (identity.authSource === 'server_oauth') {
+    return true;
+  }
+  return Boolean(auth?.currentUser?.uid === identity.uid && isVerifiedFirebaseOwner(auth?.currentUser));
 }
 
 export interface AdminOwnerDocPayload {

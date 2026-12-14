@@ -423,6 +423,7 @@ export default function App() {
 
   const [discoveredToast, setDiscoveredToast] = useState<LandmarkInfo | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [gateNotice, setGateNotice] = useState<{ id: number; message: string } | null>(null);
   const [collectedNotice, setCollectedNotice] = useState<ItemCollectionNotice | null>(null);
   const [floatingDamages, setFloatingDamages] = useState<FloatingDamageEvent[]>([]);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -446,6 +447,8 @@ export default function App() {
 
   const toastTimerRef = useRef<number>(0);
   const saveFeedbackTimerRef = useRef<number>(0);
+  const gateNoticeTimerRef = useRef<number>(0);
+  const gateNoticeSeqRef = useRef<number>(1);
   const collectTimerRef = useRef<number>(0);
   const floatingTimersRef = useRef<Set<number>>(new Set());
   const isShowingCollectRef = useRef<boolean>(false);
@@ -512,6 +515,14 @@ export default function App() {
     saveFeedbackTimerRef.current = window.setTimeout(() => {
       setSaveFeedback(null);
     }, 2600);
+  }, []);
+
+  const showGateNotice = useCallback((message: string) => {
+    setGateNotice({ id: gateNoticeSeqRef.current++, message });
+    window.clearTimeout(gateNoticeTimerRef.current);
+    gateNoticeTimerRef.current = window.setTimeout(() => {
+      setGateNotice(null);
+    }, 3000);
   }, []);
 
   const showNextCollection = useCallback(() => {
@@ -1346,6 +1357,9 @@ export default function App() {
       onToast: (message) => {
         showSaveToast(message);
       },
+      onGateAppeared: (messageAr) => {
+        showGateNotice(messageAr);
+      },
       onOpenShop: (shopType, npcNameAr, buildingNameAr) => {
         setShowMap(false);
         setShowInventory(false);
@@ -1674,6 +1688,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.clearTimeout(toastTimerRef.current);
       window.clearTimeout(saveFeedbackTimerRef.current);
+      window.clearTimeout(gateNoticeTimerRef.current);
       window.clearTimeout(collectTimerRef.current);
       floatingTimersRef.current.forEach((id) => window.clearTimeout(id));
       floatingTimersRef.current.clear();
@@ -3323,6 +3338,7 @@ export default function App() {
           canShowMobileControls={isMobileControls && !anyModalOpen}
           discoveredToast={discoveredToast}
           saveFeedback={saveFeedback}
+          gateNotice={gateNotice}
           collectedNotice={collectedNotice}
           floatingDamages={floatingDamages}
           worldModeLabel={worldModeLabel}
@@ -4513,7 +4529,7 @@ export default function App() {
       {showCitadelElevator && hud.citadel && (
         <CitadelElevatorModal
           citadel={hud.citadel}
-          playerRankId={hud.playerRank?.currentRank ?? 'E'}
+          playerRankId={hud.playerRank?.currentRank ?? 'K+'}
           onSelectFloor={(floor) => {
             const ok = engineRef.current?.teleportToCitadelFloor(floor);
             if (ok) {

@@ -1257,6 +1257,21 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     successChancePct: 100,
     accentHex: 0xfacc15,
   },
+  'citadel-boss-30': {
+    id: 'shadow-citadel-boss-30',
+    sourceEnemyId: 'citadel-boss-30',
+    nameEn: 'SASUKE UCHIHA SHADOW (CITADEL F30)',
+    nameAr: 'ظل ساسكي أوتشيها — القمة 30 (SSS+)',
+    roleAr: 'زعيم الطابق الثلاثين بالقلعة · سيد الشارينغان والسوسانو',
+    rank: 'SSS',
+    rankAr: 'رتبة SSS+ · سيد الشارينغان',
+    isBossShadow: true,
+    attackPower: 260_000,
+    maxHp: 340_000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xdc2626,
+  },
 };
 
 export interface ShadowShopOffer {
@@ -3083,6 +3098,60 @@ export class ShadowSystem {
       ok: true,
       cost,
       messageAr: `تمت ترقية ${owned.nameAr} إلى المستوى +${owned.level} (هجوم ${Math.round(owned.attackPower * (owned.powerMultiplier ?? 1)).toLocaleString('en-US')})!`,
+    };
+  }
+
+  public applyCitadelShadowEnhance(
+    targetShadowId: string | null,
+    atkBonusPct: number,
+    hpBonusPct: number,
+    maxCount = 10,
+  ): { ok: boolean; shadow?: ShadowCompanion; messageAr: string } {
+    if (this.ownedShadows.length === 0) {
+      return { ok: false, messageAr: 'لا تمتلك أي ظل لتطويره حالياً!' };
+    }
+    let target =
+      (targetShadowId ? this.ownedShadows.find((s) => s.id === targetShadowId) : undefined) ??
+      (this.equippedShadowId
+        ? this.ownedShadows.find((s) => s.id === this.equippedShadowId)
+        : undefined) ??
+      (this.summonedIds.length > 0
+        ? this.ownedShadows.find((s) => s.id === this.summonedIds[0])
+        : undefined);
+    if (!target) {
+      target = [...this.ownedShadows].sort((a, b) => b.attackPower - a.attackPower)[0];
+    }
+    const curCount = Math.max(0, Math.floor(target.citadelEnhanceCount ?? 0));
+    if (curCount >= maxCount) {
+      return {
+        ok: false,
+        shadow: { ...target },
+        messageAr: `وصل ${target.nameAr} إلى الحد الأقصى لتطوير القلعة (${maxCount}/${maxCount})!`,
+      };
+    }
+    const safeAtkPct = Math.max(1, Math.min(12, atkBonusPct));
+    const safeHpPct = Math.max(1, Math.min(15, hpBonusPct));
+    target.attackPower = Math.max(
+      target.attackPower + 5,
+      Math.round(target.attackPower * (1 + safeAtkPct / 100)),
+    );
+    target.maxHp = Math.max(
+      target.maxHp + 20,
+      Math.round(target.maxHp * (1 + safeHpPct / 100)),
+    );
+    target.hp = target.maxHp;
+    target.citadelEnhanceCount = curCount + 1;
+
+    for (const rig of this.summonedRigs) {
+      if (rig.shadowId === target.id) {
+        rig.data = { ...target };
+      }
+    }
+
+    return {
+      ok: true,
+      shadow: { ...target },
+      messageAr: `تم صقل ${target.nameAr} (+${safeAtkPct}% هجوم، +${safeHpPct}% صحة) · تطوير القلعة ${target.citadelEnhanceCount}/${maxCount}!`,
     };
   }
 
@@ -4970,7 +5039,13 @@ export class ShadowSystem {
                                 'صولجان السيادة العشرين SSS (180,000 ضرر أساسي)',
                                 'موجة العرش الساحقة كل ثالث ضربة',
                               ]
-                            : undefined;
+                            : tpl.sourceEnemyId === 'citadel-boss-30'
+                              ? [
+                                  'نصل كوساناغي والسوسانو القرمزي (260,000 ضرر أساسي)',
+                                  'برق تشيدوري وأماتيراس كل ثالث ضربة',
+                                  'سيد الشارينغان — القمة 30 بالقلعة',
+                                ]
+                              : undefined;
         companion = {
           id: newId,
           sourceEnemyId: tpl.sourceEnemyId,
@@ -6387,8 +6462,12 @@ export class ShadowSystem {
       };
     }
 
-    // Dedicated Sasuke Shadow K+ rig preserving Uchiha outfit, Sharingan patterns, hair & Kusanagi in Solo Leveling palette
-    if (shadow.id === SASUKE_SHADOW_ID || shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
+    // Dedicated Sasuke Shadow K+ & Citadel F30 Sasuke rig preserving Uchiha outfit, Sharingan patterns, hair & Kusanagi in Solo Leveling palette
+    if (
+      shadow.id === SASUKE_SHADOW_ID ||
+      shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID ||
+      shadow.sourceEnemyId === 'citadel-boss-30'
+    ) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);
 
