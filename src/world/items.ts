@@ -39,10 +39,10 @@ export const PRO_HOODIE_ID = 'pro-hoodie';
 export const BROOKS_SWORD_DAMAGE_BY_LEVEL = [500, 750, 1100] as const;
 export const PRO_HOODIE_SECOND_UPGRADE_CONFIG = {
   cost: 4500,
-  defenseDelta: 0,
-  bonusHpDelta: 0,
-  speedBonusPctDelta: 0,
-  swordDamagePctDelta: 0,
+  defenseDelta: 8,
+  bonusHpDelta: 400,
+  speedBonusPctDelta: 5,
+  swordDamagePctDelta: 8,
 } as const;
 
 // First Kingdom War Boss Legendary Weapons (exclusively dropped on defeating the 3 War Bosses)
@@ -121,6 +121,130 @@ export const CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL = [
 export const CITADEL_FOUNDING_GREATSWORD_UPGRADE_COSTS = [
   180_000, 320_000, 520_000, 780_000, 1_100_000,
 ] as const;
+
+export interface FixedWeaponUpgradeCurve {
+  damageByLevel: readonly number[];
+  upgradeCoinCosts: readonly number[];
+}
+
+export const FIXED_SWORD_UPGRADE_CURVES: Record<string, FixedWeaponUpgradeCurve> = {
+  [BASIC_SWORD_ID]: {
+    damageByLevel: [8, 11, 15, 20, 26, 34],
+    upgradeCoinCosts: [60, 95, 140, 200, 280],
+  },
+  [WEAK_E_SWORD_ID]: {
+    damageByLevel: [14, 19, 25, 32],
+    upgradeCoinCosts: [75, 120, 180],
+  },
+  [DAMASCUS_SWORD_ID]: {
+    damageByLevel: [15, 20, 26, 34, 44, 56],
+    upgradeCoinCosts: [95, 150, 220, 310, 430],
+  },
+  [CITADEL_SABRE_ID]: {
+    damageByLevel: [22, 29, 38, 49, 62, 78],
+    upgradeCoinCosts: [140, 220, 320, 460, 640],
+  },
+  [CITADEL_RUSTED_BLADE_ID]: {
+    damageByLevel: [28, 36, 46, 58],
+    upgradeCoinCosts: [110, 180, 280],
+  },
+  [GUARDIAN_SWORD_ID]: {
+    damageByLevel: [30, 40, 52, 67, 85, 108],
+    upgradeCoinCosts: [220, 360, 550, 820, 1_200],
+  },
+  [GUARDIAN_SLAYER_SWORD_ID]: {
+    damageByLevel: [42, 56, 74, 96, 124, 160],
+    upgradeCoinCosts: [320, 520, 800, 1_200, 1_750],
+  },
+  [CITADEL_IRON_DAGGER_ID]: {
+    damageByLevel: [72, 92, 118, 150],
+    upgradeCoinCosts: [260, 420, 650],
+  },
+  [CITADEL_GUARD_SABRE_ID]: {
+    damageByLevel: [180, 230, 290, 360, 445],
+    upgradeCoinCosts: [650, 1_050, 1_600, 2_400],
+  },
+  [WAR_HUNTER_SCYTHE_ID]: {
+    damageByLevel: [580, 720, 890, 1_100, 1_350, 1_650],
+    upgradeCoinCosts: [2_500, 4_200, 6_500, 9_500, 13_500],
+  },
+  [WAR_DESTRUCTION_MACE_ID]: {
+    damageByLevel: [620, 770, 950, 1_180, 1_450, 1_780],
+    upgradeCoinCosts: [2_800, 4_600, 7_200, 10_500, 15_000],
+  },
+  [WAR_DARKNESS_BLADE_ID]: {
+    damageByLevel: [700, 875, 1_080, 1_330, 1_640, 2_000],
+    upgradeCoinCosts: [3_200, 5_200, 8_200, 12_000, 17_000],
+  },
+  [DARKNESS_KING_SWORD_ID]: {
+    damageByLevel: [3_000, 3_600, 4_200, 4_800],
+    upgradeCoinCosts: [7_500, 7_500, 7_500],
+  },
+  [CITADEL_AMETHYST_KATANA_ID]: {
+    damageByLevel: [18_000, 21_500, 25_500, 30_000, 35_000, 41_000],
+    upgradeCoinCosts: [16_000, 28_000, 44_000, 66_000, 95_000],
+  },
+  [ASTRAL_TITAN_SWORD_ID]: {
+    damageByLevel: [25_000, 30_000, 35_000, 40_000],
+    upgradeCoinCosts: [15_000, 15_000, 15_000],
+  },
+  [CITADEL_CRIMSON_GREATSWORD_ID]: {
+    damageByLevel: [125_000, 148_000, 174_000, 204_000, 238_000, 278_000],
+    upgradeCoinCosts: [110_000, 180_000, 275_000, 400_000, 560_000],
+  },
+  [CITADEL_TITAN_CLEAVER_ID]: {
+    damageByLevel: [310_000, 365_000, 428_000, 500_000, 580_000, 675_000],
+    upgradeCoinCosts: [150_000, 250_000, 390_000, 580_000, 820_000],
+  },
+};
+
+export interface FixedHoodieUpgradeCurve {
+  defenseByLevel: readonly number[];
+  upgradeCoinCosts: readonly number[];
+}
+
+export const FIXED_HOODIE_UPGRADE_CURVES: Record<string, FixedHoodieUpgradeCurve> = {
+  [BASIC_HOODIE_ID]: {
+    defenseByLevel: [2, 4, 6, 8, 10, 12],
+    upgradeCoinCosts: [53, 80, 106, 133, 159],
+  },
+  [WEAK_E_HOODIE_ID]: {
+    defenseByLevel: [2, 4, 6, 8],
+    upgradeCoinCosts: [53, 80, 106],
+  },
+  [ALEPPO_HOODIE_ID]: {
+    defenseByLevel: [6, 9, 12, 15, 18, 21],
+    upgradeCoinCosts: [78, 117, 156, 195, 234],
+  },
+  [DAMASCUS_ROYAL_HOODIE_ID]: {
+    defenseByLevel: [9, 12, 15, 18, 21, 24],
+    upgradeCoinCosts: [110, 165, 220, 275, 330],
+  },
+  [CITADEL_WARDEN_HOODIE_ID]: {
+    defenseByLevel: [14, 18, 22, 26, 30, 34],
+    upgradeCoinCosts: [150, 225, 300, 375, 450],
+  },
+  [GUARDIAN_HOODIE_ID]: {
+    defenseByLevel: [15, 20, 25, 30, 35, 40],
+    upgradeCoinCosts: [240, 380, 560, 780, 1_050],
+  },
+  [GUARDIAN_HUNTER_HOODIE_ID]: {
+    defenseByLevel: [18, 23, 28, 33, 38, 43],
+    upgradeCoinCosts: [300, 480, 720, 1_050, 1_450],
+  },
+  [DARKNESS_KING_HOODIE_ID]: {
+    defenseByLevel: [35, 45, 55, 65],
+    upgradeCoinCosts: [7_500, 7_500, 7_500],
+  },
+  [ASTRAL_TITAN_HOODIE_ID]: {
+    defenseByLevel: [60, 75, 90, 105],
+    upgradeCoinCosts: [15_000, 15_000, 15_000],
+  },
+  [ROYAL_EXCLUSIVE_HOODIE_ID]: {
+    defenseByLevel: [85, 99, 113, 127, 141, 155],
+    upgradeCoinCosts: [25_000, 45_000, 75_000, 115_000, 170_000],
+  },
+};
 
 // Floors 21-30 Exclusive Upgrade Materials (4 Independent Lines, Gradual & Capped, NO x2 multipliers)
 export const CITADEL_MAT_SWORD_T1_ID = 'citadel-mat-sword-t1';
@@ -683,9 +807,9 @@ export const DARKNESS_KING_HOODIE_ITEM: GameItem = {
   rarityAr: 'أسطوري · ملك الظلام',
   category: 'hoodie',
   description:
-    'Abyssal obsidian hoodie forged from the Darkness King aura: sets Max HP to 2000 HP while worn, boosts Movement Speed by +30%, and surrounds the wearer in a royal purple-crimson aura.',
+    'Abyssal obsidian hoodie forged from the Darkness King aura: adds +2,000 bonus Max HP while worn, boosts Movement Speed by +30%, and surrounds the wearer in a royal purple-crimson aura.',
   descriptionAr:
-    'سترة ملك الظلام الأسطورية المنسوجة من لهيب الهاوية. تجعل الصحة القصوى 2000 صحة أثناء ارتدائها، وتزيد سرعة الحركة بنسبة +30%، وتحيط بالمقاتل بهالة ملكية أرجوانية متوهجة.',
+    'سترة ملك الظلام الأسطورية المنسوجة من لهيب الهاوية. تمنح +2,000 نقطة صحة قصوى إضافية أثناء ارتدائها، وتزيد سرعة الحركة بنسبة +30%، وتحيط بالمقاتل بهالة ملكية أرجوانية متوهجة.',
   stats: {
     defense: 35,
     fixedMaxHp: DARKNESS_KING_HOODIE_MAX_HP,
@@ -739,9 +863,9 @@ export const ASTRAL_TITAN_HOODIE_ITEM: GameItem = {
   rarityAr: 'أسطوري · العملاق النجمي',
   category: 'hoodie',
   description:
-    'Cosmic obsidian-violet hoodie forged from the Astral Titan eclipse aura: sets Max HP to 3,500 HP while worn, grants +35% Movement Speed, and wraps the wearer in radiant violet-crimson energy.',
+    'Cosmic obsidian-violet hoodie forged from the Astral Titan eclipse aura: adds +3,500 bonus Max HP while worn, grants +35% Movement Speed, and wraps the wearer in radiant violet-crimson energy.',
   descriptionAr:
-    'هودي العملاق النجمي الأسود البنفسجي المنسوج من طاقة الكسوف الكوني. يرفع الصحة القصوى إلى 3,500 صحة أثناء ارتدائه ويزيد سرعة الحركة بنسبة +35% مع هالة نجمية قرمزية.',
+    'هودي العملاق النجمي الأسود البنفسجي المنسوج من طاقة الكسوف الكوني. يمنح +3,500 نقطة صحة قصوى إضافية أثناء ارتدائه ويزيد سرعة الحركة بنسبة +35% مع هالة نجمية قرمزية.',
   stats: {
     defense: 60,
     fixedMaxHp: ASTRAL_TITAN_HOODIE_MAX_HP,
@@ -1212,42 +1336,182 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       ...(mult ? { powerMultiplier: mult } : {}),
     };
   }
-  if (item.id !== DARKNESS_KING_HOODIE_ID) {
-    return { ...item, ...(mult ? { powerMultiplier: mult } : {}) };
+  if (item.id === PRO_HOODIE_ID) {
+    const maxLevel = 2;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const baseDef =
+      (PRO_HOODIE_ITEM.stats.defense ?? 18) +
+      (clampedLevel >= 1 ? 5 : 0) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.defenseDelta : 0);
+    const minBonusHp =
+      (PRO_HOODIE_ITEM.stats.bonusHp ?? 600) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.bonusHpDelta : 0);
+    const minSpeedPct =
+      (PRO_HOODIE_ITEM.stats.speedBonusPct ?? 20) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.speedBonusPctDelta : 0);
+    const minSwordPct =
+      (PRO_HOODIE_ITEM.stats.swordDamagePct ?? 20) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.swordDamagePctDelta : 0);
+    return {
+      ...PRO_HOODIE_ITEM,
+      ...item,
+      name: PRO_HOODIE_ITEM.name,
+      nameAr: PRO_HOODIE_ITEM.nameAr,
+      rarity: PRO_HOODIE_ITEM.rarity,
+      rarityAr: PRO_HOODIE_ITEM.rarityAr,
+      description: PRO_HOODIE_ITEM.description,
+      descriptionAr: PRO_HOODIE_ITEM.descriptionAr,
+      stats: {
+        ...PRO_HOODIE_ITEM.stats,
+        ...item.stats,
+        defense: Math.max(baseDef, item.stats?.defense ?? baseDef),
+        bonusHp: Math.max(minBonusHp, item.stats?.bonusHp ?? minBonusHp),
+        speedBonusPct: Math.max(minSpeedPct, item.stats?.speedBonusPct ?? minSpeedPct),
+        swordDamagePct: Math.max(minSwordPct, item.stats?.swordDamagePct ?? minSwordPct),
+        weightKg: PRO_HOODIE_ITEM.stats.weightKg,
+      },
+      specialAbility: null,
+      buyPrice: PRO_HOODIE_ITEM.buyPrice,
+      sellPrice: PRO_HOODIE_ITEM.sellPrice,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
   }
-  const upgradeLevel = Math.max(0, Math.floor(item.upgradeLevel ?? 0));
-  const preservedDefense =
-    typeof item.stats?.defense === 'number' && Number.isFinite(item.stats.defense)
-      ? Math.max(DARKNESS_KING_HOODIE_ITEM.stats.defense ?? 35, item.stats.defense)
-      : (DARKNESS_KING_HOODIE_ITEM.stats.defense ?? 35) + upgradeLevel * 10;
-  const { hpMultiplier: _legacyMult, ...restStats } = item.stats ?? { weightKg: 0.7 };
-  void _legacyMult;
-  return {
-    ...item,
-    description: DARKNESS_KING_HOODIE_ITEM.description,
-    descriptionAr: DARKNESS_KING_HOODIE_ITEM.descriptionAr,
-    stats: {
-      ...restStats,
-      defense: preservedDefense,
-      fixedMaxHp: DARKNESS_KING_HOODIE_MAX_HP,
-      speedBonusPct: DARKNESS_KING_HOODIE_ITEM.stats.speedBonusPct,
-      weightKg: DARKNESS_KING_HOODIE_ITEM.stats.weightKg,
-    },
-    sellPrice: item.sellPrice ?? DARKNESS_KING_HOODIE_ITEM.sellPrice,
-    maxUpgradeLevel: item.maxUpgradeLevel ?? DARKNESS_KING_HOODIE_ITEM.maxUpgradeLevel,
-    upgradeLevel,
-    ...(mult ? { powerMultiplier: mult } : {}),
-  };
+  const fixedSwordCurve = FIXED_SWORD_UPGRADE_CURVES[item.id];
+  if (fixedSwordCurve && gatedCatalog) {
+    const maxLevel = fixedSwordCurve.damageByLevel.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...gatedCatalog,
+      ...item,
+      name: gatedCatalog.name,
+      nameAr: gatedCatalog.nameAr,
+      rarity: gatedCatalog.rarity,
+      rarityAr: gatedCatalog.rarityAr,
+      description: gatedCatalog.description,
+      descriptionAr: gatedCatalog.descriptionAr,
+      stats: {
+        ...gatedCatalog.stats,
+        damage: fixedSwordCurve.damageByLevel[clampedLevel] ?? fixedSwordCurve.damageByLevel[0],
+      },
+      specialAbility: gatedCatalog.specialAbility
+        ? { ...gatedCatalog.specialAbility }
+        : null,
+      buyPrice: gatedCatalog.buyPrice,
+      sellPrice: item.sellPrice ?? gatedCatalog.sellPrice,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === DARKNESS_KING_HOODIE_ID || item.id === ASTRAL_TITAN_HOODIE_ID) {
+    const template =
+      item.id === DARKNESS_KING_HOODIE_ID
+        ? DARKNESS_KING_HOODIE_ITEM
+        : ASTRAL_TITAN_HOODIE_ITEM;
+    const curve = FIXED_HOODIE_UPGRADE_CURVES[item.id];
+    const maxLevel = curve ? curve.defenseByLevel.length - 1 : (template.maxUpgradeLevel ?? 3);
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const expectedDef = curve?.defenseByLevel[clampedLevel] ?? template.stats.defense ?? 35;
+    const preservedDefense =
+      typeof item.stats?.defense === 'number' && Number.isFinite(item.stats.defense)
+        ? Math.max(expectedDef, item.stats.defense)
+        : expectedDef;
+    const { hpMultiplier: _legacyMult, ...restStats } = item.stats ?? {
+      weightKg: template.stats.weightKg,
+    };
+    void _legacyMult;
+    return {
+      ...template,
+      ...item,
+      name: template.name,
+      nameAr: template.nameAr,
+      rarity: template.rarity,
+      rarityAr: template.rarityAr,
+      description: template.description,
+      descriptionAr: template.descriptionAr,
+      stats: {
+        ...restStats,
+        defense: preservedDefense,
+        fixedMaxHp:
+          item.id === DARKNESS_KING_HOODIE_ID
+            ? DARKNESS_KING_HOODIE_MAX_HP
+            : ASTRAL_TITAN_HOODIE_MAX_HP,
+        speedBonusPct: template.stats.speedBonusPct,
+        weightKg: template.stats.weightKg,
+        ...(typeof item.stats?.defensePct === 'number'
+          ? { defensePct: item.stats.defensePct }
+          : {}),
+        ...(typeof item.stats?.bonusHp === 'number' ? { bonusHp: item.stats.bonusHp } : {}),
+      },
+      specialAbility: null,
+      sellPrice: item.sellPrice ?? template.sellPrice,
+      maxUpgradeLevel: maxLevel,
+      upgradeLevel: clampedLevel,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  const fixedHoodieCurve = FIXED_HOODIE_UPGRADE_CURVES[item.id];
+  if (fixedHoodieCurve && gatedCatalog) {
+    const maxLevel = fixedHoodieCurve.defenseByLevel.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const expectedDef =
+      fixedHoodieCurve.defenseByLevel[clampedLevel] ?? fixedHoodieCurve.defenseByLevel[0];
+    return {
+      ...gatedCatalog,
+      ...item,
+      name: gatedCatalog.name,
+      nameAr: gatedCatalog.nameAr,
+      rarity: gatedCatalog.rarity,
+      rarityAr: gatedCatalog.rarityAr,
+      description: gatedCatalog.description,
+      descriptionAr: gatedCatalog.descriptionAr,
+      stats: {
+        ...gatedCatalog.stats,
+        ...item.stats,
+        defense: Math.max(expectedDef, item.stats?.defense ?? expectedDef),
+        ...(typeof gatedCatalog.stats.bonusHp === 'number' || typeof item.stats?.bonusHp === 'number'
+          ? {
+              bonusHp: Math.max(
+                gatedCatalog.stats.bonusHp ?? 0,
+                item.stats?.bonusHp ?? 0,
+              ),
+            }
+          : {}),
+        ...(typeof gatedCatalog.stats.defensePct === 'number' ||
+        typeof item.stats?.defensePct === 'number'
+          ? {
+              defensePct: Math.max(
+                gatedCatalog.stats.defensePct ?? 0,
+                item.stats?.defensePct ?? 0,
+              ),
+            }
+          : {}),
+      },
+      specialAbility: null,
+      buyPrice: gatedCatalog.buyPrice,
+      sellPrice: item.sellPrice ?? gatedCatalog.sellPrice,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  return { ...item, ...(mult ? { powerMultiplier: mult } : {}) };
 }
 
 /**
  * Computes player maximum HP cleanly without stacking duplicate item bonuses.
- * - Darkness King Hoodie sets the base max HP override to exact 2000 HP.
+ * - `fixedMaxHp` (e.g. Darkness King Hoodie +2,000 HP, Astral Titan Hoodie +3,500 HP)
+ *   acts as additive bonus Max HP so it never replaces or reduces the player's current Max HP.
  * - Percentage bonuses (e.g. Void Destroyer Sword +20% max HP) apply ONCE per unique item ID
  *   and cleanly disappear when unequipped.
  */
 export function computePlayerMaxHp(baseMaxHp: number, equippedItems: readonly GameItem[]): number {
-  let fixedOverride: number | null = null;
   let bonusHp = 0;
   let hpMult = 1;
   let bonusPct = 0;
@@ -1255,15 +1519,16 @@ export function computePlayerMaxHp(baseMaxHp: number, equippedItems: readonly Ga
   for (const it of equippedItems) {
     if (!it || seenIds.has(it.id)) continue;
     seenIds.add(it.id);
-    if (it.id === DARKNESS_KING_HOODIE_ID) {
-      fixedOverride = DARKNESS_KING_HOODIE_MAX_HP;
-      if (it.stats.bonusHp && it.stats.bonusHp > 0) bonusHp += it.stats.bonusHp;
-      continue;
-    }
     if (typeof it.stats.fixedMaxHp === 'number' && it.stats.fixedMaxHp > 0) {
-      fixedOverride = Math.max(fixedOverride ?? 0, Math.round(it.stats.fixedMaxHp));
+      bonusHp += Math.round(it.stats.fixedMaxHp);
+    } else if (it.id === DARKNESS_KING_HOODIE_ID) {
+      bonusHp += DARKNESS_KING_HOODIE_MAX_HP;
+    } else if (it.id === ASTRAL_TITAN_HOODIE_ID) {
+      bonusHp += ASTRAL_TITAN_HOODIE_MAX_HP;
     }
-    if (it.stats.bonusHp) bonusHp += it.stats.bonusHp;
+    if (it.stats.bonusHp && it.stats.bonusHp > 0) {
+      bonusHp += it.stats.bonusHp;
+    }
     if (it.stats.hpMultiplier && it.stats.hpMultiplier > 1) {
       hpMult *= it.stats.hpMultiplier;
     }
@@ -1272,9 +1537,6 @@ export function computePlayerMaxHp(baseMaxHp: number, equippedItems: readonly Ga
     }
   }
   const pctMult = 1 + bonusPct / 100;
-  if (fixedOverride !== null) {
-    return Math.round((fixedOverride + bonusHp) * pctMult);
-  }
   return Math.max(100, Math.round((baseMaxHp + bonusHp) * hpMult * pctMult));
 }
 
@@ -4012,7 +4274,7 @@ export function syncShopCatalogInventory(existingInventory: GameItem[]): {
   };
 }
 
-export function getUpgradePreview(item: GameItem): {
+export interface UpgradePreviewResult {
   canUpgrade: boolean;
   level: number;
   maxLevel: number;
@@ -4023,7 +4285,17 @@ export function getUpgradePreview(item: GameItem): {
   currentStat: number;
   nextStat: number;
   bonusPerLevel: number;
-} {
+  extraDeltas?: {
+    bonusHp?: number;
+    speedBonusPct?: number;
+    swordDamagePct?: number;
+    attackPowerPct?: number;
+    defensePct?: number;
+  };
+  extraBonusesSummaryAr?: string[];
+}
+
+export function getUpgradePreview(item: GameItem): UpgradePreviewResult {
   if (item.id === VOID_DESTROYER_SWORD_ID) {
     const maxLevel = VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL.length - 1;
     const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
@@ -4102,11 +4374,31 @@ export function getUpgradePreview(item: GameItem): {
   if (item.id === PRO_HOODIE_ID) {
     const level = Math.max(0, Math.min(2, item.upgradeLevel ?? 0));
     const maxLevel = 2;
-    const currentStat = item.stats.defense ?? PRO_HOODIE_ITEM.stats.defense ?? 18;
+    const baseDef =
+      (PRO_HOODIE_ITEM.stats.defense ?? 18) +
+      (level >= 1 ? 5 : 0) +
+      (level >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.defenseDelta : 0);
+    const currentStat = Math.max(baseDef, item.stats.defense ?? baseDef);
     const bonusPerLevel =
       level === 0 ? 5 : level === 1 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.defenseDelta : 0;
     const cost =
       level === 0 ? 143 : level === 1 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.cost : 0;
+    const extraDeltas =
+      level === 1
+        ? {
+            bonusHp: PRO_HOODIE_SECOND_UPGRADE_CONFIG.bonusHpDelta,
+            speedBonusPct: PRO_HOODIE_SECOND_UPGRADE_CONFIG.speedBonusPctDelta,
+            swordDamagePct: PRO_HOODIE_SECOND_UPGRADE_CONFIG.swordDamagePctDelta,
+          }
+        : undefined;
+    const extraBonusesSummaryAr =
+      level === 1
+        ? [
+            `+${PRO_HOODIE_SECOND_UPGRADE_CONFIG.bonusHpDelta.toLocaleString('en-US')} صحة إضافية`,
+            `+${PRO_HOODIE_SECOND_UPGRADE_CONFIG.speedBonusPctDelta}% سرعة حركة`,
+            `+${PRO_HOODIE_SECOND_UPGRADE_CONFIG.swordDamagePctDelta}% ضرر السيف`,
+          ]
+        : undefined;
     return {
       canUpgrade: level < maxLevel,
       level,
@@ -4116,74 +4408,8 @@ export function getUpgradePreview(item: GameItem): {
       currentStat,
       nextStat: currentStat + bonusPerLevel,
       bonusPerLevel,
-    };
-  }
-
-  if (item.id === DARKNESS_KING_SWORD_ID) {
-    const level = Math.max(0, Math.min(3, item.upgradeLevel ?? 0));
-    const maxLevel = 3;
-    const currentStat = item.stats.damage ?? DARKNESS_KING_SWORD_ITEM.stats.damage ?? 3000;
-    const bonusPerLevel = level < maxLevel ? 600 : 0;
-    return {
-      canUpgrade: level < maxLevel,
-      level,
-      maxLevel,
-      cost: level < maxLevel ? 7500 : 0,
-      statLabelAr: 'قوة الضرر',
-      currentStat,
-      nextStat: currentStat + bonusPerLevel,
-      bonusPerLevel,
-    };
-  }
-
-  if (item.id === DARKNESS_KING_HOODIE_ID) {
-    const level = Math.max(0, Math.min(3, item.upgradeLevel ?? 0));
-    const maxLevel = 3;
-    const currentStat = item.stats.defense ?? DARKNESS_KING_HOODIE_ITEM.stats.defense ?? 35;
-    const bonusPerLevel = level < maxLevel ? 10 : 0;
-    return {
-      canUpgrade: level < maxLevel,
-      level,
-      maxLevel,
-      cost: level < maxLevel ? 7500 : 0,
-      statLabelAr: 'الدفاع',
-      currentStat,
-      nextStat: currentStat + bonusPerLevel,
-      bonusPerLevel,
-    };
-  }
-
-  if (item.id === ASTRAL_TITAN_SWORD_ID) {
-    const level = Math.max(0, Math.min(3, item.upgradeLevel ?? 0));
-    const maxLevel = 3;
-    const currentStat = item.stats.damage ?? ASTRAL_TITAN_SWORD_ITEM.stats.damage ?? 25000;
-    const bonusPerLevel = level < maxLevel ? 5000 : 0;
-    return {
-      canUpgrade: level < maxLevel,
-      level,
-      maxLevel,
-      cost: level < maxLevel ? 15000 : 0,
-      statLabelAr: 'قوة الضرر',
-      currentStat,
-      nextStat: currentStat + bonusPerLevel,
-      bonusPerLevel,
-    };
-  }
-
-  if (item.id === ASTRAL_TITAN_HOODIE_ID) {
-    const level = Math.max(0, Math.min(3, item.upgradeLevel ?? 0));
-    const maxLevel = 3;
-    const currentStat = item.stats.defense ?? ASTRAL_TITAN_HOODIE_ITEM.stats.defense ?? 60;
-    const bonusPerLevel = level < maxLevel ? 15 : 0;
-    return {
-      canUpgrade: level < maxLevel,
-      level,
-      maxLevel,
-      cost: level < maxLevel ? 15000 : 0,
-      statLabelAr: 'الدفاع',
-      currentStat,
-      nextStat: currentStat + bonusPerLevel,
-      bonusPerLevel,
+      ...(extraDeltas ? { extraDeltas } : {}),
+      ...(extraBonusesSummaryAr ? { extraBonusesSummaryAr } : {}),
     };
   }
 
@@ -4269,9 +4495,13 @@ export function getUpgradePreview(item: GameItem): {
   if (item.id === TOJI_HOODIE_ID) {
     const maxLevel = TOJI_HOODIE_DEFENSE_BY_LEVEL.length - 1;
     const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
-    const currentStat = TOJI_HOODIE_DEFENSE_BY_LEVEL[level] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0];
+    const baseDef = TOJI_HOODIE_DEFENSE_BY_LEVEL[level] ?? TOJI_HOODIE_DEFENSE_BY_LEVEL[0];
+    const extraDef = Math.max(0, (item.stats?.defense ?? baseDef) - baseDef);
+    const currentStat = baseDef + extraDef;
     const canUpgrade = level < maxLevel;
-    const nextStat = canUpgrade ? TOJI_HOODIE_DEFENSE_BY_LEVEL[level + 1] : currentStat;
+    const nextStat = canUpgrade
+      ? TOJI_HOODIE_DEFENSE_BY_LEVEL[level + 1] + extraDef
+      : currentStat;
     const cost = canUpgrade ? TOJI_HOODIE_UPGRADE_COSTS[level] : 0;
     return {
       canUpgrade,
@@ -4288,9 +4518,13 @@ export function getUpgradePreview(item: GameItem): {
   if (item.id === GOJO_OUTFIT_ID) {
     const maxLevel = GOJO_OUTFIT_DEFENSE_BY_LEVEL.length - 1;
     const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
-    const currentStat = GOJO_OUTFIT_DEFENSE_BY_LEVEL[level] ?? GOJO_OUTFIT_DEFENSE_BY_LEVEL[0];
+    const baseDef = GOJO_OUTFIT_DEFENSE_BY_LEVEL[level] ?? GOJO_OUTFIT_DEFENSE_BY_LEVEL[0];
+    const extraDef = Math.max(0, (item.stats?.defense ?? baseDef) - baseDef);
+    const currentStat = baseDef + extraDef;
     const canUpgrade = level < maxLevel;
-    const nextStat = canUpgrade ? GOJO_OUTFIT_DEFENSE_BY_LEVEL[level + 1] : currentStat;
+    const nextStat = canUpgrade
+      ? GOJO_OUTFIT_DEFENSE_BY_LEVEL[level + 1] + extraDef
+      : currentStat;
     const cost = canUpgrade ? GOJO_OUTFIT_UPGRADE_COSTS[level] : 0;
     return {
       canUpgrade,
@@ -4407,6 +4641,50 @@ export function getUpgradePreview(item: GameItem): {
     };
   }
 
+  const fixedSwordCurve = FIXED_SWORD_UPGRADE_CURVES[item.id];
+  if (fixedSwordCurve) {
+    const maxLevel = fixedSwordCurve.damageByLevel.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = fixedSwordCurve.damageByLevel[level] ?? fixedSwordCurve.damageByLevel[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? fixedSwordCurve.damageByLevel[level + 1] : currentStat;
+    const cost = canUpgrade ? fixedSwordCurve.upgradeCoinCosts[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  const fixedHoodieCurve = FIXED_HOODIE_UPGRADE_CURVES[item.id];
+  if (fixedHoodieCurve) {
+    const maxLevel = fixedHoodieCurve.defenseByLevel.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const baseDef = fixedHoodieCurve.defenseByLevel[level] ?? fixedHoodieCurve.defenseByLevel[0];
+    const extraDef = Math.max(0, (item.stats?.defense ?? baseDef) - baseDef);
+    const currentStat = baseDef + extraDef;
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade
+      ? fixedHoodieCurve.defenseByLevel[level + 1] + extraDef
+      : currentStat;
+    const cost = canUpgrade ? fixedHoodieCurve.upgradeCoinCosts[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'الدفاع',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   const gatedSpec = LEVEL_GATED_SWORD_SPECS[item.id];
   if (gatedSpec) {
     const maxLevel = gatedSpec.damageByLevel.length - 1;
@@ -4431,7 +4709,9 @@ export function getUpgradePreview(item: GameItem): {
   if (gatedHoodieSpec) {
     const maxLevel = gatedHoodieSpec.upgradeCoinCosts.length;
     const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
-    const currentStat = gatedHoodieSpec.baseDefense + level * gatedHoodieSpec.defensePerLevel;
+    const baseDef = gatedHoodieSpec.baseDefense + level * gatedHoodieSpec.defensePerLevel;
+    const extraDef = Math.max(0, (item.stats?.defense ?? baseDef) - baseDef);
+    const currentStat = baseDef + extraDef;
     const canUpgrade = level < maxLevel;
     const nextStat = canUpgrade ? currentStat + gatedHoodieSpec.defensePerLevel : currentStat;
     const cost = canUpgrade ? gatedHoodieSpec.upgradeCoinCosts[level] : 0;
@@ -4451,7 +4731,10 @@ export function getUpgradePreview(item: GameItem): {
   const maxLevel = item.maxUpgradeLevel ?? 5;
   if (item.category === 'sword') {
     const current = item.stats.damage ?? 8;
-    const bonus = item.rarity === 'Legendary' ? 6 : item.rarity === 'Epic' ? 5 : item.rarity === 'Rare' ? 4 : 3;
+    const bonus = Math.max(
+      3,
+      Math.round(current * (item.rarity === 'Legendary' ? 0.22 : item.rarity === 'Epic' ? 0.2 : item.rarity === 'Rare' ? 0.18 : 0.15)),
+    );
     const cost = Math.round((item.rarity === 'Legendary' ? 165 : item.rarity === 'Epic' ? 128 : item.rarity === 'Rare' ? 90 : 60) * (1 + level * 0.55));
     return {
       canUpgrade: level < maxLevel,
@@ -4460,8 +4743,8 @@ export function getUpgradePreview(item: GameItem): {
       cost,
       statLabelAr: 'قوة الضرر',
       currentStat: current,
-      nextStat: current + bonus,
-      bonusPerLevel: bonus,
+      nextStat: level < maxLevel ? current + bonus : current,
+      bonusPerLevel: level < maxLevel ? bonus : 0,
     };
   }
   const current = item.stats.defense ?? 2;
@@ -4474,8 +4757,8 @@ export function getUpgradePreview(item: GameItem): {
     cost,
     statLabelAr: 'الدفاع',
     currentStat: current,
-    nextStat: current + bonus,
-    bonusPerLevel: bonus,
+    nextStat: level < maxLevel ? current + bonus : current,
+    bonusPerLevel: level < maxLevel ? bonus : 0,
   };
 }
 

@@ -796,21 +796,20 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       )}
                       {selectedItem.stats.fixedMaxHp !== undefined && (
                         <div className="flex justify-between">
-                          <span className="text-[#9c90b8]">الصحة القصوى</span>
+                          <span className="text-[#9c90b8]">صحة إضافية</span>
                           <span className="font-mono-tabular font-bold text-[#e879f9]">
-                            {selectedItem.stats.fixedMaxHp} HP
+                            +{selectedItem.stats.fixedMaxHp.toLocaleString('en-US')} HP
                           </span>
                         </div>
                       )}
-                      {selectedItem.stats.fixedMaxHp === undefined &&
-                        selectedItem.stats.hpMultiplier !== undefined && (
-                          <div className="flex justify-between">
-                            <span className="text-[#9c90b8]">مضاعف الصحة</span>
-                            <span className="font-mono-tabular font-bold text-[#e879f9]">
-                              ×{selectedItem.stats.hpMultiplier}
-                            </span>
-                          </div>
-                        )}
+                      {selectedItem.stats.hpMultiplier !== undefined && (
+                        <div className="flex justify-between">
+                          <span className="text-[#9c90b8]">مضاعف الصحة</span>
+                          <span className="font-mono-tabular font-bold text-[#e879f9]">
+                            ×{selectedItem.stats.hpMultiplier}
+                          </span>
+                        </div>
+                      )}
                       {selectedItem.stats.maxHpBonusPct !== undefined && (
                         <div className="flex justify-between">
                           <span className="text-[#9c90b8]">زيادة الصحة القصوى</span>

@@ -3519,6 +3519,14 @@ export default function App() {
           }}
           onToggleEquip={handleToggleEquip}
           onUpgradeItem={(itemId) => engineRef.current?.upgradeEquipmentItem(itemId)}
+          onBuyShadow={(sourceEnemyId) => {
+            const res = engineRef.current?.buyShadowFromShop(sourceEnemyId) ?? {
+              ok: false,
+              messageAr: 'تعذر شراء الظل حالياً.',
+            };
+            if (res.ok) performSave(true, true);
+            return res;
+          }}
           onSellShadow={(shadowId) => {
             const res = engineRef.current?.sellShadow(shadowId, true) ?? {
               ok: false,

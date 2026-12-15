@@ -612,13 +612,17 @@ export function evaluateShadowSellEligibility(
   const copyCount = allShadows.filter((s) => s.sourceEnemyId === shadow.sourceEnemyId).length;
   const isCurrentlyEquipped = equippedShadowId === shadow.id;
   const isCurrentlyActive = summonedIds.includes(shadow.id);
+  const sellValue = SHADOW_SELL_VALUES_BY_RANK[shadow.rank] ?? 500;
+  const requiresHighRiskConfirm = Boolean(shadow.isBossShadow || isMajorUniqueBossShadow(shadow));
 
   return {
-    canSell: false,
-    requiresHighRiskConfirm: false,
-    reasonCode: 'not-sellable',
-    reasonAr: 'تم إلغاء بيع الظلال نهائياً — جميع ظلالك محفوظة في مخزونك',
-    sellValue: 0,
+    canSell: true,
+    requiresHighRiskConfirm,
+    reasonCode: requiresHighRiskConfirm ? 'high-risk-boss' : 'ok',
+    reasonAr: requiresHighRiskConfirm
+      ? 'ظل زعيم مميز — يمكن بيعه مقابل العملات بعد التأكيد.'
+      : 'متاح للبيع مقابل العملات من حقيبة الظلال.',
+    sellValue,
     copyCount,
     isCurrentlyActive,
     isCurrentlyEquipped,
@@ -1568,7 +1572,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
     maxHp: SASUKE_SHADOW_MAX_HP,
     buyPrice: 110000,
-    isBossShadow: false,
+    isBossShadow: true,
     uniqueOwned: true,
     accentHex: 0x38bdf8,
     abilities: [
@@ -2547,7 +2551,9 @@ export class ShadowSystem {
         continue;
       }
       seenIds.add(s.id);
-      const enhanceMult = Math.pow(1.12, Math.max(0, Math.min(10, Math.floor(s.citadelEnhanceCount ?? 0))));
+      const enhanceCount = Math.max(0, Math.min(10, Math.floor(s.citadelEnhanceCount ?? 0)));
+      const enhanceAtkMult = Math.pow(1.12, enhanceCount);
+      const enhanceHpMult = Math.pow(1.15, enhanceCount);
       const clampedTokenMult =
         typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
           ? Math.min(MAX_SHADOW_POWER_MULTIPLIER, Math.round(s.powerMultiplier))
@@ -2555,10 +2561,10 @@ export class ShadowSystem {
       if (s.id === RAGNA_SHADOW_ID || s.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(RAGNA_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minRagnaAtk = RAGNA_SHADOW_BASE_ATTACK + (clampedLvl - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS;
-        const maxRagnaAtk = Math.round(minRagnaAtk * enhanceMult);
+        const maxRagnaAtk = Math.round(minRagnaAtk * enhanceAtkMult);
         const ragnaAtk = Math.min(maxRagnaAtk, Math.max(minRagnaAtk, Math.round(s.attackPower || minRagnaAtk)));
         const minRagnaHp = RAGNA_SHADOW_MAX_HP + (clampedLvl - 1) * 35_000;
-        const maxRagnaHp = Math.round(minRagnaHp * enhanceMult * 1.15);
+        const maxRagnaHp = Math.round(minRagnaHp * enhanceHpMult);
         const preservedMaxHp = Math.min(maxRagnaHp, Math.max(minRagnaHp, Math.round(s.maxHp || minRagnaHp)));
         const ragnaRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('M+') ? s.rank : 'M+';
@@ -2588,10 +2594,10 @@ export class ShadowSystem {
       } else if (s.id === TOJI_SHADOW_ID || s.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(TOJI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minTojiAtk = TOJI_SHADOW_BASE_ATTACK + (clampedLvl - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS;
-        const maxTojiAtk = Math.round(minTojiAtk * enhanceMult);
+        const maxTojiAtk = Math.round(minTojiAtk * enhanceAtkMult);
         const tojiAtk = Math.min(maxTojiAtk, Math.max(minTojiAtk, Math.round(s.attackPower || minTojiAtk)));
         const minTojiHp = TOJI_SHADOW_MAX_HP + (clampedLvl - 1) * 25_000;
-        const maxTojiHp = Math.round(minTojiHp * enhanceMult * 1.15);
+        const maxTojiHp = Math.round(minTojiHp * enhanceHpMult);
         const preservedMaxHp = Math.min(maxTojiHp, Math.max(minTojiHp, Math.round(s.maxHp || minTojiHp)));
         const tojiRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('K') ? s.rank : 'K';
@@ -2621,10 +2627,10 @@ export class ShadowSystem {
       } else if (s.id === MUZAN_SHADOW_ID || s.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(MUZAN_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minMuzanAtk = MUZAN_SHADOW_BASE_ATTACK + (clampedLvl - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
-        const maxMuzanAtk = Math.round(minMuzanAtk * enhanceMult);
+        const maxMuzanAtk = Math.round(minMuzanAtk * enhanceAtkMult);
         const muzanAtk = Math.min(maxMuzanAtk, Math.max(minMuzanAtk, Math.round(s.attackPower || minMuzanAtk)));
         const minMuzanHp = MUZAN_SHADOW_MAX_HP + (clampedLvl - 1) * 35_000;
-        const maxMuzanHp = Math.round(minMuzanHp * enhanceMult * 1.15);
+        const maxMuzanHp = Math.round(minMuzanHp * enhanceHpMult);
         const preservedMaxHp = Math.min(maxMuzanHp, Math.max(minMuzanHp, Math.round(s.maxHp || minMuzanHp)));
         const muzanRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('K+') ? s.rank : 'K+';
@@ -2655,10 +2661,10 @@ export class ShadowSystem {
       } else if (s.id === GOJO_SHADOW_ID || s.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(GOJO_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minGojoAtk = GOJO_SHADOW_BASE_ATTACK + (clampedLvl - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
-        const maxGojoAtk = Math.round(minGojoAtk * enhanceMult);
+        const maxGojoAtk = Math.round(minGojoAtk * enhanceAtkMult);
         const gojoAtk = Math.min(maxGojoAtk, Math.max(minGojoAtk, Math.round(s.attackPower || minGojoAtk)));
         const minGojoHp = GOJO_SHADOW_MAX_HP + (clampedLvl - 1) * 45_000;
-        const maxGojoHp = Math.round(minGojoHp * enhanceMult * 1.15);
+        const maxGojoHp = Math.round(minGojoHp * enhanceHpMult);
         const preservedMaxHp = Math.min(maxGojoHp, Math.max(minGojoHp, Math.round(s.maxHp || minGojoHp)));
         const gojoRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('M+') ? s.rank : 'M+';
@@ -2692,12 +2698,12 @@ export class ShadowSystem {
         const clampedLvl = Math.max(1, Math.min(ITACHI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const baseForRank = isApex ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
         const minItachiAtk = baseForRank + (clampedLvl - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
-        const maxItachiAtk = Math.round(minItachiAtk * enhanceMult);
+        const maxItachiAtk = Math.round(minItachiAtk * enhanceAtkMult);
         const itachiAtk = Math.min(maxItachiAtk, Math.max(minItachiAtk, Math.round(s.attackPower || minItachiAtk)));
         const defaultMaxHp = (isApex ? ITACHI_SHADOW_MAX_HP * 2 : ITACHI_SHADOW_MAX_HP) + (clampedLvl - 1) * 75_000;
         const maxItachiHp = Math.min(
-          Math.round(MAX_MERGED_SHADOW_HP * enhanceMult),
-          Math.round(defaultMaxHp * enhanceMult * 1.15),
+          Math.round(MAX_MERGED_SHADOW_HP * enhanceHpMult),
+          Math.round(defaultMaxHp * enhanceHpMult),
         );
         const preservedMaxHp = Math.min(maxItachiHp, Math.max(defaultMaxHp, Math.round(s.maxHp || defaultMaxHp)));
         cleanShadows.push({
@@ -2721,37 +2727,82 @@ export class ShadowSystem {
           ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: getItachiShadowAbilities(preservedRank),
         });
+      } else if (s.id === SASUKE_SHADOW_ID || s.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
+        const clampedLvl = Math.max(1, Math.min(10, Math.floor(s.level || 1)));
+        const lvlAtkCap = Math.pow(1.16, clampedLvl - 1) * enhanceAtkMult * 1.1;
+        const maxSasukeAtk = Math.round(SASUKE_SHADOW_BASE_ATTACK * lvlAtkCap);
+        const preservedAttack = Math.min(
+          maxSasukeAtk,
+          Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
+        );
+        const lvlHpCap = Math.pow(1.13, clampedLvl - 1) * enhanceHpMult * 1.15;
+        const maxSasukeHp = Math.round(SASUKE_SHADOW_MAX_HP * lvlHpCap);
+        const preservedMaxHp = Math.min(maxSasukeHp, Math.max(SASUKE_SHADOW_MAX_HP, Math.round(s.maxHp || SASUKE_SHADOW_MAX_HP)));
+        const sasukeRank: ShadowRank =
+          getShadowRankIndex(s.rank) > getShadowRankIndex('K') ? s.rank : 'K';
+        cleanShadows.push({
+          ...s,
+          id: SASUKE_SHADOW_ID,
+          sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
+          nameEn: 'Sasuke Shadow K+',
+          nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
+          roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
+          rank: sasukeRank,
+          rankAr: getRankLabelAr(sasukeRank),
+          kind: 'extracted',
+          isBossShadow: true,
+          attackPower: preservedAttack,
+          maxHp: preservedMaxHp,
+          hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
+          level: clampedLvl,
+          accentHex: 0x38bdf8,
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
+          abilities: [
+            `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
+            'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
+            'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
+          ],
+        });
       } else if (this.isBossShadowCompanion(s)) {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : 'S';
         const tpl = SHADOW_TEMPLATES[s.sourceEnemyId];
         const isWarBoss = isWarBossShadowSource(s.sourceEnemyId);
         const clampedLvl = isWarBoss
           ? Math.max(1, Math.min(WAR_BOSS_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)))
-          : Math.max(1, Math.floor(s.level || 1));
+          : Math.max(1, Math.min(10, Math.floor(s.level || 1)));
         const isCitadelSasuke30 = s.sourceEnemyId === 'citadel-boss-30';
         const isCitadelFounding40 = s.sourceEnemyId === 'citadel-boss-40';
-        const maxGenericAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceMult);
+        const maxGenericAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceAtkMult);
+        const citadelLvlAtkCap = Math.pow(1.16, clampedLvl - 1) * enhanceAtkMult * 1.1;
+        const citadelLvlHpCap = Math.pow(1.13, clampedLvl - 1) * enhanceHpMult * 1.15;
+        const baseWarAtk = isWarBoss ? getWarBossShadowComboDamage(clampedLvl) : 0;
         const normalizedAttackPower = isWarBoss
-          ? getWarBossShadowComboDamage(clampedLvl)
+          ? Math.min(Math.round(baseWarAtk * enhanceAtkMult), Math.max(baseWarAtk, Math.round(s.attackPower || baseWarAtk)))
           : isCitadelFounding40
             ? Math.min(
-                Math.round(FOUNDING_40_SHADOW_BASE_ATTACK * enhanceMult * 1.4),
+                Math.round(FOUNDING_40_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
                 Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, Math.round(s.attackPower || FOUNDING_40_SHADOW_BASE_ATTACK)),
               )
             : isCitadelSasuke30
               ? Math.min(
-                  Math.round(SASUKE_SHADOW_BASE_ATTACK * enhanceMult * 1.4),
+                  Math.round(SASUKE_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
                   Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
                 )
               : Math.min(maxGenericAtk, Math.max(1, Math.round(s.attackPower || 1)));
-        const maxGenericHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceMult);
+        const maxGenericHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceHpMult);
         const normalizedMaxHp =
           isWarBoss && tpl
-            ? Math.max(tpl.maxHp, s.maxHp || tpl.maxHp)
+            ? Math.min(maxGenericHp, Math.max(tpl.maxHp, s.maxHp || tpl.maxHp))
             : isCitadelFounding40
-              ? Math.min(maxGenericHp, Math.max(FOUNDING_40_SHADOW_MAX_HP, Math.round(s.maxHp || FOUNDING_40_SHADOW_MAX_HP)))
+              ? Math.min(
+                  Math.min(maxGenericHp, Math.round(FOUNDING_40_SHADOW_MAX_HP * citadelLvlHpCap)),
+                  Math.max(FOUNDING_40_SHADOW_MAX_HP, Math.round(s.maxHp || FOUNDING_40_SHADOW_MAX_HP)),
+                )
               : isCitadelSasuke30
-                ? Math.min(maxGenericHp, Math.max(280_000, Math.round(s.maxHp || 280_000)))
+                ? Math.min(
+                    Math.min(maxGenericHp, Math.round(280_000 * citadelLvlHpCap)),
+                    Math.max(280_000, Math.round(s.maxHp || 280_000)),
+                  )
                 : Math.min(maxGenericHp, Math.max(1, Math.round(s.maxHp || 1)));
         cleanShadows.push({
           ...s,
@@ -2784,8 +2835,8 @@ export class ShadowSystem {
         });
       } else if (s.id === STARTER_S_SHADOW_ID) {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : starterS.rank;
-        const maxStarterAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceMult);
-        const maxStarterHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceMult);
+        const maxStarterAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceAtkMult);
+        const maxStarterHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceHpMult);
         cleanShadows.push({
           ...starterS,
           ...s,
@@ -2816,38 +2867,6 @@ export class ShadowSystem {
           abilities: getNebulaWingAbilities(preservedRank, preservedLevel),
           ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
         });
-      } else if (s.id === SASUKE_SHADOW_ID || s.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
-        const clampedLvl = Math.max(1, Math.min(10, Math.floor(s.level || 1)));
-        const maxSasukeAtk = Math.round(SASUKE_SHADOW_BASE_ATTACK * enhanceMult * (1 + (clampedLvl - 1) * 0.18));
-        const preservedAttack = Math.min(
-          maxSasukeAtk,
-          Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
-        );
-        const maxSasukeHp = Math.round(SASUKE_SHADOW_MAX_HP * enhanceMult * 1.4);
-        const preservedMaxHp = Math.min(maxSasukeHp, Math.max(SASUKE_SHADOW_MAX_HP, Math.round(s.maxHp || SASUKE_SHADOW_MAX_HP)));
-        cleanShadows.push({
-          ...s,
-          id: SASUKE_SHADOW_ID,
-          sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
-          nameEn: 'Sasuke Shadow K+',
-          nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
-          roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
-          rank: 'K',
-          rankAr: getRankLabelAr('K'),
-          kind: 'extracted',
-          isBossShadow: true,
-          attackPower: preservedAttack,
-          maxHp: preservedMaxHp,
-          hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
-          level: clampedLvl,
-          accentHex: 0x38bdf8,
-          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
-          abilities: [
-            `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
-            'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
-            'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
-          ],
-        });
       } else if (
         s.id === 'citadel-eternal-guardian' ||
         s.sourceEnemyId === 'citadel-eternal-guardian' ||
@@ -2857,8 +2876,8 @@ export class ShadowSystem {
         continue;
       } else {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : 'E';
-        const maxOtherAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceMult);
-        const maxOtherHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceMult);
+        const maxOtherAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceAtkMult);
+        const maxOtherHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceHpMult);
         const clampedAtk = Math.min(maxOtherAtk, Math.max(1, Math.round(s.attackPower || 1)));
         const clampedHp = Math.min(maxOtherHp, Math.max(1, Math.round(s.maxHp || 1)));
         cleanShadows.push({
@@ -3198,42 +3217,60 @@ export class ShadowSystem {
       };
     }
 
+    const prevLevel = owned.level;
+    const enhanceCount = Math.max(0, Math.floor(owned.citadelEnhanceCount ?? 0));
     owned.level += 1;
     if (isItachiShadow(owned)) {
       const baseAtk =
         owned.rank === 'M++' ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
+      const prevBaseAtk = baseAtk + (prevLevel - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
+      const nextBaseAtk = baseAtk + (owned.level - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
+      const enhFactor = enhanceCount > 0 ? Math.max(1, owned.attackPower / Math.max(1, prevBaseAtk)) : 1;
       owned.attackPower = Math.max(
         owned.attackPower + ITACHI_SHADOW_LEVEL_ATTACK_BONUS,
-        baseAtk + (owned.level - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS,
+        Math.round(nextBaseAtk * enhFactor),
       );
       owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 75_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === GOJO_SHADOW_ID || owned.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
-      owned.attackPower =
-        GOJO_SHADOW_BASE_ATTACK + (owned.level - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
+      const prevBaseAtk = GOJO_SHADOW_BASE_ATTACK + (prevLevel - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
+      const nextBaseAtk = GOJO_SHADOW_BASE_ATTACK + (owned.level - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
+      const enhFactor = enhanceCount > 0 ? Math.max(1, owned.attackPower / Math.max(1, prevBaseAtk)) : 1;
+      owned.attackPower = Math.max(nextBaseAtk, Math.round(nextBaseAtk * enhFactor));
       owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 45_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === RAGNA_SHADOW_ID || owned.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
+      const prevBaseAtk = RAGNA_SHADOW_BASE_ATTACK + (prevLevel - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS;
+      const nextBaseAtk = RAGNA_SHADOW_BASE_ATTACK + (owned.level - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS;
+      const enhFactor = enhanceCount > 0 ? Math.max(1, owned.attackPower / Math.max(1, prevBaseAtk)) : 1;
       owned.attackPower = Math.max(
         owned.attackPower + RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
-        RAGNA_SHADOW_BASE_ATTACK + (owned.level - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
+        Math.round(nextBaseAtk * enhFactor),
       );
       owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 35_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === MUZAN_SHADOW_ID || owned.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
-      owned.attackPower =
-        MUZAN_SHADOW_BASE_ATTACK + (owned.level - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
+      const prevBaseAtk = MUZAN_SHADOW_BASE_ATTACK + (prevLevel - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
+      const nextBaseAtk = MUZAN_SHADOW_BASE_ATTACK + (owned.level - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
+      const enhFactor = enhanceCount > 0 ? Math.max(1, owned.attackPower / Math.max(1, prevBaseAtk)) : 1;
+      owned.attackPower = Math.max(nextBaseAtk, Math.round(nextBaseAtk * enhFactor));
       owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 35_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === TOJI_SHADOW_ID || owned.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
+      const prevBaseAtk = TOJI_SHADOW_BASE_ATTACK + (prevLevel - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS;
+      const nextBaseAtk = TOJI_SHADOW_BASE_ATTACK + (owned.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS;
+      const enhFactor = enhanceCount > 0 ? Math.max(1, owned.attackPower / Math.max(1, prevBaseAtk)) : 1;
       owned.attackPower = Math.max(
         owned.attackPower + TOJI_SHADOW_LEVEL_ATTACK_BONUS,
-        TOJI_SHADOW_BASE_ATTACK + (owned.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS,
+        Math.round(nextBaseAtk * enhFactor),
       );
       owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 25_000);
       owned.hp = owned.maxHp;
     } else if (isWarBossShadowSource(owned.sourceEnemyId)) {
-      owned.attackPower = getWarBossShadowComboDamage(owned.level);
+      const prevBaseAtk = getWarBossShadowComboDamage(prevLevel);
+      const nextBaseAtk = getWarBossShadowComboDamage(owned.level);
+      const enhFactor = enhanceCount > 0 ? Math.max(1, owned.attackPower / Math.max(1, prevBaseAtk)) : 1;
+      owned.attackPower = Math.max(nextBaseAtk, Math.round(nextBaseAtk * enhFactor));
       owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, Math.round(owned.maxHp * 1.1) + 120);
       owned.hp = owned.maxHp;
     } else {
@@ -4026,18 +4063,81 @@ export class ShadowSystem {
   }
 
   public grantShadowFromShop(
-    _sourceEnemyId: string,
-    _playerPos: THREE.Vector3,
-    _inBossArena: boolean,
-    _playerRotY = 0,
+    sourceEnemyId: string,
+    playerPos: THREE.Vector3,
+    inBossArena: boolean,
+    playerRotY = 0,
   ): {
     ok: boolean;
     shadow?: ShadowCompanion;
+    buyPrice?: number;
     messageAr: string;
   } {
+    const offer = SHADOW_SHOP_CATALOG.find(
+      (o) => o.sourceEnemyId === sourceEnemyId || o.id === sourceEnemyId,
+    );
+    if (!offer) {
+      return {
+        ok: false,
+        messageAr: 'هذا الظل غير متاح في متجر الظلال حالياً.',
+      };
+    }
+
+    if (
+      offer.uniqueOwned &&
+      (this.hasOwnedShadowBySource(offer.sourceEnemyId) ||
+        this.ownedShadows.some((s) => s.id === offer.id))
+    ) {
+      return {
+        ok: false,
+        messageAr: `تمتلك ${offer.nameAr} بالفعل ولا يمكن شراء نسخة أخرى منه.`,
+      };
+    }
+
+    const idAlreadyOwned = this.ownedShadows.some((s) => s.id === offer.id);
+    const companionId = idAlreadyOwned
+      ? `${offer.id}-${Date.now().toString(36)}-${this.shadowInstanceSeq++}`
+      : offer.id;
+
+    const companion: ShadowCompanion = {
+      id: companionId,
+      sourceEnemyId: offer.sourceEnemyId,
+      nameEn: offer.nameEn,
+      nameAr: offer.nameAr,
+      roleAr: offer.roleAr,
+      rank: offer.rank,
+      rankAr: offer.rankAr,
+      kind: offer.isBossShadow ? 'extracted' : undefined,
+      isBossShadow: offer.isBossShadow,
+      attackPower: offer.attackPower,
+      hp: offer.maxHp,
+      maxHp: offer.maxHp,
+      level: 1,
+      extractedAt: Date.now(),
+      accentHex: offer.accentHex,
+      abilities: [...offer.abilities],
+      ...(offer.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ? { specialEntrancePlayed: false } : {}),
+    };
+
+    this.soldShadowIds.delete(companion.id);
+    this.ownedShadows.push(companion);
+
+    if (!this.equippedShadowId) {
+      this.equippedShadowId = companion.id;
+    }
+
+    const bossConflict =
+      offer.isBossShadow && this.hasActiveBossCopySummoned(offer.sourceEnemyId, companion.id);
+    if (!bossConflict && this.summonedIds.length < this.getActiveShadowLimit()) {
+      this.summonedIds.push(companion.id);
+      this.rebuildSummonedRigs(playerPos, inBossArena, playerRotY);
+    }
+
     return {
-      ok: false,
-      messageAr: 'تم إيقاف شراء الظلال من المتجر — يمكنك الحصول عليها عبر القتال والاستخراج أو بيع ما في حقيبتك.',
+      ok: true,
+      shadow: { ...companion },
+      buyPrice: offer.buyPrice,
+      messageAr: `تم شراء ${companion.nameAr} بنجاح وإضافته إلى حقيبتك!`,
     };
   }
 
@@ -7040,13 +7140,17 @@ export class ShadowSystem {
       };
     }
 
+    const isCitadelHumanoidBoss =
+      shadow.sourceEnemyId === 'citadel-boss-10' ||
+      shadow.sourceEnemyId === 'citadel-boss-20';
     const isBoss =
-      shadow.isBossShadow ||
-      shadow.id === VARKON_SHADOW_ID ||
-      shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
-      shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID;
+      !isCitadelHumanoidBoss &&
+      (shadow.isBossShadow ||
+        shadow.id === VARKON_SHADOW_ID ||
+        shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
+        shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID);
 
-    // Dedicated Founding Titan rig for VARKON — SHADOW OF KIRO in Solo Leveling palette
+    // Dedicated Founding Titan rig for VARKON / Citadel Floor 40 Boss in Solo Leveling palette
     if (isBoss) {
       const root = new THREE.Group();
       root.position.copy(spawnPos);

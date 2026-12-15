@@ -25,7 +25,13 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { getShadowEffectivePower, getShadowRankIndex, SHADOW_SELL_VALUES_BY_RANK } from '../world/shadows';
+import {
+  getShadowEffectivePower,
+  getShadowRankIndex,
+  SHADOW_SELL_VALUES_BY_RANK,
+  SHADOW_SHOP_CATALOG,
+  ShadowShopOffer,
+} from '../world/shadows';
 import { IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import { getItemImageUrl } from '../systems/itemThumbnails';
 import {
@@ -76,6 +82,7 @@ interface ShopModalProps {
   onTeleportToHouse?: (houseId: HouseId) => void;
   onToggleEquip: (itemId: string) => void;
   onUpgradeItem: (itemId: string) => void;
+  onBuyShadow?: (sourceEnemyId: string) => { ok: boolean; messageAr: string } | void;
   onSellShadow?: (shadowId: string) => { ok: boolean; coinsEarned: number; messageAr: string } | void;
   onClaimMission: (missionId: string) => void;
   onClose: () => void;
@@ -217,6 +224,9 @@ function getShortStatSummary(item: GameItem): string {
   if (item.stats.bonusHp !== undefined) {
     parts.push(`+${item.stats.bonusHp.toLocaleString('en-US')} صحة`);
   }
+  if (item.stats.fixedMaxHp !== undefined) {
+    parts.push(`+${item.stats.fixedMaxHp.toLocaleString('en-US')} صحة`);
+  }
   if (item.stats.defense !== undefined) parts.push(`دفاع +${item.stats.defense}`);
   if (item.stats.healHp !== undefined) parts.push(`+${item.stats.healHp} صحة`);
   if (item.stats.upgradeBonus !== undefined) parts.push(`تطوير +${item.stats.upgradeBonus}`);
@@ -248,6 +258,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onTeleportToHouse,
   onToggleEquip,
   onUpgradeItem,
+  onBuyShadow,
   onSellShadow,
   onClaimMission,
   onClose,
@@ -262,6 +273,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     shopType === 'houses';
 
   const [activeShopType, setActiveShopType] = useState<ShopType>(shopType);
+  const [shadowShopTab, setShadowShopTab] = useState<'buy' | 'sell'>('buy');
   const [sidebarFilter, setSidebarFilter] = useState<SidebarFilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('default');
@@ -280,6 +292,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     setSortMode('default');
     setBuyQuantity(1);
     setSelectedId(null);
+    if (activeShopType === 'shadows') {
+      setShadowShopTab('buy');
+    }
   }, [activeShopType]);
 
   const activeSectionMeta = useMemo(
@@ -303,6 +318,24 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return ids.map((id) => ITEM_CATALOG[id]).filter(Boolean);
   }, [activeShopType, inventory]);
 
+  const ownedShadowSourceSet = useMemo(
+    () => new Set(shadows.map((s) => s.sourceEnemyId)),
+    [shadows],
+  );
+  const ownedShadowIdSet = useMemo(
+    () => new Set(shadows.map((s) => s.id)),
+    [shadows],
+  );
+
+  const buyableShadows = useMemo(
+    () =>
+      SHADOW_SHOP_CATALOG.map((offer) => ({
+        offer,
+        isOwned: ownedShadowSourceSet.has(offer.sourceEnemyId) || ownedShadowIdSet.has(offer.id),
+      })),
+    [ownedShadowSourceSet, ownedShadowIdSet],
+  );
+
   const sellableShadows = useMemo(() => {
     const bagIds = new Set(inventory.map((it) => it.id));
     return shadows.map((s) => ({
@@ -315,20 +348,22 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   const sidebarEntries = useMemo<SidebarEntry[]>(() => {
     if (activeShopType === 'shadows') {
+      const rankItems: Array<{ rank: ShadowShopOffer['rank'] }> =
+        shadowShopTab === 'buy'
+          ? buyableShadows.map(({ offer }) => ({ rank: offer.rank }))
+          : sellableShadows.map(({ shadow }) => ({ rank: shadow.rank }));
       const entries: SidebarEntry[] = [
-        { id: 'all', label: 'كل الظلال', count: sellableShadows.length },
+        { id: 'all', label: 'كل الظلال', count: rankItems.length },
       ];
-      const kCount = sellableShadows.filter(
-        ({ shadow }) => getShadowRankIndex(shadow.rank) >= getShadowRankIndex('K'),
+      const kCount = rankItems.filter(
+        ({ rank }) => getShadowRankIndex(rank) >= getShadowRankIndex('K'),
       ).length;
-      const ssCount = sellableShadows.filter(
-        ({ shadow }) => shadow.rank === 'SSS' || shadow.rank === 'SS' || shadow.rank === 'S',
+      const ssCount = rankItems.filter(
+        ({ rank }) => rank === 'SSS' || rank === 'SS' || rank === 'S',
       ).length;
-      const abCount = sellableShadows.filter(
-        ({ shadow }) => shadow.rank === 'A' || shadow.rank === 'B',
-      ).length;
-      const ceCount = sellableShadows.filter(
-        ({ shadow }) => shadow.rank === 'C' || shadow.rank === 'D' || shadow.rank === 'E',
+      const abCount = rankItems.filter(({ rank }) => rank === 'A' || rank === 'B').length;
+      const ceCount = rankItems.filter(
+        ({ rank }) => rank === 'C' || rank === 'D' || rank === 'E',
       ).length;
       if (kCount > 0) entries.push({ id: 'rank-k', label: 'رتب K .. Z+', count: kCount });
       if (ssCount > 0) entries.push({ id: 'rank-ss-s', label: 'رتب SSS / SS / S', count: ssCount });
@@ -375,10 +410,50 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
 
     return entries;
-  }, [baseShopItems, activeShopType, missions, sellableShadows]);
+  }, [baseShopItems, activeShopType, missions, buyableShadows, sellableShadows, shadowShopTab]);
+
+  const filteredShadowOffers = useMemo(() => {
+    if (activeShopType !== 'shadows' || shadowShopTab !== 'buy') return [];
+    let list = [...buyableShadows];
+    if (sidebarFilter === 'rank-k') {
+      list = list.filter(({ offer }) => getShadowRankIndex(offer.rank) >= getShadowRankIndex('K'));
+    } else if (sidebarFilter === 'rank-ss-s') {
+      list = list.filter(({ offer }) => offer.rank === 'SSS' || offer.rank === 'SS' || offer.rank === 'S');
+    } else if (sidebarFilter === 'rank-a-b') {
+      list = list.filter(({ offer }) => offer.rank === 'A' || offer.rank === 'B');
+    } else if (sidebarFilter === 'rank-c-e') {
+      list = list.filter(({ offer }) => offer.rank === 'C' || offer.rank === 'D' || offer.rank === 'E');
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        ({ offer }) =>
+          offer.nameAr.toLowerCase().includes(q) ||
+          offer.nameEn.toLowerCase().includes(q) ||
+          offer.rankAr.toLowerCase().includes(q) ||
+          offer.roleAr.toLowerCase().includes(q),
+      );
+    }
+
+    if (sortMode === 'price-asc') {
+      list.sort((a, b) => a.offer.buyPrice - b.offer.buyPrice);
+    } else if (sortMode === 'price-desc') {
+      list.sort((a, b) => b.offer.buyPrice - a.offer.buyPrice);
+    } else if (sortMode === 'rarity-desc') {
+      list.sort(
+        (a, b) =>
+          getShadowRankIndex(b.offer.rank) - getShadowRankIndex(a.offer.rank) ||
+          b.offer.attackPower - a.offer.attackPower,
+      );
+    } else if (sortMode === 'owned-first') {
+      list.sort((a, b) => Number(b.isOwned) - Number(a.isOwned) || a.offer.buyPrice - b.offer.buyPrice);
+    }
+    return list;
+  }, [activeShopType, shadowShopTab, buyableShadows, sidebarFilter, searchQuery, sortMode]);
 
   const filteredShadows = useMemo(() => {
-    if (activeShopType !== 'shadows') return [];
+    if (activeShopType !== 'shadows' || shadowShopTab !== 'sell') return [];
     let list = [...sellableShadows];
     if (sidebarFilter === 'rank-k') {
       list = list.filter(({ shadow }) => getShadowRankIndex(shadow.rank) >= getShadowRankIndex('K'));
@@ -419,7 +494,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       );
     }
     return list;
-  }, [activeShopType, sellableShadows, sidebarFilter, searchQuery, sortMode]);
+  }, [activeShopType, shadowShopTab, sellableShadows, sidebarFilter, searchQuery, sortMode]);
 
   const filteredItems = useMemo(() => {
     if (activeShopType === 'shadows' || sidebarFilter === 'missions') return [];
@@ -461,6 +536,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   useEffect(() => {
     if (activeShopType === 'shadows') {
+      if (shadowShopTab === 'buy') {
+        if (filteredShadowOffers.length === 0) {
+          setSelectedId(null);
+          return;
+        }
+        if (
+          !selectedId ||
+          !filteredShadowOffers.some((entry) => entry.offer.sourceEnemyId === selectedId)
+        ) {
+          setSelectedId(filteredShadowOffers[0].offer.sourceEnemyId);
+        }
+        return;
+      }
       if (filteredShadows.length === 0) {
         setSelectedId(null);
         return;
@@ -477,14 +565,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     if (!selectedId || !filteredItems.some((i) => i.id === selectedId)) {
       setSelectedId(filteredItems[0].id);
     }
-  }, [activeShopType, filteredItems, filteredShadows, selectedId]);
+  }, [activeShopType, shadowShopTab, filteredItems, filteredShadowOffers, filteredShadows, selectedId]);
 
   useEffect(() => {
     setBuyQuantity(1);
   }, [selectedId]);
 
+  const selectedShadowOffer =
+    activeShopType === 'shadows' && shadowShopTab === 'buy'
+      ? filteredShadowOffers.find((entry) => entry.offer.sourceEnemyId === selectedId) ??
+        filteredShadowOffers[0] ??
+        null
+      : null;
+
   const selectedShadowEntry =
-    activeShopType === 'shadows'
+    activeShopType === 'shadows' && shadowShopTab === 'sell'
       ? filteredShadows.find((entry) => entry.shadow.id === selectedId) ?? filteredShadows[0] ?? null
       : null;
 
@@ -548,6 +643,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     !isOwner &&
     !IS_DEVELOPER_TEST_MODE &&
     (activeShopType === 'hoodie' ||
+      activeShopType === 'shadows' ||
       baseShopItems.some((i) => (i.requiredLevel ?? 0) > 0 || Boolean(i.requiredTokens)));
 
   return (
@@ -949,24 +1045,157 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 <div className="flex-1 lg:overflow-y-auto overflow-x-hidden p-3 sm:p-4">
                   {activeShopType === 'shadows' ? (
                     <div className="flex flex-col gap-3">
-                      <div className="px-4 py-3 rounded-2xl bg-gradient-to-l from-[#1a102b] to-[#110c1f] border border-[#8b5cf6]/40 flex flex-wrap items-center justify-between gap-2">
+                      <div className="px-4 py-3 rounded-2xl bg-gradient-to-l from-[#1a102b] to-[#110c1f] border border-[#8b5cf6]/40 flex flex-wrap items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5">
                           <Ghost className="w-5 h-5 text-[#c084fc] shrink-0" />
                           <div className="flex flex-col">
                             <span className="text-xs sm:text-sm font-extrabold text-[#f5f3ff]">
-                              متجر الظلال مفتوح · شراء الظلال متوقف حالياً
+                              {shadowShopTab === 'buy'
+                                ? 'سوق الظلال · اختر رفيقاً لضمّه إلى جيشك وحقيبتك'
+                                : 'بيع ظلال الحقيبة · استبدل الظلال غير المستخدمة بالعملات'}
                             </span>
                             <span className="text-[11px] text-[#c4b5fd]">
-                              يمكنك بيع الظلال الموجودة في حقيبتك مقابل العملات، بينما تبقى جميع ظلالك ورتبك وتطويراتك الأخرى محفوظة.
+                              {shadowShopTab === 'buy'
+                                ? 'تُخصم العملات بدقة ويُضاف الظل مرة واحدة إلى حقيبتك وقائمة الظلال.'
+                                : `ظلال الحقيبة المتاحة: ${shadows.length}`}
                             </span>
                           </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-[#0b0815] border border-[#7c3aed]/35 text-[11px] font-mono-tabular font-bold text-[#e9d5ff] shrink-0">
-                          ظلال الحقيبة: {shadows.length}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            data-testid="shadow-shop-tab-buy"
+                            onClick={() => setShadowShopTab('buy')}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                              shadowShopTab === 'buy'
+                                ? 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] text-white border border-[#a855f7]/70'
+                                : 'bg-[#0b0815] text-[#c4b5fd] hover:text-white border border-[#7c3aed]/30'
+                            }`}
+                          >
+                            شراء الظلال ({buyableShadows.length})
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="shadow-shop-tab-sell"
+                            onClick={() => setShadowShopTab('sell')}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                              shadowShopTab === 'sell'
+                                ? 'bg-gradient-to-l from-[#b45309] to-[#d97706] text-white border border-[#f59e0b]/70'
+                                : 'bg-[#0b0815] text-[#fde68a] hover:text-white border border-[#7c3aed]/30'
+                            }`}
+                          >
+                            بيع ({sellableShadows.length})
+                          </button>
+                        </div>
                       </div>
 
-                      {filteredShadows.length === 0 ? (
+                      {shadowShopTab === 'buy' ? (
+                        filteredShadowOffers.length === 0 ? (
+                          <div className="min-h-[240px] flex flex-col items-center justify-center text-center p-6 gap-2.5 rounded-2xl bg-[#100c1b] border border-[#7c3aed]/25">
+                            <Ghost className="w-10 h-10 text-[#6d5f8d]" />
+                            <p className="text-sm sm:text-base font-bold text-[#f5f3ff]">
+                              لا توجد ظلال مطابقة لبحثك في المتجر
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                            {filteredShadowOffers.map(({ offer, isOwned }) => {
+                              const isSelected =
+                                selectedShadowOffer?.offer.sourceEnemyId === offer.sourceEnemyId;
+                              const isUniqueOwned = offer.uniqueOwned && isOwned;
+                              const canAffordOffer =
+                                isOwner || IS_DEVELOPER_TEST_MODE || coins >= offer.buyPrice;
+                              const canBuyOffer =
+                                Boolean(onBuyShadow) && !isUniqueOwned && canAffordOffer;
+                              return (
+                                <div
+                                  key={offer.sourceEnemyId}
+                                  data-testid={`shop-buy-shadow-card-${offer.sourceEnemyId}`}
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => setSelectedId(offer.sourceEnemyId)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      setSelectedId(offer.sourceEnemyId);
+                                    }
+                                  }}
+                                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                                    isSelected
+                                      ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
+                                      : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
+                                  }`}
+                                >
+                                  <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                                    {!imgErrors[offer.id] ? (
+                                      <img
+                                        src={getItemImageUrl(offer.id)}
+                                        alt={offer.nameAr}
+                                        referrerPolicy="no-referrer"
+                                        onError={() =>
+                                          setImgErrors((prev) => ({ ...prev, [offer.id]: true }))
+                                        }
+                                        className="w-20 h-20 object-contain rounded-lg"
+                                      />
+                                    ) : (
+                                      <Ghost className="w-9 h-9 text-[#a855f7]" />
+                                    )}
+
+                                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#1a1033]/95 border border-[#a855f7]/50 text-[10px] font-extrabold text-[#e9d5ff]">
+                                      {offer.rank}
+                                    </span>
+                                    {isOwned && (
+                                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0e231c]/95 border border-[#34d399]/50 text-[10px] font-bold text-[#6ee7b7]">
+                                        مملوك
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-col gap-0.5 min-w-0">
+                                    <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                                      {offer.nameAr}
+                                    </h3>
+                                    <span className="text-[11px] truncate font-semibold text-[#c4b5fd] font-mono-tabular">
+                                      هجوم {offer.attackPower.toLocaleString('en-US')} · {offer.maxHp.toLocaleString('en-US')} HP
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
+                                    <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                                      <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+                                      <span>{offer.buyPrice.toLocaleString('en-US')}</span>
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      data-testid={`shop-buy-shadow-${offer.sourceEnemyId}`}
+                                      disabled={!canBuyOffer}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedId(offer.sourceEnemyId);
+                                        onBuyShadow?.(offer.sourceEnemyId);
+                                      }}
+                                      className={`flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
+                                        canBuyOffer
+                                          ? 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white cursor-pointer'
+                                          : 'bg-[#1b1629] text-[#7c7199] border border-[#7c3aed]/15 cursor-not-allowed'
+                                      }`}
+                                    >
+                                      <span>
+                                        {isUniqueOwned
+                                          ? 'مملوك'
+                                          : !canAffordOffer
+                                            ? 'عملات ناقصة'
+                                            : 'شراء'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )
+                      ) : filteredShadows.length === 0 ? (
                         <div className="min-h-[240px] flex flex-col items-center justify-center text-center p-6 gap-2.5 rounded-2xl bg-[#100c1b] border border-[#7c3aed]/25">
                           <Ghost className="w-10 h-10 text-[#6d5f8d]" />
                           <p className="text-sm sm:text-base font-bold text-[#f5f3ff]">
@@ -975,7 +1204,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               : 'لا توجد ظلال مطابقة لبحثك'}
                           </p>
                           <p className="text-xs text-[#9c90b8] max-w-md leading-relaxed">
-                            شراء الظلال من المتجر متوقف — يمكنك استخراج ظلال جديدة بهزيمة الأعداء والزعماء والضغط على (F) ثم بيعها هنا أو من الحقيبة.
+                            يمكنك استخراج الظلال أو شراؤها من تبويب الشراء، أو بيع أي ظل غير مستخدم هنا مقابل العملات.
                           </p>
                         </div>
                       ) : (
@@ -1272,7 +1501,121 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {/* Zone 3: Selected Item / Shadow Details Sidebar */}
               <aside className="lg:w-[320px] xl:w-[345px] shrink-0 bg-[#0d0a17] border-t lg:border-t-0 lg:border-r border-[#7c3aed]/25 p-4 sm:p-5 lg:overflow-y-auto overflow-x-hidden flex flex-col justify-between gap-4">
                 {activeShopType === 'shadows' ? (
-                  selectedShadowEntry ? (
+                  shadowShopTab === 'buy' && selectedShadowOffer ? (
+                    (() => {
+                      const offer = selectedShadowOffer.offer;
+                      const isUniqueOwned = offer.uniqueOwned && selectedShadowOffer.isOwned;
+                      const canAffordOffer =
+                        isOwner || IS_DEVELOPER_TEST_MODE || coins >= offer.buyPrice;
+                      const canBuyOffer = Boolean(onBuyShadow) && !isUniqueOwned && canAffordOffer;
+                      return (
+                        <>
+                          <div className="flex flex-col gap-3.5">
+                            <div className="text-center flex flex-col gap-1">
+                              <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#f8f6ff] leading-snug">
+                                {offer.nameAr}
+                              </h3>
+                              <div className="text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                                <span className="text-[#c084fc]">{offer.rankAr}</span>
+                                <span className="text-[#5e5378]" aria-hidden="true">
+                                  ·
+                                </span>
+                                <span className="text-[#7dd3fc]">
+                                  {offer.uniqueOwned ? 'زعيم فريد' : 'قابل للتكرار والدمج'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-2xl bg-[#080610] border border-[#8b5cf6]/35 p-3 flex items-center justify-center shadow-[0_0_28px_rgba(109,40,217,0.22)]">
+                              {!imgErrors[offer.id] ? (
+                                <img
+                                  src={getItemImageUrl(offer.id)}
+                                  alt={offer.nameAr}
+                                  referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setImgErrors((prev) => ({ ...prev, [offer.id]: true }))
+                                  }
+                                  className="w-full h-full object-contain rounded-xl"
+                                />
+                              ) : (
+                                <Ghost className="w-14 h-14 text-[#a855f7]" />
+                              )}
+                            </div>
+
+                            <p className="text-xs sm:text-[13px] text-[#d4cae8] leading-relaxed text-center">
+                              {offer.descriptionAr}
+                            </p>
+
+                            <div className="pt-3 border-t border-[#7c3aed]/20 flex flex-col gap-1.5 text-xs">
+                              <div className="flex justify-between items-center">
+                                <span className="text-[#9c90b8]">القوة الهجومية</span>
+                                <span className="font-mono-tabular font-bold text-[#fde68a]">
+                                  {offer.attackPower.toLocaleString('en-US')}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center">
+                                <span className="text-[#9c90b8]">الصحة القصوى</span>
+                                <span className="font-mono-tabular font-bold text-[#6ee7b7]">
+                                  {offer.maxHp.toLocaleString('en-US')} HP
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center">
+                                <span className="text-[#9c90b8]">سعر الشراء</span>
+                                <span className="font-mono-tabular font-bold text-[#facc15]">
+                                  {offer.buyPrice.toLocaleString('en-US')} د.س
+                                </span>
+                              </div>
+                            </div>
+
+                            {offer.abilities.length > 0 && (
+                              <div className="pt-2.5 border-t border-[#7c3aed]/20 flex flex-col gap-1 text-[11px] text-[#b8b0cc]">
+                                {offer.abilities.map((ab) => (
+                                  <div key={ab} className="flex items-start gap-1.5">
+                                    <span className="text-[#38bdf8]">•</span>
+                                    <span>{ab}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="pt-3 border-t border-[#7c3aed]/25 flex flex-col gap-2">
+                            <button
+                              type="button"
+                              data-testid="shop-detail-buy-shadow-btn"
+                              disabled={!canBuyOffer}
+                              onClick={() => onBuyShadow?.(offer.sourceEnemyId)}
+                              className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+                                canBuyOffer
+                                  ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#5b21b6] hover:from-[#9333ea] hover:via-[#7c3aed] hover:to-[#6d28d9] text-white shadow-[0_4px_20px_rgba(126,34,206,0.45)] cursor-pointer'
+                                  : 'bg-[#1a1526] text-[#8b7fa8] border border-[#fb7185]/25 cursor-not-allowed'
+                              }`}
+                            >
+                              {isUniqueOwned ? (
+                                <>
+                                  <Check className="w-4 h-4 text-[#6ee7b7]" />
+                                  <span>مملوك بالفعل</span>
+                                </>
+                              ) : !canAffordOffer ? (
+                                <>
+                                  <Coins className="w-4 h-4 text-[#facc15]" />
+                                  <span>عملات غير كافية ({offer.buyPrice.toLocaleString('en-US')})</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>شراء الظل</span>
+                                  <span className="flex items-center gap-1 font-mono-tabular text-[#fde68a]">
+                                    <Coins className="w-4 h-4 text-[#facc15]" />
+                                    {offer.buyPrice.toLocaleString('en-US')} د.س
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()
+                  ) : selectedShadowEntry ? (
                     <>
                       <div className="flex flex-col gap-3.5">
                         <div className="text-center flex flex-col gap-1">
@@ -1350,9 +1693,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       </div>
 
                       <div className="pt-3 border-t border-[#7c3aed]/25 flex flex-col gap-2">
-                        <div className="px-3 py-2 rounded-xl bg-[#140e22] border border-[#7c3aed]/25 text-[11px] text-[#b8b0cc] text-center">
-                          شراء الظلال متوقف في المتجر · يمكنك بيع هذا الظل من حقيبتك أدناه
-                        </div>
                         <button
                           type="button"
                           data-testid="shop-detail-sell-shadow-btn"
@@ -1371,10 +1711,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-8">
                       <Ghost className="w-11 h-11 text-[#8b5cf6]" />
                       <p className="text-sm font-extrabold text-[#f5f3ff]">
-                        ركن الظلال مفتوح للبيع
+                        {shadowShopTab === 'buy' ? 'سوق الظلال' : 'بيع ظلال الحقيبة'}
                       </p>
                       <p className="text-xs text-[#9c90b8] leading-relaxed">
-                        اختر ظلاً من حقيبتك لبيعه مقابل العملات، بينما يبقى شراء الظلال من المتجر متوقفاً.
+                        {shadowShopTab === 'buy'
+                          ? 'اختر ظلاً لعرض تفاصيله وقوته وسعر شرائه.'
+                          : 'اختر ظلاً من حقيبتك لبيعه مقابل العملات.'}
                       </p>
                     </div>
                   )
@@ -1451,6 +1793,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                 : `الحد الأقصى (${selectedUpgradePreview.currentStat.toLocaleString('en-US')})`}
                             </span>
                           </div>
+                          {selectedUpgradePreview.extraBonusesSummaryAr &&
+                            selectedUpgradePreview.extraBonusesSummaryAr.length > 0 && (
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-[#9c90b8] shrink-0">إضافات التطوير</span>
+                                <span className="font-mono-tabular font-bold text-[#fde68a] text-left">
+                                  {selectedUpgradePreview.extraBonusesSummaryAr.join(' · ')}
+                                </span>
+                              </div>
+                            )}
                           {(selectedUpgradePreview.requiredShards ?? 0) > 0 &&
                             selectedUpgradePreview.canUpgrade && (
                               <div className="flex items-center justify-between">
@@ -1502,11 +1853,51 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               </span>
                             </div>
                           )}
+                          {selectedItem.stats.fixedMaxHp !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">صحة إضافية</span>
+                              <span className="font-mono-tabular font-bold text-[#e879f9]">
+                                +{selectedItem.stats.fixedMaxHp.toLocaleString('en-US')} HP
+                              </span>
+                            </div>
+                          )}
                           {selectedItem.stats.defense !== undefined && (
                             <div className="flex justify-between items-center">
                               <span className="text-[#9c90b8]">الدفاع الإضافي</span>
                               <span className="font-mono-tabular font-bold text-[#7dd3fc]">
                                 +{selectedItem.stats.defense}
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.defensePct !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">نسبة الدفاع</span>
+                              <span className="font-mono-tabular font-bold text-[#7dd3fc]">
+                                +{selectedItem.stats.defensePct}%
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.attackPowerPct !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">قوة الهجوم</span>
+                              <span className="font-mono-tabular font-bold text-[#fde68a]">
+                                +{selectedItem.stats.attackPowerPct}%
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.swordDamagePct !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">ضرر السيف الإضافي</span>
+                              <span className="font-mono-tabular font-bold text-[#fde68a]">
+                                +{selectedItem.stats.swordDamagePct}%
+                              </span>
+                            </div>
+                          )}
+                          {selectedItem.stats.specialEnergyPct !== undefined && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#9c90b8]">طاقة خاصة</span>
+                              <span className="font-mono-tabular font-bold text-[#67d4f5]">
+                                +{selectedItem.stats.specialEnergyPct}%
                               </span>
                             </div>
                           )}

@@ -715,13 +715,30 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
     raw.powerMultiplier > 1
       ? Math.max(1, Math.round(raw.powerMultiplier))
       : undefined;
+  const citadelEnhanceCount =
+    typeof raw.citadelEnhanceCount === 'number' &&
+    Number.isFinite(raw.citadelEnhanceCount) &&
+    raw.citadelEnhanceCount > 0
+      ? Math.floor(raw.citadelEnhanceCount)
+      : undefined;
+  const citadelDamageBonusPct =
+    typeof raw.citadelDamageBonusPct === 'number' &&
+    Number.isFinite(raw.citadelDamageBonusPct) &&
+    raw.citadelDamageBonusPct > 0
+      ? raw.citadelDamageBonusPct
+      : undefined;
+  const extraCitadelFields = {
+    ...(citadelEnhanceCount !== undefined ? { citadelEnhanceCount } : {}),
+    ...(citadelDamageBonusPct !== undefined ? { citadelDamageBonusPct } : {}),
+  };
 
   if (raw.id === DARKNESS_KING_HOODIE_ID) {
     const baseDef = DARKNESS_KING_HOODIE_ITEM.stats.defense ?? 35;
+    const expectedDef = baseDef + Math.min(3, upgradeLevel) * 10;
     const preservedDefense =
       typeof raw.stats?.defense === 'number' && Number.isFinite(raw.stats.defense)
-        ? Math.max(baseDef, raw.stats.defense)
-        : baseDef + upgradeLevel * 10;
+        ? Math.max(expectedDef, raw.stats.defense)
+        : expectedDef;
     const rawStats = raw.stats ? { ...raw.stats } : { weightKg: 0.7 };
     delete rawStats.hpMultiplier;
     return {
@@ -745,14 +762,15 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       specialAbility: null,
       sellPrice: raw.sellPrice ?? DARKNESS_KING_HOODIE_ITEM.sellPrice,
       quantity: Math.max(1, Math.floor(typeof raw.quantity === 'number' && Number.isFinite(raw.quantity) ? raw.quantity : 1)),
-      upgradeLevel,
-      maxUpgradeLevel: raw.maxUpgradeLevel ?? DARKNESS_KING_HOODIE_ITEM.maxUpgradeLevel,
+      upgradeLevel: Math.min(3, upgradeLevel),
+      maxUpgradeLevel: DARKNESS_KING_HOODIE_ITEM.maxUpgradeLevel,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
 
-  // Upgrade existing Guardian Hunter Hoodie & Guardian Slayer Sword saves to Ultimate specs
-  // while preserving player's earned upgradeLevel bonuses and powerMultiplier.
+  // Upgrade existing saves to latest catalog & upgrade curve specs while preserving
+  // player's earned upgradeLevel, powerMultiplier, and Citadel enhancements.
   if (raw.id === VOID_DESTROYER_SWORD_ID && catalogMatch) {
     const maxLvl = VOID_DESTROYER_SWORD_DAMAGE_BY_LEVEL.length - 1;
     const clampedLevel = Math.max(0, Math.min(maxLvl, Math.floor(upgradeLevel)));
@@ -773,6 +791,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
   if (raw.id === ODO_SWORD_ID && catalogMatch) {
@@ -790,6 +809,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
   if (raw.id === MUZAN_TWIN_BLADES_ID && catalogMatch) {
@@ -810,6 +830,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
   if (raw.id === MUZAN_TOKEN_ID && catalogMatch) {
@@ -838,6 +859,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLvl,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
   if (raw.id === BROOKS_SWORD_ID && catalogMatch) {
@@ -854,26 +876,41 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: 2,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
   if (raw.id === PRO_HOODIE_ID && catalogMatch) {
     const clampedLevel = Math.max(0, Math.min(2, upgradeLevel));
     const baseDef = catalogMatch.stats.defense ?? 18;
-    const def =
+    const minDef =
       baseDef +
       (clampedLevel >= 1 ? 5 : 0) +
       (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.defenseDelta : 0);
+    const minBonusHp =
+      (catalogMatch.stats.bonusHp ?? 600) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.bonusHpDelta : 0);
+    const minSpeedPct =
+      (catalogMatch.stats.speedBonusPct ?? 20) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.speedBonusPctDelta : 0);
+    const minSwordPct =
+      (catalogMatch.stats.swordDamagePct ?? 20) +
+      (clampedLevel >= 2 ? PRO_HOODIE_SECOND_UPGRADE_CONFIG.swordDamagePctDelta : 0);
     return {
       ...catalogMatch,
       stats: {
         ...catalogMatch.stats,
-        defense: def,
+        ...raw.stats,
+        defense: Math.max(minDef, raw.stats?.defense ?? minDef),
+        bonusHp: Math.max(minBonusHp, raw.stats?.bonusHp ?? minBonusHp),
+        speedBonusPct: Math.max(minSpeedPct, raw.stats?.speedBonusPct ?? minSpeedPct),
+        swordDamagePct: Math.max(minSwordPct, raw.stats?.swordDamagePct ?? minSwordPct),
       },
       specialAbility: null,
       quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: 2,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
   if (raw.id === 'guardian-hunter-hoodie' && catalogMatch) {
@@ -882,36 +919,22 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       typeof raw.stats?.defense === 'number' && Number.isFinite(raw.stats.defense)
         ? raw.stats.defense
         : 0;
+    const minDef = (catalogMatch.stats.defense ?? 18) + Math.min(5, upgradeLevel) * bonusPerLvl;
     return {
       ...catalogMatch,
       stats: {
         ...catalogMatch.stats,
-        defense: Math.max((catalogMatch.stats.defense ?? 14) + upgradeLevel * bonusPerLvl, rawDef),
+        ...raw.stats,
+        defense: Math.max(minDef, rawDef),
+        bonusHp: Math.max(catalogMatch.stats.bonusHp ?? 320, raw.stats?.bonusHp ?? 0),
+        defensePct: Math.max(catalogMatch.stats.defensePct ?? 24, raw.stats?.defensePct ?? 0),
       },
       specialAbility: null,
       quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
-      upgradeLevel,
+      upgradeLevel: Math.min(catalogMatch.maxUpgradeLevel ?? 5, upgradeLevel),
       maxUpgradeLevel: catalogMatch.maxUpgradeLevel ?? 5,
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
-    };
-  }
-  if (raw.id === 'guardian-slayer-sword' && catalogMatch) {
-    const bonusPerLvl = catalogMatch.rarity === 'Legendary' ? 6 : 5;
-    const rawDmg =
-      typeof raw.stats?.damage === 'number' && Number.isFinite(raw.stats.damage)
-        ? raw.stats.damage
-        : 0;
-    return {
-      ...catalogMatch,
-      stats: {
-        ...catalogMatch.stats,
-        damage: Math.max((catalogMatch.stats.damage ?? 34) + upgradeLevel * bonusPerLvl, rawDmg),
-      },
-      specialAbility: catalogMatch.specialAbility ? { ...catalogMatch.specialAbility } : null,
-      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
-      upgradeLevel,
-      maxUpgradeLevel: catalogMatch.maxUpgradeLevel ?? 5,
-      ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
     };
   }
 
@@ -961,6 +984,7 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
     upgradeLevel,
     maxUpgradeLevel: raw.maxUpgradeLevel ?? catalogMatch?.maxUpgradeLevel,
     ...(powerMult ? { powerMultiplier: powerMult } : {}),
+    ...extraCitadelFields,
   };
 
   const normalized = normalizeSavedItem(fallbackItem);

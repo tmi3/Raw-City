@@ -205,16 +205,21 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
 
   const eligibleSecondaries = useMemo(() => {
     if (!selectedPrimary) return [];
-    return sortedShadows.filter(
-      (s) => s.id !== selectedPrimary.id && s.rank === selectedPrimary.rank,
-    );
+    return sortedShadows.filter((s) => canMergeShadowPair(selectedPrimary, s).allowed);
   }, [sortedShadows, selectedPrimary]);
+
+  const mergePlan = useMemo(
+    () =>
+      selectedPrimary && selectedSecondary
+        ? canMergeShadowPair(selectedPrimary, selectedSecondary)
+        : null,
+    [selectedPrimary, selectedSecondary],
+  );
 
   const canExecuteMerge = Boolean(
     selectedPrimary &&
       selectedSecondary &&
-      selectedPrimary.id !== selectedSecondary.id &&
-      selectedPrimary.rank === selectedSecondary.rank &&
+      mergePlan?.allowed &&
       mergeNextRank &&
       (IS_DEVELOPER_TEST_MODE || shadowShards >= MERGE_SHADOW_SHARD_COST),
   );
@@ -232,14 +237,9 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
       setSecondaryId('');
       return;
     }
-    if (
-      !secondaryId ||
-      secondaryId === id ||
-      shadows.find((s) => s.id === secondaryId)?.rank !== nextPrimary.rank
-    ) {
-      const autoMatch = sortedShadows.find(
-        (s) => s.id !== id && s.rank === nextPrimary.rank,
-      );
+    const curSec = shadows.find((s) => s.id === secondaryId);
+    if (!curSec || curSec.id === id || !canMergeShadowPair(nextPrimary, curSec).allowed) {
+      const autoMatch = sortedShadows.find((s) => canMergeShadowPair(nextPrimary, s).allowed);
       setSecondaryId(autoMatch?.id ?? '');
     }
   };

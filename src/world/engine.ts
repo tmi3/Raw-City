@@ -8521,6 +8521,7 @@ export class RawCityEngine {
       item.id.startsWith('shadow-war-boss-') ||
       item.id.startsWith('shadow-enemy-') ||
       item.id.startsWith('shadow-giant-') ||
+      item.id.startsWith('shadow-citadel-') ||
       item.id.startsWith('redeem-')
     ) {
       return true;
@@ -9029,14 +9030,86 @@ export class RawCityEngine {
     return { ok: true, messageAr: grantRes.messageAr };
   }
 
-  public buyShadowFromShop(_sourceEnemyId: string): { ok: boolean; messageAr: string } {
+  public buyShadowFromShop(sourceEnemyId: string): { ok: boolean; messageAr: string } {
     this.audio.resume();
-    const msg =
-      'تم إيقاف شراء الظلال من المتجر — يمكنك الحصول عليها عبر القتال والاستخراج أو بيع ما في حقيبتك.';
-    this.audio.playPenaltyWarning();
-    this.callbacks.onToast(msg);
+    const offer = SHADOW_SHOP_CATALOG.find(
+      (o) => o.sourceEnemyId === sourceEnemyId || o.id === sourceEnemyId,
+    );
+    if (!offer) {
+      const msg = 'هذا الظل غير متوفر في متجر الظلال حالياً.';
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(msg);
+      this.emitHud();
+      return { ok: false, messageAr: msg };
+    }
+
+    if (
+      offer.uniqueOwned &&
+      (this.shadows.hasOwnedShadowBySource(offer.sourceEnemyId) ||
+        this.shadows.getOwnedShadowById(offer.id) !== null)
+    ) {
+      const msg = `تمتلك ${offer.nameAr} بالفعل ولا يمكن شراء نسخة إضافية منه.`;
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(msg);
+      this.emitHud();
+      return { ok: false, messageAr: msg };
+    }
+
+    const bypassCoins = this.isOwnerAccount || IS_DEVELOPER_TEST_MODE;
+    if (!bypassCoins && this.coins < offer.buyPrice) {
+      const msg = `رصيدك غير كافٍ · تحتاج ${offer.buyPrice.toLocaleString('en-US')} د.س لشراء ${offer.nameAr}`;
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(msg);
+      this.emitHud();
+      return { ok: false, messageAr: msg };
+    }
+
+    const inAnyBossWorld =
+      this.inGojoVoidDomain ||
+      this.inBossArena ||
+      this.inSecondBossWorld ||
+      this.inAstralDimension ||
+      this.inRagnaArena ||
+      this.inMuzanTunnel ||
+      this.inKPlusGateArena;
+    const res = this.shadows.grantShadowFromShop(
+      offer.sourceEnemyId,
+      this.playerPos,
+      inAnyBossWorld,
+      this.playerRotY,
+    );
+    if (!res.ok || !res.shadow) {
+      this.audio.playPenaltyWarning();
+      this.callbacks.onToast(res.messageAr);
+      this.emitHud();
+      return { ok: false, messageAr: res.messageAr };
+    }
+
+    if (!bypassCoins) {
+      this.coins = Math.max(0, this.coins - offer.buyPrice);
+    }
+    this.syncExtractedShadowToInventory(res.shadow);
+
+    if (res.shadow.id === SASUKE_SHADOW_ID || res.shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
+      this.unlockedAchievements.add('ach-sasuke-shadow');
+    }
+    if (res.shadow.id === ASTRAL_TITAN_SHADOW_ID) {
+      this.unlockedAchievements.add('ach-astral-titan-shadow');
+    }
+    if (res.shadow.rank === 'K' || res.shadow.rank === 'K+') {
+      this.unlockedAchievements.add('ach-shadow-rank-k');
+    }
+
+    this.syncCityConquestShadows();
+    this.autoFillEmptyMasterGateGuards();
+    this.playerHouses.syncGateGuards(this.shadows.getOwnedShadows(), this.masterGateGuardShadowIds);
+    this.militaryBase.syncShadowRigs(this.shadows.getOwnedShadows());
+    this.evaluatePlayerRankPromotions(true);
+    this.audio.playShadowExtractSuccess(Boolean(res.shadow.isBossShadow));
+    this.callbacks.onToast(res.messageAr);
+    this.callbacks.onProgressChanged(true);
     this.emitHud();
-    return { ok: false, messageAr: msg };
+    return { ok: true, messageAr: res.messageAr };
   }
 
   /** Grants a boss Shadow Shard reward at most once per unique run ID, persisted in SaveData. */
@@ -9646,6 +9719,39 @@ export class RawCityEngine {
     return true;
   }
 
+  private applyUpgradePreviewToItem(
+    item: GameItem,
+    preview: ReturnType<typeof getUpgradePreview>,
+  ): void {
+    item.upgradeLevel = Math.min(preview.maxLevel, preview.level + 1);
+    item.maxUpgradeLevel = preview.maxLevel;
+    if (item.category === 'sword') {
+      item.stats.damage = preview.nextStat;
+    } else {
+      item.stats.defense = preview.nextStat;
+    }
+    if (preview.extraDeltas) {
+      if (preview.extraDeltas.bonusHp) {
+        item.stats.bonusHp = (item.stats.bonusHp ?? 0) + preview.extraDeltas.bonusHp;
+      }
+      if (preview.extraDeltas.speedBonusPct) {
+        item.stats.speedBonusPct =
+          (item.stats.speedBonusPct ?? 0) + preview.extraDeltas.speedBonusPct;
+      }
+      if (preview.extraDeltas.swordDamagePct) {
+        item.stats.swordDamagePct =
+          (item.stats.swordDamagePct ?? 0) + preview.extraDeltas.swordDamagePct;
+      }
+      if (preview.extraDeltas.attackPowerPct) {
+        item.stats.attackPowerPct =
+          (item.stats.attackPowerPct ?? 0) + preview.extraDeltas.attackPowerPct;
+      }
+      if (preview.extraDeltas.defensePct) {
+        item.stats.defensePct = (item.stats.defensePct ?? 0) + preview.extraDeltas.defensePct;
+      }
+    }
+  }
+
   public upgradeEquipmentItem(itemId: string): boolean {
     const item = this.inventory.find((i) => i.id === itemId);
     if (!item || (item.category !== 'sword' && item.category !== 'hoodie')) return false;
@@ -9676,24 +9782,24 @@ export class RawCityEngine {
     if (!IS_DEVELOPER_TEST_MODE && requiredShards > 0) {
       this.shadowShards = Math.max(0, this.shadowShards - requiredShards);
     }
-    item.upgradeLevel = Math.min(preview.maxLevel, preview.level + 1);
-    item.maxUpgradeLevel = preview.maxLevel;
+    this.applyUpgradePreviewToItem(item, preview);
     if (item.category === 'sword') {
-      item.stats.damage = preview.nextStat;
       this.recordDailyMetric('upgrade_weapons', 1);
-    } else {
-      item.stats.defense = preview.nextStat;
     }
     this.unlockedAchievements.add('ach-first-upgrade');
     this.hudInventoryDirty = true;
-    this.syncPlayerDerivedStats();
+    this.syncPlayerDerivedStats(true);
     this.evaluatePlayerRankPromotions(true);
 
     this.audio.playUpgradeSuccess();
+    const extraSuffix =
+      preview.extraBonusesSummaryAr && preview.extraBonusesSummaryAr.length > 0
+        ? ` · ${preview.extraBonusesSummaryAr.join(' · ')}`
+        : '';
     this.callbacks.onToast(
       preview.bonusPerLevel > 0
-        ? `تم تطوير ${item.nameAr} إلى المستوى +${item.upgradeLevel} (${preview.statLabelAr}: ${preview.nextStat.toLocaleString('en-US')})`
-        : `تم تطوير ${item.nameAr} إلى المستوى +${item.upgradeLevel}`,
+        ? `تم تطوير ${item.nameAr} إلى المستوى +${item.upgradeLevel} (${preview.statLabelAr}: ${preview.nextStat.toLocaleString('en-US')}${extraSuffix})`
+        : `تم تطوير ${item.nameAr} إلى المستوى +${item.upgradeLevel}${extraSuffix}`,
     );
     this.emitHud();
     this.callbacks.onProgressChanged(true);
@@ -10384,44 +10490,28 @@ export class RawCityEngine {
         this.callbacks.onToast('جهّز سيفاً أولاً لاستخدام حجر الشحذ');
         return;
       }
-      const curLvl = sword.upgradeLevel ?? 0;
-      const gatedSpec = getLevelGatedSwordSpec(sword.id);
-      const maxLvl =
-        sword.id === BROOKS_SWORD_ID
-          ? 2
-          : gatedSpec
-            ? gatedSpec.damageByLevel.length - 1
-            : (sword.maxUpgradeLevel ?? 5);
-      if (curLvl >= maxLvl) {
+      const preview = getUpgradePreview(sword);
+      if (!preview.canUpgrade) {
         this.callbacks.onToast('وصل السيف المجهز إلى الحد الأقصى للتطوير');
         return;
       }
-      if (sword.id === BROOKS_SWORD_ID) {
-        const nextLvl = Math.min(2, curLvl + 1);
-        sword.upgradeLevel = nextLvl;
-        sword.maxUpgradeLevel = 2;
-        sword.stats.damage = BROOKS_SWORD_DAMAGE_BY_LEVEL[nextLvl] ?? BROOKS_SWORD_DAMAGE_BY_LEVEL[0];
-        this.audio.playUpgradeSuccess();
-        if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
-        this.callbacks.onToast(`تم شحذ ${sword.nameAr} إلى المستوى ${nextLvl + 1} (الضرر: ${sword.stats.damage})`);
-      } else if (gatedSpec) {
-        const preview = getUpgradePreview(sword);
-        const nextLvl = Math.min(maxLvl, curLvl + 1);
-        sword.upgradeLevel = nextLvl;
-        sword.maxUpgradeLevel = maxLvl;
-        sword.stats.damage = preview.nextStat;
-        this.audio.playUpgradeSuccess();
-        if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      if (!IS_DEVELOPER_TEST_MODE && (preview.requiredShards ?? 0) > 0) {
+        this.audio.playPenaltyWarning();
         this.callbacks.onToast(
-          `تم شحذ ${sword.nameAr} إلى المستوى +${nextLvl} (الضرر: ${preview.nextStat.toLocaleString('en-US')})`,
+          `تطوير ${sword.nameAr} يتطلب شظايا الظلال عبر ورشة الصقل`,
         );
-      } else {
-        sword.stats.damage = (sword.stats.damage ?? 8) + (item.stats.upgradeBonus ?? 2);
-        sword.upgradeLevel = Math.min(maxLvl, curLvl + 1);
-        this.audio.playUpgradeSuccess();
-        if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
-        this.callbacks.onToast(`تم شحذ ${sword.nameAr} (+${item.stats.upgradeBonus ?? 2} ضرر)`);
+        return;
       }
+      this.applyUpgradePreviewToItem(sword, preview);
+      this.hudInventoryDirty = true;
+      this.syncPlayerDerivedStats(true);
+      this.audio.playUpgradeSuccess();
+      if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      this.callbacks.onToast(
+        sword.id === BROOKS_SWORD_ID
+          ? `تم شحذ ${sword.nameAr} إلى المستوى ${(sword.upgradeLevel ?? 0) + 1} (الضرر: ${preview.nextStat.toLocaleString('en-US')})`
+          : `تم شحذ ${sword.nameAr} إلى المستوى +${sword.upgradeLevel} (الضرر: ${preview.nextStat.toLocaleString('en-US')})`,
+      );
       this.unlockedAchievements.add('ach-first-upgrade');
       this.recordDailyMetric('upgrade_weapons', 1);
       this.evaluatePlayerRankPromotions(true);
@@ -10436,26 +10526,27 @@ export class RawCityEngine {
         this.callbacks.onToast('جهّز سترة أولاً لاستخدام خيط الحرير');
         return;
       }
-      const curLvl = hoodie.upgradeLevel ?? 0;
-      const maxLvl = hoodie.id === PRO_HOODIE_ID ? 2 : (hoodie.maxUpgradeLevel ?? 5);
-      if (curLvl >= maxLvl) {
+      const preview = getUpgradePreview(hoodie);
+      if (!preview.canUpgrade) {
         this.callbacks.onToast('وصلت السترة المجهزة إلى الحد الأقصى للتطوير');
         return;
       }
-      if (!IS_DEVELOPER_TEST_MODE && hoodie.id === PRO_HOODIE_ID && curLvl >= 1) {
+      if (!IS_DEVELOPER_TEST_MODE && hoodie.id === PRO_HOODIE_ID && preview.level >= 1) {
         this.callbacks.onToast(
           `التطوير الثاني لهودي برو متاح عبر ورشة الصقل مقابل ${PRO_HOODIE_SECOND_UPGRADE_CONFIG.cost} د.س`,
         );
         return;
       }
-      const defBonus = hoodie.id === PRO_HOODIE_ID ? 5 : (item.stats.upgradeBonus ?? 2);
-      hoodie.stats.defense = (hoodie.stats.defense ?? 2) + defBonus;
-      hoodie.upgradeLevel = Math.min(maxLvl, curLvl + 1);
+      this.applyUpgradePreviewToItem(hoodie, preview);
+      this.hudInventoryDirty = true;
+      this.syncPlayerDerivedStats(true);
       this.unlockedAchievements.add('ach-first-upgrade');
       this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
       if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
-      this.callbacks.onToast(`تم تدعيم ${hoodie.nameAr} (+${defBonus} دفاع)`);
+      this.callbacks.onToast(
+        `تم تدعيم ${hoodie.nameAr} إلى +${hoodie.upgradeLevel} (+${preview.bonusPerLevel} دفاع · الإجمالي: ${preview.nextStat})`,
+      );
       this.emitHud();
       this.callbacks.onProgressChanged(true);
       return;
@@ -10531,14 +10622,9 @@ export class RawCityEngine {
         return;
       }
       const preview = getUpgradePreview(target);
-      const nextLvl = Math.min(preview.maxLevel, preview.level + 1);
-      target.upgradeLevel = nextLvl;
-      target.maxUpgradeLevel = preview.maxLevel;
+      this.applyUpgradePreviewToItem(target, preview);
       if (target.category === 'sword') {
-        target.stats.damage = preview.nextStat;
         this.recordDailyMetric('upgrade_weapons', 1);
-      } else {
-        target.stats.defense = preview.nextStat;
       }
       if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.unlockedAchievements.add('ach-first-upgrade');
@@ -10546,8 +10632,12 @@ export class RawCityEngine {
       this.syncPlayerDerivedStats(true);
       this.evaluatePlayerRankPromotions(true);
       this.audio.playUpgradeSuccess();
+      const extraSuffix =
+        preview.extraBonusesSummaryAr && preview.extraBonusesSummaryAr.length > 0
+          ? ` · ${preview.extraBonusesSummaryAr.join(' · ')}`
+          : '';
       this.callbacks.onToast(
-        `تم استخدام توكن التطوير! ترقية ${target.nameAr} مجاناً إلى +${nextLvl} (${preview.statLabelAr}: ${preview.nextStat.toLocaleString('en-US')})`,
+        `تم استخدام توكن التطوير! ترقية ${target.nameAr} مجاناً إلى +${target.upgradeLevel} (${preview.statLabelAr}: ${preview.nextStat.toLocaleString('en-US')}${extraSuffix})`,
       );
       this.emitHud();
       this.callbacks.onProgressChanged(true);
@@ -10660,6 +10750,10 @@ export class RawCityEngine {
         return;
       }
       if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
+      if (res.shadow) {
+        this.syncExtractedShadowToInventory(res.shadow);
+      }
+      this.syncCityConquestShadows();
       this.audio.playUpgradeSuccess();
       this.evaluatePlayerRankPromotions(true);
       this.callbacks.onToast(res.messageAr);
