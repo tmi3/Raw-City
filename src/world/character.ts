@@ -278,6 +278,7 @@ export class PlayerCharacter {
   private readonly gojoSkinMat: THREE.MeshStandardMaterial;
   private readonly gojoEyeGlowMat: THREE.MeshBasicMaterial;
   private readonly sixEyesTex: THREE.CanvasTexture;
+  private readonly solidWhiteIrisTex: THREE.DataTexture;
   private readonly irisMat: THREE.MeshStandardMaterial;
   private readonly browHairMat: THREE.MeshStandardMaterial;
   private readonly maskMat: THREE.MeshStandardMaterial;
@@ -302,6 +303,7 @@ export class PlayerCharacter {
   private hoodieEquippedId: string | null = null;
   private lowPowerLights = false;
   private swordEquippedId: string | null = null;
+  private lastEquippedKey: string | null = null;
 
   private cyclePhase = 0;
   private lastStepIndex = -1;
@@ -436,9 +438,22 @@ export class PlayerCharacter {
         metalness: 0.02,
       }),
     );
+    const solidWhiteIrisTex = new THREE.DataTexture(
+      new Uint8Array([255, 255, 255, 255]),
+      1,
+      1,
+      THREE.RGBAFormat,
+    );
+    solidWhiteIrisTex.colorSpace = THREE.SRGBColorSpace;
+    solidWhiteIrisTex.needsUpdate = true;
+    this.solidWhiteIrisTex = solidWhiteIrisTex;
     const irisMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x3b2618,
+        map: solidWhiteIrisTex,
+        emissiveMap: solidWhiteIrisTex,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
         roughness: 0.22,
         metalness: 0.04,
       }),
@@ -3456,6 +3471,11 @@ export class PlayerCharacter {
 
   public setEquippedGear(equipped: EquippedGear): void {
     const { hoodieId, shirtId, pantsId, shoesId, swordId, crownId } = equipped;
+    const nextKey = `${hoodieId ?? ''}|${shirtId ?? ''}|${pantsId ?? ''}|${shoesId ?? ''}|${swordId ?? ''}|${crownId ?? ''}`;
+    if (this.lastEquippedKey === nextKey) {
+      return;
+    }
+    this.lastEquippedKey = nextKey;
     this.hoodieEquippedId = hoodieId;
     this.swordEquippedId = swordId;
 
@@ -3605,7 +3625,6 @@ export class PlayerCharacter {
       this.irisMat.color.setHex(0xffffff);
       this.irisMat.emissive.setHex(0x38bdf8);
       this.irisMat.emissiveIntensity = 1.85;
-      this.irisMat.needsUpdate = true;
       for (const p of this.pupilMeshes) p.visible = false;
       this.browHairMat.color.setHex(0xf1f6fe);
 
@@ -3623,7 +3642,6 @@ export class PlayerCharacter {
       this.irisMat.color.setHex(0xffffff);
       this.irisMat.emissive.setHex(0x9333ea);
       this.irisMat.emissiveIntensity = 1.05;
-      this.irisMat.needsUpdate = true;
       for (const p of this.pupilMeshes) p.visible = false;
       this.browHairMat.color.setHex(0x0e0f14);
 
@@ -3636,12 +3654,11 @@ export class PlayerCharacter {
       this.neckMesh.material = this.skinMat;
       for (const sm of this.gojoSkinMeshes) sm.material = this.skinMat;
     } else {
-      this.irisMat.map = null;
-      this.irisMat.emissiveMap = null;
+      this.irisMat.map = this.solidWhiteIrisTex;
+      this.irisMat.emissiveMap = this.solidWhiteIrisTex;
       this.irisMat.color.setHex(0x3b2618);
       this.irisMat.emissive.setHex(0x000000);
       this.irisMat.emissiveIntensity = 0;
-      this.irisMat.needsUpdate = true;
       for (const p of this.pupilMeshes) p.visible = true;
       this.browHairMat.color.setHex(0x1b1511);
 
@@ -6675,5 +6692,6 @@ export class PlayerCharacter {
     this.geometriesToDispose.forEach((g) => g.dispose());
     this.materialsToDispose.forEach((m) => m.dispose());
     this.sixEyesTex.dispose();
+    this.solidWhiteIrisTex.dispose();
   }
 }

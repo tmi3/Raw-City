@@ -541,8 +541,11 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   shadow.id === SASUKE_SHADOW_ID ||
                   shadow.sourceEnemyId === SASUKE_BOSS_SOURCE_ID;
                 const isCitadelSasukeShadow = shadow.sourceEnemyId === 'citadel-boss-30';
+                const isCitadelFounding40Shadow = shadow.sourceEnemyId === 'citadel-boss-40';
                 const isCitadelMobShadow =
-                  shadow.sourceEnemyId.startsWith('citadel-') && !isCitadelSasukeShadow;
+                  shadow.sourceEnemyId.startsWith('citadel-') &&
+                  !isCitadelSasukeShadow &&
+                  !isCitadelFounding40Shadow;
                 const isAstralTitanShadow =
                   shadow.id === ASTRAL_TITAN_SHADOW_ID ||
                   shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID;
@@ -561,7 +564,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   !isCitadelMobShadow &&
                   !isDarknessKingShadow &&
                   !isWarBossShadow &&
-                  (shadow.isBossShadow ||
+                  (isCitadelFounding40Shadow ||
+                    shadow.isBossShadow ||
                     shadow.id === VARKON_SHADOW_ID ||
                     shadow.id.startsWith(`${VARKON_SHADOW_ID}-`));
                 const isAnyBossShadow =
@@ -756,7 +760,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
 
                     {isSasukeShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#141735] border border-[#38bdf8]/55 text-[11px] text-[#bae6fd] font-bold">
-                        Sasuke Shadow K+ · ضربة كوساناغي المدمجة الأساسية 50,000 + تشيدوري البرقي
+                        Sasuke Shadow K+ · ضربة كوساناغي المدمجة الأساسية {SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} + تشيدوري البرقي
                       </div>
                     )}
 
@@ -782,7 +786,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
 
                     {isCitadelSasukeShadow && (
                       <div className="px-2.5 py-1 rounded bg-gradient-to-l from-[#3f0717] to-[#281238] border border-[#facc15]/70 text-[11px] text-[#fef08a] font-bold">
-                        ساسكي أوتشيها (SSS+) · زعيم الطابق 30 · سوسانو وتشيدوري وأماتيراس
+                        ساسكي أوتشيها (SSS+) · زعيم الطابق 30 · ضرر أساسي {SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')}
                       </div>
                     )}
 

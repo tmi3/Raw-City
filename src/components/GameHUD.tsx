@@ -270,7 +270,18 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     </div>
                   </div>
 
-                  {/* Shadow Energy Bar Directly Below HP */}
+                  {/* Player Level Directly Below HP Bar */}
+                  <div
+                    data-testid="player-level-hud"
+                    className="flex items-center justify-between gap-1.5 text-[9.5px] leading-none pt-0.5"
+                  >
+                    <span className="font-bold text-[#fde68a]">المستوى</span>
+                    <span className="font-mono-tabular font-extrabold text-[#fef08a]">
+                      Lv. {hud.level.toLocaleString('en-US')}
+                    </span>
+                  </div>
+
+                  {/* Shadow Energy Bar Below Player Level */}
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center justify-between gap-1 text-[8.5px] leading-none">
                       <span className="font-semibold text-[#c4b5fd]">طاقة الظلال</span>
@@ -749,6 +760,26 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                 </div>
               )}
 
+              {hud.citadel?.insideCitadel &&
+                (hud.citadel.speedTrialRemainingSec || hud.citadel.activeChallengeHintAr) && (
+                  <div
+                    data-testid="citadel-challenge-hud"
+                    className="px-2.5 py-0.5 rounded-md bg-[#120724]/88 backdrop-blur-sm border border-[#e879f9]/50 text-[9.5px] font-bold text-[#f5d0fe] flex items-center gap-2"
+                  >
+                    {typeof hud.citadel.speedTrialRemainingSec === 'number' &&
+                      hud.citadel.speedTrialRemainingSec > 0 && (
+                        <span className="font-mono-tabular text-[#fde047]">
+                          ⏱ {hud.citadel.speedTrialRemainingSec.toFixed(1)}ث
+                        </span>
+                      )}
+                    {hud.citadel.activeChallengeHintAr && (
+                      <span className="truncate max-w-[260px]">
+                        {hud.citadel.activeChallengeHintAr}
+                      </span>
+                    )}
+                  </div>
+                )}
+
               {collectedNotice && (
               <div
                 key={collectedNotice.id}
@@ -917,7 +948,10 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                                                 ? 'bg-[#0a1d2e]/95 hover:bg-[#0f2d47] border border-[#38bdf8]/85 text-[#e0f2fe] shadow-[0_0_18px_rgba(56,189,248,0.36)]'
                                                 : hud.activePrompt.kind === 'citadel_elevator' ||
                                                     hud.activePrompt.kind === 'citadel_secret_puzzle' ||
-                                                    hud.activePrompt.kind === 'citadel_secret_chest'
+                                                    hud.activePrompt.kind === 'citadel_secret_chest' ||
+                                                    hud.activePrompt.kind === 'citadel_secret_door' ||
+                                                    hud.activePrompt.kind === 'citadel_challenge_chest' ||
+                                                    hud.activePrompt.kind === 'citadel_speed_start'
                                                   ? 'bg-[#1c0c33]/95 hover:bg-[#2a124d] border border-[#c084fc]/85 text-[#f5d0fe] shadow-[0_0_18px_rgba(168,85,247,0.38)]'
                                                   : hud.activePrompt.kind === 'citadel_locked_gate' ||
                                                       hud.activePrompt.kind === 'citadel_secret_wall'
@@ -933,8 +967,13 @@ const GameHUDInner: React.FC<GameHUDProps> = ({
                     <ArrowUpDown className="w-3.5 h-3.5 text-[#e879f9]" />
                   ) : hud.activePrompt.kind === 'citadel_locked_gate' ? (
                     <Lock className="w-3.5 h-3.5 text-[#fb7185]" />
-                  ) : hud.activePrompt.kind === 'citadel_secret_chest' ? (
+                  ) : hud.activePrompt.kind === 'citadel_secret_chest' ||
+                      hud.activePrompt.kind === 'citadel_challenge_chest' ? (
                     <PackageOpen className="w-3.5 h-3.5 text-[#fde68a]" />
+                  ) : hud.activePrompt.kind === 'citadel_secret_door' ? (
+                    <DoorOpen className="w-3.5 h-3.5 text-[#e879f9]" />
+                  ) : hud.activePrompt.kind === 'citadel_speed_start' ? (
+                    <Zap className="w-3.5 h-3.5 text-[#38bdf8]" />
                   ) : hud.activePrompt.kind === 'citadel_secret_wall' ? (
                     <Sword className="w-3.5 h-3.5 text-[#fb7185]" />
                   ) : hud.activePrompt.kind === 'citadel_secret_puzzle' ? (

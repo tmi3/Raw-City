@@ -503,6 +503,15 @@ export class AtmosphereSystem {
     scene.add(this.dustPoints);
   }
 
+  private continuousStateActive = false;
+  private lastContinuousHour = NaN;
+  private lastContinuousShadows = false;
+  private lastContinuousSwGl = false;
+  private readonly _rgAccent = new THREE.Color();
+  private readonly _rgVoidFog = new THREE.Color();
+  private readonly _rgWhite = new THREE.Color(0xffffff);
+  private readonly _rgHemiTint = new THREE.Color(0x2d2645);
+
   public applyContinuousDayNight(
     clockHour: number,
     scene: THREE.Scene,
@@ -513,6 +522,19 @@ export class AtmosphereSystem {
     elapsedSec = 0,
   ): void {
     const h = ((clockHour % 24) + 24) % 24;
+    if (
+      this.continuousStateActive &&
+      Math.abs(h - this.lastContinuousHour) < 0.002 &&
+      shadowsEnabled === this.lastContinuousShadows &&
+      isSoftwareGl === this.lastContinuousSwGl
+    ) {
+      this.skyUniforms.uTime.value = elapsedSec;
+      return;
+    }
+    this.continuousStateActive = true;
+    this.lastContinuousHour = h;
+    this.lastContinuousShadows = shadowsEnabled;
+    this.lastContinuousSwGl = isSoftwareGl;
     let k0 = CLOCK_KEYFRAMES[0];
     let k1 = CLOCK_KEYFRAMES[CLOCK_KEYFRAMES.length - 1];
     for (let i = 0; i < CLOCK_KEYFRAMES.length - 1; i++) {
@@ -591,6 +613,7 @@ export class AtmosphereSystem {
     shadowsEnabled: boolean,
     isSoftwareGl: boolean,
   ): void {
+    this.continuousStateActive = false;
     const p = PRESETS[tod];
     const elev = THREE.MathUtils.degToRad(p.sunElevationDeg);
     const azim = THREE.MathUtils.degToRad(p.sunAzimuthDeg);
@@ -641,6 +664,7 @@ export class AtmosphereSystem {
     isSoftwareGl: boolean,
     abyssTint = 0,
   ): void {
+    this.continuousStateActive = false;
     const t = THREE.MathUtils.clamp(abyssTint, 0, 1);
     const elev = THREE.MathUtils.degToRad(26);
     const azim = THREE.MathUtils.degToRad(218);
@@ -732,6 +756,7 @@ export class AtmosphereSystem {
       return;
     }
 
+    this.continuousStateActive = false;
     this.skyDome.visible = false;
     this.abyssSkyDome.visible = false;
     this.dustPoints.visible = false;
@@ -770,6 +795,7 @@ export class AtmosphereSystem {
       return;
     }
 
+    this.continuousStateActive = false;
     this.skyDome.visible = false;
     this.abyssSkyDome.visible = true;
     this.dustPoints.visible = false;
@@ -814,19 +840,19 @@ export class AtmosphereSystem {
       return;
     }
 
+    this.continuousStateActive = false;
     this.skyDome.visible = false;
     this.abyssSkyDome.visible = false;
     this.dustPoints.visible = false;
 
-    const accent = new THREE.Color(accentColorHex);
-    const darkBase = new THREE.Color(0x07050f);
-    const voidFog = darkBase.clone().lerp(accent, 0.14);
+    const accent = this._rgAccent.setHex(accentColorHex);
+    const voidFog = this._rgVoidFog.setHex(0x07050f).lerp(accent, 0.14);
 
-    this.sunLight.color.copy(accent).lerp(new THREE.Color(0xffffff), 0.35);
+    this.sunLight.color.copy(accent).lerp(this._rgWhite, 0.35);
     this.sunLight.intensity = 0.65;
     this.sunLight.castShadow = false;
 
-    this.hemiLight.color.copy(accent).lerp(new THREE.Color(0x2d2645), 0.55);
+    this.hemiLight.color.copy(accent).lerp(this._rgHemiTint, 0.55);
     this.hemiLight.groundColor.setHex(0x090711);
     this.hemiLight.intensity = 0.72;
 
@@ -861,6 +887,7 @@ export class AtmosphereSystem {
       return;
     }
 
+    this.continuousStateActive = false;
     this.skyDome.visible = false;
     this.abyssSkyDome.visible = false;
     this.dustPoints.visible = false;

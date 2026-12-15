@@ -125,6 +125,16 @@ export function createSharinganTexture(size = 256): THREE.CanvasTexture {
   return tex;
 }
 
+const sharedSharinganTexCache = new Map<number, THREE.CanvasTexture>();
+
+export function getSharedSharinganTexture(size = 256): THREE.CanvasTexture {
+  const existing = sharedSharinganTexCache.get(size);
+  if (existing) return existing;
+  const tex = createSharinganTexture(size);
+  sharedSharinganTexCache.set(size, tex);
+  return tex;
+}
+
 /**
  * Builds an articulated 3D Sasuke character matching the reference design:
  * - Spiky jet-black hair with cheek bangs and swept back spikes
@@ -298,21 +308,26 @@ export function createSasukeRig(options: {
     }),
   );
 
-  let resolvedSharinganTex = sharinganTex;
-  if (!resolvedSharinganTex) {
-    resolvedSharinganTex = createSharinganTexture(256);
-    ownTextures.push(resolvedSharinganTex);
-  }
+  const resolvedSharinganTex = isShadow
+    ? undefined
+    : (sharinganTex ?? getSharedSharinganTexture(256));
 
   const eyeIrisMat = regMat(
-    new THREE.MeshStandardMaterial({
-      // Faithful Sharingan texture matching original Sasuke boss eyes
-      map: resolvedSharinganTex,
-      emissiveMap: resolvedSharinganTex,
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    }),
+    isShadow
+      ? new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: new THREE.Color(0x6366f1),
+          emissiveIntensity: 1.4,
+          roughness: 0.2,
+        })
+      : new THREE.MeshStandardMaterial({
+          // Faithful Sharingan texture matching original Sasuke boss eyes
+          map: resolvedSharinganTex,
+          emissiveMap: resolvedSharinganTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.9,
+          roughness: 0.2,
+        }),
   );
 
   const root = new THREE.Group();

@@ -975,8 +975,12 @@ const CITADEL_ENEMY_APPEARANCES: Record<
   'citadel-mob-s': { armorHex: 0x881337, pantsHex: 0x1f1018, crestHex: 0xf43f5e, skinHex: 0x9c7a74, irisHex: 0xe11d48 },
   'citadel-mob-ss': { armorHex: 0x581c87, pantsHex: 0x170d24, crestHex: 0xd946ef, skinHex: 0x94808c, irisHex: 0xc026d3 },
   'citadel-mob-sss': { armorHex: 0x23163b, pantsHex: 0x120b1f, crestHex: 0xfacc15, skinHex: 0xa8927c, irisHex: 0xfacc15 },
+  'citadel-mob-k': { armorHex: 0x4c0519, pantsHex: 0x1a0812, crestHex: 0xfb7185, skinHex: 0x9c8288, irisHex: 0xf43f5e },
+  'citadel-mob-k-plus': { armorHex: 0x3b0764, pantsHex: 0x140724, crestHex: 0xfacc15, skinHex: 0xa8927c, irisHex: 0x38bdf8 },
   'citadel-boss-10': { armorHex: 0x7f1d1d, pantsHex: 0x181214, crestHex: 0xef4444, skinHex: 0x8f6f66, irisHex: 0xdc2626 },
   'citadel-boss-20': { armorHex: 0x1b122b, pantsHex: 0x0f0b17, crestHex: 0xfacc15, skinHex: 0x9d8a74, irisHex: 0xfbbf24 },
+  'citadel-boss-30': { armorHex: 0x1e0d2e, pantsHex: 0x0e0817, crestHex: 0xdc2626, skinHex: 0xa48e7e, irisHex: 0xef4444 },
+  'citadel-boss-40': { armorHex: 0x290711, pantsHex: 0x12050a, crestHex: 0xfacc15, skinHex: 0xb09688, irisHex: 0xf43f5e },
 };
 
 export function getEnemyPresetAppearance(sourceEnemyId: string): {
@@ -1233,7 +1237,6 @@ export function createEnemyVisualRig(
     const leg = new THREE.Group();
     leg.position.set(xSign * 0.095, 0.78, 0);
     const thigh = new THREE.Mesh(thighGeo, pantsMat);
-    thigh.castShadow = true;
     const calf = new THREE.Mesh(calfGeo, pantsMat);
     const bootUpper = new THREE.Mesh(shoeUpperGeo, ironMat);
     bootUpper.position.set(0, -0.742, 0.042);
@@ -1259,7 +1262,6 @@ export function createEnemyVisualRig(
     const pauldron = new THREE.Mesh(pauldronGeo, ironMat);
     pauldron.position.set(xSign * 0.015, 0.01, 0);
     const uArm = new THREE.Mesh(upperArmGeo, armorMat);
-    uArm.castShadow = true;
     const fArm = new THREE.Mesh(forearmGeo, ironMat);
     const wrist = new THREE.Mesh(wristGeo, skinMat);
     wrist.position.set(0, -0.455, 0);
@@ -2005,7 +2007,6 @@ export class NpcManager {
       // Tailored outer vest / blazer shell + lapels
       const outerCoat = new THREE.Mesh(jacketShellGeo, outerCoatMat);
       outerCoat.position.set(0, 1.035, -0.003);
-      outerCoat.castShadow = true;
       outerCoat.receiveShadow = true;
 
       const lapelL = new THREE.Mesh(lapelGeo, outerCoatMat);
@@ -2319,7 +2320,6 @@ export class NpcManager {
         const leg = new THREE.Group();
         leg.position.set(xSign * 0.095, 0.78, 0);
         const thigh = new THREE.Mesh(thighGeo, pantsMat);
-        thigh.castShadow = true;
         const calf = new THREE.Mesh(calfGeo, pantsMat);
         const bootUpper = new THREE.Mesh(shoeUpperGeo, ironMat);
         bootUpper.position.set(0, -0.742, 0.042);
@@ -2347,7 +2347,6 @@ export class NpcManager {
         const pauldron = new THREE.Mesh(pauldronGeo, ironMat);
         pauldron.position.set(xSign * 0.015, 0.01, 0);
         const uArm = new THREE.Mesh(upperArmGeo, armorMat);
-        uArm.castShadow = true;
         const fArm = new THREE.Mesh(forearmGeo, ironMat);
         const wrist = new THREE.Mesh(wristGeo, skinMat);
         wrist.position.set(0, -0.455, 0);

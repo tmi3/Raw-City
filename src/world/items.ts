@@ -107,11 +107,19 @@ export const CITADEL_GUARD_SABRE_ID = 'citadel-guard-sabre';
 export const CITADEL_AMETHYST_KATANA_ID = 'citadel-amethyst-katana';
 export const CITADEL_CRIMSON_GREATSWORD_ID = 'citadel-crimson-greatsword';
 export const CITADEL_SSS_SOVEREIGN_SWORD_ID = 'citadel-sss-sovereign-sword';
+export const CITADEL_TITAN_CLEAVER_ID = 'citadel-titan-cleaver';
+export const CITADEL_FOUNDING_GREATSWORD_ID = 'citadel-founding-greatsword';
 export const CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL = [
   500_000, 625_000, 775_000, 950_000, 1_150_000, 1_400_000,
 ] as const;
 export const CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS = [
   120_000, 220_000, 360_000, 550_000, 800_000,
+] as const;
+export const CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL = [
+  750_000, 925_000, 1_125_000, 1_360_000, 1_620_000, 1_920_000,
+] as const;
+export const CITADEL_FOUNDING_GREATSWORD_UPGRADE_COSTS = [
+  180_000, 320_000, 520_000, 780_000, 1_100_000,
 ] as const;
 
 // Floors 21-30 Exclusive Upgrade Materials (4 Independent Lines, Gradual & Capped, NO x2 multipliers)
@@ -1104,6 +1112,33 @@ export function normalizeSavedItem(item: GameItem): GameItem {
       },
       specialAbility: CITADEL_SSS_SOVEREIGN_SWORD_ITEM.specialAbility
         ? { ...CITADEL_SSS_SOVEREIGN_SWORD_ITEM.specialAbility }
+        : null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === CITADEL_FOUNDING_GREATSWORD_ID) {
+    const maxLevel = CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...CITADEL_FOUNDING_GREATSWORD_ITEM,
+      ...item,
+      name: CITADEL_FOUNDING_GREATSWORD_ITEM.name,
+      nameAr: CITADEL_FOUNDING_GREATSWORD_ITEM.nameAr,
+      rarity: CITADEL_FOUNDING_GREATSWORD_ITEM.rarity,
+      rarityAr: CITADEL_FOUNDING_GREATSWORD_ITEM.rarityAr,
+      description: CITADEL_FOUNDING_GREATSWORD_ITEM.description,
+      descriptionAr: CITADEL_FOUNDING_GREATSWORD_ITEM.descriptionAr,
+      stats: {
+        ...CITADEL_FOUNDING_GREATSWORD_ITEM.stats,
+        damage:
+          CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL[clampedLevel] ??
+          CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: CITADEL_FOUNDING_GREATSWORD_ITEM.specialAbility
+        ? { ...CITADEL_FOUNDING_GREATSWORD_ITEM.specialAbility }
         : null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
       upgradeLevel: clampedLevel,
@@ -3073,6 +3108,67 @@ export const CITADEL_SSS_SOVEREIGN_SWORD_ITEM: GameItem = {
   maxUpgradeLevel: CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1,
 };
 
+export const CITADEL_TITAN_CLEAVER_ITEM: GameItem = {
+  id: CITADEL_TITAN_CLEAVER_ID,
+  name: 'Titan Cleaver of the 4th Tier',
+  nameAr: 'ساطور العمالقة النادر (ط 31-40)',
+  rarity: 'Epic',
+  rarityAr: 'ملحمي · سلاح الطوابق 31-40',
+  category: 'sword',
+  description: 'Forged from hardened basalt and abyssal bone inside Citadel Floors 31-40.',
+  descriptionAr:
+    'سلاح نادر من الطوابق 31-40 بضرر أساسي 310,000 ومضاعفة قوية ضد وحوش القلعة.',
+  stats: {
+    damage: 310_000,
+    attackSpeed: 1.52,
+    swordDamagePct: 16,
+    speedBonusPct: 14,
+    weightKg: 1.5,
+  },
+  specialAbility: {
+    id: 'citadel-sss-sovereign-slash',
+    nameAr: 'ضربة ساطور العمالقة',
+    descriptionAr: 'ضربة ساحقة تفتح صدعاً أرضياً بضرر عالٍ.',
+    cooldownSec: 7.0,
+    damageMultiplier: 2.15,
+  },
+  sellPrice: 240_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: 5,
+};
+
+export const CITADEL_FOUNDING_GREATSWORD_ITEM: GameItem = {
+  id: CITADEL_FOUNDING_GREATSWORD_ID,
+  name: 'Founding Titan Sovereign Greatsword',
+  nameAr: 'نصل العملاق المؤسس الأسطوري',
+  rarity: 'Legendary',
+  rarityAr: 'أسطوري · سلاح الطابق 40 والصناديق السرية',
+  category: 'sword',
+  description:
+    'Colossal primordial blade sealed within Floor 40 and Mythic Secret Chests. Deals 750,000 base damage.',
+  descriptionAr:
+    'أندر أسلحة الطوابق 31-40 من عرش العملاق المؤسس والصناديق السرية؛ ضرره الأساسي 750,000 لكل ضربة وقابل للترقية!',
+  stats: {
+    damage: CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL[0],
+    attackSpeed: 1.7,
+    speedBonusPct: 24,
+    swordDamagePct: 26,
+    weightKg: 1.6,
+  },
+  specialAbility: {
+    id: 'citadel-sss-sovereign-slash',
+    nameAr: 'زئير ونصل المؤسس',
+    descriptionAr: 'تُطلق صدمة عملاقة قرمزية ذهبية تمزق أعتى الدروع.',
+    cooldownSec: 7.0,
+    damageMultiplier: 2.45,
+  },
+  sellPrice: 650_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL.length - 1,
+};
+
 // =========================================================================
 // FLOORS 21-30 EXCLUSIVE MATERIALS (4 LINES, BALANCED & CAPPED, NO x2 WEAPON MULTIPLIER)
 // =========================================================================
@@ -3485,6 +3581,8 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [CITADEL_AMETHYST_KATANA_ID]: CITADEL_AMETHYST_KATANA_ITEM,
   [CITADEL_CRIMSON_GREATSWORD_ID]: CITADEL_CRIMSON_GREATSWORD_ITEM,
   [CITADEL_SSS_SOVEREIGN_SWORD_ID]: CITADEL_SSS_SOVEREIGN_SWORD_ITEM,
+  [CITADEL_TITAN_CLEAVER_ID]: CITADEL_TITAN_CLEAVER_ITEM,
+  [CITADEL_FOUNDING_GREATSWORD_ID]: CITADEL_FOUNDING_GREATSWORD_ITEM,
   [CITADEL_MAT_SWORD_T1_ID]: CITADEL_MAT_SWORD_T1_ITEM,
   [CITADEL_MAT_SWORD_T2_ID]: CITADEL_MAT_SWORD_T2_ITEM,
   [CITADEL_MAT_SWORD_T3_ID]: CITADEL_MAT_SWORD_T3_ITEM,
@@ -4274,6 +4372,29 @@ export function getUpgradePreview(item: GameItem): {
     const canUpgrade = level < maxLevel;
     const nextStat = canUpgrade ? CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL[level + 1] : currentStat;
     const cost = canUpgrade ? CITADEL_SSS_SOVEREIGN_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  if (item.id === CITADEL_FOUNDING_GREATSWORD_ID) {
+    const maxLevel = CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL[level] ??
+      CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade
+      ? CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL[level + 1]
+      : currentStat;
+    const cost = canUpgrade ? CITADEL_FOUNDING_GREATSWORD_UPGRADE_COSTS[level] : 0;
     return {
       canUpgrade,
       level,
@@ -6747,7 +6868,11 @@ export function createSwordModelById(
     return sword;
   }
 
-  if (swordId === CITADEL_SSS_SOVEREIGN_SWORD_ID) {
+  if (
+    swordId === CITADEL_SSS_SOVEREIGN_SWORD_ID ||
+    swordId === CITADEL_TITAN_CLEAVER_ID ||
+    swordId === CITADEL_FOUNDING_GREATSWORD_ID
+  ) {
     const sovereign = new THREE.Group();
     const grip = new THREE.Mesh(
       reg(new THREE.CylinderGeometry(0.019, 0.017, 0.27, 12)),

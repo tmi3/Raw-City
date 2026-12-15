@@ -1792,6 +1792,9 @@ export type BuildingInteractionKind =
   | 'citadel_secret_chest'
   | 'citadel_secret_wall'
   | 'citadel_secret_puzzle'
+  | 'citadel_secret_door'
+  | 'citadel_challenge_chest'
+  | 'citadel_speed_start'
   | 'citadel_extract';
 
 export interface ActivePromptInfo {
@@ -1808,6 +1811,7 @@ export interface ActivePromptInfo {
   sofaYaw?: number;
   citadelFloor?: number;
   citadelSecretFloor?: number;
+  citadelChallengeId?: string;
 }
 
 export interface SpeechBubbleSnapshot {
@@ -2098,7 +2102,7 @@ export interface HudSnapshot {
   citadel?: CitadelHudSnapshot | null;
 }
 
-export type CitadelSecretKind = 'chest' | 'breakable-wall' | 'puzzle';
+export type CitadelSecretKind = 'chest' | 'breakable-wall' | 'puzzle' | 'secret-door';
 
 export interface CitadelPuzzleSpec {
   questionAr: string;
@@ -2123,6 +2127,56 @@ export interface CitadelSecretRewardSpec {
   puzzle?: CitadelPuzzleSpec;
 }
 
+export type CitadelChallengeKind =
+  | 'combat'
+  | 'jump'
+  | 'speed'
+  | 'balance'
+  | 'puzzle'
+  | 'secret-room';
+
+export interface CitadelPlatformSpec {
+  localOffset: [number, number, number];
+  size: [number, number, number];
+}
+
+export interface CitadelChallengeSpec {
+  id: string;
+  kind: CitadelChallengeKind;
+  titleAr: string;
+  hintAr: string;
+  chestRarity: 'rare' | 'epic' | 'legendary' | 'secret';
+  chestItemId: string;
+  coins: number;
+  shadowShards: number;
+  materialItemId?: string;
+  materialQuantity?: number;
+  weaponItemId?: string;
+  weaponDropChance?: number;
+  chestOffset: [number, number, number];
+  startOffset?: [number, number, number];
+  doorOffset?: [number, number, number];
+  platforms?: CitadelPlatformSpec[];
+  speedTimerSec?: number;
+  guardedByFloorMobs?: boolean;
+  puzzle?: CitadelPuzzleSpec;
+}
+
+export type CitadelTrapKind = 'spike' | 'flame' | 'laser';
+
+export interface CitadelTrapSpec {
+  id: string;
+  kind: CitadelTrapKind;
+  localOffset: [number, number, number];
+  radius: number;
+  length?: number;
+  yaw?: number;
+  damage: number;
+  cycleSec: number;
+  activeFrac: number;
+  phaseOffset?: number;
+}
+
 export type CitadelRank = ShadowRank | 'SSS+';
 
 export type CitadelMonsterArchetype =
@@ -2135,7 +2189,12 @@ export type CitadelMonsterArchetype =
   | 'bone-warlord'
   | 'inferno-drake'
   | 'eclipse-titan'
-  | 'sasuke-sss-plus';
+  | 'sasuke-sss-plus'
+  | 'phantom-knight'
+  | 'abyss-seraph'
+  | 'void-colossus'
+  | 'storm-assassin'
+  | 'founding-titan-40';
 
 export interface CitadelDropEntry {
   itemId: string;
@@ -2178,6 +2237,8 @@ export interface CitadelFloorConfig {
   bossSwordDropChance?: number;
   bossExclusiveChestId?: string;
   secret: CitadelSecretRewardSpec;
+  challenges?: CitadelChallengeSpec[];
+  traps?: CitadelTrapSpec[];
 }
 
 export interface CitadelBracketBlueprint {
@@ -2198,6 +2259,7 @@ export interface CitadelSaveState {
   checkpointFloor: number;
   defeatedBossFloors: number[];
   claimedSecretFloors: number[];
+  claimedChallengeIds?: string[];
   extractedShadowSourceIds?: string[];
   currentFloor: number;
   totalCitadelKills: number;
@@ -2227,6 +2289,7 @@ export interface CitadelHudSnapshot {
   clearedFloors: number[];
   defeatedBossFloors: number[];
   claimedSecretFloors: number[];
+  claimedChallengeIds?: string[];
   floorTitleAr: string;
   floorRankBadge: CitadelRank | null;
   floorCleared: boolean;
@@ -2236,6 +2299,9 @@ export interface CitadelHudSnapshot {
   activeBoss: CitadelFloorMobHud | null;
   secretFoundOnCurrentFloor: boolean;
   secretHintAr: string | null;
+  activeChallengeHintAr?: string | null;
+  speedTrialRemainingSec?: number | null;
+  citadelGuardianStatusAr?: string | null;
   canExtractRemnant: boolean;
   extractRemnantLabelAr: string | null;
   extractRemnantRank: ShadowRank | null;

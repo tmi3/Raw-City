@@ -130,6 +130,7 @@ import {
   BASIC_SWORD_ITEM,
   BROOKS_SWORD_DAMAGE_BY_LEVEL,
   BROOKS_SWORD_ID,
+  CITADEL_AMETHYST_KATANA_ID,
   CITADEL_ARMOR_MATERIAL_SPECS,
   CITADEL_ARTIFACT_ABYSSAL_HEART_ID,
   CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID,
@@ -138,6 +139,8 @@ import {
   CITADEL_CHEST_LEGENDARY_ID,
   CITADEL_CHEST_RARE_ID,
   CITADEL_CHEST_SECRET_ID,
+  CITADEL_CRIMSON_GREATSWORD_ID,
+  CITADEL_FOUNDING_GREATSWORD_ID,
   CITADEL_MAT_ARMOR_T1_ID,
   CITADEL_MAT_ARMOR_T2_ID,
   CITADEL_MAT_ARMOR_T3_ID,
@@ -156,6 +159,7 @@ import {
   CITADEL_SHADOW_MATERIAL_SPECS,
   CITADEL_SKILL_MATERIAL_SPECS,
   CITADEL_SWORD_MATERIAL_SPECS,
+  CITADEL_TITAN_CLEAVER_ID,
   CITADEL_UPGRADE_LIMITS,
   COINS_BOOST_2X_10M_ID,
   COINS_BOOST_2X_10M_ITEM,
@@ -1064,6 +1068,8 @@ export class RawCityEngine {
   };
   private cachedOwnedHousesHud: HouseId[] = [];
   private cachedGateGuardIdsHud: [string | null, string | null] = [null, null];
+  private cachedRedeemedCodesHud: string[] = [];
+  private cachedRedeemedCodesLen = -1;
   private currentFps = 60;
   private appliedPixelRatio = 1;
   private appliedCssW = 0;
@@ -1078,6 +1084,8 @@ export class RawCityEngine {
   private cityCullLastZ = Infinity;
   private cityCullLastFwdX = 0;
   private cityCullLastFwdZ = -1;
+  private lastAppliedCityCullScale = -1;
+  private lastRandomGateEventId: string | null = null;
   private atmosDayNightAccum = 1.0;
   private surfaceTick = 0;
   private bossArenaSkipAccum = 0;
@@ -2280,12 +2288,13 @@ export class RawCityEngine {
     );
     this.applyQualityAndSize();
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
     this.pointLightManager = new SmartPointLightManager(this.scene);
     this.pointLightManager.refreshRegistry();
     this.syncZoneVisibility(true);
+    this.pointLightManager.applyBeforeRender(this.camera.position, 6, true, this.camera);
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
 
     this.bindEvents();
     this.startLoop();
@@ -2514,14 +2523,14 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
       if (this.inItachiArena) {
-        this.scene.background = _itachiBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(0x160409, 0.0042);
+        this.scene.background = _itachiBgColor;
+        this.setSceneFogExp2(0x160409, 0.0042);
       } else if (this.inRagnaArena || this.inKPlusGateArena) {
-        this.scene.background = _ragnaBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(this.inKPlusGateArena ? 0x18040c : 0x16050c, this.inKPlusGateArena ? 0.0044 : 0.004);
+        this.scene.background = _ragnaBgColor;
+        this.setSceneFogExp2(this.inKPlusGateArena ? 0x18040c : 0x16050c, this.inKPlusGateArena ? 0.0044 : 0.004);
       } else if (this.inMuzanTunnel) {
-        this.scene.background = _muzanBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+        this.scene.background = _muzanBgColor;
+        this.setSceneFogExp2(0x13040a, 0.0052);
       }
     } else if (this.inBossArena) {
       this.atmosphere.setUndergroundArenaMode(
@@ -2713,6 +2722,15 @@ export class RawCityEngine {
     });
   }
 
+  private setSceneFogExp2(colorHex: number, density: number): void {
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.setHex(colorHex);
+      this.scene.fog.density = density;
+    } else {
+      this.scene.fog = new THREE.FogExp2(colorHex, density);
+    }
+  }
+
   private restoreCurrentAtmosphere(): void {
     const derivedTod = this.rawCityLife.getDerivedTimeOfDay();
     if (this.inGojoVoidDomain) {
@@ -2738,17 +2756,17 @@ export class RawCityEngine {
         this.isSoftwareGl,
       );
       if (this.inItachiArena) {
-        this.scene.background = _itachiBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(0x160409, 0.0042);
+        this.scene.background = _itachiBgColor;
+        this.setSceneFogExp2(0x160409, 0.0042);
       } else if (this.inKPlusGateArena) {
-        this.scene.background = _ragnaBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(0x18040c, 0.0044);
+        this.scene.background = _ragnaBgColor;
+        this.setSceneFogExp2(0x18040c, 0.0044);
       } else if (this.inMuzanTunnel) {
-        this.scene.background = _muzanBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+        this.scene.background = _muzanBgColor;
+        this.setSceneFogExp2(0x13040a, 0.0052);
       } else {
-        this.scene.background = _ragnaBgColor.clone();
-        this.scene.fog = new THREE.FogExp2(0x16050c, 0.004);
+        this.scene.background = _ragnaBgColor;
+        this.setSceneFogExp2(0x16050c, 0.004);
       }
     } else if (this.inSecondBossWorld) {
       this.atmosphere.setSecondBossWorldMode(
@@ -3308,6 +3326,7 @@ export class RawCityEngine {
       save.bossExtractionAttempts,
       this.level,
     );
+    this.pointLightManager?.registerSubtree(this.shadows.root);
     // If Astral Titan was previously defeated without extracting the shadow yet, keep remnant available!
     if (
       wasAstralDefeated &&
@@ -3846,7 +3865,7 @@ export class RawCityEngine {
             this.audio.playUpgradeSuccess();
             this.triggerImpactFrame('shadow-summon', `سقوط خرافي · ${added.nameAr}!`, 0.38);
             this.callbacks.onToast(
-              `سقوط أسطوري من ${payload.mobNameAr}: حصلت على ${added.nameAr} (500,000 ضرر أساسي)!`,
+              `سقوط أسطوري من ${payload.mobNameAr}: حصلت على ${added.nameAr}!`,
             );
           } else {
             const extraText = extraDropNames.length > 0 ? ` · ${extraDropNames.join(' + ')}` : '';
@@ -3857,6 +3876,10 @@ export class RawCityEngine {
         } else if (extraDropNames.length > 0) {
           this.callbacks.onToast(
             `هزمت ${payload.mobNameAr} [+${payload.rank}] · غنائم: ${extraDropNames.join(' · ')}`,
+          );
+        } else if (payload.mobNameAr === 'حارس القلعة الأبدي') {
+          this.callbacks.onToast(
+            `تراجع ${payload.mobNameAr}! +${payload.coins.toLocaleString('en-US')} عملة (الحارس السيادي غير قابل للاستخراج)`,
           );
         } else {
           this.callbacks.onToast(
@@ -3892,6 +3915,44 @@ export class RawCityEngine {
         this.callbacks.onProgressChanged(true);
         this.emitHud();
       },
+      onChallengeClaimed: (_floor, challenge) => {
+        const notes: string[] = [];
+        if (challenge.coins > 0) {
+          const coins = this.grantEarnedCoins(challenge.coins);
+          notes.push(`+${coins.toLocaleString('en-US')} عملة`);
+        }
+        if (challenge.shadowShards > 0) {
+          this.shadowShards += challenge.shadowShards;
+          notes.push(`+${challenge.shadowShards} شظية`);
+        }
+        if (challenge.materialItemId && ITEM_CATALOG[challenge.materialItemId]) {
+          const qty = challenge.materialQuantity ?? 1;
+          const mat = this.addItemToInventory(ITEM_CATALOG[challenge.materialItemId], qty);
+          this.callbacks.onItemCollected(mat, qty);
+          notes.push(mat.nameAr);
+        }
+        if (challenge.chestItemId && ITEM_CATALOG[challenge.chestItemId]) {
+          const chest = this.addItemToInventory(ITEM_CATALOG[challenge.chestItemId], 1);
+          this.callbacks.onItemCollected(chest, 1);
+          notes.push(chest.nameAr);
+        }
+        if (
+          challenge.weaponItemId &&
+          ITEM_CATALOG[challenge.weaponItemId] &&
+          Math.random() <= (challenge.weaponDropChance ?? 0.35)
+        ) {
+          const wep = this.addItemToInventory(ITEM_CATALOG[challenge.weaponItemId], 1);
+          this.callbacks.onItemCollected(wep, 1);
+          notes.push(wep.nameAr);
+        }
+        this.audio.playChestOpen();
+        this.audio.playUpgradeSuccess();
+        this.triggerImpactFrame('shadow-summon', `صندوق تحدٍ · ${challenge.titleAr}`, 0.3);
+        this.callbacks.onToast(`أكملت ${challenge.titleAr}: ${notes.join(' · ')}`);
+        this.evaluatePlayerRankPromotions(true);
+        this.callbacks.onProgressChanged(true);
+        this.emitHud();
+      },
       onFloorCleared: (payload) => {
         this.audio.playUpgradeSuccess();
         if (payload.isBossFloor) {
@@ -3901,8 +3962,10 @@ export class RawCityEngine {
               ? 'انتصار! فُتحت الطوابق 11 - 20'
               : payload.floor === 20
                 ? 'مجد القلعة! فُتحت الطوابق 21 - 30'
-                : 'قمة القلعة 30! سقط ساسكي أوتشيها (SSS+)!',
-            0.38,
+                : payload.floor === 30
+                  ? 'قمة 30! هُزم ساسكي وفُتحت الطوابق 31 - 40!'
+                  : 'المجد الأعظم! سقط العملاق المؤسس في الطابق 40!',
+            0.42,
           );
         }
         this.callbacks.onToast(
@@ -3933,7 +3996,7 @@ export class RawCityEngine {
     }
     if (floor > 0 && !getCitadelFloorConfig(floor)) {
       this.audio.playPenaltyWarning();
-      this.callbacks.onToast('الطوابق من 31 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
+      this.callbacks.onToast('الطوابق من 41 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
       return false;
     }
     const ok = this.citadel.enterFloor(floor, this.physics, this.shadows);
@@ -4697,8 +4760,11 @@ export class RawCityEngine {
       this.tryAutoTriggerTojiInvasion();
     }
     this.evaluatePlayerRankPromotions(true);
-    if (leveledUp && !suppressLevelUpSave) {
-      this.callbacks.onProgressChanged(true);
+    if (leveledUp) {
+      this.emitHud();
+      if (!suppressLevelUpSave || leveledUp) {
+        this.callbacks.onProgressChanged(true);
+      }
     }
     return leveledUp;
   }
@@ -5228,7 +5294,7 @@ export class RawCityEngine {
       this.isSoftwareGl,
     );
     this.scene.background = _astralBgColor;
-    this.scene.fog = new THREE.FogExp2(0x130826, 0.0028);
+    this.setSceneFogExp2(0x130826, 0.0028);
   }
 
   public enterAstralDimension(): void {
@@ -5457,8 +5523,8 @@ export class RawCityEngine {
       this.settings.shadowsEnabled,
       this.isSoftwareGl,
     );
-    this.scene.background = _ragnaBgColor.clone();
-    this.scene.fog = new THREE.FogExp2(0x16050c, 0.004);
+    this.scene.background = _ragnaBgColor;
+    this.setSceneFogExp2(0x16050c, 0.004);
 
     this.playerPos.copy(RAGNA_ARENA_ENTRY_SPAWN);
     this.playerVel.set(0, 0, 0);
@@ -5631,8 +5697,8 @@ export class RawCityEngine {
       this.settings.shadowsEnabled,
       this.isSoftwareGl,
     );
-    this.scene.background = _muzanBgColor.clone();
-    this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+    this.scene.background = _muzanBgColor;
+    this.setSceneFogExp2(0x13040a, 0.0052);
 
     this.playerPos.copy(MUZAN_TUNNEL_ENTRY_SPAWN);
     this.playerVel.set(0, 0, 0);
@@ -5916,8 +5982,8 @@ export class RawCityEngine {
       this.settings.shadowsEnabled,
       this.isSoftwareGl,
     );
-    this.scene.background = _ragnaBgColor.clone();
-    this.scene.fog = new THREE.FogExp2(0x18040c, 0.0044);
+    this.scene.background = _ragnaBgColor;
+    this.setSceneFogExp2(0x18040c, 0.0044);
 
     this.playerPos.copy(K_PLUS_ARENA_ENTRY_SPAWN);
     this.playerVel.set(0, 0, 0);
@@ -5985,8 +6051,8 @@ export class RawCityEngine {
         MUZAN_TUNNEL_FLOOR_Y - 12,
         MUZAN_TUNNEL_FLOOR_Y,
       );
-      this.scene.background = _muzanBgColor.clone();
-      this.scene.fog = new THREE.FogExp2(0x13040a, 0.0052);
+      this.scene.background = _muzanBgColor;
+      this.setSceneFogExp2(0x13040a, 0.0052);
       this.playerPos.set(0, MUZAN_TUNNEL_FLOOR_Y, MUZAN_TUNNEL_DOOR_Z - 1.6);
       this.playerVel.set(0, 0, 0);
       this.playerRotY = 0;
@@ -6054,8 +6120,8 @@ export class RawCityEngine {
       this.settings.shadowsEnabled,
       this.isSoftwareGl,
     );
-    this.scene.background = _itachiBgColor.clone();
-    this.scene.fog = new THREE.FogExp2(0x160409, 0.0042);
+    this.scene.background = _itachiBgColor;
+    this.setSceneFogExp2(0x160409, 0.0042);
 
     this.playerPos.copy(ITACHI_PLAYER_SPAWN);
     this.playerVel.set(0, 0, 0);
@@ -9140,6 +9206,30 @@ export class RawCityEngine {
       this.callbacks.onOpenCitadelElevator();
       return;
     }
+    if (prompt.kind === 'citadel_secret_door') {
+      this.citadel.openSecretDoorForCurrentFloor(this.getCitadelCallbacks());
+      this.audio.playChestOpen();
+      this.emitHud();
+      return;
+    }
+    if (prompt.kind === 'citadel_speed_start' && prompt.citadelChallengeId) {
+      if (this.citadel.startSpeedChallenge(prompt.citadelChallengeId)) {
+        this.audio.playNpcGreet();
+      }
+      this.emitHud();
+      return;
+    }
+    if (prompt.kind === 'citadel_challenge_chest' && prompt.citadelChallengeId) {
+      const res = this.citadel.claimChallengeChest(
+        prompt.citadelChallengeId,
+        this.getCitadelCallbacks(),
+      );
+      if (!res.ok) {
+        this.audio.playPenaltyWarning();
+        this.callbacks.onToast(res.messageAr);
+      }
+      return;
+    }
     if (prompt.kind === 'citadel_secret_chest') {
       this.citadel.claimSecretRewardForCurrentFloor(this.getCitadelCallbacks());
       return;
@@ -10589,6 +10679,8 @@ export class RawCityEngine {
       const matGrants: string[] = [];
       let artifactCandidate: string | null = null;
       let artifactChance = 0;
+      let weaponCandidate: string | null = null;
+      let weaponChance = 0;
 
       if (item.id === CITADEL_CHEST_RARE_ID) {
         coinsBase = 90_000;
@@ -10597,6 +10689,8 @@ export class RawCityEngine {
         matGrants.push(pickRandom(t1Mats));
         artifactCandidate = CITADEL_ARTIFACT_ABYSSAL_HEART_ID;
         artifactChance = 0.14 * luckBoost;
+        weaponCandidate = CITADEL_AMETHYST_KATANA_ID;
+        weaponChance = 0.14 * luckBoost;
       } else if (item.id === CITADEL_CHEST_EPIC_ID) {
         coinsBase = 180_000;
         shardsAmt = 24;
@@ -10605,6 +10699,9 @@ export class RawCityEngine {
         artifactCandidate =
           Math.random() < 0.55 ? CITADEL_ARTIFACT_ABYSSAL_HEART_ID : CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID;
         artifactChance = 0.24 * luckBoost;
+        weaponCandidate =
+          Math.random() < 0.55 ? CITADEL_AMETHYST_KATANA_ID : CITADEL_CRIMSON_GREATSWORD_ID;
+        weaponChance = 0.22 * luckBoost;
       } else if (item.id === CITADEL_CHEST_LEGENDARY_ID) {
         coinsBase = 350_000;
         shardsAmt = 45;
@@ -10613,6 +10710,9 @@ export class RawCityEngine {
         artifactCandidate =
           Math.random() < 0.7 ? CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID : CITADEL_ARTIFACT_ABYSSAL_HEART_ID;
         artifactChance = 0.4 * luckBoost;
+        weaponCandidate =
+          Math.random() < 0.4 ? CITADEL_TITAN_CLEAVER_ID : CITADEL_CRIMSON_GREATSWORD_ID;
+        weaponChance = 0.34 * luckBoost;
       } else if (item.id === CITADEL_CHEST_SECRET_ID) {
         coinsBase = 600_000;
         shardsAmt = 65;
@@ -10621,6 +10721,9 @@ export class RawCityEngine {
         artifactCandidate =
           Math.random() < 0.45 ? CITADEL_ARTIFACT_UCHIHA_CREST_ID : CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID;
         artifactChance = 0.65 * luckBoost;
+        weaponCandidate =
+          Math.random() < 0.35 ? CITADEL_FOUNDING_GREATSWORD_ID : CITADEL_TITAN_CLEAVER_ID;
+        weaponChance = 0.45 * luckBoost;
       } else {
         // Sasuke Floor 30 Exclusive Chest: all 4 T3 lines + Uchiha Crest artifact
         coinsBase = 500_000;
@@ -10634,6 +10737,8 @@ export class RawCityEngine {
         );
         artifactCandidate = CITADEL_ARTIFACT_UCHIHA_CREST_ID;
         artifactChance = 1.0;
+        weaponCandidate = CITADEL_CRIMSON_GREATSWORD_ID;
+        weaponChance = 0.35;
       }
 
       const grantedCoins = IS_DEVELOPER_TEST_MODE ? 0 : this.grantEarnedCoins(coinsBase);
@@ -10648,6 +10753,12 @@ export class RawCityEngine {
         const added = this.addItemToInventory(tpl, 1);
         this.callbacks.onItemCollected(added, 1);
         rewardNotes.push(added.nameAr);
+      }
+
+      if (weaponCandidate && Math.random() <= weaponChance && ITEM_CATALOG[weaponCandidate]) {
+        const wepAdded = this.addItemToInventory(ITEM_CATALOG[weaponCandidate], 1);
+        this.callbacks.onItemCollected(wepAdded, 1);
+        rewardNotes.push(`سلاح نادر: ${wepAdded.nameAr}`);
       }
 
       if (artifactCandidate && Math.random() <= artifactChance && ITEM_CATALOG[artifactCandidate]) {
@@ -16089,7 +16200,7 @@ export class RawCityEngine {
           this.combatVfx.spawnHitSparks(executionHitPos, attackKind, sparkHex);
         }
       }
-    } else if (this.citadel.isInsideUpperFloor()) {
+    } else if (this.citadel.isInsideCitadelGroundOrTower(this.playerPos)) {
       _camFwdTmp.set(fwdX, 0, fwdZ);
       const citadelHits = isAoe
         ? this.citadel.damageMobsInRadius(
@@ -17058,14 +17169,37 @@ export class RawCityEngine {
         }
       }
 
-      this.camera.updateMatrixWorld();
-      _camProjScreenMat.multiplyMatrices(
-        this.camera.projectionMatrix,
-        this.camera.matrixWorldInverse,
-      );
-      _camFrustum.setFromProjectionMatrix(_camProjScreenMat);
+      const inRawSurface =
+        !this.inBossArena &&
+        !this.inSecondBossWorld &&
+        !this.inRandomGateWorld &&
+        !this.inAstralDimension &&
+        !this.inRagnaArena &&
+        !this.inMuzanTunnel &&
+        !this.inKPlusGateArena &&
+        !this.inItachiArena &&
+        !this.inCityConquest;
+      if (inRawSurface && this.mode === 'playing') {
+        this.camera.updateMatrixWorld();
+        _camProjScreenMat.multiplyMatrices(
+          this.camera.projectionMatrix,
+          this.camera.matrixWorldInverse,
+        );
+        _camFrustum.setFromProjectionMatrix(_camProjScreenMat);
+      }
 
       this.stepSimulation(delta, elapsed);
+
+      if (this.shadows.consumeRegistryDirty()) {
+        this.pointLightManager.registerSubtree(this.shadows.root);
+      }
+      const activeGateEventId = this.randomGates.getActiveEventId();
+      if (activeGateEventId !== this.lastRandomGateEventId) {
+        this.lastRandomGateEventId = activeGateEventId;
+        if (activeGateEventId) {
+          this.pointLightManager.refreshRegistry();
+        }
+      }
 
       if (this.mode === 'playing' || this.mode === 'paused') {
         this.watcherFeedAccum += rawDelta;
@@ -17095,15 +17229,6 @@ export class RawCityEngine {
 
       const maxLights =
         this.mode === 'menu' || this.perfController.getProfile().lowPowerLights ? 4 : 6;
-      const inRawSurface =
-        !this.inBossArena &&
-        !this.inSecondBossWorld &&
-        !this.inRandomGateWorld &&
-        !this.inAstralDimension &&
-        !this.inRagnaArena &&
-        !this.inMuzanTunnel &&
-        !this.inKPlusGateArena &&
-        !this.inCityConquest;
       if (inRawSurface) {
         this.camera.updateMatrixWorld();
         _camProjScreenMat.multiplyMatrices(
@@ -17117,19 +17242,21 @@ export class RawCityEngine {
         const cdz = this.camera.position.z - this.cityCullLastZ;
         const fwdDot =
           _camFwdTmp.x * this.cityCullLastFwdX + _camFwdTmp.z * this.cityCullLastFwdZ;
+        const cullScale =
+          this.mode === 'menu'
+            ? Math.min(this.currentCullDistanceScale, 0.85)
+            : this.currentCullDistanceScale;
         if (
           cdx * cdx + cdz * cdz >= 1.5 ||
           fwdDot < 0.996 ||
-          this.cityCullTick % 2 === 0
+          cullScale !== this.lastAppliedCityCullScale ||
+          this.cityCullTick % 45 === 0
         ) {
           this.cityCullLastX = this.camera.position.x;
           this.cityCullLastZ = this.camera.position.z;
           this.cityCullLastFwdX = _camFwdTmp.x;
           this.cityCullLastFwdZ = _camFwdTmp.z;
-          const cullScale =
-            this.mode === 'menu'
-              ? Math.min(this.currentCullDistanceScale, 0.85)
-              : this.currentCullDistanceScale;
+          this.lastAppliedCityCullScale = cullScale;
           this.city.updateCulling(
             this.camera.position.x,
             this.camera.position.z,
@@ -19619,7 +19746,7 @@ export class RawCityEngine {
       onShadowAttackSound: () => this.audio.playShadowAttack(),
       findWarTarget: (origin, maxRange) => {
         if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena) return null;
-        if (this.citadel.isInsideUpperFloor()) {
+        if (this.citadel.isInsideUpperFloor() || this.citadel.isGuardianEngaged()) {
           return this.citadel.findNearestMobTarget(origin, Math.max(maxRange, 28))?.pos ?? null;
         }
         if (this.inRandomGateWorld) {
@@ -19632,7 +19759,7 @@ export class RawCityEngine {
       },
       onHitWarTarget: (origin, range, damage, attackerPos, labelAr) => {
         if (this.inBossArena || this.inSecondBossWorld || this.inRagnaArena || this.inMuzanTunnel || this.inKPlusGateArena || this.inItachiArena) return false;
-        if (this.citadel.isInsideUpperFloor()) {
+        if (this.citadel.isInsideUpperFloor() || this.citadel.isGuardianEngaged()) {
           const hits = this.citadel.damageMobsInRadius(
             origin,
             Math.max(2.6, range),
@@ -21251,6 +21378,10 @@ export class RawCityEngine {
         this.masterGateGuardShadowIds[1],
       ];
     }
+    if (this.cachedRedeemedCodesLen !== this.redeemedCodes.length) {
+      this.cachedRedeemedCodesLen = this.redeemedCodes.length;
+      this.cachedRedeemedCodesHud = [...this.redeemedCodes];
+    }
 
     const includeRawCityDetails =
       this.cityManagementDashboardOpen || this.militaryBaseDashboardOpen;
@@ -21434,7 +21565,7 @@ export class RawCityEngine {
         0,
         Math.ceil((this.temporaryGojoOutfitExpiresAtMs - Date.now()) / 1000),
       ),
-      redeemedCodes: [...this.redeemedCodes],
+      redeemedCodes: this.cachedRedeemedCodesHud,
       playerRank: this.getPlayerRankHudSnapshot(),
       citadel: this.citadel.getHudSnapshot(
         this.playerPos,
@@ -21495,6 +21626,12 @@ export class RawCityEngine {
 
     const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
     const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
+    const prevMbVis = this.militaryBase?.root ? this.militaryBase.root.visible : false;
+    const ccDetailVisible =
+      this.inCityConquest ||
+      this.camera.position.z >= 46 ||
+      this.playerPos.z >= 46 ||
+      Math.hypot(this.camera.position.x, this.camera.position.z - 196) <= 156;
     try {
       this.cityConquest?.setZoneVisibility(this.inCityConquest, true, true);
       if (this.militaryBase?.root) this.militaryBase.root.visible = true;
@@ -21518,7 +21655,12 @@ export class RawCityEngine {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, fullW, fullH);
       this.defense.setWatcherVisible(true);
-      this.syncZoneVisibility(true);
+      if (this.militaryBase?.root) this.militaryBase.root.visible = prevMbVis;
+      this.cityConquest?.setZoneVisibility(
+        this.inCityConquest && !this.inGojoVoidDomain,
+        true,
+        ccDetailVisible,
+      );
     }
   }
 
@@ -21564,6 +21706,12 @@ export class RawCityEngine {
 
     const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
     const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
+    const prevMbVis = this.militaryBase?.root ? this.militaryBase.root.visible : false;
+    const ccDetailVisible =
+      this.inCityConquest ||
+      this.camera.position.z >= 46 ||
+      this.playerPos.z >= 46 ||
+      Math.hypot(this.camera.position.x, this.camera.position.z - 196) <= 156;
     try {
       this.cityConquest?.setZoneVisibility(this.inCityConquest, true, true);
       if (this.militaryBase?.root) this.militaryBase.root.visible = true;
@@ -21603,7 +21751,12 @@ export class RawCityEngine {
       this.renderer.shadowMap.needsUpdate = prevShadowNeeds;
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, fullW, fullH);
-      this.syncZoneVisibility(true);
+      if (this.militaryBase?.root) this.militaryBase.root.visible = prevMbVis;
+      this.cityConquest?.setZoneVisibility(
+        this.inCityConquest && !this.inGojoVoidDomain,
+        true,
+        ccDetailVisible,
+      );
     }
   }
 

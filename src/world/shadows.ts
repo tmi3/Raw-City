@@ -182,7 +182,7 @@ export const DARKNESS_KING_SHADOW_ID = 'darkness-king-shadow';
 export const ASTRAL_TITAN_SHADOW_ID = 'astral-titan-shadow';
 export const SASUKE_SHADOW_ID = 'sasuke-shadow-k-plus';
 export const SASUKE_BOSS_SOURCE_ID = 'sasuke-boss';
-export const SASUKE_SHADOW_BASE_ATTACK = 50000;
+export const SASUKE_SHADOW_BASE_ATTACK = 500_000;
 export const SASUKE_SHADOW_SWORD_REQ = 1;
 export const SASUKE_SHADOW_EYE_REQ = 3;
 export const RAGNA_SHADOW_ID = 'ragna-shadow-m-plus';
@@ -732,7 +732,7 @@ export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompan
       extractedAt: seq++,
       accentHex: 0x38bdf8,
       abilities: [
-        'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي بدون تطوير)',
+        'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
         'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
         'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
       ],
@@ -1257,20 +1257,65 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     successChancePct: 100,
     accentHex: 0xfacc15,
   },
+  'citadel-mob-k': {
+    id: 'shadow-citadel-mob-k',
+    sourceEnemyId: 'citadel-mob-k',
+    nameEn: 'CITADEL ABYSSAL KNIGHT (K)',
+    nameAr: 'فارس الهاوية الملكي (قلعة K)',
+    roleAr: 'حارس الطوابق 31–34 بالقلعة · قتال سريع ومراوغة تكتيكية',
+    rank: 'K',
+    rankAr: getRankLabelAr('K'),
+    isBossShadow: false,
+    attackPower: 145_000,
+    maxHp: 210_000,
+    maxAttempts: 2,
+    successChancePct: 55,
+    accentHex: 0xf43f5e,
+  },
+  'citadel-mob-k-plus': {
+    id: 'shadow-citadel-mob-k-plus',
+    sourceEnemyId: 'citadel-mob-k-plus',
+    nameEn: 'CITADEL SOVEREIGN SERAPH (K+)',
+    nameAr: 'سيرافيم العرش الأعلى (قلعة +K)',
+    roleAr: 'حارس الطوابق 35–39 بالقلعة · هجوم جماعي ومهارات فراغية',
+    rank: 'K+',
+    rankAr: getRankLabelAr('K+'),
+    isBossShadow: false,
+    attackPower: 280_000,
+    maxHp: 390_000,
+    maxAttempts: 2,
+    successChancePct: 50,
+    accentHex: 0xfacc15,
+  },
   'citadel-boss-30': {
     id: 'shadow-citadel-boss-30',
     sourceEnemyId: 'citadel-boss-30',
     nameEn: 'SASUKE UCHIHA SHADOW (CITADEL F30)',
     nameAr: 'ظل ساسكي أوتشيها — القمة 30 (SSS+)',
-    roleAr: 'زعيم الطابق الثلاثين بالقلعة · سيد الشارينغان والسوسانو',
+    roleAr: 'زعيم الطابق الثلاثين بالقلعة · 500,000 ضرر أساسي بدون تطوير',
     rank: 'SSS',
     rankAr: 'رتبة SSS+ · سيد الشارينغان',
     isBossShadow: true,
-    attackPower: 260_000,
-    maxHp: 340_000,
+    attackPower: 500_000,
+    maxHp: 460_000,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0xdc2626,
+  },
+  'citadel-boss-40': {
+    id: 'shadow-citadel-boss-40',
+    sourceEnemyId: 'citadel-boss-40',
+    nameEn: 'FOUNDING TITAN SHADOW (CITADEL F40)',
+    nameAr: 'ظل العملاق المؤسس — القمة 40 (M)',
+    roleAr: 'زعيم الطابق الأربعين بالقلعة · 1,000,000 ضرر أساسي بدون تطوير',
+    rank: 'M',
+    rankAr: getRankLabelAr('M'),
+    isBossShadow: true,
+    attackPower: 1_000_000,
+    maxHp: 750_000,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0xf43f5e,
   },
 };
 
@@ -1486,7 +1531,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
     nameEn: 'Sasuke Shadow K+',
     roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
-    descriptionAr: 'مقاتل نينجا من رتبة K بقوة هجوم أساسية 50,000 وسلسلة كوساناغي وتشيدوري الصاعقة.',
+    descriptionAr: 'مقاتل نينجا من رتبة K بقوة هجوم أساسية 500,000 وسلسلة كوساناغي وتشيدوري الصاعقة.',
     rank: 'K',
     rankAr: 'الرتبة K · السيادة المطلقة',
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
@@ -1496,7 +1541,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     uniqueOwned: true,
     accentHex: 0x38bdf8,
     abilities: [
-      'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي)',
+      'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
       'اندفاع تشيدوري الكهربائي كل ثالث ضربة',
     ],
   },
@@ -2158,6 +2203,15 @@ export class ShadowSystem {
   private remnants: ActiveRemnant[] = [];
   private summonedRigs: SummonedShadowRig[] = [];
   private dismissingRigs: SummonedShadowRig[] = [];
+  private readonly desaturatedTexCache = new Map<string, THREE.Texture>();
+  private pendingSpawnQueue: Array<{
+    shadowId: string;
+    index: number;
+    total: number;
+    inBossArena: boolean;
+    playerRotY: number;
+  }> = [];
+  private registryDirty = false;
   private remnantSeq = 1;
   private feedbackSeq = 1;
   private summonSeq = 1;
@@ -2165,6 +2219,12 @@ export class ShadowSystem {
   private feedbackTimer = 0;
   private rescueOverride: RescueControlOverride | null = null;
   private onShadowStateMutated?: () => void;
+
+  public consumeRegistryDirty(): boolean {
+    if (!this.registryDirty) return false;
+    this.registryDirty = false;
+    return true;
+  }
 
   public setOnShadowStateMutated(cb: (() => void) | undefined): void {
     this.onShadowStateMutated = cb;
@@ -2448,6 +2508,13 @@ export class ShadowSystem {
 
     for (const s of shadows) {
       if (!s || !s.id || seenIds.has(s.id)) continue;
+      if (
+        s.id === 'citadel-eternal-guardian' ||
+        s.sourceEnemyId === 'citadel-eternal-guardian' ||
+        s.sourceEnemyId === 'citadel-guardian'
+      ) {
+        continue;
+      }
       seenIds.add(s.id);
       if (s.id === RAGNA_SHADOW_ID || s.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(RAGNA_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
@@ -2613,11 +2680,23 @@ export class ShadowSystem {
         const clampedLvl = isWarBoss
           ? Math.max(1, Math.min(WAR_BOSS_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)))
           : Math.max(1, Math.floor(s.level || 1));
+        const isCitadelSasuke30 = s.sourceEnemyId === 'citadel-boss-30';
+        const isCitadelFounding40 = s.sourceEnemyId === 'citadel-boss-40';
         const normalizedAttackPower = isWarBoss
           ? getWarBossShadowComboDamage(clampedLvl)
-          : s.attackPower;
+          : isCitadelFounding40
+            ? Math.max(1_000_000, Math.round(s.attackPower || 1_000_000))
+            : isCitadelSasuke30
+              ? Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK))
+              : s.attackPower;
         const normalizedMaxHp =
-          isWarBoss && tpl ? Math.max(tpl.maxHp, s.maxHp || tpl.maxHp) : s.maxHp;
+          isWarBoss && tpl
+            ? Math.max(tpl.maxHp, s.maxHp || tpl.maxHp)
+            : isCitadelFounding40
+              ? Math.max(750_000, Math.round(s.maxHp || 750_000))
+              : isCitadelSasuke30
+                ? Math.max(460_000, Math.round(s.maxHp || 460_000))
+                : s.maxHp;
         cleanShadows.push({
           ...s,
           sourceEnemyId: s.sourceEnemyId || VARKON_BOSS_SOURCE_ID,
@@ -2700,11 +2779,18 @@ export class ShadowSystem {
           level: Math.max(1, Math.floor(s.level || 1)),
           accentHex: 0x38bdf8,
           abilities: [
-            'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي بدون تطوير)',
+            'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
             'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
             'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
           ],
         });
+      } else if (
+        s.id === 'citadel-eternal-guardian' ||
+        s.sourceEnemyId === 'citadel-eternal-guardian' ||
+        s.sourceEnemyId === 'citadel-guardian'
+      ) {
+        // Citadel Eternal Guardian is completely isolated and can never belong to the player
+        continue;
       } else {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : 'E';
         cleanShadows.push({
@@ -2771,7 +2857,7 @@ export class ShadowSystem {
     this.feedbackTimer = 0;
     this.rescueOverride = null;
     this.cancelFoundingSummonCinematic();
-    this.rebuildSummonedRigs(playerPos, inBossArena);
+    this.rebuildSummonedRigs(playerPos, inBossArena, 0, true);
   }
 
   public ensureRescueSupportReady(playerPos: THREE.Vector3, inBossArena: boolean): void {
@@ -3685,7 +3771,7 @@ export class ShadowSystem {
       extractedAt: Date.now(),
       accentHex: 0x38bdf8,
       abilities: [
-        'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي بدون تطوير)',
+        'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
         'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
         'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
       ],
@@ -4171,6 +4257,12 @@ export class ShadowSystem {
     _isFirstBossClear = false,
     instanceKey?: string,
   ): boolean {
+    if (
+      sourceEnemyId === 'citadel-eternal-guardian' ||
+      sourceEnemyId === 'citadel-guardian'
+    ) {
+      return false;
+    }
     const template = SHADOW_TEMPLATES[sourceEnemyId];
     if (!template) return false;
     if (instanceKey && this.extractedInstanceKeys.has(instanceKey)) {
@@ -4745,6 +4837,14 @@ export class ShadowSystem {
     const tpl = remnant.template;
 
     if (
+      tpl.sourceEnemyId === 'citadel-eternal-guardian' ||
+      tpl.sourceEnemyId === 'citadel-guardian'
+    ) {
+      this.removeRemnant(remnant.id);
+      return { attempted: false, success: false, feedback: null };
+    }
+
+    if (
       tpl.sourceEnemyId.startsWith('citadel-') &&
       this.hasExtractedCitadelSource(tpl.sourceEnemyId)
     ) {
@@ -5015,7 +5115,7 @@ export class ShadowSystem {
                     ]
                   : tpl.sourceEnemyId === SASUKE_BOSS_SOURCE_ID
                     ? [
-                        'سلسلة كوساناغي المدمجة (50,000 ضرر أساسي بدون تطوير)',
+                        'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
                         'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
                         'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
                       ]
@@ -5041,11 +5141,17 @@ export class ShadowSystem {
                               ]
                             : tpl.sourceEnemyId === 'citadel-boss-30'
                               ? [
-                                  'نصل كوساناغي والسوسانو القرمزي (260,000 ضرر أساسي)',
+                                  'نصل كوساناغي والسوسانو القرمزي (500,000 ضرر أساسي بدون تطوير)',
                                   'برق تشيدوري وأماتيراس كل ثالث ضربة',
                                   'سيد الشارينغان — القمة 30 بالقلعة',
                                 ]
-                              : undefined;
+                              : tpl.sourceEnemyId === 'citadel-boss-40'
+                                ? [
+                                    'قبضة العملاق المؤسس السيادية (1,000,000 ضرر أساسي بدون تطوير)',
+                                    'زئير العمالقة والاندفاع الساحق كل ثالث ضربة',
+                                    'زعيم الطابق الأربعين بالقلعة — رتبة M',
+                                  ]
+                                : undefined;
         companion = {
           id: newId,
           sourceEnemyId: tpl.sourceEnemyId,
@@ -5980,9 +6086,11 @@ export class ShadowSystem {
     tex: THREE.Texture,
     sharedTextures: Set<THREE.Texture>,
     cache: Map<string, THREE.Texture>,
-    extraTexturesOut: THREE.Texture[],
+    _extraTexturesOut: THREE.Texture[],
   ): THREE.Texture {
     if (sharedTextures.has(tex)) return tex;
+    const globalCached = this.desaturatedTexCache.get(tex.uuid);
+    if (globalCached) return globalCached;
     const cached = cache.get(tex.uuid);
     if (cached) return cached;
     if (typeof document === 'undefined') return tex;
@@ -6035,7 +6143,7 @@ export class ShadowSystem {
     outTex.needsUpdate = true;
 
     cache.set(tex.uuid, outTex);
-    extraTexturesOut.push(outTex);
+    this.desaturatedTexCache.set(tex.uuid, outTex);
     return outTex;
   }
 
@@ -6045,7 +6153,7 @@ export class ShadowSystem {
   ): { clonedMaterials: THREE.Material[]; extraTextures: THREE.Texture[] } {
     const cloneMaterials = Boolean(options?.cloneMaterials);
     const sharedTextures = this.getSharedTexturesSet();
-    const texCache = new Map<string, THREE.Texture>();
+    const texCache = this.desaturatedTexCache;
     const matCache = new Map<THREE.Material, THREE.Material>();
     const clonedMaterials: THREE.Material[] = [];
     const extraTextures: THREE.Texture[] = [];
@@ -7377,25 +7485,66 @@ export class ShadowSystem {
     playerPos: THREE.Vector3,
     inBossArena: boolean,
     playerRotY = 0,
+    stagger = false,
   ): void {
     // Keep existing rigs that are still summoned to prevent re-spawning duplicates!
+    this.pendingSpawnQueue.length = 0;
     const desiredSet = new Set(this.summonedIds);
     for (let i = this.summonedRigs.length - 1; i >= 0; i--) {
       if (!desiredSet.has(this.summonedRigs[i].shadowId)) {
         this.disposeRigResources(this.summonedRigs[i]);
         this.summonedRigs.splice(i, 1);
+      } else {
+        const updated = this.ownedShadows.find((s) => s.id === this.summonedRigs[i].shadowId);
+        if (updated) {
+          this.summonedRigs[i].data = { ...updated };
+        }
       }
     }
 
     const activeIds = new Set(this.summonedRigs.map((r) => r.shadowId));
+    const missing: Array<{ shadowId: string; index: number; data: ShadowCompanion }> = [];
     for (let i = 0; i < this.summonedIds.length; i++) {
       const id = this.summonedIds[i];
       if (activeIds.has(id)) continue;
       const data = this.ownedShadows.find((s) => s.id === id);
       if (!data) continue;
-      const off = computeShadowFormationOffset(i, this.summonedIds.length, playerRotY);
-      const spawn = new THREE.Vector3(playerPos.x + off.x, playerPos.y, playerPos.z + off.z);
-      this.summonedRigs.push(this.buildShadowRig(data, spawn, inBossArena));
+      missing.push({ shadowId: id, index: i, data });
+    }
+
+    if (missing.length === 0) return;
+
+    const total = this.summonedIds.length;
+    if (!stagger || missing.length <= 1) {
+      for (const item of missing) {
+        const off = computeShadowFormationOffset(item.index, total, playerRotY);
+        const spawn = new THREE.Vector3(playerPos.x + off.x, playerPos.y, playerPos.z + off.z);
+        this.summonedRigs.push(this.buildShadowRig(item.data, spawn, inBossArena));
+      }
+      this.registryDirty = true;
+      return;
+    }
+
+    // Build only the primary/equipped shadow rig synchronously on Spawn so the player sees it
+    // immediately without frame hitching, and stagger companion rigs 1 per frame cleanly.
+    let immediateIdx = missing.findIndex((m) => m.shadowId === this.equippedShadowId);
+    if (immediateIdx < 0) immediateIdx = 0;
+    const immediateItem = missing[immediateIdx];
+    const off0 = computeShadowFormationOffset(immediateItem.index, total, playerRotY);
+    const spawn0 = new THREE.Vector3(playerPos.x + off0.x, playerPos.y, playerPos.z + off0.z);
+    this.summonedRigs.push(this.buildShadowRig(immediateItem.data, spawn0, inBossArena));
+    this.registryDirty = true;
+
+    for (let k = 0; k < missing.length; k++) {
+      if (k === immediateIdx) continue;
+      const item = missing[k];
+      this.pendingSpawnQueue.push({
+        shadowId: item.shadowId,
+        index: item.index,
+        total,
+        inBossArena,
+        playerRotY,
+      });
     }
   }
 
@@ -7418,6 +7567,33 @@ export class ShadowSystem {
 
   public update(delta: number, elapsed: number, hooks: ShadowCombatHooks): void {
     const dt = Math.min(delta, 0.05);
+
+    if (this.pendingSpawnQueue.length > 0) {
+      const nextItem = this.pendingSpawnQueue.shift();
+      if (
+        nextItem &&
+        this.summonedIds.includes(nextItem.shadowId) &&
+        !this.summonedRigs.some((r) => r.shadowId === nextItem.shadowId)
+      ) {
+        const data = this.ownedShadows.find((s) => s.id === nextItem.shadowId);
+        if (data) {
+          const off = computeShadowFormationOffset(
+            nextItem.index,
+            Math.max(1, this.summonedIds.length),
+            nextItem.playerRotY,
+          );
+          const spawn = new THREE.Vector3(
+            hooks.playerPos.x + off.x,
+            hooks.playerPos.y,
+            hooks.playerPos.z + off.z,
+          );
+          this.summonedRigs.push(
+            this.buildShadowRig(data, spawn, hooks.inBossArena || nextItem.inBossArena),
+          );
+          this.registryDirty = true;
+        }
+      }
+    }
 
     if (this.feedbackTimer > 0) {
       this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
@@ -8958,9 +9134,11 @@ export class ShadowSystem {
                             ? Math.round(rig.data.attackPower * 1.45)
                             : isRankKFinisher
                               ? Math.round(rig.data.attackPower * 1.65)
-                              : isFoundingHeavySlam
-                                ? Math.round(rig.data.attackPower * 1.22)
-                                : rig.data.attackPower;
+                              : rig.data.sourceEnemyId === 'citadel-boss-40'
+                                ? Math.max(1_000_000, rig.data.attackPower)
+                                : isFoundingHeavySlam
+                                  ? Math.round(rig.data.attackPower * 1.22)
+                                  : rig.data.attackPower;
           const baseAtk = Math.round(rawBaseAtk * tokenMult * this.globalShadowPowerMultiplier);
           const hitLabel = isItachiRig
             ? isItachiSkillFinisher
@@ -10206,6 +10384,8 @@ export class ShadowSystem {
     this.warRigPool.dispose();
     this.shadowPoolTex?.dispose();
     this.shadowWispTex?.dispose();
+    this.desaturatedTexCache.forEach((t) => t.dispose());
+    this.desaturatedTexCache.clear();
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
   }

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+export const FIXED_POINT_LIGHT_POOL_SIZE = 6;
+
 interface ManagedPointLightEntry {
   light: THREE.PointLight;
   worldPos: THREE.Vector3;
@@ -20,15 +22,22 @@ function isAncestorsVisible(obj: THREE.Object3D): boolean {
   return true;
 }
 
+function isVirtualLightEnabled(pl: THREE.PointLight): boolean {
+  return pl.userData._virtualDesiredVisible !== false && pl.intensity > 0.01 && isAncestorsVisible(pl);
+}
+
 /**
- * Smart PointLight proximity & budget manager:
- * Keeps all glowing emissive materials untouched while capping the number
- * of simultaneously active Three.js PointLights to the closest/highest-priority
- * lights inside the camera frustum around the camera or player, eliminating
- * unnecessary shader light loops.
+ * Fixed-Slot Smart PointLight Manager:
+ * Maintains a constant pool of FIXED_POINT_LIGHT_POOL_SIZE GPU PointLights in the scene
+ * with `visible === true` at all times (unused slots carry `intensity = 0`).
+ * All scene PointLights are virtualized (`visible` stays `false` to Three.js while tracking
+ * desired visibility in `userData._virtualDesiredVisible`), eliminating WebGL shader
+ * recompilation freezes caused by `NUM_POINT_LIGHTS` changing on Spawn, camera movement,
+ * offscreen surveillance feeds, or adaptive quality changes.
  */
 export class SmartPointLightManager {
   private readonly scene: THREE.Scene;
+  private readonly poolSlots: THREE.PointLight[] = [];
   private readonly entries: ManagedPointLightEntry[] = [];
   private readonly seenLights = new Set<THREE.PointLight>();
   private readonly activeList: ManagedPointLightEntry[] = [];
@@ -44,23 +53,83 @@ export class SmartPointLightManager {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    for (let i = 0; i < FIXED_POINT_LIGHT_POOL_SIZE; i++) {
+      const slot = new THREE.PointLight(0xffffff, 0, 0.001, 1.5);
+      slot.name = `SmartPointLightSlot_${i}`;
+      slot.castShadow = false;
+      slot.visible = true;
+      slot.userData.isPointLightPoolSlot = true;
+      this.scene.add(slot);
+      this.poolSlots.push(slot);
+    }
+  }
+
+  private registerVirtualLight(pl: THREE.PointLight): void {
+    if (pl.userData.isPointLightPoolSlot || this.seenLights.has(pl)) return;
+    this.seenLights.add(pl);
+
+    if (pl.userData._virtualDesiredVisible === undefined) {
+      pl.userData._virtualDesiredVisible = pl.visible;
+    }
+    pl.visible = false;
+    try {
+      Object.defineProperty(pl, 'visible', {
+        configurable: true,
+        enumerable: true,
+        get: () => false,
+        set: (v: boolean) => {
+          pl.userData._virtualDesiredVisible = Boolean(v);
+        },
+      });
+    } catch {
+      // Fallback if non-configurable
+    }
+
+    this.entries.push({
+      light: pl,
+      worldPos: new THREE.Vector3(),
+      priorityBoost: Number(pl.userData.lightPriorityBoost ?? 0),
+      lastScore: Infinity,
+    });
+  }
+
+  public registerSubtree(root: THREE.Object3D): void {
+    root.traverse((obj) => {
+      if ((obj as THREE.PointLight).isPointLight) {
+        this.registerVirtualLight(obj as THREE.PointLight);
+      }
+    });
   }
 
   public refreshRegistry(): void {
-    this.scene.traverse((obj) => {
-      if ((obj as THREE.PointLight).isPointLight) {
-        const pl = obj as THREE.PointLight;
-        if (!this.seenLights.has(pl)) {
-          this.seenLights.add(pl);
-          this.entries.push({
-            light: pl,
-            worldPos: new THREE.Vector3(),
-            priorityBoost: Number(pl.userData.lightPriorityBoost ?? 0),
-            lastScore: Infinity,
-          });
+    this.registerSubtree(this.scene);
+  }
+
+  private syncPoolSlots(cap: number): void {
+    const activeCount = Math.min(cap, this.activeList.length, this.poolSlots.length);
+    for (let i = 0; i < this.poolSlots.length; i++) {
+      const slot = this.poolSlots[i];
+      if (!slot.visible) slot.visible = true;
+      if (i < activeCount) {
+        const entry = this.activeList[i];
+        const src = entry.light;
+        if (!isVirtualLightEnabled(src)) {
+          slot.intensity = 0;
+          slot.distance = 0.001;
+          continue;
         }
+        src.getWorldPosition(_lightWorldPos);
+        entry.worldPos.copy(_lightWorldPos);
+        slot.position.copy(_lightWorldPos);
+        slot.color.copy(src.color);
+        slot.intensity = src.intensity;
+        slot.distance = src.distance;
+        slot.decay = src.decay;
+      } else {
+        slot.intensity = 0;
+        slot.distance = 0.001;
       }
-    });
+    }
   }
 
   public applyBeforeRender(
@@ -73,6 +142,7 @@ export class SmartPointLightManager {
       this.refreshRegistry();
     }
 
+    const cap = Math.max(0, Math.min(FIXED_POINT_LIGHT_POOL_SIZE, maxActiveLights));
     const nowMs = performance.now();
     const movedDistSq =
       (focusPos.x - this.lastFocusX) * (focusPos.x - this.lastFocusX) +
@@ -88,19 +158,13 @@ export class SmartPointLightManager {
 
     const needsResort =
       forceRecompute ||
-      maxActiveLights !== this.lastMaxActive ||
+      cap !== this.lastMaxActive ||
       movedDistSq >= 1.44 ||
       turnedEnough ||
       nowMs - this.lastSortAtMs >= 140;
 
     if (!needsResort) {
-      for (let i = 0; i < this.activeList.length; i++) {
-        const entry = this.activeList[i];
-        const nextVis = entry.light.intensity > 0.01 && isAncestorsVisible(entry.light);
-        if (entry.light.visible !== nextVis) {
-          entry.light.visible = nextVis;
-        }
-      }
+      this.syncPoolSlots(cap);
       return;
     }
 
@@ -114,18 +178,16 @@ export class SmartPointLightManager {
       this.projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.frustum.setFromProjectionMatrix(this.projScreenMatrix);
     }
-    this.lastMaxActive = maxActiveLights;
+    this.lastMaxActive = cap;
     this.lastSortAtMs = nowMs;
 
     this.activeList.length = 0;
-    const cap = Math.max(0, maxActiveLights);
 
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
       const pl = entry.light;
-      if (pl.visible) pl.visible = false;
-
-      if (pl.intensity <= 0.01 || !isAncestorsVisible(pl)) {
+      if (!pl.parent) continue;
+      if (!isVirtualLightEnabled(pl)) {
         continue;
       }
 
@@ -160,8 +222,6 @@ export class SmartPointLightManager {
       this.activeList.length = cap;
     }
 
-    for (let i = 0; i < this.activeList.length; i++) {
-      this.activeList[i].light.visible = true;
-    }
+    this.syncPoolSlots(cap);
   }
 }

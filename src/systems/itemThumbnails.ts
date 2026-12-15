@@ -990,6 +990,21 @@ export function getItemImageUrl(itemId: string): string {
       ctx.fillText('SSS', 124, 129);
       break;
     }
+    case 'citadel-titan-cleaver':
+      drawBackdrop(ctx, '#26132b');
+      drawSword(ctx, '#f1f5f9', '#64748b', '#e879f9', true);
+      break;
+    case 'citadel-founding-greatsword': {
+      drawBackdrop(ctx, '#33080f');
+      const aura = ctx.createRadialGradient(80, 74, 8, 80, 74, 62);
+      aura.addColorStop(0, 'rgba(244, 63, 94, 0.58)');
+      aura.addColorStop(0.55, 'rgba(250, 204, 21, 0.28)');
+      aura.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(8, 8, 144, 144);
+      drawSword(ctx, '#fecdd3', '#881337', '#fbbf24', true);
+      break;
+    }
     case 'jasmine-tonic':
       drawBackdrop(ctx, '#1b3528');
       drawTonic(ctx);
@@ -2603,9 +2618,11 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
                 ? '#fb7185'
                 : sourceId === 'sasuke-boss' || sourceId === 'citadel-boss-30'
                   ? '#ef4444'
-                  : sourceId === 'elemental-monster'
-                    ? '#38bdf8'
-                    : '#e9d5ff';
+                  : sourceId === 'citadel-boss-40'
+                    ? '#f43f5e'
+                    : sourceId === 'elemental-monster'
+                      ? '#38bdf8'
+                      : '#e9d5ff';
     ctx.shadowColor = hex;
     ctx.shadowBlur = 10;
     ctx.beginPath();

@@ -875,7 +875,6 @@ export class CityConquestActors {
       const up = new THREE.Mesh(this.geos.upperArm, primaryMat);
       up.scale.setScalar(s);
       up.position.y = -0.14 * s;
-      up.castShadow = true;
       armGrp.add(up);
 
       const fore = new THREE.Mesh(this.geos.forearm, opts.isCivilian ? primaryMat : accentMat);
@@ -966,7 +965,6 @@ export class CityConquestActors {
       const thigh = new THREE.Mesh(this.geos.thigh, pantsMat);
       thigh.scale.setScalar(s);
       thigh.position.y = -0.22 * s;
-      thigh.castShadow = true;
       legGrp.add(thigh);
 
       const shin = new THREE.Mesh(this.geos.shin, opts.isCivilian ? pantsMat : primaryMat);
