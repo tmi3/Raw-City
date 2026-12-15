@@ -96,8 +96,8 @@ export const WAR_BOSS_SPECS: Record<WarBossId, WarBossSpec> = {
     nameEn: 'DESTRUCTION OVERLORD',
     roleAr: 'يحطم مباني المملكة ودفاعاتها بمطرقته البركانية',
     maxHp: WAR_BOSS_MAX_HP,
-    lightDamage: 88, // 2x Founding light (~44)
-    heavyDamage: 132, // 2x Founding heavy (~65)
+    lightDamage: 120,
+    heavyDamage: 185,
     moveSpeed: 5.0,
     rewardCoins: 4000,
     rewardWeaponId: WAR_DESTRUCTION_MACE_ID,
@@ -110,8 +110,8 @@ export const WAR_BOSS_SPECS: Record<WarBossId, WarBossSpec> = {
     nameEn: 'CRIMSON HUNTER',
     roleAr: 'يطارد اللاعب والحراس بسرعة خاطفة ومناجل مزدوجة',
     maxHp: WAR_BOSS_MAX_HP,
-    lightDamage: 78,
-    heavyDamage: 124,
+    lightDamage: 115,
+    heavyDamage: 170,
     moveSpeed: 8.6,
     rewardCoins: 5000,
     rewardWeaponId: WAR_HUNTER_SCYTHE_ID,
@@ -124,8 +124,8 @@ export const WAR_BOSS_SPECS: Record<WarBossId, WarBossSpec> = {
     nameEn: 'SOVEREIGN OF DARKNESS',
     roleAr: 'يطلق أعمدة الظلام وصواعق الفراغ على الجيش والقلعة',
     maxHp: WAR_BOSS_MAX_HP,
-    lightDamage: 80,
-    heavyDamage: 128,
+    lightDamage: 125,
+    heavyDamage: 195,
     moveSpeed: 5.8,
     rewardCoins: 6500,
     rewardWeaponId: WAR_DARKNESS_BLADE_ID,
@@ -436,7 +436,7 @@ export class KingdomWarSystem {
         mesh,
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
-        damage: 20,
+        damage: 28,
         fromEnemy: true,
         isBoss: false,
         life: 0,
@@ -1226,12 +1226,12 @@ export class KingdomWarSystem {
     const dmgBoost = wave === 2 ? 1.3 : 1.0;
     const baseStats =
       type === 'fast'
-        ? { hp: 250, dmg: 26, spd: 7.4, armor: 0, range: 2.1 }
+        ? { hp: 250, dmg: 34, spd: 7.4, armor: 0, range: 2.1 }
         : type === 'massive'
-          ? { hp: 620, dmg: 44, spd: 4.2, armor: 0.12, range: 3.1 }
+          ? { hp: 620, dmg: 54, spd: 4.2, armor: 0.12, range: 3.1 }
           : type === 'ranged'
-            ? { hp: 300, dmg: 28, spd: 3.9, armor: 0, range: 15.5 }
-            : { hp: 500, dmg: 34, spd: 4.1, armor: 0.48, range: 2.35 };
+            ? { hp: 300, dmg: 36, spd: 3.9, armor: 0, range: 15.5 }
+            : { hp: 500, dmg: 44, spd: 4.1, armor: 0.48, range: 2.35 };
 
     const maxHp = Math.round(baseStats.hp * hpBoost);
     const damage = Math.round(baseStats.dmg * dmgBoost);
@@ -1291,8 +1291,8 @@ export class KingdomWarSystem {
       yaw: 0,
       hp: WAR_ENEMY_COMMANDER_MAX_HP,
       maxHp: WAR_ENEMY_COMMANDER_MAX_HP,
-      lightDamage: 95,
-      heavyDamage: 145,
+      lightDamage: 135,
+      heavyDamage: 205,
       moveSpeed: 6.2,
       attackCooldown: 1.1,
       skillCooldown: 5.5,

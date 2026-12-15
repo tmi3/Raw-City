@@ -739,7 +739,7 @@ export class ElementalMonsterBoss {
         }
         const hitRange = this.waterComboStep >= 4 ? 4.4 : 3.6;
         if (playerAlive && this.pos.distanceTo(playerPos) <= hitRange) {
-          const dmg = this.waterComboStep >= 4 ? 95 : 55 + this.waterComboStep * 5;
+          const dmg = this.waterComboStep >= 4 ? 300 : 180 + this.waterComboStep * 25;
           callbacks.onPlayerDamaged(dmg, 'كومبو الموج المائي');
           callbacks.onAudioEvent?.('impact');
         }
@@ -801,7 +801,7 @@ export class ElementalMonsterBoss {
         callbacks.onAudioEvent?.('thunder', this.thunderStrikeStep);
 
         if (playerAlive && Math.hypot(playerPos.x - strikeSpot.x, playerPos.z - strikeSpot.z) <= 3.35) {
-          callbacks.onPlayerDamaged(85, 'كومبو البرق والرعد');
+          callbacks.onPlayerDamaged(310, 'كومبو البرق والرعد');
           callbacks.onAudioEvent?.('impact');
         }
 
@@ -890,7 +890,7 @@ export class ElementalMonsterBoss {
           playerAlive &&
           Math.hypot(playerPos.x - this.earthSlamPos.x, playerPos.z - this.earthSlamPos.z) <= 4.4
         ) {
-          callbacks.onPlayerDamaged(110, 'زلزال الصخور العنصري');
+          callbacks.onPlayerDamaged(400, 'زلزال الصخور العنصري');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -981,7 +981,7 @@ export class ElementalMonsterBoss {
         pos: spawnPos,
         vel: dir.multiplyScalar(14.5),
         life: 1.4,
-        damage: 75,
+        damage: 260,
       });
     }
   }

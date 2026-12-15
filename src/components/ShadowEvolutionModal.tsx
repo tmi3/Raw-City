@@ -21,6 +21,7 @@ import { GameItem, ShadowCompanion, ShadowRank } from '../types/game';
 import { SASUKE_SWORD_ID, SHARINGAN_EYE_ID } from '../world/items';
 import {
   canEvolveShadowToK,
+  canMergeShadowPair,
   DARKNESS_KING_SOURCE_ID,
   EVOLVE_TO_K_SHARD_COST,
   getMergedShadowPower,
@@ -31,6 +32,7 @@ import {
   getShadowRankIndex,
   isNebulaWingShadow,
   MERGE_SHADOW_SHARD_COST,
+  MIN_MERGED_SHADOW_POWER,
   SASUKE_BOSS_SOURCE_ID,
   SASUKE_SHADOW_BASE_ATTACK,
   SASUKE_SHADOW_EYE_REQ,
@@ -617,7 +619,8 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                   <strong className="text-[#38d9ff] font-mono-tabular">
                     {MERGE_SHADOW_SHARD_COST} شظية ظلال
                   </strong>{' '}
-                  لإنتاج ظل واحد بالرتبة التالية وبـ<strong className="text-[#fde047]">ضعف القوة (بحد أدنى 1,000)</strong>{' '}
+                  لإنتاج ظل واحد بالرتبة التالية مع تعزيز القوة المتوازن{' '}
+                  <strong className="text-[#fde047]">(بحد أدنى {MIN_MERGED_SHADOW_POWER.toLocaleString('en-US')})</strong>{' '}
                   وصولاً إلى القمة <strong className="text-[#fef08a]">Z+</strong> (كما يمكنك تطوير ملك الظلام إلى{' '}
                   <strong className="text-[#facc15]">K</strong> من تبويب تطوير رتبة K).
                 </div>
@@ -755,12 +758,15 @@ export const ShadowEvolutionModal: React.FC<ShadowEvolutionModalProps> = ({
                       <span>
                         القوة الجديدة:{' '}
                         <strong className="text-[#fde047]">
-                          {getMergedShadowPower(
-                            selectedPrimary.attackPower,
-                            selectedSecondary.attackPower,
+                          {(canMergeShadowPair(selectedPrimary, selectedSecondary).nextPower ||
+                            getMergedShadowPower(
+                              selectedPrimary.attackPower,
+                              selectedSecondary.attackPower,
+                              mergeNextRank,
+                            )
                           ).toLocaleString('en-US')}
                         </strong>{' '}
-                        (الحد الأدنى 1,000)
+                        (الحد الأدنى {MIN_MERGED_SHADOW_POWER.toLocaleString('en-US')})
                       </span>
                       <span>
                         التكلفة: <strong className="text-[#38d9ff]">{MERGE_SHADOW_SHARD_COST} شظية</strong>

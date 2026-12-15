@@ -614,7 +614,7 @@ const ENEMY_PRESETS: EnemyPreset[] = [
     armorHex: 0x6e2420,
     pantsHex: 0x1e1d20,
     maxHp: 90,
-    baseDamage: 11,
+    baseDamage: 12,
     rewardCoins: 40,
     speed: 3.4,
     patrolPoints: [
@@ -629,7 +629,7 @@ const ENEMY_PRESETS: EnemyPreset[] = [
     armorHex: 0x382848,
     pantsHex: 0x1b1c22,
     maxHp: 110,
-    baseDamage: 13,
+    baseDamage: 14,
     rewardCoins: 45,
     speed: 3.65,
     patrolPoints: [
@@ -644,7 +644,7 @@ const ENEMY_PRESETS: EnemyPreset[] = [
     armorHex: 0x2c3442,
     pantsHex: 0x17181c,
     maxHp: 135,
-    baseDamage: 16,
+    baseDamage: 18,
     rewardCoins: 60,
     speed: 3.85,
     patrolPoints: [
@@ -659,7 +659,7 @@ const ENEMY_PRESETS: EnemyPreset[] = [
     armorHex: 0x5c361e,
     pantsHex: 0x1f1e1c,
     maxHp: 100,
-    baseDamage: 12,
+    baseDamage: 14,
     rewardCoins: 45,
     speed: 3.5,
     patrolPoints: [

@@ -865,7 +865,7 @@ export class MuzanTunnelGuardBoss {
         const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
         if (playerAlive && dPlayer <= 3.7) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
-          const dmg = this.whipStep === 3 ? (this.phase >= 2 ? 320 : 255) : (this.phase >= 2 ? 215 : 175);
+          const dmg = this.whipStep === 3 ? (this.phase >= 2 ? 1200 : 960) : (this.phase >= 2 ? 1020 : 850);
           callbacks.onPlayerDamaged(
             dmg,
             this.whipStep === 3 ? 'تمزيق السياط القرمزية!' : 'سوط موزان الدموي',
@@ -971,9 +971,9 @@ export class MuzanTunnelGuardBoss {
         if (playerAlive && dPlayer <= (this.meleeStep === 4 ? 3.85 : 3.25)) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
           const baseDmg =
-            this.meleeStep === 4 ? (this.phase >= 2 ? 335 : 265)
-            : this.meleeStep === 3 ? (this.phase >= 2 ? 235 : 190)
-            : (this.phase >= 2 ? 195 : 155);
+            this.meleeStep === 4 ? (this.phase >= 2 ? 1280 : 1040)
+            : this.meleeStep === 3 ? (this.phase >= 2 ? 1080 : 880)
+            : (this.phase >= 2 ? 960 : 800);
           const labels = [
             'مخلب موزان الخاطف',
             'اندفاعة الجسد والسياط!',
@@ -1066,7 +1066,7 @@ export class MuzanTunnelGuardBoss {
           this.rushHitApplied = true;
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
           callbacks.onPlayerDamaged(
-            this.phase >= 2 ? 325 : 255,
+            this.phase >= 2 ? 1280 : 1050,
             'اندفاعة المخالب والسياط المتقاطعة!',
             this._scratchKnock,
           );
@@ -1109,7 +1109,7 @@ export class MuzanTunnelGuardBoss {
         if (playerAlive && dPlayer <= 4.35) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
           callbacks.onPlayerDamaged(
-            this.phase >= 2 ? 360 : 285,
+            this.phase >= 2 ? 1420 : 1180,
             'عاصفة سياط الجسد الكامل!',
             this._scratchKnock,
           );
@@ -1171,7 +1171,7 @@ export class MuzanTunnelGuardBoss {
         if (playerAlive && dRing <= 3.35) {
           this._scratchKnock.set(playerPos.x - this.surgeTarget.x, 0, playerPos.z - this.surgeTarget.z).normalize();
           callbacks.onPlayerDamaged(
-            this.phase >= 2 ? 390 : 310,
+            this.phase >= 2 ? 1500 : 1250,
             'انفجار الأشواك الدموية!',
             this._scratchKnock,
           );
@@ -1248,7 +1248,7 @@ export class MuzanTunnelGuardBoss {
         if (playerAlive && dPlayer <= 3.1) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
           callbacks.onPlayerDamaged(
-            this.phase >= 2 ? 340 : 270,
+            this.phase >= 2 ? 1380 : 1150,
             'خطوة الدم الخاطفة!',
             this._scratchKnock,
           );
@@ -1289,7 +1289,7 @@ export class MuzanTunnelGuardBoss {
         const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
         if (playerAlive && dPlayer <= 4.7) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
-          callbacks.onPlayerDamaged(380, 'موجة قمر الدم المدمرة!', this._scratchKnock);
+          callbacks.onPlayerDamaged(1620, 'موجة قمر الدم المدمرة!', this._scratchKnock);
         }
       }
 

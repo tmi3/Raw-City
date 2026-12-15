@@ -379,6 +379,7 @@ import {
   MUZAN_SHADOW_BASE_ATTACK,
   MUZAN_SHADOW_ID,
   RAGNA_BOSS_SOURCE_ID,
+  RAGNA_SHADOW_BASE_ATTACK,
   RAGNA_SHADOW_ID,
   SASUKE_BOSS_SOURCE_ID,
   SASUKE_SHADOW_EYE_REQ,
@@ -389,6 +390,7 @@ import {
   SHADOW_TEMPLATES,
   ShadowSystem,
   TOJI_BOSS_SOURCE_ID,
+  TOJI_SHADOW_BASE_ATTACK,
   TOJI_SHADOW_ID,
   VARKON_BOSS_SOURCE_ID,
   VARKON_SHADOW_ID,
@@ -551,6 +553,80 @@ const _astralBgColor = new THREE.Color(0x090414);
 const _ragnaBgColor = new THREE.Color(0x0b040a);
 const _muzanBgColor = new THREE.Color(0x090307);
 const _itachiBgColor = new THREE.Color(0x0b0306);
+
+export interface PlayerDamageMitigationInput {
+  rawAmount: number;
+  defFlat: number;
+  defPct: number;
+  maxHp: number;
+  currentHp: number;
+  recentBurstDamage?: number;
+}
+
+export interface PlayerDamageMitigationResult {
+  mitigated: number;
+  cappedByAntiOsk: boolean;
+  dampedByBurstWindow: boolean;
+}
+
+export const PLAYER_SINGLE_HIT_MAX_HP_RATIO = 0.52;
+export const PLAYER_BURST_WINDOW_MAX_HP_RATIO = 0.68;
+export const PLAYER_BURST_WINDOW_MS = 260;
+
+export function computeMitigatedPlayerDamage(
+  input: PlayerDamageMitigationInput,
+): PlayerDamageMitigationResult {
+  const safeRaw = Number.isFinite(input.rawAmount) ? Math.max(0, input.rawAmount) : 0;
+  if (safeRaw <= 0) {
+    return { mitigated: 0, cappedByAntiOsk: false, dampedByBurstWindow: false };
+  }
+  const safeMaxHp = Math.max(1, Number.isFinite(input.maxHp) ? input.maxHp : 100);
+  const safeDefFlat = Math.max(0, Number.isFinite(input.defFlat) ? input.defFlat : 0);
+  const safeDefPct = THREE.MathUtils.clamp(
+    Number.isFinite(input.defPct) ? input.defPct : 0,
+    0,
+    68,
+  );
+  const pctFactor = 1 - safeDefPct / 100;
+  const armorFactor = 100 / (100 + safeDefFlat * 0.65);
+  const scaled = safeRaw * pctFactor * armorFactor;
+  const flatChip = safeDefFlat * 0.08;
+  let mitigated = Math.max(2, Math.round(scaled - flatChip));
+
+  const singleHitCap = Math.max(10, Math.round(safeMaxHp * PLAYER_SINGLE_HIT_MAX_HP_RATIO));
+  let cappedByAntiOsk = false;
+  if (mitigated > singleHitCap) {
+    mitigated = singleHitCap;
+    cappedByAntiOsk = true;
+  }
+
+  const rawBurst = input.recentBurstDamage ?? 0;
+  const priorBurst = Math.max(0, Number.isFinite(rawBurst) ? rawBurst : 0);
+  const burstCap = Math.max(singleHitCap, Math.round(safeMaxHp * PLAYER_BURST_WINDOW_MAX_HP_RATIO));
+  let dampedByBurstWindow = false;
+  if (priorBurst > 0) {
+    if (priorBurst >= burstCap) {
+      return { mitigated: 0, cappedByAntiOsk, dampedByBurstWindow: true };
+    }
+    const damped =
+      priorBurst >= safeMaxHp * 0.25 ? Math.max(2, Math.round(mitigated * 0.35)) : mitigated;
+    if (damped !== mitigated) dampedByBurstWindow = true;
+    const remainingBudget = Math.max(0, burstCap - priorBurst);
+    if (damped > remainingBudget) {
+      mitigated = remainingBudget;
+      dampedByBurstWindow = true;
+    } else {
+      mitigated = damped;
+    }
+  }
+
+  if (input.currentHp >= safeMaxHp * 0.85 && mitigated >= input.currentHp) {
+    mitigated = Math.max(1, Math.floor(input.currentHp - Math.max(1, safeMaxHp * 0.12)));
+    cappedByAntiOsk = true;
+  }
+
+  return { mitigated: Math.max(0, mitigated), cappedByAntiOsk, dampedByBurstWindow };
+}
 
 type GojoVoidDomainTargetKind =
   | 'boss'
@@ -827,6 +903,8 @@ export class RawCityEngine {
   private baseMaxHp = 100;
   private hp = 100;
   private maxHp = 100;
+  private lastPlayerDamageAtMs = 0;
+  private recentPlayerBurstDamage = 0;
   private baseMaxEnergy = 100;
   private energy = 100;
   private maxEnergy = 100;
@@ -4883,7 +4961,7 @@ export class RawCityEngine {
       sellPrice: 0,
       quantity: 1,
       stats: {
-        damage: 350_000,
+        damage: TOJI_SHADOW_BASE_ATTACK,
         weightKg: 0,
       },
       specialAbility: null,
@@ -5860,6 +5938,7 @@ export class RawCityEngine {
     if (spawnedMuzanRemnant) {
       this.audio.playShadowRemnantAppear();
     }
+    const muzanAtkText = MUZAN_SHADOW_BASE_ATTACK.toLocaleString('en-US');
     const muzanShadowPreviewItem: GameItem = {
       id: MUZAN_SHADOW_ID,
       name: 'MUZAN SHADOW (K+)',
@@ -5868,9 +5947,9 @@ export class RawCityEngine {
       rarityAr: 'رتبة K+ · DEMONIC EXPANSION',
       category: 'other',
       description:
-        'Guaranteed K+ Rank Muzan Shadow via EXTRACT (100%) with DEMONIC EXPANSION ability and 800,000 base damage (upgradable).',
+        `Guaranteed K+ Rank Muzan Shadow via EXTRACT (100%) with DEMONIC EXPANSION ability and ${muzanAtkText} base damage (upgradable).`,
       descriptionAr:
-        'ظل موزان المضمون برتبة K+ — يُستخرج عبر EXTRACT (100%) ويُضاف للحقيبة وقائمة الظلال بضرر أساسي 800,000 وقدرة DEMONIC EXPANSION.',
+        `ظل موزان المضمون برتبة K+ — يُستخرج عبر EXTRACT (100%) ويُضاف للحقيبة وقائمة الظلال بضرر أساسي ${muzanAtkText} وقدرة DEMONIC EXPANSION.`,
       buyPrice: 0,
       sellPrice: 0,
       quantity: 1,
@@ -5918,7 +5997,7 @@ export class RawCityEngine {
       accentTheme: 'crimson',
       shadowRewardNameAr: 'MUZAN SHADOW (رتبة K+ · مضمون 100% عبر EXTRACT)',
       footerSummaryAr: spawnedMuzanRemnant
-        ? 'انفتح الباب الضخم المؤدي إلى بوابة K+! اقترب من بقايا ظل موزان واضغط F (EXTRACT) لاستخراجه وإضافته إلى الحقيبة وقائمة الظلال (ضرر أساسي 800,000).'
+        ? `انفتح الباب الضخم المؤدي إلى بوابة K+! اقترب من بقايا ظل موزان واضغط F (EXTRACT) لاستخراجه وإضافته إلى الحقيبة وقائمة الظلال (ضرر أساسي ${muzanAtkText}).`
         : 'انفتح الباب الضخم المؤدي إلى بوابة K+! حصلت على 5,000 XP، وMUZAN TOKEN، وتعزيزات ×2، وصندوق S-RANK النادر، وسيعود موزان للظهور تلقائياً لاحقاً.',
       guaranteedCoins: 0,
       bonusCoinsWon: false,
@@ -5937,7 +6016,7 @@ export class RawCityEngine {
     this.callbacks.onBossVictory(rewards);
     this.callbacks.onToast(
       spawnedMuzanRemnant
-        ? `هزمت موزان! اقترب واضغط F (EXTRACT) لاستخراج ظل موزان K+ (مضمون 100% · ضرر 800,000) · +1 MUZAN TOKEN!`
+        ? `هزمت موزان! اقترب واضغط F (EXTRACT) لاستخراج ظل موزان K+ (مضمون 100% · ضرر ${muzanAtkText}) · +1 MUZAN TOKEN!`
         : `هزمت موزان! +${xpEarned.toLocaleString('en-US')} XP · +1 MUZAN TOKEN · +${shadowShardsEarned} شظايا · تعزيزات ×2 وصندوق S-RANK!`,
     );
     this.callbacks.onProgressChanged(true);
@@ -6481,6 +6560,7 @@ export class RawCityEngine {
     if (spawnedRagnaRemnant) {
       this.audio.playShadowRemnantAppear();
     }
+    const ragnaAtkText = RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US');
     const ragnaShadowRewardItem: GameItem = {
       id: RAGNA_SHADOW_ID,
       name: 'RAGNA SHADOW M+',
@@ -6488,15 +6568,15 @@ export class RawCityEngine {
       rarity: 'Legendary',
       rarityAr: 'رتبة M+ · هجين مطلق',
       category: 'other',
-      description: 'RAGNA SHADOW M+ with 1,000,000 base damage — guaranteed 100% extraction via EXTRACT (F).',
+      description: `RAGNA SHADOW M+ with ${ragnaAtkText} base damage — guaranteed 100% extraction via EXTRACT (F).`,
       descriptionAr: alreadyOwnedShadow
-        ? 'ظل راغنا رتبة M+ (ضرر أساسي 1,000,000 · قابل للتطوير) — مملوك مسبقاً'
-        : 'ظل راغنا M+ (ضرر أساسي 1,000,000) — اقترب واضغط F (EXTRACT) لاستخراجه وإضافته للحقيبة وقائمة الظلال.',
+        ? `ظل راغنا رتبة M+ (ضرر أساسي ${ragnaAtkText} · قابل للتطوير) — مملوك مسبقاً`
+        : `ظل راغنا M+ (ضرر أساسي ${ragnaAtkText}) — اقترب واضغط F (EXTRACT) لاستخراجه وإضافته للحقيبة وقائمة الظلال.`,
       buyPrice: 0,
       sellPrice: 0,
       quantity: 1,
       stats: {
-        damage: 1_000_000,
+        damage: RAGNA_SHADOW_BASE_ATTACK,
         weightKg: 0,
       },
       specialAbility: null,
@@ -15096,6 +15176,7 @@ export class RawCityEngine {
     }
 
     const gojoTpl = SHADOW_TEMPLATES[GOJO_BOSS_SOURCE_ID];
+    const gojoAtkText = GOJO_SHADOW_BASE_ATTACK.toLocaleString('en-US');
     const dropEntries: BossRewardDropEntry[] = [
       {
         item: { ...GOJO_OUTFIT_ITEM },
@@ -15110,9 +15191,9 @@ export class RawCityEngine {
           rarity: 'Legendary',
           rarityAr: gojoTpl.rankAr,
           category: 'other',
-          description: 'GOJO SHADOW M+ (1,000,000 base damage) — guaranteed 100% extraction via EXTRACT (F).',
+          description: `GOJO SHADOW M+ (${gojoAtkText} base damage) — guaranteed 100% extraction via EXTRACT (F).`,
           descriptionAr:
-            'ظل غوجو M+ بضرر أساسي 1,000,000 — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.',
+            `ظل غوجو M+ بضرر أساسي ${gojoAtkText} — يُستخرج بنسبة 100% عبر EXTRACT ويُضاف للحقيبة وقائمة الظلال.`,
           buyPrice: 0,
           sellPrice: 0,
           quantity: 1,
@@ -15128,7 +15209,7 @@ export class RawCityEngine {
 
     this.callbacks.onToast(
       spawnedGojoRemnant
-        ? 'هزمت M-RANK GOJO! اقترب واضغط F (EXTRACT) لاستخراج GOJO SHADOW (مضمون 100% · ضرر 1,000,000)!'
+        ? `هزمت M-RANK GOJO! اقترب واضغط F (EXTRACT) لاستخراج GOJO SHADOW (مضمون 100% · ضرر ${gojoAtkText})!`
         : newlyUnlockedInfinity
           ? 'هزمت M-RANK GOJO! حصلت على 6,000 XP و500,000 عملة وطقم GOJO الكامل وقدرة INFINITY (Z)!'
           : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
@@ -15155,7 +15236,7 @@ export class RawCityEngine {
       titleAr: 'هزيمة M-RANK GOJO · غوجو ساتورو',
       accentTheme: 'cyan',
       footerSummaryAr: spawnedGojoRemnant
-        ? 'اقترب من بقايا ظل غوجو واضغط F (EXTRACT) لاستخراجه بنسبة 100% وإضافته للحقيبة وقائمة الظلال (ضرر أساسي 1,000,000)!'
+        ? `اقترب من بقايا ظل غوجو واضغط F (EXTRACT) لاستخراجه بنسبة 100% وإضافته للحقيبة وقائمة الظلال (ضرر أساسي ${gojoAtkText})!`
         : 'تم فتح قدرة INFINITY للاعب (الزر Z · مدة 30ث · ضرر ×2 · Cooldown 60ث) وطقم GOJO OUTFIT الكامل في الحقيبة، وسيُعاد إحياء غوجو تلقائياً للمواجهة مجدداً.',
     };
     this.callbacks.onBossVictory(rewards);
@@ -15424,15 +15505,34 @@ export class RawCityEngine {
     ) {
       return;
     } // Invulnerability frames while owner god-mode, rescued, transitioning, dodging, or during boss/summon cinematics
-    const defFlat = this.getTotalDefense();
-    const defPct = this.getDefensePercent();
-    const afterPct = rawAmount * (1 - defPct / 100);
-    const mitigated = Math.max(3, Math.round(afterPct - defFlat * 0.6));
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      return;
+    }
+    const nowMs = performance.now();
+    if (nowMs - this.lastPlayerDamageAtMs > PLAYER_BURST_WINDOW_MS) {
+      this.recentPlayerBurstDamage = 0;
+    }
+    const mitigation = computeMitigatedPlayerDamage({
+      rawAmount,
+      defFlat: this.getTotalDefense(),
+      defPct: this.getDefensePercent(),
+      maxHp: this.maxHp,
+      currentHp: this.hp,
+      recentBurstDamage: this.recentPlayerBurstDamage,
+    });
+    const mitigated = mitigation.mitigated;
+    if (mitigated <= 0) {
+      return;
+    }
+    this.lastPlayerDamageAtMs = nowMs;
+    this.recentPlayerBurstDamage += mitigated;
     this.hp = Math.max(0, this.hp - mitigated);
     this.cameraShake = Math.max(this.cameraShake, 0.25);
     this.audio.playHurt(mitigated / Math.max(1, this.maxHp));
 
     if (this.hp <= 0) {
+      this.lastPlayerDamageAtMs = 0;
+      this.recentPlayerBurstDamage = 0;
       this.audio.stopGojoInfinityAudio();
       this.playerInfinityActiveTimer = 0;
       this.playerInfinityPulseAccum = 0;

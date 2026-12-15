@@ -664,28 +664,28 @@ export class TojiInvasionSystem {
     ctx.combatVfx.spawnSlashTrail(this.position, this.yaw, this.comboStep + 1, 'toji-inverted-spear');
     ctx.onSpecialCue('slash', this.position);
 
-    const tierScale = 1 + (tier - 1) * 0.22;
+    const tierScale = 1 + (tier - 1) * 0.18;
 
     if (target.kind === 'player' && ctx.playerAlive) {
-      const dmg = Math.round((24 + (this.comboStep === 2 ? 12 : 0)) * tierScale);
+      const dmg = Math.round((380 + (this.comboStep === 2 ? 160 : 0)) * tierScale);
       ctx.onDamagePlayer(dmg, this.position);
       if (!this.domainOverride) {
         // Also cleave nearby shadows/soldiers within 3.2m
         for (const s of ctx.soldiers) {
           if (Math.hypot(s.x - this.position.x, s.z - this.position.z) <= 3.4) {
-            ctx.onDamageSoldier(s.id, Math.round(90 * tierScale));
+            ctx.onDamageSoldier(s.id, Math.round(320 * tierScale));
           }
         }
         for (const sh of ctx.shadows) {
           if (Math.hypot(sh.x - this.position.x, sh.z - this.position.z) <= 3.4) {
-            ctx.onDamageShadow(sh.id, Math.round(140 * tierScale), sh.isBasePost);
+            ctx.onDamageShadow(sh.id, Math.round(500 * tierScale), sh.isBasePost);
           }
         }
       }
     } else if (!this.domainOverride && target.kind === 'soldier' && target.id) {
-      ctx.onDamageSoldier(target.id, Math.round(165 * tierScale));
+      ctx.onDamageSoldier(target.id, Math.round(550 * tierScale));
     } else if (target.kind === 'shadow' && target.id) {
-      ctx.onDamageShadow(target.id, Math.round(240 * tierScale), target.isBasePost);
+      ctx.onDamageShadow(target.id, Math.round(850 * tierScale), target.isBasePost);
     } else if (target.buildingId) {
       const structDmg = Math.round((240 + tier * 115) * (1 + this.elapsedSec / 65));
       const isWall = target.buildingId === 'base-perimeter-walls';
@@ -727,7 +727,7 @@ export class TojiInvasionSystem {
     this.specialTimer += dt;
     const t = this.specialTimer;
     const j = this.rig;
-    const tierScale = 1 + (tier - 1) * 0.25;
+    const tierScale = 1 + (tier - 1) * 0.18;
 
     if (t < 0.25) {
       // Video Beat 1 (0.00 -> 0.25s): Predatory crouch + crimson eye flare + spear grip lock
@@ -777,17 +777,17 @@ export class TojiInvasionSystem {
 
         // Hit nearby player, soldiers, shadows within flash zone
         if (ctx.playerAlive && Math.hypot(ctx.playerPos.x - this.specialAnchor.x, ctx.playerPos.z - this.specialAnchor.z) <= 5.2) {
-          ctx.onDamagePlayer(Math.round(18 * tierScale), this.position);
+          ctx.onDamagePlayer(Math.round(420 * tierScale), this.position);
         }
         if (!this.domainOverride) {
           for (const s of ctx.soldiers) {
             if (Math.hypot(s.x - this.specialAnchor.x, s.z - this.specialAnchor.z) <= 5.5) {
-              ctx.onDamageSoldier(s.id, Math.round(115 * tierScale));
+              ctx.onDamageSoldier(s.id, Math.round(380 * tierScale));
             }
           }
           for (const sh of ctx.shadows) {
             if (Math.hypot(sh.x - this.specialAnchor.x, sh.z - this.specialAnchor.z) <= 5.5) {
-              ctx.onDamageShadow(sh.id, Math.round(165 * tierScale), sh.isBasePost);
+              ctx.onDamageShadow(sh.id, Math.round(620 * tierScale), sh.isBasePost);
             }
           }
         }
@@ -825,17 +825,17 @@ export class TojiInvasionSystem {
         ctx.onSpecialCue('finisher', this.position);
 
         if (ctx.playerAlive && Math.hypot(ctx.playerPos.x - this.specialAnchor.x, ctx.playerPos.z - this.specialAnchor.z) <= 6.8) {
-          ctx.onDamagePlayer(Math.round(36 * tierScale), this.position);
+          ctx.onDamagePlayer(Math.round(720 * tierScale), this.position);
         }
         if (!this.domainOverride) {
           for (const s of ctx.soldiers) {
             if (Math.hypot(s.x - this.specialAnchor.x, s.z - this.specialAnchor.z) <= 6.8) {
-              ctx.onDamageSoldier(s.id, Math.round(180 * tierScale));
+              ctx.onDamageSoldier(s.id, Math.round(580 * tierScale));
             }
           }
           for (const sh of ctx.shadows) {
             if (Math.hypot(sh.x - this.specialAnchor.x, sh.z - this.specialAnchor.z) <= 6.8) {
-              ctx.onDamageShadow(sh.id, Math.round(250 * tierScale), sh.isBasePost);
+              ctx.onDamageShadow(sh.id, Math.round(920 * tierScale), sh.isBasePost);
             }
           }
 

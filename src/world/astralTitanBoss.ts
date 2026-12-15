@@ -285,7 +285,7 @@ export class AstralTitanBoss {
         timer: 0,
         windup: 1.35,
         radius: 5.5,
-        damage: 32,
+        damage: 720,
         pos: new THREE.Vector3(),
       });
     }
@@ -315,7 +315,7 @@ export class AstralTitanBoss {
         radius: 1,
         maxRadius: 20,
         speed: 18,
-        damage: 26,
+        damage: 640,
         hitPlayer: false,
         pos: new THREE.Vector3(),
       });
@@ -348,7 +348,7 @@ export class AstralTitanBoss {
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
         life: 0,
-        damage: 18,
+        damage: 480,
         radius: 0.95,
       });
     }
@@ -394,7 +394,7 @@ export class AstralTitanBoss {
         target: new THREE.Vector3(),
         startY: 22,
         radius: 3.1,
-        damage: 24,
+        damage: 680,
       });
     }
 
@@ -420,7 +420,7 @@ export class AstralTitanBoss {
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
         life: 0,
-        damage: 28,
+        damage: 620,
         hitPlayer: false,
         halfWidth: 2.8,
       });
@@ -1112,7 +1112,7 @@ export class AstralTitanBoss {
             this.hitAppliedThisSwing = true;
             cb.onBossSwingSfx?.(stepIdx === 2);
             const reach = this.inDimension ? 9.4 : 8.0;
-            const dmg = this.phase === 3 ? 34 : this.phase === 2 ? 28 : 22;
+            const dmg = this.phase === 3 ? 700 : this.phase === 2 ? 600 : 520;
             _forward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
             _toTarget.set(playerPos.x - this.position.x, 0, playerPos.z - this.position.z);
             const d = _toTarget.length();
@@ -1127,7 +1127,7 @@ export class AstralTitanBoss {
             cb.onDamageShadows?.(_tmpA, 6.2, dmg * 2.2);
             if (stepIdx === 2) {
               cb.onScreenShake(0.45);
-              this.spawnSlashWave(this.position, this.yaw, 26, 26, 0);
+              this.spawnSlashWave(this.position, this.yaw, 26, 620, 0);
             }
           }
         } else {
@@ -1156,11 +1156,11 @@ export class AstralTitanBoss {
             cb.onBossSlamSfx?.();
             cb.onScreenShake(0.85);
             const maxR = this.inDimension ? 25 : 16;
-            const dmg = this.phase === 3 ? 34 : this.phase === 2 ? 28 : 22;
+            const dmg = this.phase === 3 ? 740 : this.phase === 2 ? 650 : 560;
             this.spawnShockwave(this.position, maxR, 19, dmg, 0xa855f7);
             if (targetDist <= 6.4) {
               _knock.set(playerPos.x - this.position.x, 0, playerPos.z - this.position.z).normalize();
-              cb.onDamagePlayer(dmg + 8, _knock, 14, 'سحق الجاذبية');
+              cb.onDamagePlayer(dmg + 110, _knock, 14, 'سحق الجاذبية');
             }
             cb.onDamageShadows?.(this.position, 9.5, dmg * 2.8);
           }
@@ -1186,7 +1186,7 @@ export class AstralTitanBoss {
           cb.onBossBurstSfx?.();
           const spread = 0.22;
           const speed = this.phase === 3 ? 25 : 20;
-          const dmg = this.phase === 3 ? 24 : 18;
+          const dmg = this.phase === 3 ? 540 : 440;
           const half = (count - 1) * 0.5;
           for (let i = 0; i < count; i++) {
             const ang = this.yaw + (i - half) * spread;
@@ -1216,7 +1216,7 @@ export class AstralTitanBoss {
         if (t >= 0.42 && this.attackStep === 0) {
           this.attackStep = 1;
           cb.onBossBurstSfx?.();
-          this.spawnEyeSeal(playerPos.x, this.position.y, playerPos.z, 6.2, 1.25, 34);
+          this.spawnEyeSeal(playerPos.x, this.position.y, playerPos.z, 6.2, 1.25, 780);
         }
         if (t >= 1.55) {
           this.finishAttack(1.65);
@@ -1279,10 +1279,10 @@ export class AstralTitanBoss {
             if (dPlayer <= 4.3) {
               this.dashHitApplied = true;
               _knock.subVectors(this.dashEnd, this.dashStart).setY(0).normalize();
-              cb.onDamagePlayer(this.phase === 3 ? 38 : 30, _knock, 13, 'قطع الشق البُعدي');
+              cb.onDamagePlayer(this.phase === 3 ? 880 : 720, _knock, 13, 'قطع الشق البُعدي');
             }
           }
-          cb.onDamageShadows?.(this.position, 4.5, 22);
+          cb.onDamageShadows?.(this.position, 4.5, 950);
         } else if (t < 1.38) {
           this.dashLineMesh.visible = false;
           this.resetPoseSmooth(dt);
@@ -1311,7 +1311,7 @@ export class AstralTitanBoss {
             const rad = idx === 0 ? 0.5 : 4.2 + Math.random() * 8.5;
             const tx = playerPos.x + Math.cos(ang) * rad;
             const tz = playerPos.z + Math.sin(ang) * rad;
-            this.spawnMeteor(tx, this.position.y, tz, this.phase === 3 ? 28 : 22);
+            this.spawnMeteor(tx, this.position.y, tz, this.phase === 3 ? 680 : 560);
           }
           cb.onBossBurstSfx?.();
         }
@@ -1332,14 +1332,14 @@ export class AstralTitanBoss {
           this.attackStep = 1;
           cb.onBossSwingSfx?.(true);
           cb.onScreenShake(0.65);
-          this.spawnSlashWave(this.position, this.yaw, 30, 30, 0.52);
-          this.spawnSlashWave(this.position, this.yaw, 30, 30, -0.52);
+          this.spawnSlashWave(this.position, this.yaw, 30, 680, 0.52);
+          this.spawnSlashWave(this.position, this.yaw, 30, 680, -0.52);
           this.rig.torso.rotation.y = -0.65;
         } else if (t >= 1.12 && this.attackStep === 1) {
           this.attackStep = 2;
           cb.onBossSwingSfx?.(true);
-          this.spawnSlashWave(this.position, this.yaw - 0.24, 28, 28, 0);
-          this.spawnSlashWave(this.position, this.yaw + 0.24, 28, 28, 0);
+          this.spawnSlashWave(this.position, this.yaw - 0.24, 28, 640, 0);
+          this.spawnSlashWave(this.position, this.yaw + 0.24, 28, 640, 0);
         } else if (t >= 1.68) {
           this.finishAttack(1.25);
         }
@@ -1358,7 +1358,7 @@ export class AstralTitanBoss {
           this.attackStep = 1;
           cb.onBossBurstSfx?.();
           cb.onImpactFrame?.('ASTRAL EYE — كسوف ثلاثي!');
-          this.spawnEyeSeal(playerPos.x, this.position.y, playerPos.z, 5.8, 1.35, 36);
+          this.spawnEyeSeal(playerPos.x, this.position.y, playerPos.z, 5.8, 1.35, 880);
           const a1 = this.elapsed * 0.7;
           this.spawnEyeSeal(
             playerPos.x + Math.cos(a1) * 9.2,
@@ -1366,7 +1366,7 @@ export class AstralTitanBoss {
             playerPos.z + Math.sin(a1) * 9.2,
             5.6,
             1.5,
-            34,
+            780,
           );
           this.spawnEyeSeal(
             playerPos.x + Math.cos(a1 + Math.PI * 0.85) * 9.2,
@@ -1374,7 +1374,7 @@ export class AstralTitanBoss {
             playerPos.z + Math.sin(a1 + Math.PI * 0.85) * 9.2,
             5.6,
             1.65,
-            34,
+            780,
           );
         }
         if (t >= 1.85) {
@@ -1402,14 +1402,14 @@ export class AstralTitanBoss {
             this.attackStep = 1;
             cb.onBossSlamSfx?.();
             cb.onScreenShake(1.2);
-            this.spawnShockwave(this.position, 32, 22, 34, 0xf43f5e);
-            cb.onDamageShadows?.(this.position, 12, 85);
+            this.spawnShockwave(this.position, 32, 22, 920, 0xf43f5e);
+            cb.onDamageShadows?.(this.position, 12, 1800);
           }
         } else if (t >= 1.65 && this.attackStep === 1) {
           this.attackStep = 2;
           cb.onBossSlamSfx?.();
           cb.onScreenShake(0.85);
-          this.spawnShockwave(this.position, 34, 26, 30, 0xa855f7);
+          this.spawnShockwave(this.position, 34, 26, 840, 0xa855f7);
         } else if (t >= 2.2) {
           this.hoverOffset = 0;
           this.finishAttack(1.75);

@@ -713,7 +713,7 @@ export class KPlusGateArena {
         const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
         if (playerAlive && dPlayer <= 4.35) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
-          callbacks.onPlayerDamaged(290 + this.phase * 70, 'نصل إمبراطور بوابة K+!', this._scratchKnock);
+          callbacks.onPlayerDamaged(640 + this.phase * 120, 'نصل إمبراطور بوابة K+!', this._scratchKnock);
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -746,7 +746,7 @@ export class KPlusGateArena {
         const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
         if (playerAlive && dPlayer <= 6.8) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
-          callbacks.onPlayerDamaged(420 + this.phase * 80, 'انفجار سيادة K+!', this._scratchKnock);
+          callbacks.onPlayerDamaged(840 + this.phase * 150, 'انفجار سيادة K+!', this._scratchKnock);
         }
       }
       if (this.stateTimer <= 0) {
@@ -775,7 +775,7 @@ export class KPlusGateArena {
         const dPlayer = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
         if (playerAlive && dPlayer <= 3.8) {
           this._scratchKnock.set(playerPos.x - this.pos.x, 0, playerPos.z - this.pos.z).normalize();
-          callbacks.onPlayerDamaged(360 + this.phase * 65, 'اندفاع صدع K+!', this._scratchKnock);
+          callbacks.onPlayerDamaged(720 + this.phase * 130, 'اندفاع صدع K+!', this._scratchKnock);
         }
       }
       if (this.stateTimer <= 0) {

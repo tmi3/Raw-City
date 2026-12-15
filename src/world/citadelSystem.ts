@@ -1356,7 +1356,7 @@ export class CitadelSystem {
       nameAr: 'حارس القلعة الأبدي',
       hp: 150_000_000,
       maxHp: 150_000_000,
-      rawDamage: 6_500_000,
+      rawDamage: 9_500,
       speed: 7.4,
       pos: guardHome.clone(),
       homePos: guardHome,

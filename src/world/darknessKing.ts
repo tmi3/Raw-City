@@ -1387,7 +1387,7 @@ export class DarknessKingBoss {
           this.checkArcMeleeDamage(
             playerPos,
             8.4,
-            scaleDarknessKingDamage(92),
+            scaleDarknessKingDamage(80),
             'مخلب ملك الظلام',
             callbacks,
             playerProtected,
@@ -1412,7 +1412,7 @@ export class DarknessKingBoss {
             this.position,
             playerPos,
             8.8,
-            scaleDarknessKingDamage(118),
+            scaleDarknessKingDamage(105),
             'سحق ملك الظلام الأرضي',
             callbacks,
             playerProtected,
@@ -1435,7 +1435,7 @@ export class DarknessKingBoss {
           const kb = new THREE.Vector3(atk.chargeDirX, 0, atk.chargeDirZ);
           if (!playerProtected) {
             callbacks.onPlayerDamaged(
-              scaleDarknessKingDamage(108),
+              scaleDarknessKingDamage(95),
               'اندفاع ملك الظلام الساحق',
               kb,
             );
@@ -1450,7 +1450,7 @@ export class DarknessKingBoss {
         atk.didHit = true;
         this.rig.leftShoulder.rotation.x = 0.7;
         this.rig.rightShoulder.rotation.x = 0.7;
-        this.spawnProjectileSpread(playerPos, 2, scaleDarknessKingDamage(92), false, false);
+        this.spawnProjectileSpread(playerPos, 2, scaleDarknessKingDamage(82), false, false);
       }
     } else if (atk.type === 'combo-cleave') {
       if (t < atk.windup) {
@@ -1461,7 +1461,7 @@ export class DarknessKingBoss {
         this.checkArcMeleeDamage(
           playerPos,
           8.8,
-          scaleDarknessKingDamage(128),
+          scaleDarknessKingDamage(100),
           'ضربة الظلام المزدوجة (1)',
           callbacks,
           playerProtected,
@@ -1473,7 +1473,7 @@ export class DarknessKingBoss {
         this.checkArcMeleeDamage(
           playerPos,
           9.0,
-          scaleDarknessKingDamage(146),
+          scaleDarknessKingDamage(115),
           'ضربة الظلام المزدوجة (2)',
           callbacks,
           playerProtected,
@@ -1491,7 +1491,7 @@ export class DarknessKingBoss {
           this.position,
           playerPos,
           13.2,
-          scaleDarknessKingDamage(152),
+          scaleDarknessKingDamage(125),
           'انفجار الهاوية البنفسجي',
           callbacks,
           playerProtected,
@@ -1500,7 +1500,7 @@ export class DarknessKingBoss {
     } else if (atk.type === 'purple-pillars') {
       if (t >= atk.windup && !atk.didHit && atk.pillarPositions) {
         atk.didHit = true;
-        const pillarDmg = scaleDarknessKingDamage(142);
+        const pillarDmg = scaleDarknessKingDamage(115);
         let hitAny = false;
         for (const pPos of atk.pillarPositions) {
           this.spawnVoidPillar(pPos, false, pillarDmg, 2.95);
@@ -1534,7 +1534,7 @@ export class DarknessKingBoss {
           this.position,
           playerPos,
           rad,
-          scaleDarknessKingDamage(172 + idx * 18),
+          scaleDarknessKingDamage(120 + idx * 16),
           `كارثة ملك الظلام (${idx + 1}/3)`,
           callbacks,
           playerProtected,
@@ -1543,7 +1543,7 @@ export class DarknessKingBoss {
     } else if (atk.type === 'chain-pull-crush') {
       if (t >= atk.windup && !atk.didHit) {
         atk.didHit = true;
-        const chainDmg = scaleDarknessKingDamage(185);
+        const chainDmg = scaleDarknessKingDamage(130);
         const dx = this.position.x - playerPos.x;
         const dz = this.position.z - playerPos.z;
         const d = Math.hypot(dx, dz);
@@ -1559,7 +1559,7 @@ export class DarknessKingBoss {
       const boltTimes = [0.38, 0.6, 0.82, 1.04, 1.26];
       if (atk.hitCount < boltTimes.length && t >= boltTimes[atk.hitCount]) {
         atk.hitCount += 1;
-        this.spawnProjectileSpread(playerPos, 1, scaleDarknessKingDamage(128), false, true);
+        this.spawnProjectileSpread(playerPos, 1, scaleDarknessKingDamage(100), false, true);
       }
     } else if (atk.type === 'fire-breath') {
       // 1) Fire Breath — glowing jaw buildup -> sweeping 3D volumetric fire stream with cone hitbox
@@ -1611,7 +1611,7 @@ export class DarknessKingBoss {
             while (angDiff < -Math.PI) angDiff += Math.PI * 2;
             if (Math.abs(angDiff) <= 0.48) {
               const dmg = scaleDarknessKingDamage(
-                this.phase === 3 ? 132 : this.phase === 2 ? 108 : 84,
+                this.phase === 3 ? 66 : this.phase === 2 ? 54 : 42,
               );
               const kb = new THREE.Vector3(dxP / distP, 0, dzP / distP).multiplyScalar(0.55);
               callbacks.onPlayerDamaged(dmg, 'نفس نيران ملك الظلام', kb);
@@ -1632,7 +1632,7 @@ export class DarknessKingBoss {
         this.rig.rightShoulder.rotation.x = 0.78;
         const projCount = this.phase === 3 ? 5 : 3;
         const dmg = scaleDarknessKingDamage(
-          this.phase === 3 ? 138 : this.phase === 2 ? 114 : 92,
+          this.phase === 3 ? 122 : this.phase === 2 ? 104 : 84,
         );
         const aimPos = new THREE.Vector3(
           playerPos.x + this.playerVelEst.x * 0.35,
@@ -1659,11 +1659,11 @@ export class DarknessKingBoss {
         this.rig.rightShoulder.rotation.x = 0.85;
         callbacks.onFireSfx?.('burst', playerPos);
         const burstDmg = scaleDarknessKingDamage(
-          this.phase === 3 ? 168 : this.phase === 2 ? 138 : 112,
+          this.phase === 3 ? 140 : this.phase === 2 ? 118 : 96,
         );
         let hitAny = false;
         for (const bPos of atk.pillarPositions) {
-          this.spawnVoidPillar(bPos, true, Math.round(burstDmg * 0.45), 3.1);
+          this.spawnVoidPillar(bPos, true, Math.round(burstDmg * 0.42), 3.1);
           callbacks.onFireBurstVfx?.(bPos, 3.1);
           if (!hitAny && !playerProtected) {
             const d = Math.hypot(playerPos.x - bPos.x, playerPos.z - bPos.z);
@@ -1703,7 +1703,7 @@ export class DarknessKingBoss {
           atk.fireDashTrailTimer = 0.095;
           this.spawnGroundFirePatch(
             this.position,
-            scaleDarknessKingDamage(this.phase === 3 ? 66 : 48),
+            scaleDarknessKingDamage(this.phase === 3 ? 52 : 38),
           );
           callbacks.onFireBurstVfx?.(this.position, 2.2);
         }
@@ -1713,7 +1713,7 @@ export class DarknessKingBoss {
           atk.didHit = true;
           if (!playerProtected) {
             const dashDmg = scaleDarknessKingDamage(
-              this.phase === 3 ? 176 : this.phase === 2 ? 142 : 114,
+              this.phase === 3 ? 148 : this.phase === 2 ? 122 : 102,
             );
             callbacks.onPlayerDamaged(
               dashDmg,
@@ -1869,7 +1869,7 @@ export class DarknessKingBoss {
     if (spawnCount <= 0) return;
 
     const minionHp = (this.phase === 3 ? 420 : 300) * DARKNESS_KING_STRENGTH_MULTIPLIER;
-    const minionDmg = scaleDarknessKingDamage(this.phase === 3 ? 52 : 38);
+    const minionDmg = scaleDarknessKingDamage(this.phase === 3 ? 44 : 34);
 
     for (let i = 0; i < spawnCount; i++) {
       const ang = Math.random() * Math.PI * 2;

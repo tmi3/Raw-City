@@ -83,6 +83,7 @@ import {
   STARTER_S_SHADOW_ID,
   STARTER_SUPPORT_SHADOW_ID,
   TOJI_BOSS_SOURCE_ID,
+  MAX_SHADOW_POWER_MULTIPLIER,
   TOJI_SHADOW_BASE_ATTACK,
   TOJI_SHADOW_ID,
   TOJI_SHADOW_LEVEL_ATTACK_BONUS,
@@ -3506,7 +3507,10 @@ export function applyRedeemRewardToSaveData(
           existing.attackPower,
           TOJI_SHADOW_BASE_ATTACK + (existing.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS,
         );
-        existing.powerMultiplier = Math.max(2, (existing.powerMultiplier ?? 1) + 1);
+        existing.powerMultiplier = Math.min(
+          MAX_SHADOW_POWER_MULTIPLIER,
+          Math.max(2, (existing.powerMultiplier ?? 1) + 1),
+        );
         existing.hp = existing.maxHp;
         grantedShadow = existing;
       } else {
@@ -3527,8 +3531,8 @@ export function applyRedeemRewardToSaveData(
           extractedAt: nowMs,
           accentHex: 0xe11d48,
           abilities: [
-            'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
-            'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+            `وميض الرمح المقلوب السريع (${TOJI_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
+            `قابل للتطوير حتى المستوى +10 (+${TOJI_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
             'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
           ],
         };

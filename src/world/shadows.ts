@@ -73,13 +73,34 @@ export function getShadowEffectivePower(
 export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 100;
 export const UPGRADE_TO_S_SHARD_COST = 10;
 export const MERGE_SHADOW_SHARD_COST = 20;
-export const MIN_MERGED_SHADOW_POWER = 1000;
+export const MIN_MERGED_SHADOW_POWER = 60;
+export const MAX_MERGED_SHADOW_POWER = 8_500_000;
+export const MAX_MERGED_SHADOW_HP = 3_000_000;
+export const MAX_SHADOW_POWER_MULTIPLIER = 4;
 export const EVOLVE_TO_K_SHARD_COST = 120;
 export const FOUNDER_GIANT_SHARD_REWARD = 40;
 export const DARKNESS_KING_SHARD_REWARD = 100;
 
-export function getMergedShadowPower(primaryAttack: number, secondaryAttack: number): number {
-  return Math.max(MIN_MERGED_SHADOW_POWER, Math.max(primaryAttack, secondaryAttack) * 2);
+export function getMergedShadowPower(
+  primaryAttack: number,
+  secondaryAttack: number,
+  targetRank?: ShadowRank,
+): number {
+  const p = Math.max(1, Number.isFinite(primaryAttack) ? primaryAttack : 1);
+  const s = Math.max(1, Number.isFinite(secondaryAttack) ? secondaryAttack : 1);
+  const hi = Math.max(p, s);
+  const lo = Math.min(p, s);
+  const rankIdx = targetRank ? getShadowRankIndex(targetRank) : -1;
+  const hiMult =
+    rankIdx >= getShadowRankIndex('K')
+      ? 1.24
+      : rankIdx >= getShadowRankIndex('SSS')
+        ? 1.3
+        : rankIdx >= 0
+          ? 1.42
+          : 1.38;
+  const raw = Math.round(hi * hiMult + lo * 0.25);
+  return Math.min(MAX_MERGED_SHADOW_POWER, Math.max(MIN_MERGED_SHADOW_POWER, raw));
 }
 
 export const SHADOW_RANK_ORDER: readonly ShadowRank[] = [
@@ -182,39 +203,42 @@ export const DARKNESS_KING_SHADOW_ID = 'darkness-king-shadow';
 export const ASTRAL_TITAN_SHADOW_ID = 'astral-titan-shadow';
 export const SASUKE_SHADOW_ID = 'sasuke-shadow-k-plus';
 export const SASUKE_BOSS_SOURCE_ID = 'sasuke-boss';
-export const SASUKE_SHADOW_BASE_ATTACK = 500_000;
+export const SASUKE_SHADOW_BASE_ATTACK = 400_000;
+export const SASUKE_SHADOW_MAX_HP = 180_000;
 export const SASUKE_SHADOW_SWORD_REQ = 1;
 export const SASUKE_SHADOW_EYE_REQ = 3;
 export const RAGNA_SHADOW_ID = 'ragna-shadow-m-plus';
 export const RAGNA_BOSS_SOURCE_ID = 'ragna-boss';
-export const RAGNA_SHADOW_BASE_ATTACK = 1_000_000;
-export const RAGNA_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
-export const RAGNA_SHADOW_MAX_HP = 250_000;
+export const RAGNA_SHADOW_BASE_ATTACK = 850_000;
+export const RAGNA_SHADOW_LEVEL_ATTACK_BONUS = 150_000;
+export const RAGNA_SHADOW_MAX_HP = 480_000;
 export const RAGNA_SHADOW_MAX_LEVEL = 10;
 export const TOJI_SHADOW_ID = 'toji-shadow';
 export const TOJI_BOSS_SOURCE_ID = 'toji-boss';
-export const TOJI_SHADOW_BASE_ATTACK = 350_000;
-export const TOJI_SHADOW_LEVEL_ATTACK_BONUS = 90_000;
-export const TOJI_SHADOW_MAX_HP = 180_000;
+export const TOJI_SHADOW_BASE_ATTACK = 260_000;
+export const TOJI_SHADOW_LEVEL_ATTACK_BONUS = 45_000;
+export const TOJI_SHADOW_MAX_HP = 220_000;
 export const TOJI_SHADOW_MAX_LEVEL = 10;
 export const MUZAN_SHADOW_ID = 'muzan-shadow-k-plus';
 export const MUZAN_BOSS_SOURCE_ID = 'muzan-guard';
-export const MUZAN_SHADOW_BASE_ATTACK = 800_000;
-export const MUZAN_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
-export const MUZAN_SHADOW_MAX_HP = 450_000;
+export const MUZAN_SHADOW_BASE_ATTACK = 620_000;
+export const MUZAN_SHADOW_LEVEL_ATTACK_BONUS = 110_000;
+export const MUZAN_SHADOW_MAX_HP = 420_000;
 export const MUZAN_SHADOW_MAX_LEVEL = 10;
 export const GOJO_SHADOW_ID = 'gojo-shadow-m-rank';
 export const GOJO_BOSS_SOURCE_ID = 'm-rank-gojo';
-export const GOJO_SHADOW_BASE_ATTACK = 1_000_000;
-export const GOJO_SHADOW_LEVEL_ATTACK_BONUS = 250_000;
-export const GOJO_SHADOW_MAX_HP = 500_000;
+export const GOJO_SHADOW_BASE_ATTACK = 1_150_000;
+export const GOJO_SHADOW_LEVEL_ATTACK_BONUS = 200_000;
+export const GOJO_SHADOW_MAX_HP = 580_000;
 export const GOJO_SHADOW_MAX_LEVEL = 10;
+export const FOUNDING_40_SHADOW_BASE_ATTACK = 750_000;
+export const FOUNDING_40_SHADOW_MAX_HP = 600_000;
 export const ITACHI_SHADOW_ID = 'itachi-shadow-m-plus';
 export const ITACHI_BOSS_SOURCE_ID = 'itachi-boss';
-export const ITACHI_SHADOW_BASE_ATTACK = 50_000_000;
-export const ITACHI_SHADOW_M_PLUS_DAMAGE = 50_000_000;
-export const ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE = 100_000_000;
-export const ITACHI_SHADOW_LEVEL_ATTACK_BONUS = 5_000_000;
+export const ITACHI_SHADOW_BASE_ATTACK = 2_400_000;
+export const ITACHI_SHADOW_M_PLUS_DAMAGE = 2_400_000;
+export const ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE = 4_200_000;
+export const ITACHI_SHADOW_LEVEL_ATTACK_BONUS = 400_000;
 export const ITACHI_SHADOW_MAX_HP = 900_000;
 export const ITACHI_SHADOW_MAX_LEVEL = 10;
 export const K_PLUS_SHADOW_ID = 'k-plus-shadow';
@@ -239,19 +263,20 @@ export function isItachiShadow(
 
 export function getItachiShadowAbilities(rank: ShadowRank): string[] {
   const isApex = rank === 'M++';
-  const dmgText = isApex ? '100,000,000' : '50,000,000';
+  const dmgText = (isApex ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE).toLocaleString('en-US');
+  const apexText = ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE.toLocaleString('en-US');
   return [
     `سيف توتسوكا القرمزي (${dmgText} ضرر أساسي للضربة الواحدة بدون تطوير)`,
     'لهب الأمانتيراسو الأسود ودرع السوسانو القرمزي',
     isApex
       ? 'تسوكيومي القمر القرمزي · أعلى رتبة في اللعبة (M++ لا يمكن دمجه مجدداً)'
-      : 'قابل للدمج مع نسخة ثانية من ظل إيتاتشي M+ لإنتاج M++ (100,000,000 ضرر)',
+      : `قابل للدمج مع نسخة ثانية من ظل إيتاتشي M+ لإنتاج M++ (${apexText} ضرر)`,
   ];
 }
 
 export function canMergeShadowPair(
-  primary: Pick<ShadowCompanion, 'id' | 'sourceEnemyId' | 'rank' | 'attackPower'>,
-  secondary: Pick<ShadowCompanion, 'id' | 'sourceEnemyId' | 'rank' | 'attackPower'>,
+  primary: Pick<ShadowCompanion, 'id' | 'sourceEnemyId' | 'rank' | 'attackPower'> & { level?: number },
+  secondary: Pick<ShadowCompanion, 'id' | 'sourceEnemyId' | 'rank' | 'attackPower'> & { level?: number },
 ): {
   allowed: boolean;
   nextRank: ShadowRank | null;
@@ -283,12 +308,18 @@ export function canMergeShadowPair(
     };
   }
   if (isItachiShadow(primary) && isItachiShadow(secondary) && primary.rank === 'M+') {
+    const mergedLevel = Math.max(1, primary.level ?? 1, secondary.level ?? 1);
+    const levelCeiling =
+      ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE + (mergedLevel - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
     return {
       allowed: true,
       nextRank: 'M++',
-      nextPower: Math.max(
-        ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE,
-        getMergedShadowPower(primary.attackPower, secondary.attackPower),
+      nextPower: Math.min(
+        levelCeiling,
+        Math.max(
+          ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE,
+          getMergedShadowPower(primary.attackPower, secondary.attackPower, 'M++'),
+        ),
       ),
     };
   }
@@ -304,7 +335,7 @@ export function canMergeShadowPair(
   return {
     allowed: true,
     nextRank,
-    nextPower: getMergedShadowPower(primary.attackPower, secondary.attackPower),
+    nextPower: getMergedShadowPower(primary.attackPower, secondary.attackPower, nextRank),
   };
 }
 
@@ -726,13 +757,13 @@ export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompan
       kind: 'extracted',
       isBossShadow: false,
       attackPower: SASUKE_SHADOW_BASE_ATTACK,
-      hp: 65000,
-      maxHp: 65000,
+      hp: SASUKE_SHADOW_MAX_HP,
+      maxHp: SASUKE_SHADOW_MAX_HP,
       level: 1,
       extractedAt: seq++,
       accentHex: 0x38bdf8,
       abilities: [
-        'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
+        `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
         'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
         'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
       ],
@@ -982,7 +1013,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     rankAr: 'الرتبة K · السيادة النجمية',
     isBossShadow: true,
     attackPower: 85000,
-    maxHp: 18000,
+    maxHp: 48000,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0xa855f7,
@@ -992,7 +1023,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     sourceEnemyId: RAGNA_BOSS_SOURCE_ID,
     nameEn: 'RAGNA SHADOW M+',
     nameAr: 'ظل راغنا M+ (RAGNA SHADOW M+)',
-    roleAr: 'ظل زعيم سري مجاني · السيف العملاق المتصدع والسلاسل القرمزية (1,000,000 ضرر أساسي)',
+    roleAr: `ظل زعيم سري مجاني · السيف العملاق المتصدع والسلاسل القرمزية (${RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
     rank: 'M+',
     rankAr: 'الرتبة M+ · هجين مطلق',
     isBossShadow: true,
@@ -1072,7 +1103,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     rankAr: getRankLabelAr('K'),
     isBossShadow: true,
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
-    maxHp: 65000,
+    maxHp: SASUKE_SHADOW_MAX_HP,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0x38bdf8,
@@ -1086,8 +1117,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     rank: 'K+',
     rankAr: getRankLabelAr('K+'),
     isBossShadow: true,
-    attackPower: 220_000,
-    maxHp: 160_000,
+    attackPower: 180_000,
+    maxHp: 140_000,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0xf43f5e,
@@ -1101,8 +1132,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     rank: 'S',
     rankAr: getRankLabelAr('S'),
     isBossShadow: true,
-    attackPower: 12_000,
-    maxHp: 24_000,
+    attackPower: 24_000,
+    maxHp: 28_000,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0x38bdf8,
@@ -1292,12 +1323,12 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     sourceEnemyId: 'citadel-boss-30',
     nameEn: 'SASUKE UCHIHA SHADOW (CITADEL F30)',
     nameAr: 'ظل ساسكي أوتشيها — القمة 30 (SSS+)',
-    roleAr: 'زعيم الطابق الثلاثين بالقلعة · 500,000 ضرر أساسي بدون تطوير',
+    roleAr: `زعيم الطابق الثلاثين بالقلعة · ${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير`,
     rank: 'SSS',
     rankAr: 'رتبة SSS+ · سيد الشارينغان',
     isBossShadow: true,
-    attackPower: 500_000,
-    maxHp: 460_000,
+    attackPower: SASUKE_SHADOW_BASE_ATTACK,
+    maxHp: 280_000,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0xdc2626,
@@ -1307,12 +1338,12 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     sourceEnemyId: 'citadel-boss-40',
     nameEn: 'FOUNDING TITAN SHADOW (CITADEL F40)',
     nameAr: 'ظل العملاق المؤسس — القمة 40 (M)',
-    roleAr: 'زعيم الطابق الأربعين بالقلعة · 1,000,000 ضرر أساسي بدون تطوير',
+    roleAr: `زعيم الطابق الأربعين بالقلعة · ${FOUNDING_40_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير`,
     rank: 'M',
     rankAr: getRankLabelAr('M'),
     isBossShadow: true,
-    attackPower: 1_000_000,
-    maxHp: 750_000,
+    attackPower: FOUNDING_40_SHADOW_BASE_ATTACK,
+    maxHp: FOUNDING_40_SHADOW_MAX_HP,
     maxAttempts: 1,
     successChancePct: 100,
     accentHex: 0xf43f5e,
@@ -1531,17 +1562,17 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
     nameEn: 'Sasuke Shadow K+',
     roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
-    descriptionAr: 'مقاتل نينجا من رتبة K بقوة هجوم أساسية 500,000 وسلسلة كوساناغي وتشيدوري الصاعقة.',
+    descriptionAr: `مقاتل نينجا من رتبة K بقوة هجوم أساسية ${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} وسلسلة كوساناغي وتشيدوري الصاعقة.`,
     rank: 'K',
     rankAr: 'الرتبة K · السيادة المطلقة',
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
-    maxHp: 65000,
+    maxHp: SASUKE_SHADOW_MAX_HP,
     buyPrice: 110000,
     isBossShadow: false,
     uniqueOwned: true,
     accentHex: 0x38bdf8,
     abilities: [
-      'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
+      `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
       'اندفاع تشيدوري الكهربائي كل ثالث ضربة',
     ],
   },
@@ -2516,10 +2547,19 @@ export class ShadowSystem {
         continue;
       }
       seenIds.add(s.id);
+      const enhanceMult = Math.pow(1.12, Math.max(0, Math.min(10, Math.floor(s.citadelEnhanceCount ?? 0))));
+      const clampedTokenMult =
+        typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
+          ? Math.min(MAX_SHADOW_POWER_MULTIPLIER, Math.round(s.powerMultiplier))
+          : undefined;
       if (s.id === RAGNA_SHADOW_ID || s.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(RAGNA_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minRagnaAtk = RAGNA_SHADOW_BASE_ATTACK + (clampedLvl - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS;
-        const preservedMaxHp = Math.max(RAGNA_SHADOW_MAX_HP, Math.round(s.maxHp || RAGNA_SHADOW_MAX_HP));
+        const maxRagnaAtk = Math.round(minRagnaAtk * enhanceMult);
+        const ragnaAtk = Math.min(maxRagnaAtk, Math.max(minRagnaAtk, Math.round(s.attackPower || minRagnaAtk)));
+        const minRagnaHp = RAGNA_SHADOW_MAX_HP + (clampedLvl - 1) * 35_000;
+        const maxRagnaHp = Math.round(minRagnaHp * enhanceMult * 1.15);
+        const preservedMaxHp = Math.min(maxRagnaHp, Math.max(minRagnaHp, Math.round(s.maxHp || minRagnaHp)));
         const ragnaRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('M+') ? s.rank : 'M+';
         cleanShadows.push({
@@ -2534,15 +2574,13 @@ export class ShadowSystem {
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: Math.max(minRagnaAtk, Math.round(s.attackPower || minRagnaAtk)),
+          attackPower: ragnaAtk,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0xf43f5e,
-          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
-            ? { powerMultiplier: Math.round(s.powerMultiplier) }
-            : {}),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: [
-            'ضربات السيف العملاق المتصدع والسلاسل (1,000,000 ضرر أساسي)',
+            `ضربات السيف العملاق المتصدع والسلاسل (${RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
             'قابل للتطوير حتى المستوى +10 (بدون تكلفة دمج أو شراء)',
             'إعصار السلاسل القرمزية كل ثالث ضربة',
           ],
@@ -2550,7 +2588,11 @@ export class ShadowSystem {
       } else if (s.id === TOJI_SHADOW_ID || s.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(TOJI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const minTojiAtk = TOJI_SHADOW_BASE_ATTACK + (clampedLvl - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS;
-        const preservedMaxHp = Math.max(TOJI_SHADOW_MAX_HP, Math.round(s.maxHp || TOJI_SHADOW_MAX_HP));
+        const maxTojiAtk = Math.round(minTojiAtk * enhanceMult);
+        const tojiAtk = Math.min(maxTojiAtk, Math.max(minTojiAtk, Math.round(s.attackPower || minTojiAtk)));
+        const minTojiHp = TOJI_SHADOW_MAX_HP + (clampedLvl - 1) * 25_000;
+        const maxTojiHp = Math.round(minTojiHp * enhanceMult * 1.15);
+        const preservedMaxHp = Math.min(maxTojiHp, Math.max(minTojiHp, Math.round(s.maxHp || minTojiHp)));
         const tojiRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('K') ? s.rank : 'K';
         cleanShadows.push({
@@ -2565,23 +2607,25 @@ export class ShadowSystem {
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: Math.max(minTojiAtk, Math.round(s.attackPower || minTojiAtk)),
+          attackPower: tojiAtk,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0xe11d48,
-          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
-            ? { powerMultiplier: Math.round(s.powerMultiplier) }
-            : {}),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: [
-            'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
-            'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+            `وميض الرمح المقلوب السريع (${TOJI_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
+            `قابل للتطوير حتى المستوى +10 (+${TOJI_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
             'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
           ],
         });
       } else if (s.id === MUZAN_SHADOW_ID || s.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(MUZAN_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
-        const muzanAtk = MUZAN_SHADOW_BASE_ATTACK + (clampedLvl - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
-        const preservedMaxHp = Math.max(MUZAN_SHADOW_MAX_HP, Math.round(s.maxHp || MUZAN_SHADOW_MAX_HP));
+        const minMuzanAtk = MUZAN_SHADOW_BASE_ATTACK + (clampedLvl - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
+        const maxMuzanAtk = Math.round(minMuzanAtk * enhanceMult);
+        const muzanAtk = Math.min(maxMuzanAtk, Math.max(minMuzanAtk, Math.round(s.attackPower || minMuzanAtk)));
+        const minMuzanHp = MUZAN_SHADOW_MAX_HP + (clampedLvl - 1) * 35_000;
+        const maxMuzanHp = Math.round(minMuzanHp * enhanceMult * 1.15);
+        const preservedMaxHp = Math.min(maxMuzanHp, Math.max(minMuzanHp, Math.round(s.maxHp || minMuzanHp)));
         const muzanRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('K+') ? s.rank : 'K+';
         cleanShadows.push({
@@ -2596,24 +2640,26 @@ export class ShadowSystem {
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: Math.max(muzanAtk, Math.round(s.attackPower || muzanAtk)),
+          attackPower: muzanAtk,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0xe11d48,
           specialEntrancePlayed: Boolean(s.specialEntrancePlayed),
-          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
-            ? { powerMultiplier: Math.round(s.powerMultiplier) }
-            : {}),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: [
-            'مخالب وسياط الجسد والذراعين (800,000 ضرر أساسي)',
+            `مخالب وسياط الجسد والذراعين (${MUZAN_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
             'DEMONIC EXPANSION · انفجار قرمزي كل ثالث ضربة',
-            'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+            `قابل للتطوير حتى المستوى +10 (+${MUZAN_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
           ],
         });
       } else if (s.id === GOJO_SHADOW_ID || s.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
         const clampedLvl = Math.max(1, Math.min(GOJO_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
-        const gojoAtk = GOJO_SHADOW_BASE_ATTACK + (clampedLvl - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
-        const preservedMaxHp = Math.max(GOJO_SHADOW_MAX_HP, Math.round(s.maxHp || GOJO_SHADOW_MAX_HP));
+        const minGojoAtk = GOJO_SHADOW_BASE_ATTACK + (clampedLvl - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
+        const maxGojoAtk = Math.round(minGojoAtk * enhanceMult);
+        const gojoAtk = Math.min(maxGojoAtk, Math.max(minGojoAtk, Math.round(s.attackPower || minGojoAtk)));
+        const minGojoHp = GOJO_SHADOW_MAX_HP + (clampedLvl - 1) * 45_000;
+        const maxGojoHp = Math.round(minGojoHp * enhanceMult * 1.15);
+        const preservedMaxHp = Math.min(maxGojoHp, Math.max(minGojoHp, Math.round(s.maxHp || minGojoHp)));
         const gojoRank: ShadowRank =
           getShadowRankIndex(s.rank) > getShadowRankIndex('M+') ? s.rank : 'M+';
         cleanShadows.push({
@@ -2628,17 +2674,15 @@ export class ShadowSystem {
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: Math.max(gojoAtk, Math.round(s.attackPower || gojoAtk)),
+          attackPower: gojoAtk,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0x38bdf8,
-          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
-            ? { powerMultiplier: Math.round(s.powerMultiplier) }
-            : {}),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: [
-            'تقنيات اللانهاية BLUE و RED (1,000,000 ضرر أساسي)',
+            `تقنيات اللانهاية BLUE و RED (${GOJO_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
             'HOLLOW PURPLE · انفجار فراغي كل ثالث ضربة',
-            'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+            `قابل للتطوير حتى المستوى +10 (+${GOJO_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
           ],
         });
       } else if (isItachiShadow(s)) {
@@ -2648,8 +2692,14 @@ export class ShadowSystem {
         const clampedLvl = Math.max(1, Math.min(ITACHI_SHADOW_MAX_LEVEL, Math.floor(s.level || 1)));
         const baseForRank = isApex ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
         const minItachiAtk = baseForRank + (clampedLvl - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
-        const defaultMaxHp = isApex ? ITACHI_SHADOW_MAX_HP * 2 : ITACHI_SHADOW_MAX_HP;
-        const preservedMaxHp = Math.max(defaultMaxHp, Math.round(s.maxHp || defaultMaxHp));
+        const maxItachiAtk = Math.round(minItachiAtk * enhanceMult);
+        const itachiAtk = Math.min(maxItachiAtk, Math.max(minItachiAtk, Math.round(s.attackPower || minItachiAtk)));
+        const defaultMaxHp = (isApex ? ITACHI_SHADOW_MAX_HP * 2 : ITACHI_SHADOW_MAX_HP) + (clampedLvl - 1) * 75_000;
+        const maxItachiHp = Math.min(
+          Math.round(MAX_MERGED_SHADOW_HP * enhanceMult),
+          Math.round(defaultMaxHp * enhanceMult * 1.15),
+        );
+        const preservedMaxHp = Math.min(maxItachiHp, Math.max(defaultMaxHp, Math.round(s.maxHp || defaultMaxHp)));
         cleanShadows.push({
           ...s,
           id: s.id,
@@ -2664,13 +2714,11 @@ export class ShadowSystem {
           kind: 'extracted',
           isBossShadow: true,
           level: clampedLvl,
-          attackPower: Math.max(minItachiAtk, Math.round(s.attackPower || minItachiAtk)),
+          attackPower: itachiAtk,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
           accentHex: 0xdc2626,
-          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
-            ? { powerMultiplier: Math.round(s.powerMultiplier) }
-            : {}),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: getItachiShadowAbilities(preservedRank),
         });
       } else if (this.isBossShadowCompanion(s)) {
@@ -2682,21 +2730,29 @@ export class ShadowSystem {
           : Math.max(1, Math.floor(s.level || 1));
         const isCitadelSasuke30 = s.sourceEnemyId === 'citadel-boss-30';
         const isCitadelFounding40 = s.sourceEnemyId === 'citadel-boss-40';
+        const maxGenericAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceMult);
         const normalizedAttackPower = isWarBoss
           ? getWarBossShadowComboDamage(clampedLvl)
           : isCitadelFounding40
-            ? Math.max(1_000_000, Math.round(s.attackPower || 1_000_000))
+            ? Math.min(
+                Math.round(FOUNDING_40_SHADOW_BASE_ATTACK * enhanceMult * 1.4),
+                Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, Math.round(s.attackPower || FOUNDING_40_SHADOW_BASE_ATTACK)),
+              )
             : isCitadelSasuke30
-              ? Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK))
-              : s.attackPower;
+              ? Math.min(
+                  Math.round(SASUKE_SHADOW_BASE_ATTACK * enhanceMult * 1.4),
+                  Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
+                )
+              : Math.min(maxGenericAtk, Math.max(1, Math.round(s.attackPower || 1)));
+        const maxGenericHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceMult);
         const normalizedMaxHp =
           isWarBoss && tpl
             ? Math.max(tpl.maxHp, s.maxHp || tpl.maxHp)
             : isCitadelFounding40
-              ? Math.max(750_000, Math.round(s.maxHp || 750_000))
+              ? Math.min(maxGenericHp, Math.max(FOUNDING_40_SHADOW_MAX_HP, Math.round(s.maxHp || FOUNDING_40_SHADOW_MAX_HP)))
               : isCitadelSasuke30
-                ? Math.max(460_000, Math.round(s.maxHp || 460_000))
-                : s.maxHp;
+                ? Math.min(maxGenericHp, Math.max(280_000, Math.round(s.maxHp || 280_000)))
+                : Math.min(maxGenericHp, Math.max(1, Math.round(s.maxHp || 1)));
         cleanShadows.push({
           ...s,
           sourceEnemyId: s.sourceEnemyId || VARKON_BOSS_SOURCE_ID,
@@ -2718,9 +2774,7 @@ export class ShadowSystem {
               : s.nameAr,
           roleAr: isWarBoss && tpl ? tpl.roleAr : s.roleAr,
           abilities: Array.isArray(s.abilities) ? [...s.abilities] : undefined,
-          ...(typeof s.powerMultiplier === 'number' && s.powerMultiplier > 1
-            ? { powerMultiplier: Math.round(s.powerMultiplier) }
-            : {}),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           evolvedToKAt:
             typeof s.evolvedToKAt === 'number' && Number.isFinite(s.evolvedToKAt)
               ? s.evolvedToKAt
@@ -2730,6 +2784,8 @@ export class ShadowSystem {
         });
       } else if (s.id === STARTER_S_SHADOW_ID) {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : starterS.rank;
+        const maxStarterAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceMult);
+        const maxStarterHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceMult);
         cleanShadows.push({
           ...starterS,
           ...s,
@@ -2739,7 +2795,10 @@ export class ShadowSystem {
           kind: 's-combat',
           permanentStarter: true,
           abilities: starterS.abilities,
-          hp: Math.min(s.maxHp || starterS.maxHp, s.hp ?? (s.maxHp || starterS.maxHp)),
+          attackPower: Math.min(maxStarterAtk, Math.max(1, Math.round(s.attackPower || starterS.attackPower))),
+          maxHp: Math.min(maxStarterHp, Math.max(1, Math.round(s.maxHp || starterS.maxHp))),
+          hp: Math.min(Math.min(maxStarterHp, s.maxHp || starterS.maxHp), s.hp ?? (s.maxHp || starterS.maxHp)),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
         });
       } else if (s.id === STARTER_SUPPORT_SHADOW_ID) {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : starterSupport.rank;
@@ -2755,13 +2814,17 @@ export class ShadowSystem {
           permanentStarter: true,
           level: preservedLevel,
           abilities: getNebulaWingAbilities(preservedRank, preservedLevel),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
         });
       } else if (s.id === SASUKE_SHADOW_ID || s.sourceEnemyId === SASUKE_BOSS_SOURCE_ID) {
-        const preservedAttack = Math.max(
-          SASUKE_SHADOW_BASE_ATTACK,
-          Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK),
+        const clampedLvl = Math.max(1, Math.min(10, Math.floor(s.level || 1)));
+        const maxSasukeAtk = Math.round(SASUKE_SHADOW_BASE_ATTACK * enhanceMult * (1 + (clampedLvl - 1) * 0.18));
+        const preservedAttack = Math.min(
+          maxSasukeAtk,
+          Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
         );
-        const preservedMaxHp = Math.max(65000, Math.round(s.maxHp || 65000));
+        const maxSasukeHp = Math.round(SASUKE_SHADOW_MAX_HP * enhanceMult * 1.4);
+        const preservedMaxHp = Math.min(maxSasukeHp, Math.max(SASUKE_SHADOW_MAX_HP, Math.round(s.maxHp || SASUKE_SHADOW_MAX_HP)));
         cleanShadows.push({
           ...s,
           id: SASUKE_SHADOW_ID,
@@ -2776,10 +2839,11 @@ export class ShadowSystem {
           attackPower: preservedAttack,
           maxHp: preservedMaxHp,
           hp: Math.min(preservedMaxHp, Math.max(1, s.hp ?? preservedMaxHp)),
-          level: Math.max(1, Math.floor(s.level || 1)),
+          level: clampedLvl,
           accentHex: 0x38bdf8,
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
           abilities: [
-            'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
+            `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
             'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
             'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
           ],
@@ -2793,10 +2857,18 @@ export class ShadowSystem {
         continue;
       } else {
         const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : 'E';
+        const maxOtherAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceMult);
+        const maxOtherHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceMult);
+        const clampedAtk = Math.min(maxOtherAtk, Math.max(1, Math.round(s.attackPower || 1)));
+        const clampedHp = Math.min(maxOtherHp, Math.max(1, Math.round(s.maxHp || 1)));
         cleanShadows.push({
           ...s,
           rank: preservedRank,
           rankAr: s.rankAr || SHADOW_RANK_LABELS[preservedRank],
+          attackPower: clampedAtk,
+          maxHp: clampedHp,
+          hp: Math.min(clampedHp, Math.max(1, s.hp ?? clampedHp)),
+          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
         });
       }
     }
@@ -3134,39 +3206,39 @@ export class ShadowSystem {
         owned.attackPower + ITACHI_SHADOW_LEVEL_ATTACK_BONUS,
         baseAtk + (owned.level - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS,
       );
-      owned.maxHp += 60_000;
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 75_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === GOJO_SHADOW_ID || owned.sourceEnemyId === GOJO_BOSS_SOURCE_ID) {
       owned.attackPower =
         GOJO_SHADOW_BASE_ATTACK + (owned.level - 1) * GOJO_SHADOW_LEVEL_ATTACK_BONUS;
-      owned.maxHp += 40_000;
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 45_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === RAGNA_SHADOW_ID || owned.sourceEnemyId === RAGNA_BOSS_SOURCE_ID) {
       owned.attackPower = Math.max(
         owned.attackPower + RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
         RAGNA_SHADOW_BASE_ATTACK + (owned.level - 1) * RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
       );
-      owned.maxHp += 35_000;
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 35_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === MUZAN_SHADOW_ID || owned.sourceEnemyId === MUZAN_BOSS_SOURCE_ID) {
       owned.attackPower =
         MUZAN_SHADOW_BASE_ATTACK + (owned.level - 1) * MUZAN_SHADOW_LEVEL_ATTACK_BONUS;
-      owned.maxHp += 40_000;
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 35_000);
       owned.hp = owned.maxHp;
     } else if (owned.id === TOJI_SHADOW_ID || owned.sourceEnemyId === TOJI_BOSS_SOURCE_ID) {
       owned.attackPower = Math.max(
         owned.attackPower + TOJI_SHADOW_LEVEL_ATTACK_BONUS,
         TOJI_SHADOW_BASE_ATTACK + (owned.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS,
       );
-      owned.maxHp += 30_000;
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, owned.maxHp + 25_000);
       owned.hp = owned.maxHp;
     } else if (isWarBossShadowSource(owned.sourceEnemyId)) {
       owned.attackPower = getWarBossShadowComboDamage(owned.level);
-      owned.maxHp = Math.round(owned.maxHp * 1.1) + 120;
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, Math.round(owned.maxHp * 1.1) + 120);
       owned.hp = owned.maxHp;
     } else {
-      owned.attackPower = Math.round(owned.attackPower * 1.15) + 2;
-      owned.maxHp = Math.round(owned.maxHp * 1.12) + 15;
+      owned.attackPower = Math.min(MAX_MERGED_SHADOW_POWER, Math.round(owned.attackPower * 1.15) + 2);
+      owned.maxHp = Math.min(MAX_MERGED_SHADOW_HP, Math.round(owned.maxHp * 1.12) + 15);
       owned.hp = owned.maxHp;
     }
 
@@ -3404,11 +3476,13 @@ export class ShadowSystem {
       };
     }
 
-    // Enforce exact M+ + M+ -> M++ (100,000,000) or standard merged power
     const mergedPower = mergePlan.nextPower;
-    const mergedMaxHp = isItachiApexMerge
-      ? Math.max(ITACHI_SHADOW_MAX_HP * 2, Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.85))
-      : Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.85);
+    const mergedMaxHp = Math.min(
+      MAX_MERGED_SHADOW_HP,
+      isItachiApexMerge
+        ? Math.max(ITACHI_SHADOW_MAX_HP * 2, Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.55))
+        : Math.round(Math.max(primary.maxHp, secondary.maxHp) * 1.35),
+    );
     const mergedLevel = Math.max(primary.level, secondary.level);
     const mergedCompanion: ShadowCompanion = {
       ...primary,
@@ -3547,7 +3621,7 @@ export class ShadowSystem {
       extractedAt: Date.now(),
       accentHex: 0xf43f5e,
       abilities: [
-        'ضربات السيف العملاق المتصدع والسلاسل (1,000,000 ضرر أساسي)',
+        `ضربات السيف العملاق المتصدع والسلاسل (${RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
         'قابل للتطوير حتى المستوى +10 (بدون تكلفة دمج أو شراء)',
         'إعصار السلاسل القرمزية كل ثالث ضربة',
       ],
@@ -3612,8 +3686,8 @@ export class ShadowSystem {
       extractedAt: Date.now(),
       accentHex: 0xe11d48,
       abilities: [
-        'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
-        'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+        `وميض الرمح المقلوب السريع (${TOJI_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
+        `قابل للتطوير حتى المستوى +10 (+${TOJI_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
         'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
       ],
     };
@@ -3692,9 +3766,9 @@ export class ShadowSystem {
       accentHex: 0xe11d48,
       specialEntrancePlayed: false,
       abilities: [
-        'مخالب وسياط الجسد والذراعين (800,000 ضرر أساسي)',
+        `مخالب وسياط الجسد والذراعين (${MUZAN_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
         'DEMONIC EXPANSION · انفجار قرمزي كل ثالث ضربة',
-        'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+        `قابل للتطوير حتى المستوى +10 (+${MUZAN_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
       ],
     };
 
@@ -3709,7 +3783,7 @@ export class ShadowSystem {
   }
 
   /**
-   * Doubles (×2) an owned shadow's combat damage using a RAGNA TOKEN.
+   * Doubles (×2) an owned shadow's combat damage using a RAGNA TOKEN (capped at ×4).
    */
   public applyRagnaTokenToShadow(shadowId: string): {
     ok: boolean;
@@ -3721,14 +3795,21 @@ export class ShadowSystem {
       return { ok: false, messageAr: 'الظل المحدد غير مملوك' };
     }
     const prevMult = Math.max(1, owned.powerMultiplier ?? 1);
-    const nextMult = prevMult * 2;
+    if (prevMult >= MAX_SHADOW_POWER_MULTIPLIER) {
+      return {
+        ok: false,
+        updated: { ...owned },
+        messageAr: `${owned.nameAr} وصل بالفعل إلى الحد الأقصى لمضاعف راغنا (×${MAX_SHADOW_POWER_MULTIPLIER})!`,
+      };
+    }
+    const nextMult = Math.min(MAX_SHADOW_POWER_MULTIPLIER, prevMult * 2);
     owned.powerMultiplier = nextMult;
     this.refreshActiveRigForShadow(owned);
     const effective = Math.round(owned.attackPower * nextMult).toLocaleString('en-US');
     return {
       ok: true,
       updated: { ...owned },
-      messageAr: `تم مضاعفة قوة ${owned.nameAr} ×2! القوة الفعالة الآن: ${effective}`,
+      messageAr: `تم مضاعفة قوة ${owned.nameAr} إلى ×${nextMult}! القوة الفعالة الآن: ${effective}`,
     };
   }
 
@@ -3765,13 +3846,13 @@ export class ShadowSystem {
       kind: 'extracted',
       isBossShadow: true,
       attackPower: SASUKE_SHADOW_BASE_ATTACK,
-      hp: 65000,
-      maxHp: 65000,
+      hp: SASUKE_SHADOW_MAX_HP,
+      maxHp: SASUKE_SHADOW_MAX_HP,
       level: 1,
       extractedAt: Date.now(),
       accentHex: 0x38bdf8,
       abilities: [
-        'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
+        `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
         'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
         'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
       ],
@@ -3820,7 +3901,10 @@ export class ShadowSystem {
           existing.attackPower,
           TOJI_SHADOW_BASE_ATTACK + (existing.level - 1) * TOJI_SHADOW_LEVEL_ATTACK_BONUS,
         );
-        existing.powerMultiplier = Math.max(2, (existing.powerMultiplier ?? 1) + 1);
+        existing.powerMultiplier = Math.min(
+          MAX_SHADOW_POWER_MULTIPLIER,
+          Math.max(2, (existing.powerMultiplier ?? 1) + 1),
+        );
         existing.hp = existing.maxHp;
         this.refreshActiveRigForShadow(existing);
         return {
@@ -3847,8 +3931,8 @@ export class ShadowSystem {
         extractedAt: Date.now(),
         accentHex: 0xe11d48,
         abilities: [
-          'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
-          'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+          `وميض الرمح المقلوب السريع (${TOJI_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
+          `قابل للتطوير حتى المستوى +10 (+${TOJI_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
           'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
         ],
       };
@@ -5091,42 +5175,42 @@ export class ShadowSystem {
             ? getItachiShadowAbilities('M+')
             : tpl.sourceEnemyId === GOJO_BOSS_SOURCE_ID
             ? [
-                'تقنيات اللانهاية BLUE و RED (1,000,000 ضرر أساسي)',
+                `تقنيات اللانهاية BLUE و RED (${GOJO_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
                 'HOLLOW PURPLE · انفجار فراغي كل ثالث ضربة',
-                'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+                `قابل للتطوير حتى المستوى +10 (+${GOJO_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
               ]
             : tpl.sourceEnemyId === MUZAN_BOSS_SOURCE_ID
               ? [
-                  'مخالب وسياط الجسد والذراعين (800,000 ضرر أساسي)',
+                  `مخالب وسياط الجسد والذراعين (${MUZAN_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
                   'DEMONIC EXPANSION · انفجار قرمزي كل ثالث ضربة',
-                  'قابل للتطوير حتى المستوى +10 (+250,000 ضرر/مستوى)',
+                  `قابل للتطوير حتى المستوى +10 (+${MUZAN_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
                 ]
               : tpl.sourceEnemyId === RAGNA_BOSS_SOURCE_ID
                 ? [
-                    'ضربات السيف العملاق المتصدع والسلاسل (1,000,000 ضرر أساسي)',
+                    `ضربات السيف العملاق المتصدع والسلاسل (${RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
                     'قابل للتطوير حتى المستوى +10 (بدون تكلفة دمج أو شراء)',
                     'إعصار السلاسل القرمزية كل ثالث ضربة',
                   ]
                 : tpl.sourceEnemyId === TOJI_BOSS_SOURCE_ID
                   ? [
-                      'وميض الرمح المقلوب السريع (350,000 ضرر أساسي)',
-                      'قابل للتطوير حتى المستوى +10 (+90,000 ضرر/مستوى)',
+                      `وميض الرمح المقلوب السريع (${TOJI_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
+                      `قابل للتطوير حتى المستوى +10 (+${TOJI_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} ضرر/مستوى)`,
                       'هجمة الوميض والطلقة القاضية كل ثالث ضربة',
                     ]
                   : tpl.sourceEnemyId === SASUKE_BOSS_SOURCE_ID
                     ? [
-                        'سلسلة كوساناغي المدمجة (500,000 ضرر أساسي بدون تطوير)',
+                        `سلسلة كوساناغي المدمجة (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
                         'اندفاع تشيدوري الكهربائي — كل ضربة ثالثة تطلق برقاً صاعقاً',
                         'مناورة نينجا فائقة السرعة واستدعاء/إخفاء فوري',
                       ]
                     : tpl.sourceEnemyId === K_PLUS_BOSS_SOURCE_ID
                       ? [
-                          'نصل الصدع القرمزي السيادي (220,000 ضرر أساسي)',
+                          'نصل الصدع القرمزي السيادي (180,000 ضرر أساسي)',
                           'صدمة الصدع الملكي كل ثالث ضربة',
                         ]
                       : tpl.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID
                         ? [
-                            'قوى العناصر الأربعة المتكاملة',
+                            'قوى العناصر الأربعة المتكاملة (24,000 ضرر أساسي)',
                             'صاعقة البرق الكاسحة',
                           ]
                         : tpl.sourceEnemyId === 'citadel-boss-10'
@@ -5141,13 +5225,13 @@ export class ShadowSystem {
                               ]
                             : tpl.sourceEnemyId === 'citadel-boss-30'
                               ? [
-                                  'نصل كوساناغي والسوسانو القرمزي (500,000 ضرر أساسي بدون تطوير)',
+                                  `نصل كوساناغي والسوسانو القرمزي (${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
                                   'برق تشيدوري وأماتيراس كل ثالث ضربة',
                                   'سيد الشارينغان — القمة 30 بالقلعة',
                                 ]
                               : tpl.sourceEnemyId === 'citadel-boss-40'
                                 ? [
-                                    'قبضة العملاق المؤسس السيادية (1,000,000 ضرر أساسي بدون تطوير)',
+                                    `قبضة العملاق المؤسس السيادية (${FOUNDING_40_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير)`,
                                     'زئير العمالقة والاندفاع الساحق كل ثالث ضربة',
                                     'زعيم الطابق الأربعين بالقلعة — رتبة M',
                                   ]
@@ -5198,7 +5282,7 @@ export class ShadowSystem {
 
       const messageAr =
         tpl.sourceEnemyId === ITACHI_BOSS_SOURCE_ID && existingSameId
-          ? `تم استخراج نسخة جديدة من ${tpl.nameAr} — ادمج نسختين للحصول على رتبة M++ (100,000,000 ضرر)!`
+          ? `تم استخراج نسخة جديدة من ${tpl.nameAr} — ادمج نسختين للحصول على رتبة M++ (${ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE.toLocaleString('en-US')} ضرر)!`
           : tpl.isBossShadow
             ? `تم استخراج ${tpl.nameAr} بنجاح وإضافته إلى الحقيبة وقائمة الظلال!`
             : existingSameId
@@ -9108,22 +9192,25 @@ export class ShadowSystem {
 
           const isWarBossShadow = isWarBossShadowSource(rig.data.sourceEnemyId);
           const warBossComboStep = ((rig.attackCounter - 1) % 3) + 1;
-          const tokenMult = Math.max(1, rig.data.powerMultiplier ?? 1);
+          const tokenMult = Math.min(
+            MAX_SHADOW_POWER_MULTIPLIER,
+            Math.max(1, rig.data.powerMultiplier ?? 1),
+          );
           const itachiFloorAtk =
             rig.data.rank === 'M++' ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE;
-          // Apply RAGNA TOKEN powerMultiplier (×2) across every summoned shadow cleanly
+          // Apply capped RAGNA TOKEN powerMultiplier (up to ×4) across every summoned shadow cleanly
           const rawBaseAtk = isItachiRig
-            ? Math.max(itachiFloorAtk, rig.data.attackPower)
+            ? Math.round(Math.max(itachiFloorAtk, rig.data.attackPower) * (isItachiSkillFinisher ? 1.35 : 1.0))
             : isGojoShadow
-            ? Math.round(Math.max(GOJO_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isGojoHollowPurple ? 1.65 : 1.0))
+            ? Math.round(Math.max(GOJO_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isGojoHollowPurple ? 1.45 : 1.0))
             : isMuzanShadow
-              ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.65 : 1.0))
+              ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.4 : 1.0))
               : isTojiShadow
-                ? Math.round(Math.max(TOJI_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isTojiFlashFinisher ? 1.42 : 1.0))
+                ? Math.round(Math.max(TOJI_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isTojiFlashFinisher ? 1.35 : 1.0))
                 : isRagnaShadow
                   ? Math.round(Math.max(RAGNA_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isRagnaChainFinisher ? 1.35 : 1.0))
                   : isKPlusShadow
-                    ? Math.round(rig.data.attackPower * (isKPlusFinisher ? 1.5 : 1.0))
+                    ? Math.round(rig.data.attackPower * (isKPlusFinisher ? 1.4 : 1.0))
                     : isSasukeShadow
                       ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
                       : isWarBossShadow
@@ -9135,7 +9222,7 @@ export class ShadowSystem {
                             : isRankKFinisher
                               ? Math.round(rig.data.attackPower * 1.65)
                               : rig.data.sourceEnemyId === 'citadel-boss-40'
-                                ? Math.max(1_000_000, rig.data.attackPower)
+                                ? Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, rig.data.attackPower)
                                 : isFoundingHeavySlam
                                   ? Math.round(rig.data.attackPower * 1.22)
                                   : rig.data.attackPower;

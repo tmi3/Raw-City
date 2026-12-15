@@ -740,7 +740,7 @@ export class RagnaBoss {
       if (!this.hitApplied && p >= 0.32) {
         this.hitApplied = true;
         if (playerAlive && this.graceTimer <= 0 && this.pos.distanceTo(playerPos) <= 4.8) {
-          callbacks.onPlayerDamaged(this.phase >= 3 ? 620 : 480, 'مباغتة راغنا الخاطفة');
+          callbacks.onPlayerDamaged(this.phase >= 3 ? 2350 : 1850, 'مباغتة راغنا الخاطفة');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -786,7 +786,7 @@ export class RagnaBoss {
       if (!this.hitApplied && p >= 0.34) {
         this.hitApplied = true;
         if (playerAlive && this.graceTimer <= 0 && this.pos.distanceTo(playerPos) <= 4.7) {
-          callbacks.onPlayerDamaged(this.phase >= 3 ? 520 : 380, 'قطعة السيف المتصدع');
+          callbacks.onPlayerDamaged(this.phase >= 3 ? 2150 : 1700, 'قطعة السيف المتصدع');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -838,7 +838,7 @@ export class RagnaBoss {
       if (!this.hitApplied && p >= 0.3) {
         this.hitApplied = true;
         if (playerAlive && this.graceTimer <= 0 && this.pos.distanceTo(playerPos) <= 7.4) {
-          callbacks.onPlayerDamaged(this.phase >= 3 ? 580 : 440, 'دوامة السلاسل الجحيمية');
+          callbacks.onPlayerDamaged(this.phase >= 3 ? 2450 : 1950, 'دوامة السلاسل الجحيمية');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -888,7 +888,7 @@ export class RagnaBoss {
       if (!this.hitApplied) {
         this.hitApplied = true;
         if (playerAlive && this.graceTimer <= 0 && this.pos.distanceTo(playerPos) <= 6.8) {
-          callbacks.onPlayerDamaged(640, 'زلزال السيف العملاق');
+          callbacks.onPlayerDamaged(2600, 'زلزال السيف العملاق');
         }
       }
       if (this.stateTimer <= 0) {
@@ -935,7 +935,7 @@ export class RagnaBoss {
       this.rig.torso.rotation.x = 0.48;
       if (!this.hitApplied && playerAlive && this.graceTimer <= 0 && this.pos.distanceTo(playerPos) <= 3.9) {
         this.hitApplied = true;
-        callbacks.onPlayerDamaged(680, 'اندفاع راغنا الدموي');
+        callbacks.onPlayerDamaged(2850, 'اندفاع راغنا الدموي');
         callbacks.onRagnaBurst?.(playerPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xf43f5e);
       }
       if (this.stateTimer <= 0) {

@@ -804,7 +804,7 @@ export class GojoBoss {
       if (!this.stepHitApplied && p >= 0.42) {
         this.stepHitApplied = true;
         if (playerAlive && this.pos.distanceTo(playerPos) <= 3.0) {
-          callbacks.onPlayerDamaged(this.phase >= 2 ? 260 : 195, 'ضربة غوجو الخارقة');
+          callbacks.onPlayerDamaged(this.phase >= 2 ? 2950 : 2400, 'ضربة غوجو الخارقة');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -867,7 +867,7 @@ export class GojoBoss {
         this.scratchBurstPos.copy(this.telegraphMesh.position).setY(floorY + 1.1);
         callbacks.onBlueBurst?.(this.scratchBurstPos);
         if (playerAlive && this.scratchBurstPos.distanceTo(playerPos) <= 4.4) {
-          callbacks.onPlayerDamaged(this.phase >= 2 ? 360 : 285, 'تقنية BLUE · الجذب الأزرق');
+          callbacks.onPlayerDamaged(this.phase >= 2 ? 3400 : 2850, 'تقنية BLUE · الجذب الأزرق');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -986,7 +986,7 @@ export class GojoBoss {
           if (d > 0.01 && d <= 4.5) {
             this.scratchDir.normalize();
             callbacks.onKnockbackPlayer?.(this.scratchDir, 8.5);
-            callbacks.onPlayerDamaged(290, 'مجال INFINITY الدافع');
+            callbacks.onPlayerDamaged(2950, 'مجال INFINITY الدافع');
           }
         }
       }
@@ -1031,7 +1031,7 @@ export class GojoBoss {
       if (!this.stepHitApplied && p >= 0.72) {
         this.stepHitApplied = true;
         if (playerAlive && this.isPlayerInsideArena(playerPos)) {
-          callbacks.onPlayerDamaged(this.phase >= 2 ? 540 : 420, 'UNLIMITED VOID · الفراغ اللانهائي');
+          callbacks.onPlayerDamaged(this.phase >= 2 ? 5200 : 4400, 'UNLIMITED VOID · الفراغ اللانهائي');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -1175,7 +1175,7 @@ export class GojoBoss {
       pos: spawnPos,
       vel: dir.multiplyScalar(isPurple ? 16.5 : 18.5),
       radius: isPurple ? 1.85 : 1.25,
-      damage: isPurple ? (this.phase >= 2 ? 490 : 380) : (this.phase >= 2 ? 320 : 250),
+      damage: isPurple ? (this.phase >= 2 ? 5100 : 4200) : (this.phase >= 2 ? 3850 : 3200),
       knockback: isPurple ? 10.5 : 7.8,
       life: 1.8,
     });

@@ -77,7 +77,7 @@ interface SpineProjectile {
 // Strict non-stacking boss scaling constants (applied once via pure arithmetic)
 const BASE_BOSS_HP = 1000;
 const BOSS_HP_MULTIPLIER = 3; // 3x HP => 3000 max HP
-const FOUNDING_DAMAGE_MULTIPLIER = 2.5; // 2.5x Founding Titan attack damage
+const FOUNDING_DAMAGE_MULTIPLIER = 1.75; // Balanced 1.75x Founding Titan attack damage
 const FOUNDING_SPEED_MULTIPLIER = 1.5; // 1.5x Founding Titan movement speed
 
 const _tmpVec = new THREE.Vector3();
@@ -1187,7 +1187,7 @@ export class FirstGuardianBoss {
               distToPlayer,
               4.5,
               0.05,
-              18,
+              26,
               'لكمة العملاق المهاجم',
               callbacks,
             );
@@ -1231,7 +1231,7 @@ export class FirstGuardianBoss {
           callbacks.onCameraShake(0.42);
           arena.triggerBluePulse(1.1);
           if (!playerProtectedByRescue && Math.hypot(playerPos.x - _tmpVec.x, playerPos.z - _tmpVec.z) <= 3.9) {
-            callbacks.onPlayerHit(26, 'سحق الأرض للعملاق المهاجم', _tmpDir);
+            callbacks.onPlayerHit(38, 'سحق الأرض للعملاق المهاجم', _tmpDir);
           }
           hitShadowInRadius(_tmpVec, 4.2, 128, 'سحق العملاق المهاجم');
         }
@@ -1264,7 +1264,7 @@ export class FirstGuardianBoss {
           callbacks.onCameraShake(0.38);
           callbacks.onSteamVfx?.(this.position, 2.1, 0xe8d9c0, 12);
           if (!playerProtectedByRescue && distToPlayer <= 3.35) {
-            callbacks.onPlayerHit(24, 'اندفاع العملاق المهاجم', _tmpDir);
+            callbacks.onPlayerHit(32, 'اندفاع العملاق المهاجم', _tmpDir);
           }
           hitShadowInRadius(this.position, 3.6, 118, 'اندفاع العملاق المهاجم');
         }
@@ -1290,7 +1290,7 @@ export class FirstGuardianBoss {
           this.attackStepHitFlags[0] = true;
           callbacks.onAttackingStrikeSound?.('combo');
           if (!playerProtectedByRescue) {
-            this.checkMeleeHitPlayer(playerPos, distToPlayer, 4.6, 0.0, 14, 'ضربة الكومبو (1/3)', callbacks);
+            this.checkMeleeHitPlayer(playerPos, distToPlayer, 4.6, 0.0, 22, 'ضربة الكومبو (1/3)', callbacks);
           }
           hitShadowInRadius(this.position, 4.7, 75, 'كومبو العملاق المهاجم');
         }
@@ -1305,7 +1305,7 @@ export class FirstGuardianBoss {
           this.attackStepHitFlags[1] = true;
           callbacks.onAttackingStrikeSound?.('combo');
           if (!playerProtectedByRescue) {
-            this.checkMeleeHitPlayer(playerPos, distToPlayer, 4.7, 0.0, 16, 'ضربة الكومبو (2/3)', callbacks);
+            this.checkMeleeHitPlayer(playerPos, distToPlayer, 4.7, 0.0, 26, 'ضربة الكومبو (2/3)', callbacks);
           }
           hitShadowInRadius(this.position, 4.8, 82, 'كومبو العملاق المهاجم');
         }
@@ -1321,7 +1321,7 @@ export class FirstGuardianBoss {
           callbacks.onAttackingStrikeSound?.('heavy');
           callbacks.onCameraShake(0.45);
           if (!playerProtectedByRescue && Math.hypot(playerPos.x - _tmpVec.x, playerPos.z - _tmpVec.z) <= 4.1) {
-            callbacks.onPlayerHit(24, 'خاتمة العملاق المهاجم!', _tmpDir);
+            callbacks.onPlayerHit(34, 'خاتمة العملاق المهاجم!', _tmpDir);
           }
           hitShadowInRadius(_tmpVec, 4.3, 120, 'خاتمة العملاق المهاجم');
         }

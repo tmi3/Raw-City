@@ -784,7 +784,7 @@ export class SasukeBoss {
       if (!this.comboHitApplied && p >= 0.38) {
         this.comboHitApplied = true;
         if (playerAlive && this.pos.distanceTo(playerPos) <= 3.15) {
-          callbacks.onPlayerDamaged(this.phase >= 2 ? 210 : 165, 'سيف كوساناغي');
+          callbacks.onPlayerDamaged(this.phase >= 2 ? 440 : 360, 'سيف كوساناغي');
           callbacks.onAudioEvent?.('impact');
         }
       }
@@ -853,7 +853,7 @@ export class SasukeBoss {
 
       if (!this.chidoriHitApplied && playerAlive && this.pos.distanceTo(playerPos) <= 2.65) {
         this.chidoriHitApplied = true;
-        callbacks.onPlayerDamaged(340, 'تشيدوري القاطع');
+        callbacks.onPlayerDamaged(580, 'تشيدوري القاطع');
         callbacks.onChidoriBurst?.(playerPos.clone().add(new THREE.Vector3(0, 1.1, 0)));
       }
 
@@ -902,7 +902,7 @@ export class SasukeBoss {
         );
         callbacks.onSharinganBurst?.(this.telegraphMesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)));
         if (playerAlive && dRing <= 3.6) {
-          callbacks.onPlayerDamaged(390, 'غينجوتسو الشارينغان');
+          callbacks.onPlayerDamaged(650, 'غينجوتسو الشارينغان');
         }
       }
 
@@ -1034,7 +1034,7 @@ export class SasukeBoss {
       pos: spawnPos,
       vel: dir.multiplyScalar(15.5),
       life: 1.6,
-      damage: 200,
+      damage: 460,
     });
     callbacks.onAudioEvent?.('magic');
   }

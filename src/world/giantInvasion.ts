@@ -1066,35 +1066,35 @@ export class GiantInvasionManager {
     const fwdX = Math.sin(g.yaw);
     const fwdZ = Math.cos(g.yaw);
 
-    // Buffed Wall Giants: Main Giant (28–38 dmg) & Small Giants (16–23 dmg), challenging follow-up threat
+    // Rebalanced Wall Giants: Main Giant (38–54 dmg) & Small Giants (24–34 dmg)
     switch (kind) {
       case 'giant-cleave':
         _tmpHitPos.set(g.position.x + fwdX * 3.2, g.position.y, g.position.z + fwdZ * 3.2);
-        callbacks.onGiantAttackImpact?.(g, kind, 28, _tmpHitPos, false, 4.7);
+        callbacks.onGiantAttackImpact?.(g, kind, 38, _tmpHitPos, false, 4.7);
         break;
       case 'giant-stomp-quake':
         _tmpHitPos.copy(g.position);
-        callbacks.onGiantAttackImpact?.(g, kind, 32, _tmpHitPos, true, 6.7);
+        callbacks.onGiantAttackImpact?.(g, kind, 44, _tmpHitPos, true, 6.7);
         break;
       case 'giant-pauldron-rush':
         _tmpHitPos.set(g.position.x + fwdX * 2.5, g.position.y, g.position.z + fwdZ * 2.5);
-        callbacks.onGiantAttackImpact?.(g, kind, 34, _tmpHitPos, false, 4.4);
+        callbacks.onGiantAttackImpact?.(g, kind, 48, _tmpHitPos, false, 4.4);
         break;
       case 'giant-earth-slam':
         _tmpHitPos.set(g.position.x + fwdX * 3.4, g.position.y, g.position.z + fwdZ * 3.4);
-        callbacks.onGiantAttackImpact?.(g, kind, 38, _tmpHitPos, true, 5.7);
+        callbacks.onGiantAttackImpact?.(g, kind, 54, _tmpHitPos, true, 5.7);
         break;
       case 'quick-swipe':
         _tmpHitPos.set(g.position.x + fwdX * 2.0, g.position.y, g.position.z + fwdZ * 2.0);
-        callbacks.onGiantAttackImpact?.(g, kind, 16, _tmpHitPos, false, 3.2);
+        callbacks.onGiantAttackImpact?.(g, kind, 24, _tmpHitPos, false, 3.2);
         break;
       case 'lunge-slam':
         _tmpHitPos.set(g.position.x + fwdX * 2.2, g.position.y, g.position.z + fwdZ * 2.2);
-        callbacks.onGiantAttackImpact?.(g, kind, 20, _tmpHitPos, false, 3.4);
+        callbacks.onGiantAttackImpact?.(g, kind, 29, _tmpHitPos, false, 3.4);
         break;
       case 'heavy-smash':
         _tmpHitPos.set(g.position.x + fwdX * 2.1, g.position.y, g.position.z + fwdZ * 2.1);
-        callbacks.onGiantAttackImpact?.(g, kind, 23, _tmpHitPos, true, 4.0);
+        callbacks.onGiantAttackImpact?.(g, kind, 34, _tmpHitPos, true, 4.0);
         break;
     }
   }

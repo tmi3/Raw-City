@@ -414,7 +414,7 @@ export class ItachiBoss {
           this.yataReflectCooldown = 0.85;
           const kbDir = new THREE.Vector3(toAttackerX / len, 0, toAttackerZ / len);
           callbacks?.onKnockbackPlayer?.(kbDir, 13.5);
-          callbacks?.onPlayerDamaged(180, 'انعكاس مرآة ياتا!');
+          callbacks?.onPlayerDamaged(3200, 'انعكاس مرآة ياتا!');
         }
       } else {
         this.warningAr = 'تم تجاوز مرآة ياتا بهجوم من الخلف!';
@@ -614,7 +614,7 @@ export class ItachiBoss {
         pos: wave.position.clone(),
         vel: new THREE.Vector3(Math.sin(a) * 23, 0, Math.cos(a) * 23),
         radius: 2.35,
-        damage: this.phase === 3 ? 280 : 210,
+        damage: this.phase === 3 ? 4600 : 3800,
         life: 1.85,
       });
     }
@@ -819,7 +819,7 @@ export class ItachiBoss {
             this.stepHitApplied = true;
             this.spawnTotsukaWaves(playerPos, callbacks);
             if (dist <= 6.2) {
-              const dmg = Math.max(160, Math.round(playerMaxHp * (this.phase === 3 ? 0.22 : 0.16)));
+              const dmg = Math.max(4600, Math.round(playerMaxHp * (this.phase === 3 ? 0.48 : 0.36)));
               callbacks.onPlayerDamaged(dmg, 'ضربة سيف توتسوكا!');
               this.scratchDir.set(toPlayerX, 0, toPlayerZ).normalize();
               callbacks.onKnockbackPlayer?.(this.scratchDir, 9.5);
@@ -883,7 +883,7 @@ export class ItachiBoss {
             callbacks.onBurstVfx?.(this.pos, 0x991b1b, 8.2);
             callbacks.onAudioEvent?.('genjutsu');
             if (dist <= 8.6) {
-              const dmg = Math.max(220, Math.round(playerMaxHp * (this.phase === 3 ? 0.28 : 0.21)));
+              const dmg = Math.max(6800, Math.round(playerMaxHp * (this.phase === 3 ? 0.65 : 0.50)));
               callbacks.onPlayerDamaged(dmg, 'تسوكيومي — وهم القمر القرمزي!');
               callbacks.onPlayerSlow?.(2.4, 0.56);
             }
@@ -940,7 +940,7 @@ export class ItachiBoss {
         const dPool = Math.hypot(playerPos.x - pool.pos.x, playerPos.z - pool.pos.z);
         if (dPool <= pool.radius) {
           callbacks.onPlayerDamaged(
-            Math.max(85, Math.round(playerMaxHp * 0.08)),
+            Math.max(2600, Math.round(playerMaxHp * 0.25)),
             'حرق الأمانتيراسو!',
           );
         }
@@ -972,7 +972,7 @@ export class ItachiBoss {
 
       if (playerAlive && cDist < 2.25 && clone.attackCooldown <= 0) {
         clone.attackCooldown = 1.65;
-        callbacks.onPlayerDamaged(125, 'هجوم النسخة الوهمية لإيتاتشي!');
+        callbacks.onPlayerDamaged(2200, 'هجوم النسخة الوهمية لإيتاتشي!');
         callbacks.onBurstVfx?.(clone.pos, 0x991b1b, 1.8);
       }
       if (clone.life <= 0) {

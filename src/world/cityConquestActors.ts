@@ -1563,7 +1563,7 @@ export class CityConquestActors {
         if (gs.attackCooldown <= 0) {
           gs.attackCooldown = (2.35 + (gs.phase % 0.6)) * tierCdMult;
           gs.swingTimer = 0.28;
-          this.spawnArrow(pos, playerPos, Math.round(34 * tierDmgMult), true, 27);
+          this.spawnArrow(pos, playerPos, Math.round(58 * tierDmgMult), true, 27);
         }
         if (shouldAnimate) {
           this.animateHumanoid(gs.rig, false, gs.swingTimer, elapsed, gs.phase);
@@ -1827,7 +1827,7 @@ export class CityConquestActors {
             k.swingTimer = 0.48;
             if (distPlayer <= 6.2) {
               _tmpDelta.subVectors(playerPos, k.position).setY(0).normalize();
-              cb.onPlayerDamaged(k.phase === 3 ? 210 : 145, 'موجة السيف الملكي!', _tmpDelta);
+              cb.onPlayerDamaged(k.phase === 3 ? 880 : 740, 'موجة السيف الملكي!', _tmpDelta);
             }
             // Citizens caught in King's royal shockwave take lethal area damage
             this.damageCiviliansNear(k.position, 6.4, 95, cb.onCitizenKilled);
@@ -1854,7 +1854,7 @@ export class CityConquestActors {
             k.attackCooldown = 1.55;
             k.swingTimer = 0.36;
             _tmpDelta.set(dx, 0, dz).normalize();
-            cb.onPlayerDamaged(k.phase >= 2 ? 120 : 85, 'ضربة سيف الملك أوريليوس', _tmpDelta);
+            cb.onPlayerDamaged(k.phase >= 2 ? 680 : 520, 'ضربة سيف الملك أوريليوس', _tmpDelta);
             this.damageCiviliansNear(k.position, 4.0, 65, cb.onCitizenKilled);
           }
 
@@ -1966,7 +1966,7 @@ export class CityConquestActors {
       if (s.attackCooldown > 0) s.attackCooldown = Math.max(0, s.attackCooldown - delta * haste);
       if (s.skillCooldown > 0) s.skillCooldown = Math.max(0, s.skillCooldown - delta * haste);
 
-      const rankDmgMult = s.rank === 'SSS' ? 2.15 : s.rank === 'SS' ? 1.55 : 1.15;
+      const rankDmgMult = s.rank === 'SSS' ? 1.75 : s.rank === 'SS' ? 1.38 : 1.05;
       const rankSpeedBonus = s.rank === 'SSS' ? 1.4 : s.rank === 'SS' ? 0.75 : 0.25;
 
       let destX = s.position.x;
@@ -1996,13 +1996,13 @@ export class CityConquestActors {
               }
               if (dP <= radius) {
                 _tmpDelta.subVectors(playerPos, s.position).setY(0).normalize();
-                cb.onPlayerDamaged(Math.round(92 * rankDmgMult), `${s.state.nameAr} · حكم إمبراطوري!`, _tmpDelta);
+                cb.onPlayerDamaged(Math.round(185 * rankDmgMult), `${s.state.nameAr} · حكم إمبراطوري!`, _tmpDelta);
               }
               cb.onFloatingDamage(s.position, 0, 'نفير القائد SSS!', 'special');
             } else if (s.telegraphKind === 'slam') {
               if (dP <= radius) {
                 _tmpDelta.subVectors(playerPos, s.position).setY(0).normalize();
-                cb.onPlayerDamaged(Math.round(78 * rankDmgMult), `${s.state.nameAr} · زلزال الحصن!`, _tmpDelta);
+                cb.onPlayerDamaged(Math.round(160 * rankDmgMult), `${s.state.nameAr} · زلزال الحصن!`, _tmpDelta);
               }
               if (s.unitKind === 'colossus') {
                 for (const ally of aliveSoldiers) {
@@ -2014,7 +2014,7 @@ export class CityConquestActors {
             } else if (s.telegraphKind === 'whirlwind') {
               if (dP <= radius) {
                 _tmpDelta.subVectors(playerPos, s.position).setY(0).normalize();
-                cb.onPlayerDamaged(Math.round(68 * rankDmgMult), `${s.state.nameAr} · دوامة النصل!`, _tmpDelta);
+                cb.onPlayerDamaged(Math.round(145 * rankDmgMult), `${s.state.nameAr} · دوامة النصل!`, _tmpDelta);
               }
             }
             this.damageCiviliansNear(s.position, radius, 55, cb.onCitizenKilled);
@@ -2129,7 +2129,7 @@ export class CityConquestActors {
               s.shieldStanceTimer = 2.6;
               s.swingTimer = 0.36;
               _tmpDelta.set(dx, 0, dz).normalize();
-              cb.onPlayerDamaged(Math.round(42 * rankDmgMult), `${s.state.nameAr} · اندفاع الدرع`, _tmpDelta);
+              cb.onPlayerDamaged(Math.round(135 * rankDmgMult), `${s.state.nameAr} · اندفاع الدرع`, _tmpDelta);
               cb.onFloatingDamage(s.position, 0, 'درع دفاعي!', 'special');
             } else if (s.unitKind === 'beast' && d > 3.2 && d <= 9.5) {
               // Beast leaping pounce lunge
@@ -2141,7 +2141,7 @@ export class CityConquestActors {
               physics.resolveHorizontal(s.position, 0.5, 2.0);
               if (d - pounceDist <= 3.0) {
                 _tmpDelta.set(dx, 0, dz).normalize();
-                cb.onPlayerDamaged(Math.round(38 * rankDmgMult), `${s.state.nameAr} · انقضاض وحشي!`, _tmpDelta);
+                cb.onPlayerDamaged(Math.round(125 * rankDmgMult), `${s.state.nameAr} · انقضاض وحشي!`, _tmpDelta);
               }
             }
           }
@@ -2153,7 +2153,7 @@ export class CityConquestActors {
             s.swingTimer = 0.34;
             if (engageTarget === playerPos) {
               if (isRanged) {
-                const arrowDmg = Math.round(28 * rankDmgMult);
+                const arrowDmg = Math.round(72 * rankDmgMult);
                 if (s.rank === 'SSS') {
                   this.spawnArrow(s.position, playerPos, arrowDmg, true, 26, -0.14);
                   this.spawnArrow(s.position, playerPos, arrowDmg, true, 26, 0);
@@ -2168,14 +2168,14 @@ export class CityConquestActors {
                 _tmpDelta.set(dx, 0, dz).normalize();
                 const baseMelee =
                   s.unitKind === 'colossus'
-                    ? 56
+                    ? 150
                     : s.unitKind === 'golem'
-                      ? 48
+                      ? 130
                       : s.state.role === 'elite'
-                        ? 46
+                        ? 120
                         : s.state.role === 'knight'
-                          ? 38
-                          : 32;
+                          ? 100
+                          : 85;
                 cb.onPlayerDamaged(Math.round(baseMelee * rankDmgMult), `${s.state.nameAr} [${s.rank}]`, _tmpDelta);
                 this.damageCiviliansNear(s.position, 2.8, 45, cb.onCitizenKilled);
               }
@@ -2620,7 +2620,7 @@ export class CityConquestActors {
             _tmpDelta.subVectors(playerPos, k.position).setY(0);
             if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
             _tmpDelta.normalize();
-            cb.onPlayerDamaged(k.phase === 3 ? 210 : 145, 'موجة السيف الملكي!', _tmpDelta);
+            cb.onPlayerDamaged(k.phase === 3 ? 880 : 740, 'موجة السيف الملكي!', _tmpDelta);
           }
           k.telegraphKind = 'none';
         }
@@ -2644,7 +2644,7 @@ export class CityConquestActors {
           _tmpDelta.set(dx, 0, dz);
           if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
           _tmpDelta.normalize();
-          cb.onPlayerDamaged(k.phase >= 2 ? 120 : 85, 'ضربة سيف الملك أوريليوس', _tmpDelta);
+          cb.onPlayerDamaged(k.phase >= 2 ? 680 : 520, 'ضربة سيف الملك أوريليوس', _tmpDelta);
         }
         if (k.skillCooldown <= 0 && dist <= 12) {
           k.skillCooldown = k.phase === 3 ? 5.2 : 7.5;
@@ -2669,7 +2669,7 @@ export class CityConquestActors {
     if (s.attackCooldown > 0) s.attackCooldown = Math.max(0, s.attackCooldown - delta);
     if (s.skillCooldown > 0) s.skillCooldown = Math.max(0, s.skillCooldown - delta);
 
-    const rankDmgMult = s.rank === 'SSS' ? 2.15 : s.rank === 'SS' ? 1.55 : 1.15;
+    const rankDmgMult = s.rank === 'SSS' ? 1.75 : s.rank === 'SS' ? 1.38 : 1.05;
     const rankSpeedBonus = s.rank === 'SSS' ? 1.4 : s.rank === 'SS' ? 0.75 : 0.25;
     const dx = playerPos.x - s.position.x;
     const dz = playerPos.z - s.position.z;
@@ -2686,7 +2686,7 @@ export class CityConquestActors {
           _tmpDelta.subVectors(playerPos, s.position).setY(0);
           if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
           _tmpDelta.normalize();
-          const dmgMult = s.telegraphKind === 'judgment' ? 92 : s.telegraphKind === 'slam' ? 78 : 68;
+          const dmgMult = s.telegraphKind === 'judgment' ? 185 : s.telegraphKind === 'slam' ? 160 : 145;
           cb.onPlayerDamaged(Math.round(dmgMult * rankDmgMult), `${s.state.nameAr} · ضربة ملكية!`, _tmpDelta);
         }
         s.telegraphKind = 'none';
@@ -2717,7 +2717,7 @@ export class CityConquestActors {
         _tmpDelta.set(dx, 0, dz);
         if (_tmpDelta.lengthSq() < 0.01) _tmpDelta.set(0, 0, 1);
         _tmpDelta.normalize();
-        const baseHit = isRanged ? 28 : s.unitKind === 'colossus' ? 56 : s.unitKind === 'golem' ? 48 : 38;
+        const baseHit = isRanged ? 72 : s.unitKind === 'colossus' ? 150 : s.unitKind === 'golem' ? 130 : 100;
         cb.onPlayerDamaged(Math.round(baseHit * rankDmgMult), `${s.state.nameAr} [${s.rank}]`, _tmpDelta);
       }
       clampDomainPos(s.position, 1.0);

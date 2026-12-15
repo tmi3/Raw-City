@@ -42,15 +42,20 @@ import {
   MUZAN_SHADOW_BASE_ATTACK,
   MUZAN_SHADOW_ID,
   RAGNA_BOSS_SOURCE_ID,
+  RAGNA_SHADOW_BASE_ATTACK,
   RAGNA_SHADOW_ID,
+  RAGNA_SHADOW_LEVEL_ATTACK_BONUS,
   SASUKE_BOSS_SOURCE_ID,
   SASUKE_SHADOW_BASE_ATTACK,
   SASUKE_SHADOW_EYE_REQ,
   SASUKE_SHADOW_ID,
+  SASUKE_SHADOW_MAX_HP,
   SASUKE_SHADOW_SWORD_REQ,
   SHADOW_TEMPLATES,
   TOJI_BOSS_SOURCE_ID,
+  TOJI_SHADOW_BASE_ATTACK,
   TOJI_SHADOW_ID,
+  TOJI_SHADOW_LEVEL_ATTACK_BONUS,
   VARKON_SHADOW_ID,
 } from '../world/shadows';
 
@@ -153,8 +158,8 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
   }
 
   const sortedShadows = [...shadows].sort((a, b) => {
-    const aSpecial = a.rank === 'M+' ? 3 : a.rank === 'K+' ? 2 : a.rank === 'K' ? 1 : 0;
-    const bSpecial = b.rank === 'M+' ? 3 : b.rank === 'K+' ? 2 : b.rank === 'K' ? 1 : 0;
+    const aSpecial = a.rank === 'M++' ? 4 : a.rank === 'M+' ? 3 : a.rank === 'K+' ? 2 : a.rank === 'K' ? 1 : 0;
+    const bSpecial = b.rank === 'M++' ? 4 : b.rank === 'M+' ? 3 : b.rank === 'K+' ? 2 : b.rank === 'K' ? 1 : 0;
     if (aSpecial !== bSpecial) return bSpecial - aSpecial;
     const aPriority = a.kind === 's-combat' ? 3 : a.isBossShadow ? 2 : a.kind === 'rescue-support' ? 1 : 0;
     const bPriority = b.kind === 's-combat' ? 3 : b.isBossShadow ? 2 : b.kind === 'rescue-support' ? 1 : 0;
@@ -374,7 +379,7 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
                   <div className="p-3 rounded-xl bg-[#0b1020] border border-[#a855f7]/35 flex flex-col gap-0.5">
                     <span className="text-[11px] text-[#94a3b8]">الصحة والقتال التلقائي</span>
                     <span className="text-base font-extrabold text-[#e9d5ff]">
-                      65,000 HP · قتال ذاتي كامل
+                      {SASUKE_SHADOW_MAX_HP.toLocaleString('en-US')} HP · قتال ذاتي كامل
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-[#0b1020] border border-[#dc2626]/35 flex flex-col gap-0.5">
@@ -724,13 +729,13 @@ export const ShadowsModal: React.FC<ShadowsModalProps> = ({
 
                     {isRagnaShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#2d0a16] border border-[#f43f5e]/60 text-[11px] text-[#ffe4e6] font-bold">
-                        RAGNA SHADOW M+ · مجاني من الزعيم السري · ضرر أساسي 1,000,000 وقابل للتطوير
+                        RAGNA SHADOW M+ · مجاني من الزعيم السري · ضرر أساسي {RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} (+{RAGNA_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')}/مستوى)
                       </div>
                     )}
 
                     {isTojiShadow && (
                       <div className="px-2.5 py-1 rounded bg-[#2b0814] border border-[#f43f5e]/65 text-[11px] text-[#ffe4e6] font-bold">
-                        TOJI SHADOW · ظل حدث TOJI INVASION · ضرر أساسي 350,000 (+90,000 كل مستوى) وقابل للتطوير
+                        TOJI SHADOW · ظل حدث TOJI INVASION · ضرر أساسي {TOJI_SHADOW_BASE_ATTACK.toLocaleString('en-US')} (+{TOJI_SHADOW_LEVEL_ATTACK_BONUS.toLocaleString('en-US')} كل مستوى) وقابل للتطوير
                       </div>
                     )}
 
