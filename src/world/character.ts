@@ -23,6 +23,7 @@ import {
   ELEMENTAL_SWORD_ID,
   EquipmentMaterialSet,
   GOJO_OUTFIT_ID,
+  GOJO_SWORD_ID,
   GUARDIAN_CROWN_ID,
   GUARDIAN_HOODIE_ID,
   GUARDIAN_HUNTER_HOODIE_ID,
@@ -100,6 +101,7 @@ export type SwordSpecialAnimId =
   | 'muzan-crimson-twin-storm'
   | 'elemental-lightning-thunder'
   | 'totsuka-sealing-slash'
+  | 'gojo-limitless-slash'
   | 'citadel-sss-sovereign-slash';
 
 export interface CharacterAnimResult {
@@ -3013,6 +3015,7 @@ export class PlayerCharacter {
       ELEMENTAL_SWORD_ID,
       MUZAN_TWIN_BLADES_ID,
       TOTSUKA_SWORD_ID,
+      GOJO_SWORD_ID,
     ]) {
       const m = createSwordModelById(sId, equipMaterials, this.geometriesToDispose);
       m.visible = false;
@@ -3840,6 +3843,7 @@ export class PlayerCharacter {
     if (this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID) return 4;
     if (this.swordEquippedId === ELEMENTAL_SWORD_ID) return 4;
     if (this.swordEquippedId === TOTSUKA_SWORD_ID) return 4;
+    if (this.swordEquippedId === GOJO_SWORD_ID) return 4;
     if (this.swordEquippedId === VOID_DESTROYER_SWORD_ID) return 2;
     return 3;
   }
@@ -3877,6 +3881,7 @@ export class PlayerCharacter {
     const isSasukeDev = this.swordEquippedId === SASUKE_DEVELOPED_SWORD_ID;
     const isElemental = this.swordEquippedId === ELEMENTAL_SWORD_ID;
     const isTotsuka = this.swordEquippedId === TOTSUKA_SWORD_ID;
+    const isGojoSword = this.swordEquippedId === GOJO_SWORD_ID;
     this.comboStep = step;
     this.isAttacking = true;
     this.activeSpecial = null;
@@ -3885,7 +3890,7 @@ export class PlayerCharacter {
       ? step === 10
         ? 0.38
         : 0.25
-      : isTojiSword
+      : isTojiSword || isGojoSword
         ? step === 4
           ? 0.38
           : 0.26
@@ -3920,7 +3925,7 @@ export class PlayerCharacter {
     this.bufferedAttack = false;
     this.comboResetTimer = isInfinity || isMuzanTwin
       ? 1.5
-      : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev || isElemental || isTotsuka
+      : isIronChain || isDimensionCutter || isRagna || isTojiSword || isSasukeDev || isElemental || isTotsuka || isGojoSword
         ? 1.25
         : 1.05;
   }
@@ -3953,6 +3958,7 @@ export class PlayerCharacter {
                     abilityId === 'dimension-cutter-rift' ||
                     abilityId === 'ragna-heaven-inversion' ||
                     abilityId === 'totsuka-sealing-slash' ||
+                    abilityId === 'gojo-limitless-slash' ||
                     abilityId === 'citadel-sss-sovereign-slash'
                   ? 1.15
                   : abilityId === 'guardian-execution'
@@ -4590,8 +4596,11 @@ export class PlayerCharacter {
     const infinitySword = this.swordModels[INFINITY_SWORD_ID];
     const dimensionSword = this.swordModels[DIMENSION_CUTTER_SWORD_ID];
     const ironChainSword = this.swordModels[IRON_CHAIN_SWORD_ID];
+    const gojoSword = this.swordModels[GOJO_SWORD_ID];
     const activeFlameSword =
-      dimensionSword && dimensionSword.visible
+      gojoSword && gojoSword.visible
+        ? gojoSword
+        : dimensionSword && dimensionSword.visible
         ? dimensionSword
         : infinitySword && infinitySword.visible
           ? infinitySword
@@ -6118,7 +6127,8 @@ export class PlayerCharacter {
         this.activeSpecial === 'darkness-abyss-rend' ||
         this.activeSpecial === 'sasuke-amaterasu-chidori' ||
         this.activeSpecial === 'ragna-heaven-inversion' ||
-        this.activeSpecial === 'totsuka-sealing-slash'
+        this.activeSpecial === 'totsuka-sealing-slash' ||
+        this.activeSpecial === 'gojo-limitless-slash'
       ) {
         if (t < 0.28) {
           const w = t / 0.28;
@@ -6498,7 +6508,8 @@ export class PlayerCharacter {
           this.swordEquippedId === MUZAN_TWIN_BLADES_ID ||
           this.swordEquippedId === DIMENSION_CUTTER_SWORD_ID ||
           this.swordEquippedId === ELEMENTAL_SWORD_ID ||
-          this.swordEquippedId === TOTSUKA_SWORD_ID
+          this.swordEquippedId === TOTSUKA_SWORD_ID ||
+          this.swordEquippedId === GOJO_SWORD_ID
         ) {
           this.visualRoot.rotation.y = 0;
         }

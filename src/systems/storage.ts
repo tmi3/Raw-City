@@ -52,6 +52,8 @@ import {
   getLevelGatedSwordSpec,
   GOJO_OUTFIT_ID,
   GOJO_OUTFIT_ITEM,
+  GOJO_SWORD_DAMAGE_BY_LEVEL,
+  GOJO_SWORD_ID,
   ITEM_CATALOG,
   MUZAN_TOKEN_ID,
   MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL,
@@ -75,6 +77,8 @@ import {
 } from '../world/randomGates';
 import {
   createCanonicalStarterShadows,
+  DARKNESS_KING_SHADOW_ID,
+  DARKNESS_KING_SOURCE_ID,
   getMaxActiveShadowsForLevel,
   GIANT_MAIN_SOURCE_ID,
   GIANT_SMALL_SOURCE_ID,
@@ -519,8 +523,8 @@ export function createFreshSave(): SaveData {
     astralTitanPortalUnlocked: false,
     unlockedAchievements: [],
     shadows: starters,
-    summonedShadowIds: [STARTER_S_SHADOW_ID, STARTER_SUPPORT_SHADOW_ID],
-    equippedShadowId: STARTER_S_SHADOW_ID,
+    summonedShadowIds: [STARTER_SUPPORT_SHADOW_ID],
+    equippedShadowId: STARTER_SUPPORT_SHADOW_ID,
     shadowShards: 0,
     claimedBossShardRewardIds: [],
     bossRewardRunSeq: 0,
@@ -832,6 +836,46 @@ function migrateLegacyItem(raw: Partial<GameItem>): GameItem {
       ...(powerMult ? { powerMultiplier: powerMult } : {}),
       ...extraCitadelFields,
     };
+  }
+  if (raw.id === GOJO_SWORD_ID && catalogMatch) {
+    const maxLvl = GOJO_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLvl, Math.floor(upgradeLevel)));
+    const dmg =
+      GOJO_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ??
+      GOJO_SWORD_DAMAGE_BY_LEVEL[0];
+    return {
+      ...catalogMatch,
+      stats: {
+        ...catalogMatch.stats,
+        damage: dmg,
+      },
+      specialAbility: catalogMatch.specialAbility ? { ...catalogMatch.specialAbility } : null,
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLvl,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
+    };
+  }
+  if (raw.id === GOJO_OUTFIT_ID && catalogMatch) {
+    return normalizeSavedItem({
+      ...GOJO_OUTFIT_ITEM,
+      ...raw,
+      stats: {
+        ...GOJO_OUTFIT_ITEM.stats,
+        ...raw.stats,
+        bonusHp: Math.max(
+          GOJO_OUTFIT_ITEM.stats.bonusHp ?? 20_000,
+          typeof raw.stats?.bonusHp === 'number' && Number.isFinite(raw.stats.bonusHp)
+            ? raw.stats.bonusHp
+            : 0,
+        ),
+      },
+      quantity: Math.max(1, Math.floor(raw.quantity ?? 1)),
+      upgradeLevel,
+      ...(powerMult ? { powerMultiplier: powerMult } : {}),
+      ...extraCitadelFields,
+    });
   }
   if (raw.id === MUZAN_TOKEN_ID && catalogMatch) {
     return {
@@ -1194,7 +1238,22 @@ function mergeStarterShadows(
   );
   const rawList: ShadowCompanion[] = Array.isArray(rawShadows)
     ? rawShadows
-        .filter((s): s is ShadowCompanion => Boolean(s && typeof s === 'object' && typeof (s as ShadowCompanion).id === 'string' && (s as ShadowCompanion).id.length > 0))
+        .filter((s): s is ShadowCompanion => {
+          if (!s || typeof s !== 'object') return false;
+          const sc = s as ShadowCompanion;
+          if (typeof sc.id !== 'string' || sc.id.length === 0) return false;
+          if (
+            sc.id === STARTER_S_SHADOW_ID ||
+            sc.sourceEnemyId === STARTER_S_SHADOW_ID ||
+            sc.id === DARKNESS_KING_SHADOW_ID ||
+            sc.id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`) ||
+            sc.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
+            sc.id === 'dev-test-darkness-sss'
+          ) {
+            return false;
+          }
+          return true;
+        })
         .map((s) => {
           const rawRank = (s as Partial<ShadowCompanion>).rank;
           const validRank: ShadowRank =
@@ -1345,6 +1404,7 @@ const VALID_RANKS = new Set<ShadowRank>([
   'S',
   'SS',
   'SSS',
+  'SSS+',
   'K',
   'K+',
   'M',
@@ -1952,6 +2012,7 @@ const SHADOW_RANK_WEIGHT: Record<ShadowRank, number> = {
   S: 32,
   SS: 64,
   SSS: 128,
+  'SSS+': 190,
   K: 260,
   'K+': 360,
   M: 440,
@@ -2055,7 +2116,19 @@ export function normalizeSaveData(
 
   const rawInventory = Array.isArray(parsed.inventory)
     ? (parsed.inventory as unknown[])
-        .filter((i): i is Partial<GameItem> => Boolean(i && typeof i === 'object' && !Array.isArray(i)))
+        .filter((i): i is Partial<GameItem> => {
+          if (!i || typeof i !== 'object' || Array.isArray(i)) return false;
+          const id = (i as Partial<GameItem>).id;
+          if (
+            typeof id === 'string' &&
+            (id === STARTER_S_SHADOW_ID ||
+              id === DARKNESS_KING_SHADOW_ID ||
+              id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`))
+          ) {
+            return false;
+          }
+          return true;
+        })
         .slice(0, 250)
         .map((i) => migrateLegacyItem(i))
     : [];
@@ -2352,17 +2425,12 @@ export function isUntouchedDefaultSave(save: SaveData | null | undefined): boole
       save.equipped?.shoesId,
   );
   const hasNonStarterShadow = Array.isArray(save.shadows)
-    ? save.shadows.some(
-        (s) =>
-          s.id !== STARTER_S_SHADOW_ID &&
-          s.id !== STARTER_SUPPORT_SHADOW_ID,
-      )
+    ? save.shadows.some((s) => s.id !== STARTER_SUPPORT_SHADOW_ID)
     : false;
   const starterShadowUpgraded = Array.isArray(save.shadows)
     ? save.shadows.some(
         (s) =>
           (s.powerMultiplier ?? 1) > 1 ||
-          (s.id === STARTER_S_SHADOW_ID && (s.level > 1 || s.rank !== 'S')) ||
           (s.id === STARTER_SUPPORT_SHADOW_ID && (s.level > 1 || s.rank !== 'E')),
       )
     : false;
@@ -2484,8 +2552,7 @@ export function computeSaveProgressScore(save: SaveData): number {
   }, 0);
   const shadowsScore = (save.shadows ?? []).reduce((sum, sh) => {
     const isDefaultStarter =
-      (sh.id === STARTER_S_SHADOW_ID && sh.level <= 1 && sh.rank === 'S') ||
-      (sh.id === STARTER_SUPPORT_SHADOW_ID && sh.level <= 1 && sh.rank === 'E');
+      sh.id === STARTER_SUPPORT_SHADOW_ID && sh.level <= 1 && sh.rank === 'E';
     if (isDefaultStarter) return sum;
     const rankW = SHADOW_RANK_WEIGHT[sh.rank] ?? 1;
     return sum + rankW * 25 + Math.max(0, (sh.level ?? 1) - 1) * 40 + (sh.isBossShadow ? 500 : 0);

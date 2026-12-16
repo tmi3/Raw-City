@@ -200,6 +200,8 @@ import {
   GUARDIAN_SWORD_ITEM,
   GOJO_OUTFIT_ID,
   GOJO_OUTFIT_ITEM,
+  GOJO_SWORD_ID,
+  GOJO_SWORD_ITEM,
   INFINITY_SWORD_ID,
   IRON_CHAIN_SWORD_ID,
   ITEM_CATALOG,
@@ -219,6 +221,7 @@ import {
   RAGNA_SWORD_ITEM,
   RAGNA_TOKEN_ID,
   RAGNA_TOKEN_ITEM,
+  rollGojoSwordDrop,
   S_RANK_CHEST_RARE_ID,
   S_RANK_CHEST_RARE_ITEM,
   SASUKE_SWORD_ID,
@@ -1084,6 +1087,8 @@ export class RawCityEngine {
   private inMuzanTunnel = false;
   private inKPlusGateArena = false;
   private inItachiArena = false;
+  private inItachiBossUpdate = false;
+  private pendingItachiDeathRespawn = false;
 
   // Inventory, Equipment & Missions state
   private inventory: GameItem[] = [];
@@ -1457,24 +1462,26 @@ export class RawCityEngine {
 
     this.itachiCallbacks = {
       onPlayerDamaged: (amount, labelAr) => {
-        if (this.dodgeTimer > 0) return;
+        if (!this.inItachiArena || this.pendingItachiDeathRespawn || this.dodgeTimer > 0) return;
         this.applyPlayerDamage(amount, labelAr);
       },
       onPlayerSlow: (durationSec, speedMult) => {
-        if (this.dodgeTimer > 0) return;
+        if (!this.inItachiArena || this.pendingItachiDeathRespawn || this.dodgeTimer > 0) return;
         this.playerSlowTimer = Math.max(this.playerSlowTimer, durationSec);
         this.playerSlowMult = Math.min(this.playerSlowMult, THREE.MathUtils.clamp(speedMult, 0.3, 1));
       },
       onKnockbackPlayer: (dir, force) => {
-        if (this.dodgeTimer > 0) return;
+        if (!this.inItachiArena || this.pendingItachiDeathRespawn || this.dodgeTimer > 0) return;
         this.playerVel.x += dir.x * force;
         this.playerVel.z += dir.z * force;
       },
       onBurstVfx: (pos, colorHex, radius) => {
+        if (!this.inItachiArena || this.pendingItachiDeathRespawn) return;
         this.combatVfx.spawnHitSparks(pos, 'special', colorHex);
         this.combatVfx.spawnBossShockwave(pos, colorHex, radius ?? 4.2);
       },
       onSlashVfx: (pos, yaw, colorHex) => {
+        if (!this.inItachiArena || this.pendingItachiDeathRespawn) return;
         this.combatVfx.spawnSlashTrail(pos, yaw, 0, 'crimson-blood-slash');
         this.combatVfx.spawnHitSparks(pos, 'special', colorHex);
       },
@@ -1485,6 +1492,7 @@ export class RawCityEngine {
         this.emitHud();
       },
       onAudioEvent: (kind) => {
+        if (!this.inItachiArena || this.pendingItachiDeathRespawn) return;
         if (kind === 'fire' || kind === 'genjutsu') {
           this.audio.playExplosionImpact(1.1);
           this.audio.playBossSlam();
@@ -2752,6 +2760,8 @@ export class RawCityEngine {
       }
       if (this.inItachiArena) {
         this.inItachiArena = false;
+        this.inItachiBossUpdate = false;
+        this.pendingItachiDeathRespawn = false;
         this.itachiDefeatLock = false;
         this.playerSlowTimer = 0;
         this.playerSlowMult = 1;
@@ -3030,6 +3040,8 @@ export class RawCityEngine {
       this.inMuzanTunnel = false;
       this.inKPlusGateArena = false;
       this.inItachiArena = false;
+      this.inItachiBossUpdate = false;
+      this.pendingItachiDeathRespawn = false;
       this.muzanDefeatLock = false;
       this.kPlusDefeatLock = false;
       this.itachiDefeatLock = false;
@@ -5964,7 +5976,7 @@ export class RawCityEngine {
       {
         item: { ...MUZAN_TOKEN_ITEM },
         obtained: true,
-        chanceLabelAr: '100% مضمون عند كل هزيمة · 3 منه + 1,000,000 د.س لـ MUZAN TWIN BLADES',
+        chanceLabelAr: '100% مضمون عند كل هزيمة · 3 منه + 2,000,000 د.س لـ MUZAN TWIN BLADES',
       },
       {
         item: muzanShadowPreviewItem,
@@ -6168,6 +6180,8 @@ export class RawCityEngine {
     }
     this.audio.resume();
     this.inItachiArena = true;
+    this.inItachiBossUpdate = false;
+    this.pendingItachiDeathRespawn = false;
     this.inCityConquest = false;
     this.itachiDefeatLock = false;
     this.playerSlowTimer = 0;
@@ -6205,6 +6219,7 @@ export class RawCityEngine {
     this.playerPos.copy(ITACHI_PLAYER_SPAWN);
     this.playerVel.set(0, 0, 0);
     this.playerRotY = Math.PI;
+    this.prevPlayerRotY = this.playerRotY;
     this.cameraYaw = 0;
     this.cameraPitch = 0.22;
     this.isGrounded = true;
@@ -6236,8 +6251,27 @@ export class RawCityEngine {
     this.audio.resume();
     this.inItachiArena = false;
     this.itachiDefeatLock = false;
+    this.pendingItachiDeathRespawn = false;
     this.playerSlowTimer = 0;
     this.playerSlowMult = 1;
+    this.cameraShake = 0;
+
+    this.character.resetCombatPose();
+    this.dodgeTimer = 0;
+    this.comboTargetPos = null;
+    this.comboJumpTriggered = false;
+    this.comboCamBlend = 0;
+    this.animeComboTarget = null;
+    this.animeCamBlend = 0;
+    this.animeStrikeCount = 0;
+    this.executionTarget = null;
+    this.thunderTarget = null;
+    this.brooksComboTarget = null;
+    this.brooksJumpTriggered = false;
+    this.brooksCamBlend = 0;
+    this.impactFrame = null;
+    this.impactFrameTimer = 0;
+
     this.itachiBoss.setArenaActive(false);
     this.audio.stopSecondBossMusic(true);
 
@@ -6260,11 +6294,22 @@ export class RawCityEngine {
       this.isSoftwareGl,
     );
     this.playerPos.copy(ITACHI_SURFACE_RETURN_POS);
+    this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
+    const safeGround = this.physics.getGroundAt(
+      this.playerPos.x,
+      this.playerPos.z,
+      this.playerPos.y + 1.5,
+    );
+    this.playerPos.y = safeGround.height;
+    this.lastGroundHeight = safeGround.height;
+    this.currentSurface = safeGround.surface;
     this.playerVel.set(0, 0, 0);
     this.playerRotY = Math.PI;
+    this.prevPlayerRotY = this.playerRotY;
     this.cameraYaw = 0;
     this.cameraPitch = 0.24;
     this.isGrounded = true;
+    this.movementState = 'idle';
     this.character.root.position.copy(this.playerPos);
     this.character.root.rotation.y = this.playerRotY;
 
@@ -6281,8 +6326,21 @@ export class RawCityEngine {
     this.camera.position.copy(this.currentCamPos);
     this.camera.lookAt(this.currentLookAt);
 
-    this.syncZoneVisibility();
+    this.syncZoneVisibility(true);
     this.callbacks.onProgressChanged(true);
+    this.emitHud();
+  }
+
+  private completeItachiDeathRespawn(): void {
+    this.hp = this.maxHp;
+    this.energy = this.maxEnergy;
+    this.playerSlowTimer = 0;
+    this.playerSlowMult = 1;
+    this.playerVel.set(0, 0, 0);
+    this.isGrounded = true;
+    this.cameraShake = 0;
+    this.exitItachiArena();
+    this.callbacks.onToast('سقطت أمام إيتاتشي أوتشيها · تمت إعادتك إلى المدينة واستعادة صحتك');
     this.emitHud();
   }
 
@@ -10973,7 +11031,7 @@ export class RawCityEngine {
 
     if (item.id === MUZAN_TOKEN_ID) {
       this.callbacks.onToast(
-        'MUZAN TOKEN: اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف',
+        'MUZAN TOKEN: اجمع 3 توكنات مع 2,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف',
       );
       return;
     }
@@ -11205,6 +11263,7 @@ export class RawCityEngine {
     const isDimensionCutterSword = sword.id === DIMENSION_CUTTER_SWORD_ID;
     const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
     const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
+    const isGojoSword = sword.id === GOJO_SWORD_ID;
     const isFinisherStep =
       (isVoidSword && comboStep === 2) ||
       ((isInfinitySword || isMuzanTwinSword) && comboStep === 10) ||
@@ -11214,7 +11273,8 @@ export class RawCityEngine {
         isTojiSword ||
         isElementalSword ||
         sword.id === SASUKE_SWORD_ID ||
-        sword.id === TOTSUKA_SWORD_ID) &&
+        sword.id === TOTSUKA_SWORD_ID ||
+        isGojoSword) &&
         comboStep === 4) ||
       (!isVoidSword &&
         !isInfinitySword &&
@@ -11226,6 +11286,7 @@ export class RawCityEngine {
         !isElementalSword &&
         sword.id !== SASUKE_SWORD_ID &&
         sword.id !== TOTSUKA_SWORD_ID &&
+        !isGojoSword &&
         comboStep === 3);
     const powerScale = this.getEquippedSwordAudioScale();
 
@@ -11259,7 +11320,9 @@ export class RawCityEngine {
                 ? 'toji-inverted-spear'
                 : isElementalSword
                   ? 'elemental-water-combo'
-                  : null;
+                  : isGojoSword
+                    ? 'gojo-limitless-slash'
+                    : null;
     this.combatVfx.spawnSlashTrail(this.playerPos, this.playerRotY, comboStep, trailTag);
   }
 
@@ -12936,7 +12999,16 @@ export class RawCityEngine {
         this.kPlusGateArena.update(delta, this.playerPos, playerAlive, firstShadowPos, this.kPlusCallbacks);
         break;
       case 'itachi_boss':
-        this.itachiBoss.update(delta, true, this.playerPos, playerAlive, this.maxHp, this.itachiCallbacks);
+        this.inItachiBossUpdate = true;
+        try {
+          this.itachiBoss.update(delta, true, this.playerPos, playerAlive, this.maxHp, this.itachiCallbacks);
+        } finally {
+          this.inItachiBossUpdate = false;
+        }
+        if (this.pendingItachiDeathRespawn) {
+          this.pendingItachiDeathRespawn = false;
+          this.completeItachiDeathRespawn();
+        }
         break;
       case 'toji_boss': {
         _tojiShadowsScratch.length = 0;
@@ -13442,7 +13514,9 @@ export class RawCityEngine {
         ability.id === 'ragna-heaven-inversion' ||
         ability.id === 'toji-inverted-spear' ||
         ability.id === 'muzan-crimson-twin-storm' ||
-        ability.id === 'elemental-lightning-thunder'
+        ability.id === 'elemental-lightning-thunder' ||
+        ability.id === 'totsuka-sealing-slash' ||
+        ability.id === 'gojo-limitless-slash'
       ) {
         const bestTarget = this.findCombatTarget(16.0);
         if (bestTarget) {
@@ -15229,7 +15303,7 @@ export class RawCityEngine {
       this.audio.playShadowRemnantAppear();
     }
 
-    const guaranteedCoins = 500_000;
+    const guaranteedCoins = 1_000_000;
     const xpEarned = 6_000;
     this.gojoClearCount += 1;
     const wasItachiUnlocked = this.itachiArena.isUnlocked();
@@ -15257,16 +15331,42 @@ export class RawCityEngine {
     } else {
       const existingOutfit = this.inventory[existingOutfitIdx];
       existingOutfit.category = 'hoodie';
+      existingOutfit.name = GOJO_OUTFIT_ITEM.name;
+      existingOutfit.nameAr = GOJO_OUTFIT_ITEM.nameAr;
+      existingOutfit.description = GOJO_OUTFIT_ITEM.description;
+      existingOutfit.descriptionAr = GOJO_OUTFIT_ITEM.descriptionAr;
+      existingOutfit.stats = {
+        ...existingOutfit.stats,
+        bonusHp: Math.max(
+          GOJO_OUTFIT_ITEM.stats.bonusHp ?? 20_000,
+          existingOutfit.stats?.bonusHp ?? 0,
+        ),
+      };
       existingOutfit.quantity = Math.max(1, existingOutfit.quantity || 1);
       this.hudInventoryDirty = true;
+    }
+
+    const alreadyOwnedGojoSword = this.inventory.some((i) => i.id === GOJO_SWORD_ID);
+    const gojoSwordDropped = rollGojoSwordDrop(
+      Math.random,
+      this.luckBoost2xRemainingSec > 0 ? 2 : 1,
+    );
+    const obtainedGojoSword = gojoSwordDropped && !alreadyOwnedGojoSword;
+    if (obtainedGojoSword) {
+      const addedGojoSword = this.addItemToInventory(GOJO_SWORD_ITEM, 1);
+      this.callbacks.onItemCollected(addedGojoSword, 1);
     }
 
     const grantedGojoCoins = this.grantEarnedCoins(guaranteedCoins);
     const effectiveGojoXp = this.xpBoost2xRemainingSec > 0 ? xpEarned * 2 : xpEarned;
     const leveledUp = this.grantXp(xpEarned, true);
+    this.syncPlayerDerivedStats(true);
     this.recordDailyMetric('defeat_bosses', 1);
-    if (!alreadyOwnedOutfit) {
-      this.recordDailyMetric('collect_resources', 1);
+    if (!alreadyOwnedOutfit || obtainedGojoSword) {
+      this.recordDailyMetric(
+        'collect_resources',
+        (!alreadyOwnedOutfit ? 1 : 0) + (obtainedGojoSword ? 1 : 0),
+      );
     }
 
     const gojoTpl = SHADOW_TEMPLATES[GOJO_BOSS_SOURCE_ID];
@@ -15275,7 +15375,18 @@ export class RawCityEngine {
       {
         item: { ...GOJO_OUTFIT_ITEM },
         obtained: true,
-        chanceLabelAr: alreadyOwnedOutfit ? 'مفتوح وموجود في حقيبتك' : 'فتح دائم مضمون 100%',
+        chanceLabelAr: alreadyOwnedOutfit
+          ? 'مضمون 100% · مملوك في حقيبتك (+20,000 صحة)'
+          : 'مكافأة مضمونة 100% · +20,000 صحة إضافية دون تطوير',
+      },
+      {
+        item: { ...GOJO_SWORD_ITEM },
+        obtained: obtainedGojoSword,
+        chanceLabelAr: alreadyOwnedGojoSword
+          ? '50% احتمال سقوط · مملوك مسبقاً'
+          : obtainedGojoSword
+            ? '50% احتمال سقوط · تم الحصول على سيف غوجو M+!'
+            : '50% احتمال سقوط · لم يسقط هذه المرة',
       },
       {
         item: {
@@ -15302,11 +15413,13 @@ export class RawCityEngine {
     ];
 
     this.callbacks.onToast(
-      spawnedGojoRemnant
-        ? `هزمت M-RANK GOJO! اقترب واضغط F (EXTRACT) لاستخراج GOJO SHADOW (مضمون 100% · ضرر ${gojoAtkText})!`
-        : newlyUnlockedInfinity
-          ? 'هزمت M-RANK GOJO! حصلت على 6,000 XP و500,000 عملة وطقم GOJO الكامل وقدرة INFINITY (Z)!'
-          : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
+      obtainedGojoSword
+        ? `هزمت M-RANK GOJO! +${grantedGojoCoins.toLocaleString('en-US')} عملة + لباس غوجو (+20,000 صحة) + سيف غوجو – رتبة M+ (10M ضرر)!`
+        : spawnedGojoRemnant
+          ? `هزمت M-RANK GOJO! +${grantedGojoCoins.toLocaleString('en-US')} عملة · اضغط F (EXTRACT) لاستخراج GOJO SHADOW!`
+          : newlyUnlockedInfinity
+            ? `هزمت M-RANK GOJO! حصلت على ${grantedGojoCoins.toLocaleString('en-US')} عملة ولباس غوجو (+20,000 صحة) وقدرة INFINITY (Z)!`
+            : `هزمت M-RANK GOJO! (+${grantedGojoCoins.toLocaleString('en-US')} د.س و+${effectiveGojoXp.toLocaleString('en-US')} XP · يعاد إحياء غوجو قريباً)`,
     );
 
     this.evaluatePlayerRankPromotions(true);
@@ -15315,7 +15428,7 @@ export class RawCityEngine {
 
     const rewards: BossVictoryRewards = {
       bossId: 'm-rank-gojo',
-      isFirstClear: newlyUnlockedInfinity || !alreadyOwnedOutfit,
+      isFirstClear: newlyUnlockedInfinity || !alreadyOwnedOutfit || obtainedGojoSword,
       guaranteedCoins: grantedGojoCoins,
       bonusCoinsWon: false,
       bonusCoinsAmount: 0,
@@ -15329,9 +15442,11 @@ export class RawCityEngine {
       dropEntries,
       titleAr: 'هزيمة M-RANK GOJO · غوجو ساتورو',
       accentTheme: 'cyan',
-      footerSummaryAr: spawnedGojoRemnant
-        ? `اقترب من بقايا ظل غوجو واضغط F (EXTRACT) لاستخراجه بنسبة 100% وإضافته للحقيبة وقائمة الظلال (ضرر أساسي ${gojoAtkText})!`
-        : 'تم فتح قدرة INFINITY للاعب (الزر Z · مدة 30ث · ضرر ×2 · Cooldown 60ث) وطقم GOJO OUTFIT الكامل في الحقيبة، وسيُعاد إحياء غوجو تلقائياً للمواجهة مجدداً.',
+      footerSummaryAr: obtainedGojoSword
+        ? 'تم تسليم 1,000,000 عملة ولباس غوجو (+20,000 صحة إضافية دون تطوير) وسيف غوجو – رتبة M+ (ضرر 10M ويصل إلى 30M بالتطوير الأخير) وحفظها في الحقيبة!'
+        : spawnedGojoRemnant
+          ? `تم تسليم 1,000,000 عملة ولباس غوجو (+20,000 صحة) — واقترب من بقايا ظل غوجو واضغط F (EXTRACT) لاستخراجه بنسبة 100%!`
+          : 'تم تسليم 1,000,000 عملة ولباس غوجو (+20,000 صحة إضافية دون تطوير) وتثبيت قدرة INFINITY (Z)، وسيُعاد إحياء غوجو تلقائياً للمواجهة مجدداً.',
     };
     this.callbacks.onBossVictory(rewards);
   }
@@ -15640,6 +15755,12 @@ export class RawCityEngine {
       }
       this.hp = this.maxHp;
       this.energy = this.maxEnergy;
+      this.playerSlowTimer = 0;
+      this.playerSlowMult = 1;
+      this.playerVel.set(0, 0, 0);
+      this.isGrounded = true;
+      this.cameraShake = 0;
+      this.movementState = 'idle';
       this.resetRescueSequenceState();
       this.character.resetCombatPose();
       this.dodgeTimer = 0;
@@ -15651,6 +15772,9 @@ export class RawCityEngine {
       this.animeStrikeCount = 0;
       this.executionTarget = null;
       this.thunderTarget = null;
+      this.brooksComboTarget = null;
+      this.brooksJumpTriggered = false;
+      this.brooksCamBlend = 0;
       this.impactFrame = null;
       this.impactFrameTimer = 0;
       if (this.inBossArena) {
@@ -15671,6 +15795,12 @@ export class RawCityEngine {
       } else if (this.inKPlusGateArena) {
         this.exitKPlusGateArena(true);
         this.callbacks.onToast('سقطت داخل بوابة K+ · تمت إعادتك إلى المدينة واستعادة صحتك');
+      } else if (this.inItachiArena) {
+        if (this.inItachiBossUpdate) {
+          this.pendingItachiDeathRespawn = true;
+        } else {
+          this.completeItachiDeathRespawn();
+        }
       } else if (this.inMuzanTunnel) {
         this.exitMuzanTunnel();
         this.callbacks.onToast('سقطت أمام موزان في النفق السري · تمت إعادتك إلى المدينة واستعادة صحتك');
@@ -15823,6 +15953,7 @@ export class RawCityEngine {
     const isTojiSword = sword.id === TOJI_CURSED_SWORD_ID;
     const isElementalSword = sword.id === ELEMENTAL_SWORD_ID;
     const isMuzanTwinSword = sword.id === MUZAN_TWIN_BLADES_ID;
+    const isGojoSword = sword.id === GOJO_SWORD_ID;
     const bypassReductions =
       sword.id === DARKNESS_KING_SWORD_ID ||
       sword.id === ODO_SWORD_ID ||
@@ -15832,6 +15963,8 @@ export class RawCityEngine {
       isTojiSword ||
       isElementalSword ||
       isMuzanTwinSword ||
+      isGojoSword ||
+      sword.id === TOTSUKA_SWORD_ID ||
       isVoidSword ||
       isDimensionCutterSword;
 
@@ -15842,7 +15975,7 @@ export class RawCityEngine {
           ? 5.9
           : specialId === 'dimension-cutter-rift' || specialId === 'iron-chain-tempest'
         ? 5.8
-        : specialId === 'void-destroyer-cataclysm' || specialId === 'elemental-lightning-thunder' || specialId === 'muzan-crimson-twin-storm'
+        : specialId === 'void-destroyer-cataclysm' || specialId === 'elemental-lightning-thunder' || specialId === 'muzan-crimson-twin-storm' || specialId === 'gojo-limitless-slash'
           ? 5.6
           : specialId === 'odo-sovereign-slash' || specialId === 'citadel-sss-sovereign-slash'
             ? 5.4
@@ -15870,23 +16003,23 @@ export class RawCityEngine {
                                   ? 3.4
                                   : specialId === 'guardian-execution'
                                     ? 3.1
-                                    : isRagnaSword
-                                      ? 4.8
-                                      : isTojiSword || isIronChainSword
-                                        ? 4.6
-                                        : isMuzanTwinSword
-                                          ? 4.4
-                                          : isElementalSword
-                                            ? 3.95
-                                            : isDimensionCutterSword
-                                              ? 3.8
-                                              : isInfinitySword
-                                                ? 3.6
-                                                : isVoidSword
-                                                  ? comboStep === 2
-                                                    ? 3.55
-                                                    : 3.25
-                                                  : 2.9;
+      : isRagnaSword || isGojoSword
+        ? 4.8
+        : isTojiSword || isIronChainSword
+          ? 4.6
+          : isMuzanTwinSword
+            ? 4.4
+            : isElementalSword
+              ? 3.95
+              : isDimensionCutterSword
+                ? 3.8
+                : isInfinitySword
+                  ? 3.6
+                  : isVoidSword
+                    ? comboStep === 2
+                      ? 3.55
+                      : 3.25
+                    : 2.9;
     const fwdX = Math.sin(this.playerRotY);
     const fwdZ = Math.cos(this.playerRotY);
 
@@ -15981,6 +16114,16 @@ export class RawCityEngine {
       } else if (comboStep === 2) {
         multiplier = 1.18;
       }
+    } else if (isGojoSword) {
+      if (comboStep === 4) {
+        multiplier = 1.75;
+        labelAr = 'انفجار اللانهاية M+!';
+      } else if (comboStep === 3) {
+        multiplier = 1.35;
+        labelAr = 'قاطعة الستة أعين!';
+      } else if (comboStep === 2) {
+        multiplier = 1.15;
+      }
     } else if (comboStep === 3) {
       multiplier = 1.55;
       labelAr = 'ضربة قاضية!';
@@ -15995,7 +16138,7 @@ export class RawCityEngine {
       (isVoidSword && comboStep === 2) ||
       (isInfinitySword && comboStep === 10) ||
       (isMuzanTwinSword && (comboStep === 5 || comboStep === 10)) ||
-      ((isIronChainSword || isDimensionCutterSword || isRagnaSword || isTojiSword || isElementalSword) && comboStep === 4);
+      ((isIronChainSword || isDimensionCutterSword || isRagnaSword || isTojiSword || isElementalSword || isGojoSword) && comboStep === 4);
     const isAoe =
       specialId === 'ragna-heaven-inversion' ||
       specialId === 'toji-inverted-spear' ||
@@ -16006,13 +16149,14 @@ export class RawCityEngine {
       specialId === 'dimension-cutter-rift' ||
       specialId === 'iron-chain-tempest' ||
       specialId === 'elemental-lightning-thunder' ||
+      specialId === 'gojo-limitless-slash' ||
       specialId === 'darkness-abyss-rend' ||
       specialId === 'whirlwind' ||
       specialId === 'jump-combo' ||
       specialId === 'seismic-lava-smash' ||
       specialId === 'abyssal-void-cleave' ||
       (isVoidSword && comboStep === 2) ||
-      ((isIronChainSword || isRagnaSword || isTojiSword || isElementalSword) && (comboStep === 3 || comboStep === 4)) ||
+      ((isIronChainSword || isRagnaSword || isTojiSword || isElementalSword || isGojoSword) && (comboStep === 3 || comboStep === 4)) ||
       (isDimensionCutterSword && comboStep === 4) ||
       (isInfinitySword && comboStep === 10) ||
       (isMuzanTwinSword && (comboStep === 5 || comboStep === 10));
@@ -16033,7 +16177,7 @@ export class RawCityEngine {
             ? 0xf43f5e
         : specialId === 'dimension-cutter-rift' || isDimensionCutterSword
         ? 0x22d3ee
-        : specialId === 'infinity-ten-slash' || isInfinitySword
+        : specialId === 'infinity-ten-slash' || isInfinitySword || specialId === 'gojo-limitless-slash' || isGojoSword
           ? 0x38bdf8
           : specialId === 'iron-chain-tempest' || isIronChainSword
             ? 0xf59e0b
@@ -16787,6 +16931,12 @@ export class RawCityEngine {
         this.cameraShake = Math.max(this.cameraShake, 0.64);
         this.audio.playSwordHit('special', swordScale);
         this.audio.playExplosionImpact(1.15);
+      } else if (specialId === 'gojo-limitless-slash') {
+        this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0x38bdf8, 12.2);
+        this.triggerImpactFrame('electric-surge', 'قاطعة اللانهاية M+ — غوجو!', 0.24);
+        this.cameraShake = Math.max(this.cameraShake, 0.66);
+        this.audio.playSwordHit('special', swordScale);
+        this.audio.playExplosionImpact(1.2);
       } else if (specialId === 'iron-chain-tempest') {
         this.combatVfx.spawnBossShockwave(executionHitPos ?? this.playerPos, 0xf59e0b, 10.6);
         this.triggerImpactFrame('execution', 'إعصار السلسلة الحديدية!', 0.18);
@@ -18818,22 +18968,24 @@ export class RawCityEngine {
     if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
       this.gojoVoidArena.update(delta, elapsed, this.playerPos);
       this.updateGojoVoidDomainTarget(delta, elapsed, rescueActive);
-      const tPos = this.getGojoVoidTargetWorldPos();
-      if (!skipPlayerPush && tPos) {
-        const dxT = this.playerPos.x - tPos.x;
-        const dzT = this.playerPos.z - tPos.z;
-        const distT = Math.hypot(dxT, dzT);
-        const minDistT = Math.max(1.05, this.gojoVoidDomainState.combatRadius);
-        if (distT < minDistT && distT > 0.001) {
-          const overlap = minDistT - distT;
-          this.playerPos.x += (dxT / distT) * overlap;
-          this.playerPos.z += (dzT / distT) * overlap;
+      if (this.inGojoVoidDomain && this.gojoVoidDomainState) {
+        const tPos = this.getGojoVoidTargetWorldPos();
+        if (!skipPlayerPush && tPos) {
+          const dxT = this.playerPos.x - tPos.x;
+          const dzT = this.playerPos.z - tPos.z;
+          const distT = Math.hypot(dxT, dzT);
+          const minDistT = Math.max(1.05, this.gojoVoidDomainState.combatRadius);
+          if (distT < minDistT && distT > 0.001) {
+            const overlap = minDistT - distT;
+            this.playerPos.x += (dxT / distT) * overlap;
+            this.playerPos.z += (dzT / distT) * overlap;
+          }
         }
-      }
-      this.gojoVoidArena.resolveArenaConstraints(this.playerPos, 0.42);
-      this.character.root.position.copy(this.playerPos);
-      if (this.inGojoVoidDomain && !this.isGojoVoidDomainTargetAlive()) {
-        this.exitGojoVoidDomain('target_defeated');
+        this.gojoVoidArena.resolveArenaConstraints(this.playerPos, 0.42);
+        this.character.root.position.copy(this.playerPos);
+        if (this.inGojoVoidDomain && !this.isGojoVoidDomainTargetAlive()) {
+          this.exitGojoVoidDomain('target_defeated');
+        }
       }
     } else if (this.inBossArena) {
       if (this.firstGuardian.status === 'dormant' && this.bossArena.hasEnteredCombatZone(this.playerPos)) {
@@ -19124,28 +19276,38 @@ export class RawCityEngine {
       }
     } else if (this.inItachiArena) {
       this.itachiArena.update(delta);
-      this.itachiBoss.update(
-        delta,
-        true,
-        this.playerPos,
-        this.mode === 'playing' && this.hp > 0 && !rescueActive,
-        this.maxHp,
-        this.itachiCallbacks,
-      );
-      if (!skipPlayerPush && this.itachiBoss.isFightable(true)) {
-        const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
-        const dxI = this.playerPos.x - iPos.x;
-        const dzI = this.playerPos.z - iPos.z;
-        const distI = Math.hypot(dxI, dzI);
-        const minDistI = this.itachiBoss.getCombatRadius();
-        if (distI < minDistI && distI > 0.001) {
-          const overlap = minDistI - distI;
-          this.playerPos.x += (dxI / distI) * overlap;
-          this.playerPos.z += (dzI / distI) * overlap;
-        }
+      this.inItachiBossUpdate = true;
+      try {
+        this.itachiBoss.update(
+          delta,
+          true,
+          this.playerPos,
+          this.mode === 'playing' && this.hp > 0 && !rescueActive,
+          this.maxHp,
+          this.itachiCallbacks,
+        );
+      } finally {
+        this.inItachiBossUpdate = false;
       }
-      this.itachiArena.clampPlayerInsideArena(this.playerPos);
-      this.character.root.position.copy(this.playerPos);
+      if (this.pendingItachiDeathRespawn) {
+        this.pendingItachiDeathRespawn = false;
+        this.completeItachiDeathRespawn();
+      } else {
+        if (!skipPlayerPush && this.itachiBoss.isFightable(true)) {
+          const iPos = this.itachiBoss.getCombatPosition(_itachiPosTmp);
+          const dxI = this.playerPos.x - iPos.x;
+          const dzI = this.playerPos.z - iPos.z;
+          const distI = Math.hypot(dxI, dzI);
+          const minDistI = this.itachiBoss.getCombatRadius();
+          if (distI < minDistI && distI > 0.001) {
+            const overlap = minDistI - distI;
+            this.playerPos.x += (dxI / distI) * overlap;
+            this.playerPos.z += (dzI / distI) * overlap;
+          }
+        }
+        this.itachiArena.clampPlayerInsideArena(this.playerPos);
+        this.character.root.position.copy(this.playerPos);
+      }
     } else if (this.inRandomGateWorld) {
       this.physics.resolveHorizontal(this.playerPos, 0.38, 2.08);
       this.randomGates.resolveArenaConstraints(this.playerPos, 0.38);

@@ -71,9 +71,9 @@ export const ODO_SWORD_UPGRADE_REQUIREMENTS = [
   { targetLevel: 4, coins: 90000, shards: 40 },
 ] as const;
 
-// Legendary Shop Weapon: Void Destroyer Sword (300,000 coins | 20,000 base -> 35,000 max | +30% speed | +20% max HP | 2 unique combos)
+// Legendary Shop Weapon: Void Destroyer Sword (100,000 coins | 20,000 base -> 35,000 max | +30% speed | +20% max HP | 2 unique combos)
 export const VOID_DESTROYER_SWORD_ID = 'void-destroyer-sword';
-export const VOID_DESTROYER_SWORD_PRICE = 300000;
+export const VOID_DESTROYER_SWORD_PRICE = 100000;
 export const VOID_DESTROYER_SWORD_BASE_DAMAGE = 20000;
 export const VOID_DESTROYER_SWORD_MAX_DAMAGE = 35000;
 export const VOID_DESTROYER_SWORD_SPEED_BONUS_PCT = 30;
@@ -385,31 +385,31 @@ export const LEVEL_GATED_SWORD_SPECS: Record<string, LevelGatedSwordUpgradeSpec>
   },
   [SHADOW_SWORD_ID]: {
     requiredLevel: 15,
-    buyPrice: 150_000,
+    buyPrice: 200_000,
     damageByLevel: [25_000, 29_000, 33_500, 38_500, 44_000, 50_000],
     upgradeCoinCosts: [22_000, 36_000, 54_000, 78_000, 110_000],
   },
   [DARKNESS_SWORD_ID]: {
     requiredLevel: 18,
-    buyPrice: 500_000,
+    buyPrice: 350_000,
     damageByLevel: [40_000, 46_500, 54_000, 62_000, 71_000, 81_000],
     upgradeCoinCosts: [45_000, 75_000, 115_000, 165_000, 230_000],
   },
   [INFINITY_SWORD_ID]: {
     requiredLevel: 20,
-    buyPrice: 1_500_000,
+    buyPrice: 600_000,
     damageByLevel: [70_000, 82_000, 95_000, 110_000, 126_000, 145_000],
     upgradeCoinCosts: [90_000, 145_000, 220_000, 320_000, 450_000],
   },
   [IRON_CHAIN_SWORD_ID]: {
     requiredLevel: 25,
-    buyPrice: 2_000_000,
+    buyPrice: 900_000,
     damageByLevel: [150_000, 175_000, 202_000, 232_000, 265_000, 300_000],
     upgradeCoinCosts: [140_000, 225_000, 340_000, 480_000, 650_000],
   },
   [DIMENSION_CUTTER_SWORD_ID]: {
     requiredLevel: 30,
-    buyPrice: 5_000_000,
+    buyPrice: 1_400_000,
     damageByLevel: [300_000, 345_000, 395_000, 450_000, 515_000, 590_000],
     upgradeCoinCosts: [260_000, 420_000, 620_000, 880_000, 1_200_000],
   },
@@ -582,6 +582,29 @@ export const GOJO_OUTFIT_UPGRADE_COSTS = [
   700_000,
 ] as const;
 
+// M-RANK GOJO Boss Exclusive Drop (50% drop rate, 10M base -> 30M across 3 upgrades)
+export const GOJO_SWORD_ID = 'gojo-sword';
+export const GOJO_SWORD_DROP_RATE = 0.5;
+export const GOJO_SWORD_DAMAGE_BY_LEVEL = [
+  10_000_000,
+  15_500_000,
+  22_000_000,
+  30_000_000,
+] as const;
+export const GOJO_SWORD_UPGRADE_COSTS = [
+  2_000_000,
+  3_500_000,
+  5_500_000,
+] as const;
+
+export function rollGojoSwordDrop(
+  rng: () => number = Math.random,
+  luckMultiplier = 1,
+): boolean {
+  const safeLuck = Number.isFinite(luckMultiplier) && luckMultiplier > 1 ? luckMultiplier : 1;
+  return rng() < Math.min(1, GOJO_SWORD_DROP_RATE * safeLuck);
+}
+
 // ELEMENTAL MONSTER Boss Exclusive Drop (5% drop rate, 800,000 coin merge/upgrade cost)
 export const ELEMENTAL_SWORD_ID = 'elemental-sword';
 export const ELEMENTAL_SWORD_DAMAGE_BY_LEVEL = [
@@ -598,10 +621,10 @@ export const ELEMENTAL_SWORD_UPGRADE_COSTS = [
   2_200_000,
 ] as const;
 
-// MUZAN Boss Guaranteed Token & Shop Dual Blades (3 Tokens + 1,000,000 Coins)
+// MUZAN Boss Guaranteed Token & Shop Dual Blades (3 Tokens + 2,000,000 Coins)
 export const MUZAN_TOKEN_ID = 'muzan-token';
 export const MUZAN_TWIN_BLADES_ID = 'muzan-twin-blades';
-export const MUZAN_TWIN_BLADES_PRICE = 1_000_000;
+export const MUZAN_TWIN_BLADES_PRICE = 2_000_000;
 export const MUZAN_TWIN_BLADES_TOKEN_COST = 3;
 export const MUZAN_TWIN_BLADES_DAMAGE_BY_LEVEL = [
   2_000_000,
@@ -1118,6 +1141,31 @@ export function normalizeSavedItem(item: GameItem): GameItem {
           : {}),
       },
       specialAbility: null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === GOJO_SWORD_ID) {
+    const maxLevel = GOJO_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...GOJO_SWORD_ITEM,
+      ...item,
+      name: GOJO_SWORD_ITEM.name,
+      nameAr: GOJO_SWORD_ITEM.nameAr,
+      rarity: GOJO_SWORD_ITEM.rarity,
+      rarityAr: GOJO_SWORD_ITEM.rarityAr,
+      description: GOJO_SWORD_ITEM.description,
+      descriptionAr: GOJO_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...GOJO_SWORD_ITEM.stats,
+        damage: GOJO_SWORD_DAMAGE_BY_LEVEL[clampedLevel] ?? GOJO_SWORD_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: GOJO_SWORD_ITEM.specialAbility
+        ? { ...GOJO_SWORD_ITEM.specialAbility }
+        : null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLevel,
@@ -2333,7 +2381,7 @@ export const SHADOW_SWORD_ITEM: GameItem = {
     cooldownSec: 7,
     damageMultiplier: 1.8,
   },
-  buyPrice: 150_000,
+  buyPrice: 200_000,
   sellPrice: 55_000,
   requiredLevel: 15,
   quantity: 1,
@@ -2365,7 +2413,7 @@ export const DARKNESS_SWORD_ITEM: GameItem = {
     cooldownSec: 7.5,
     damageMultiplier: 1.9,
   },
-  buyPrice: 500_000,
+  buyPrice: 350_000,
   sellPrice: 185_000,
   requiredLevel: 18,
   quantity: 1,
@@ -2397,7 +2445,7 @@ export const INFINITY_SWORD_ITEM: GameItem = {
     cooldownSec: 8,
     damageMultiplier: 0.45,
   },
-  buyPrice: 1_500_000,
+  buyPrice: 600_000,
   sellPrice: 550_000,
   requiredLevel: 20,
   quantity: 1,
@@ -2429,7 +2477,7 @@ export const IRON_CHAIN_SWORD_ITEM: GameItem = {
     cooldownSec: 8.5,
     damageMultiplier: 2.2,
   },
-  buyPrice: 2_000_000,
+  buyPrice: 900_000,
   sellPrice: 750_000,
   requiredLevel: 25,
   quantity: 1,
@@ -2462,7 +2510,7 @@ export const DIMENSION_CUTTER_SWORD_ITEM: GameItem = {
     cooldownSec: 10,
     damageMultiplier: 2.5,
   },
-  buyPrice: 5_000_000,
+  buyPrice: 1_400_000,
   sellPrice: 1_850_000,
   requiredLevel: 30,
   quantity: 1,
@@ -2897,17 +2945,17 @@ export const TOJI_HOODIE_ITEM: GameItem = {
 export const GOJO_OUTFIT_ITEM: GameItem = {
   id: GOJO_OUTFIT_ID,
   name: 'GOJO OUTFIT (M-RANK)',
-  nameAr: 'طقم غوجو الكامل (GOJO OUTFIT)',
+  nameAr: 'لباس غوجو الكامل (GOJO OUTFIT)',
   rarity: 'Legendary',
   rarityAr: 'أسطوري · M-RANK GOJO',
   category: 'hoodie',
   description:
-    'Complete M-Rank Satoru Gojo transformation outfit from the Sukuna manga showdown: spiky white hair, uncovered luminous Six Eyes, dark compression shirt, loose pale-grey hakama pants, and black waist sash. Grants +1,800 Max HP, +30% Movement Speed, +45% Attack Power, and +35% Sword Damage.',
+    'Complete M-Rank Satoru Gojo transformation outfit from the Sukuna manga showdown: spiky white hair, uncovered luminous Six Eyes, dark compression shirt, loose pale-grey hakama pants, and black waist sash. Grants +20,000 Max HP without upgrading, +30% Movement Speed, +45% Attack Power, and +35% Sword Damage.',
   descriptionAr:
-    'طقم غوجو الكامل المستوحى من قتال المانغا: شعر أبيض، عيون الستة الزرقاء الساطعة دون عصابة، قميص ضيق أسود، وسروال هاكاما رمادي فاتح بحزام أسود. يحوّل مظهر اللاعب بالكامل إلى غوجو مع إمكانية العودة للمظهر الأصلي بأمان، ويمنح +1,800 صحة قصوى و+45% قوة هجوم.',
+    'لباس غوجو الكامل المستوحى من قتال المانغا: شعر أبيض، عيون الستة الزرقاء الساطعة دون عصابة، قميص ضيق أسود، وسروال هاكاما رمادي فاتح بحزام أسود. يحوّل مظهر اللاعب بالكامل إلى غوجو ويمنح +20,000 صحة قصوى إضافية دون تطوير مع +45% قوة هجوم.',
   stats: {
     defense: GOJO_OUTFIT_DEFENSE_BY_LEVEL[0],
-    bonusHp: 1800,
+    bonusHp: 20_000,
     speedBonusPct: 30,
     attackPowerPct: 45,
     swordDamagePct: 35,
@@ -2918,6 +2966,38 @@ export const GOJO_OUTFIT_ITEM: GameItem = {
   quantity: 1,
   upgradeLevel: 0,
   maxUpgradeLevel: GOJO_OUTFIT_DEFENSE_BY_LEVEL.length - 1,
+};
+
+export const GOJO_SWORD_ITEM: GameItem = {
+  id: GOJO_SWORD_ID,
+  name: 'Gojo Sword (M+)',
+  nameAr: 'سيف غوجو – رتبة M+',
+  rarity: 'Legendary',
+  rarityAr: 'رتبة M+ · سقوط 50% من غوجو',
+  category: 'sword',
+  description:
+    'Limitless-forged M+ Rank katana dropped by M-RANK GOJO (50% drop chance). Deals 10,000,000 base damage and scales up to 30,000,000 at final upgrade level +3.',
+  descriptionAr:
+    'سيف غوجو الأسطوري برتبة M+ يسقط عند هزيمة زعيم غوجو بنسبة 50%؛ يمتلك ضرراً أساسياً 10,000,000 ويصل عبر 3 تطويرات متدرجة إلى 30,000,000 ضرر في التطوير الأخير.',
+  stats: {
+    damage: GOJO_SWORD_DAMAGE_BY_LEVEL[0],
+    attackSpeed: 1.72,
+    speedBonusPct: 28,
+    swordDamagePct: 30,
+    weightKg: 1.15,
+  },
+  specialAbility: {
+    id: 'gojo-limitless-slash',
+    nameAr: 'قاطعة اللانهاية M+',
+    descriptionAr:
+      'ضربة لا نهائية سماوية-بنفسجية تخترق الدفاعات وتُحدث موجة صدمة مدمرة بضرر ×3.2.',
+    cooldownSec: 6.5,
+    damageMultiplier: 3.2,
+  },
+  sellPrice: 2_500_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: GOJO_SWORD_DAMAGE_BY_LEVEL.length - 1,
 };
 
 export const ELEMENTAL_SWORD_ITEM: GameItem = {
@@ -3047,9 +3127,9 @@ export const MUZAN_TOKEN_ITEM: GameItem = {
   rarityAr: 'أسطوري · توكن موزان',
   category: 'other',
   description:
-    'A guaranteed crimson token dropped every time Muzan is defeated. Collect 3 tokens alongside 1,000,000 Coins to unlock MUZAN TWIN BLADES in the Sword Shop.',
+    'A guaranteed crimson token dropped every time Muzan is defeated. Collect 3 tokens alongside 2,000,000 Coins to unlock MUZAN TWIN BLADES in the Sword Shop.',
   descriptionAr:
-    'توكن قرمزي مضمون يسقط في كل هزيمة لموزان. اجمع 3 MUZAN TOKENS مع 1,000,000 Coins لشراء سلاح MUZAN TWIN BLADES من متجر السيوف.',
+    'توكن قرمزي مضمون يسقط في كل هزيمة لموزان. اجمع 3 MUZAN TOKENS مع 2,000,000 Coins لشراء سلاح MUZAN TWIN BLADES من متجر السيوف.',
   stats: {
     weightKg: 0.1,
   },
@@ -3821,6 +3901,7 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [TOJI_CURSED_SWORD_ID]: TOJI_CURSED_SWORD_ITEM,
   [TOJI_HOODIE_ID]: TOJI_HOODIE_ITEM,
   [GOJO_OUTFIT_ID]: GOJO_OUTFIT_ITEM,
+  [GOJO_SWORD_ID]: GOJO_SWORD_ITEM,
   [ELEMENTAL_SWORD_ID]: ELEMENTAL_SWORD_ITEM,
   [MUZAN_TOKEN_ID]: MUZAN_TOKEN_ITEM,
   [MUZAN_TWIN_BLADES_ID]: MUZAN_TWIN_BLADES_ITEM,
@@ -3963,6 +4044,7 @@ export function getAllCatalogSwordsAndHoodies(): GameItem[] {
       item.id === TOJI_CURSED_SWORD_ID ||
       item.id === TOJI_HOODIE_ID ||
       item.id === GOJO_OUTFIT_ID ||
+      item.id === GOJO_SWORD_ID ||
       item.id === ELEMENTAL_SWORD_ID
     ) {
       return;
@@ -4000,6 +4082,7 @@ export function getAllCatalogItems(): GameItem[] {
       item.id === TOJI_CURSED_SWORD_ID ||
       item.id === TOJI_HOODIE_ID ||
       item.id === GOJO_OUTFIT_ID ||
+      item.id === GOJO_SWORD_ID ||
       item.id === ELEMENTAL_SWORD_ID ||
       item.id === MUZAN_TOKEN_ID ||
       item.id === MUZAN_TWIN_BLADES_ID ||
@@ -4532,6 +4615,25 @@ export function getUpgradePreview(item: GameItem): UpgradePreviewResult {
       maxLevel,
       cost,
       statLabelAr: 'الدفاع',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
+  if (item.id === GOJO_SWORD_ID) {
+    const maxLevel = GOJO_SWORD_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat = GOJO_SWORD_DAMAGE_BY_LEVEL[level] ?? GOJO_SWORD_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade ? GOJO_SWORD_DAMAGE_BY_LEVEL[level + 1] : currentStat;
+    const cost = canUpgrade ? GOJO_SWORD_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
       currentStat,
       nextStat,
       bonusPerLevel: nextStat - currentStat,
@@ -6450,6 +6552,108 @@ export function createSwordModelById(
     totsuka.add(totsukaLight);
     totsuka.userData.brooksFireLight = totsukaLight;
     return totsuka;
+  }
+
+  if (swordId === GOJO_SWORD_ID) {
+    // M+ Rank Gojo Sword: Sleek Six-Eyes silver-obsidian katana with Limitless cyan core & Void violet aura
+    const gojoBlade = new THREE.Group();
+
+    const grip = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.0175, 0.019, 0.27, 12)),
+      mats.sasukeObsidianMat,
+    );
+    grip.castShadow = true;
+    gojoBlade.add(grip);
+
+    const wrapGeo = reg(new THREE.TorusGeometry(0.0195, 0.003, 6, 14));
+    wrapGeo.rotateX(Math.PI / 2);
+    for (const wy of [-0.09, -0.045, 0, 0.045, 0.09]) {
+      const wrap = new THREE.Mesh(wrapGeo, mats.infinityCyanGlow);
+      wrap.position.y = wy;
+      gojoBlade.add(wrap);
+    }
+
+    const pommel = new THREE.Mesh(
+      reg(new THREE.OctahedronGeometry(0.036, 0)),
+      mats.infinityCyanGlow,
+    );
+    pommel.position.y = -0.155;
+    gojoBlade.add(pommel);
+
+    const tsuba = new THREE.Mesh(
+      reg(new THREE.CylinderGeometry(0.072, 0.072, 0.016, 24)),
+      mats.guardianSlayerSilverEdge,
+    );
+    tsuba.position.y = 0.135;
+    gojoBlade.add(tsuba);
+
+    const infinityHalo = new THREE.Mesh(
+      reg(new THREE.TorusGeometry(0.094, 0.007, 8, 28)),
+      mats.infinityCyanGlow,
+    );
+    infinityHalo.position.set(0, 0.145, 0);
+    gojoBlade.add(infinityHalo);
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.032, 0);
+    bladeShape.lineTo(-0.026, 0.88);
+    bladeShape.quadraticCurveTo(-0.018, 1.06, 0.016, 1.24);
+    bladeShape.quadraticCurveTo(0.036, 0.96, 0.034, 0.56);
+    bladeShape.lineTo(0.03, 0);
+    bladeShape.closePath();
+
+    const bladeGeo = reg(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.012,
+        bevelEnabled: true,
+        bevelThickness: 0.004,
+        bevelSize: 0.0045,
+        bevelSegments: 2,
+      }),
+    );
+    bladeGeo.translate(0, 0.15, -0.006);
+    const bladeMesh = new THREE.Mesh(bladeGeo, mats.katanaEdgeSteel);
+    bladeMesh.castShadow = true;
+    gojoBlade.add(bladeMesh);
+
+    const coreBeam = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.011, 0.94, 0.022)),
+      mats.infinityCyanGlow,
+    );
+    coreBeam.position.set(0.001, 0.65, 0);
+    gojoBlade.add(coreBeam);
+
+    const violetEdge = new THREE.Mesh(
+      reg(new THREE.BoxGeometry(0.006, 0.92, 0.016)),
+      mats.warBossVioletGlow,
+    );
+    violetEdge.position.set(0.03, 0.63, 0);
+    gojoBlade.add(violetEdge);
+
+    const embers: THREE.Mesh[] = [];
+    const shardGeo = reg(new THREE.OctahedronGeometry(0.013, 0));
+    for (let i = 0; i < 8; i++) {
+      const shard = new THREE.Mesh(
+        shardGeo,
+        i % 2 === 0 ? mats.infinityCyanGlow : mats.warBossVioletGlow,
+      );
+      const yPos = 0.25 + i * 0.11;
+      const angle = i * 1.4;
+      shard.position.set(Math.cos(angle) * 0.065, yPos, Math.sin(angle) * 0.05);
+      shard.userData.baseY = yPos;
+      shard.userData.angle = angle;
+      shard.userData.speed = 2.8 + (i % 3) * 0.55;
+      embers.push(shard);
+      gojoBlade.add(shard);
+    }
+
+    const gojoLight = new THREE.PointLight(0x38bdf8, 2.5, 5.5, 1.7);
+    gojoLight.position.set(0, 0.72, 0.08);
+    gojoBlade.add(gojoLight);
+    gojoBlade.userData.odoHaloRing = infinityHalo;
+    gojoBlade.userData.brooksEmbers = embers;
+    gojoBlade.userData.brooksFireLight = gojoLight;
+    return gojoBlade;
   }
 
   if (swordId === KATANA_SWORD_ID) {

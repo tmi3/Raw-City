@@ -214,6 +214,71 @@ function getCategoryIcon(id: SidebarFilterId): React.ReactNode {
   }
 }
 
+const DEFAULT_CATEGORY_GROUP_ORDER: Record<ItemCategory, number> = {
+  sword: 1,
+  hoodie: 2,
+  crown: 3,
+  shirt: 4,
+  pants: 5,
+  shoes: 6,
+  food: 7,
+  material: 8,
+  other: 9,
+};
+
+function getItemPowerScore(item: GameItem): number {
+  const s = item.stats;
+  if (item.category === 'sword') {
+    return getEffectiveSwordDamage(item);
+  }
+  if (
+    item.category === 'hoodie' ||
+    item.category === 'crown' ||
+    item.category === 'shirt' ||
+    item.category === 'pants' ||
+    item.category === 'shoes'
+  ) {
+    return (
+      (s.defense ?? 0) * 100 +
+      (s.bonusHp ?? 0) +
+      (s.fixedMaxHp ?? 0) +
+      (s.defensePct ?? 0) * 80 +
+      (s.attackPowerPct ?? 0) * 80 +
+      (s.swordDamagePct ?? 0) * 80 +
+      (s.speedBonusPct ?? 0) * 40
+    );
+  }
+  if (item.category === 'food') {
+    return s.healHp ?? 0;
+  }
+  if (item.category === 'material') {
+    return (s.upgradeBonus ?? 0) * 100 + (item.buyPrice ?? item.sellPrice * 2);
+  }
+  return (s.healHp ?? 0) * 10 + (item.buyPrice ?? item.sellPrice * 2);
+}
+
+function compareShopItemsAscending(a: GameItem, b: GameItem, shopType: ShopType): number {
+  if (shopType === 'hoodie' || shopType === 'upgrade') {
+    const groupDiff =
+      (DEFAULT_CATEGORY_GROUP_ORDER[a.category] ?? 99) -
+      (DEFAULT_CATEGORY_GROUP_ORDER[b.category] ?? 99);
+    if (groupDiff !== 0) return groupDiff;
+  }
+
+  const priceA = a.buyPrice ?? a.sellPrice * 2;
+  const priceB = b.buyPrice ?? b.sellPrice * 2;
+  const powerA = getItemPowerScore(a);
+  const powerB = getItemPowerScore(b);
+  const levelA = a.requiredLevel ?? 0;
+  const levelB = b.requiredLevel ?? 0;
+
+  if (shopType === 'upgrade') {
+    return powerA - powerB || levelA - levelB || priceA - priceB;
+  }
+
+  return priceA - priceB || powerA - powerB || levelA - levelB;
+}
+
 function getShortStatSummary(item: GameItem): string {
   const parts: string[] = [];
   if (item.stats.damage !== undefined) {
@@ -437,7 +502,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
 
     if (sortMode === 'price-asc') {
-      list.sort((a, b) => a.offer.buyPrice - b.offer.buyPrice);
+      list.sort(
+        (a, b) =>
+          a.offer.buyPrice - b.offer.buyPrice ||
+          getShadowRankIndex(a.offer.rank) - getShadowRankIndex(b.offer.rank) ||
+          a.offer.attackPower - b.offer.attackPower,
+      );
     } else if (sortMode === 'price-desc') {
       list.sort((a, b) => b.offer.buyPrice - a.offer.buyPrice);
     } else if (sortMode === 'rarity-desc') {
@@ -448,6 +518,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       );
     } else if (sortMode === 'owned-first') {
       list.sort((a, b) => Number(b.isOwned) - Number(a.isOwned) || a.offer.buyPrice - b.offer.buyPrice);
+    } else {
+      list.sort(
+        (a, b) =>
+          getShadowRankIndex(a.offer.rank) - getShadowRankIndex(b.offer.rank) ||
+          a.offer.attackPower - b.offer.attackPower ||
+          a.offer.buyPrice - b.offer.buyPrice,
+      );
     }
     return list;
   }, [activeShopType, shadowShopTab, buyableShadows, sidebarFilter, searchQuery, sortMode]);
@@ -477,7 +554,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
 
     if (sortMode === 'price-asc') {
-      list.sort((a, b) => a.sellPrice - b.sellPrice);
+      list.sort((a, b) => a.sellPrice - b.sellPrice || a.effectivePower - b.effectivePower);
     } else if (sortMode === 'price-desc') {
       list.sort((a, b) => b.sellPrice - a.sellPrice);
     } else if (sortMode === 'rarity-desc') {
@@ -489,8 +566,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     } else {
       list.sort(
         (a, b) =>
-          b.effectivePower - a.effectivePower ||
-          getShadowRankIndex(b.shadow.rank) - getShadowRankIndex(a.shadow.rank),
+          getShadowRankIndex(a.shadow.rank) - getShadowRankIndex(b.shadow.rank) ||
+          a.effectivePower - b.effectivePower ||
+          a.sellPrice - b.sellPrice,
       );
     }
     return list;
@@ -521,14 +599,32 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
 
     if (sortMode === 'price-asc') {
-      items.sort((a, b) => (a.buyPrice ?? a.sellPrice * 2) - (b.buyPrice ?? b.sellPrice * 2));
+      items.sort(
+        (a, b) =>
+          (a.buyPrice ?? a.sellPrice * 2) - (b.buyPrice ?? b.sellPrice * 2) ||
+          getItemPowerScore(a) - getItemPowerScore(b),
+      );
     } else if (sortMode === 'price-desc') {
-      items.sort((a, b) => (b.buyPrice ?? b.sellPrice * 2) - (a.buyPrice ?? a.sellPrice * 2));
+      items.sort(
+        (a, b) =>
+          (b.buyPrice ?? b.sellPrice * 2) - (a.buyPrice ?? a.sellPrice * 2) ||
+          getItemPowerScore(b) - getItemPowerScore(a),
+      );
     } else if (sortMode === 'rarity-desc') {
-      items.sort((a, b) => (RARITY_ORDER[b.rarity] ?? 0) - (RARITY_ORDER[a.rarity] ?? 0));
+      items.sort(
+        (a, b) =>
+          (RARITY_ORDER[b.rarity] ?? 0) - (RARITY_ORDER[a.rarity] ?? 0) ||
+          getItemPowerScore(b) - getItemPowerScore(a),
+      );
     } else if (sortMode === 'owned-first') {
       const ownedSet = new Set(inventory.map((inv) => inv.id));
-      items.sort((a, b) => Number(ownedSet.has(b.id)) - Number(ownedSet.has(a.id)));
+      items.sort(
+        (a, b) =>
+          Number(ownedSet.has(b.id)) - Number(ownedSet.has(a.id)) ||
+          compareShopItemsAscending(a, b, activeShopType),
+      );
+    } else {
+      items.sort((a, b) => compareShopItemsAscending(a, b, activeShopType));
     }
 
     return items;
@@ -651,7 +747,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       dir="rtl"
       className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-[#040308]/94 overflow-hidden"
     >
-      <div className="w-full max-w-6xl bg-[#0b0813] border border-[#7c3aed]/35 rounded-2xl shadow-[0_0_50px_rgba(88,28,135,0.28)] overflow-hidden flex flex-col h-[94vh] max-h-[850px]">
+      <div className="w-full max-w-[97vw] xl:max-w-[1440px] bg-[#0b0813] border border-[#7c3aed]/35 rounded-2xl shadow-[0_0_50px_rgba(88,28,135,0.28)] overflow-hidden flex flex-col h-[94vh] max-h-[880px]">
         {/* Top Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-[#7c3aed]/25 bg-gradient-to-l from-[#140e26] via-[#0e0a1a] to-[#0a0712] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -909,7 +1005,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         ) : (
           <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto overflow-x-hidden lg:overflow-hidden">
           {/* Zone 1: Categories Sidebar */}
-          <aside className="lg:w-52 shrink-0 bg-[#0d0a17] border-b lg:border-b-0 lg:border-l border-[#7c3aed]/25 p-3 sm:p-4 lg:overflow-y-auto overflow-x-hidden">
+          <aside className="lg:w-44 xl:w-48 shrink-0 bg-[#0d0a17] border-b lg:border-b-0 lg:border-l border-[#7c3aed]/25 p-2.5 sm:p-3 lg:overflow-y-auto overflow-x-hidden">
             <nav aria-label="تصنيفات المتجر" className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-col gap-1.5">
               {sidebarEntries.map((entry) => {
                 const active = sidebarFilter === entry.id;
@@ -918,7 +1014,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     key={entry.id}
                     type="button"
                     onClick={() => setSidebarFilter(entry.id)}
-                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer text-right ${
+                    className={`min-h-[40px] px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer text-right ${
                       active
                         ? 'bg-gradient-to-l from-[#7e22ce] via-[#6d28d9] to-[#4c1d95] text-white border border-[#a855f7]/70 shadow-[0_0_16px_rgba(126,34,206,0.42)]'
                         : 'bg-[#120e1e]/70 lg:bg-transparent hover:bg-[#181229] text-[#a79bc2] hover:text-[#f3e8ff] border border-transparent'
@@ -943,14 +1039,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {/* Zone 2 & 3 Content */}
           {sidebarFilter === 'missions' && activeShopType === 'market' ? (
-            <div className="flex-1 min-w-0 lg:overflow-y-auto overflow-x-hidden p-4 sm:p-6 bg-[#090710]">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="flex-1 min-w-0 lg:overflow-y-auto overflow-x-hidden p-4 sm:p-5 bg-[#090710]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-stretch">
                 {missions.map((m) => {
                   const isDone = m.completed;
                   return (
                     <div
                       key={m.id}
-                      className="p-4 sm:p-5 rounded-2xl bg-[#120e1f] border border-[#7c3aed]/25 flex flex-col justify-between gap-4"
+                      className="h-full p-3.5 rounded-xl bg-[#120e1f] border border-[#7c3aed]/25 flex flex-col justify-between gap-3"
                     >
                       <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-2">
@@ -1029,7 +1125,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       aria-label="الفرز حسب التصنيف أو السعر"
                       className="w-full min-h-[42px] appearance-none pr-3.5 pl-9 py-2 rounded-xl bg-[#120e1e] border border-[#7c3aed]/30 focus:border-[#a855f7] focus:outline-none text-xs font-bold text-[#e9d5ff] cursor-pointer"
                     >
-                      <option value="default">الكل · افتراضي</option>
+                      <option value="default">الترتيب: الأضعف للأقوى</option>
                       <option value="price-asc">السعر: الأقل أولاً</option>
                       <option value="price-desc">السعر: الأعلى أولاً</option>
                       <option value="rarity-desc">
@@ -1098,7 +1194,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             </p>
                           </div>
                         ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-stretch">
                             {filteredShadowOffers.map(({ offer, isOwned }) => {
                               const isSelected =
                                 selectedShadowOffer?.offer.sourceEnemyId === offer.sourceEnemyId;
@@ -1120,13 +1216,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                       setSelectedId(offer.sourceEnemyId);
                                     }
                                   }}
-                                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                                  className={`h-full p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-2 text-center select-none ${
                                     isSelected
                                       ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
                                       : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
                                   }`}
                                 >
-                                  <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                                  <div className="relative h-20 w-full rounded-lg bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5 shrink-0">
                                     {!imgErrors[offer.id] ? (
                                       <img
                                         src={getItemImageUrl(offer.id)}
@@ -1135,33 +1231,36 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                         onError={() =>
                                           setImgErrors((prev) => ({ ...prev, [offer.id]: true }))
                                         }
-                                        className="w-20 h-20 object-contain rounded-lg"
+                                        className="w-16 h-16 object-contain rounded-md"
                                       />
                                     ) : (
-                                      <Ghost className="w-9 h-9 text-[#a855f7]" />
+                                      <Ghost className="w-8 h-8 text-[#a855f7]" />
                                     )}
 
-                                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#1a1033]/95 border border-[#a855f7]/50 text-[10px] font-extrabold text-[#e9d5ff]">
+                                    <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-[#1a1033]/95 border border-[#a855f7]/50 text-[10px] font-extrabold text-[#e9d5ff]">
                                       {offer.rank}
                                     </span>
                                     {isOwned && (
-                                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0e231c]/95 border border-[#34d399]/50 text-[10px] font-bold text-[#6ee7b7]">
+                                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-[#0e231c]/95 border border-[#34d399]/50 text-[10px] font-bold text-[#6ee7b7]">
                                         مملوك
                                       </span>
                                     )}
                                   </div>
 
-                                  <div className="flex flex-col gap-0.5 min-w-0">
-                                    <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                                  <div className="flex-1 flex flex-col items-center justify-start gap-0.5 min-w-0 w-full">
+                                    <h3 className="text-xs font-bold text-[#f8f6ff] line-clamp-2 leading-tight min-h-[2rem] flex items-center justify-center w-full">
                                       {offer.nameAr}
                                     </h3>
-                                    <span className="text-[11px] truncate font-semibold text-[#c4b5fd] font-mono-tabular">
-                                      هجوم {offer.attackPower.toLocaleString('en-US')} · {offer.maxHp.toLocaleString('en-US')} HP
+                                    <span className="text-[10.5px] truncate w-full font-semibold text-[#c4b5fd] font-mono-tabular">
+                                      هجوم {offer.attackPower.toLocaleString('en-US')}
+                                    </span>
+                                    <span className="text-[10px] truncate w-full text-[#9c90b8] min-h-[15px]">
+                                      {offer.maxHp.toLocaleString('en-US')} HP
                                     </span>
                                   </div>
 
-                                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
-                                    <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                                  <div className="mt-auto pt-1.5 border-t border-[#7c3aed]/15 flex flex-col gap-1.5 w-full shrink-0">
+                                    <div className="w-full min-h-[28px] px-2 py-1 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center justify-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a]">
                                       <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
                                       <span>{offer.buyPrice.toLocaleString('en-US')}</span>
                                     </div>
@@ -1175,7 +1274,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                         setSelectedId(offer.sourceEnemyId);
                                         onBuyShadow?.(offer.sourceEnemyId);
                                       }}
-                                      className={`flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
+                                      className={`w-full min-h-[32px] px-2 py-1 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
                                         canBuyOffer
                                           ? 'bg-gradient-to-l from-[#7e22ce] to-[#6d28d9] hover:from-[#9333ea] hover:to-[#7c3aed] text-white cursor-pointer'
                                           : 'bg-[#1b1629] text-[#7c7199] border border-[#7c3aed]/15 cursor-not-allowed'
@@ -1208,7 +1307,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           </p>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-stretch">
                           {filteredShadows.map(({ shadow, sellPrice, effectivePower }) => {
                             const isSelected = selectedShadowEntry?.shadow.id === shadow.id;
                             return (
@@ -1224,13 +1323,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                     setSelectedId(shadow.id);
                                   }
                                 }}
-                                className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                                className={`h-full p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-2 text-center select-none ${
                                   isSelected
                                     ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
                                     : 'bg-[#110d1c] hover:bg-[#161125] border-[#7c3aed]/25 hover:border-[#8b5cf6]/50'
                                 }`}
                               >
-                                <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                                <div className="relative h-20 w-full rounded-lg bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5 shrink-0">
                                   {!imgErrors[shadow.id] ? (
                                     <img
                                       src={getItemImageUrl(shadow.id)}
@@ -1239,31 +1338,34 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                       onError={() =>
                                         setImgErrors((prev) => ({ ...prev, [shadow.id]: true }))
                                       }
-                                      className="w-20 h-20 object-contain rounded-lg"
+                                      className="w-16 h-16 object-contain rounded-md"
                                     />
                                   ) : (
-                                    <Ghost className="w-9 h-9 text-[#a855f7]" />
+                                    <Ghost className="w-8 h-8 text-[#a855f7]" />
                                   )}
 
-                                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#1a1033]/95 border border-[#a855f7]/50 text-[10px] font-extrabold text-[#e9d5ff]">
+                                  <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-[#1a1033]/95 border border-[#a855f7]/50 text-[10px] font-extrabold text-[#e9d5ff]">
                                     {shadow.rank}
                                   </span>
-                                  <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#38bdf8]/45 text-[10px] font-mono-tabular font-bold text-[#bae6fd]">
+                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#38bdf8]/45 text-[10px] font-mono-tabular font-bold text-[#bae6fd]">
                                     Lv {shadow.level}
                                   </span>
                                 </div>
 
-                                <div className="flex flex-col gap-0.5 min-w-0">
-                                  <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                                <div className="flex-1 flex flex-col items-center justify-start gap-0.5 min-w-0 w-full">
+                                  <h3 className="text-xs font-bold text-[#f8f6ff] line-clamp-2 leading-tight min-h-[2rem] flex items-center justify-center w-full">
                                     {shadow.nameAr}
                                   </h3>
-                                  <span className="text-[11px] truncate font-semibold text-[#c4b5fd] font-mono-tabular">
-                                    هجوم {effectivePower.toLocaleString('en-US')} · {shadow.rankAr}
+                                  <span className="text-[10.5px] truncate w-full font-semibold text-[#c4b5fd] font-mono-tabular">
+                                    هجوم {effectivePower.toLocaleString('en-US')}
+                                  </span>
+                                  <span className="text-[10px] truncate w-full text-[#9c90b8] min-h-[15px]">
+                                    {shadow.rankAr}
                                   </span>
                                 </div>
 
-                                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
-                                  <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                                <div className="mt-auto pt-1.5 border-t border-[#7c3aed]/15 flex flex-col gap-1.5 w-full shrink-0">
+                                  <div className="w-full min-h-[28px] px-2 py-1 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center justify-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a]">
                                     <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
                                     <span>{sellPrice.toLocaleString('en-US')}</span>
                                   </div>
@@ -1277,7 +1379,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                       setSelectedId(shadow.id);
                                       onSellShadow?.(shadow.id);
                                     }}
-                                    className="flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 bg-gradient-to-l from-[#b45309] to-[#d97706] hover:from-[#d97706] hover:to-[#f59e0b] text-white cursor-pointer"
+                                    className="w-full min-h-[32px] px-2 py-1 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 bg-gradient-to-l from-[#b45309] to-[#d97706] hover:from-[#d97706] hover:to-[#f59e0b] text-white cursor-pointer"
                                   >
                                     <Tag className="w-3 h-3 shrink-0" />
                                     <span>بيع</span>
@@ -1304,7 +1406,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-stretch">
                       {filteredItems.map((item) => {
                         const isSelected = selectedItem?.id === item.id;
                         const ownedItem = ownedById.get(item.id) ?? null;
@@ -1368,7 +1470,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                 setSelectedId(item.id);
                               }
                             }}
-                            className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-center select-none ${
+                            className={`h-full p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-2 text-center select-none ${
                               isSelected
                                 ? 'bg-[#171128] border-[#a855f7] shadow-[0_0_22px_rgba(168,85,247,0.34)]'
                                 : isLevelLocked
@@ -1377,7 +1479,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             }`}
                           >
                             {/* Centered Image Container with Corner Qty / Level Badge */}
-                            <div className="relative h-24 w-full rounded-xl bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5">
+                            <div className="relative h-20 w-full rounded-lg bg-[#090710] border border-[#7c3aed]/20 flex items-center justify-center overflow-hidden p-1.5 shrink-0">
                               {!imgErrors[item.id] ? (
                                 <img
                                   src={getItemImageUrl(item.id)}
@@ -1386,17 +1488,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                   onError={() =>
                                     setImgErrors((prev) => ({ ...prev, [item.id]: true }))
                                   }
-                                  className={`w-20 h-20 object-contain rounded-lg transition-opacity ${
+                                  className={`w-16 h-16 object-contain rounded-md transition-opacity ${
                                     isLevelLocked && !owned ? 'opacity-65' : ''
                                   }`}
                                 />
                               ) : (
-                                <Package className="w-9 h-9 text-[#8b5cf6]" />
+                                <Package className="w-8 h-8 text-[#8b5cf6]" />
                               )}
 
                               {isLevelGated && (
                                 <span
-                                  className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md border text-[10px] font-mono-tabular font-bold flex items-center gap-1 ${
+                                  className={`absolute top-1 right-1 px-1.5 py-0.5 rounded-md border text-[10px] font-mono-tabular font-bold flex items-center gap-0.5 ${
                                     isLevelLocked
                                       ? 'bg-[#261019]/95 border-[#fb7185]/55 text-[#fda4af]'
                                       : 'bg-[#0e231c]/95 border-[#34d399]/50 text-[#6ee7b7]'
@@ -1408,7 +1510,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               )}
 
                               {(owned || item.upgradeLevel) && (
-                                <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#8b5cf6]/45 text-[10px] font-mono-tabular font-bold text-[#e9d5ff]">
+                                <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-[#0a0812]/95 border border-[#8b5cf6]/45 text-[10px] font-mono-tabular font-bold text-[#e9d5ff]">
                                   {activeShopType === 'upgrade'
                                     ? `+${item.upgradeLevel ?? 0}`
                                     : wearable
@@ -1420,42 +1522,47 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               )}
                             </div>
 
-                            {/* Item Name, Stat & Required Level */}
-                            <div className="flex flex-col gap-0.5 min-w-0">
-                              <h3 className="text-xs sm:text-sm font-bold text-[#f8f6ff] truncate leading-snug">
+                            {/* Item Name, Stat & Requirement Slot */}
+                            <div className="flex-1 flex flex-col items-center justify-start gap-0.5 min-w-0 w-full">
+                              <h3 className="text-xs font-bold text-[#f8f6ff] line-clamp-2 leading-tight min-h-[2rem] flex items-center justify-center w-full">
                                 {item.nameAr}
                                 {item.upgradeLevel ? ` +${item.upgradeLevel}` : ''}
                               </h3>
                               <span
-                                className={`text-[11px] truncate font-semibold ${
+                                className={`text-[10.5px] truncate w-full font-semibold leading-tight ${
                                   RARITY_COLOR[item.rarity] ?? 'text-[#a79bc2]'
                                 }`}
                               >
                                 {getShortStatSummary(item)}
                               </span>
-                              {isLevelGated && (
-                                <span
-                                  className={`text-[10px] font-mono-tabular font-bold truncate ${
-                                    isLevelLocked ? 'text-[#fda4af]' : 'text-[#6ee7b7]'
-                                  }`}
-                                >
-                                  المستوى المطلوب: {requiredLevel}
-                                </span>
-                              )}
-                              {tokenReq && (
-                                <span
-                                  className={`text-[10px] font-mono-tabular font-extrabold truncate ${
-                                    hasEnoughTokens ? 'text-[#fda4af]' : 'text-[#fb7185]'
-                                  }`}
-                                >
-                                  {tokenReq.count} {tokenReq.labelAr ?? 'MUZAN TOKEN'} ({ownedTokenQty}/{tokenReq.count})
-                                </span>
-                              )}
+                              <div className="min-h-[15px] w-full flex items-center justify-center">
+                                {isLevelGated ? (
+                                  <span
+                                    className={`text-[10px] font-mono-tabular font-bold truncate ${
+                                      isLevelLocked ? 'text-[#fda4af]' : 'text-[#6ee7b7]'
+                                    }`}
+                                  >
+                                    المستوى {requiredLevel}
+                                  </span>
+                                ) : tokenReq ? (
+                                  <span
+                                    className={`text-[10px] font-mono-tabular font-extrabold truncate ${
+                                      hasEnoughTokens ? 'text-[#fda4af]' : 'text-[#fb7185]'
+                                    }`}
+                                  >
+                                    {tokenReq.count} توكن ({ownedTokenQty}/{tokenReq.count})
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-[#7c7199] truncate">
+                                    {CATEGORY_LABEL_AR[item.category]} · {item.rarityAr.split('·')[0].trim()}
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
-                            {/* Price & Action Button Row */}
-                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#7c3aed]/15">
-                              <div className="px-2 py-1.5 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a] shrink-0">
+                            {/* Uniform Price & Action Button Footer */}
+                            <div className="mt-auto pt-1.5 border-t border-[#7c3aed]/15 flex flex-col gap-1.5 w-full shrink-0">
+                              <div className="w-full min-h-[28px] px-2 py-1 rounded-lg bg-[#090710] border border-[#7c3aed]/25 flex items-center justify-center gap-1 text-[11px] font-mono-tabular font-bold text-[#fde68a]">
                                 <Coins className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
                                 <span>{displayPrice.toLocaleString('en-US')}</span>
                                 {tokenReq && (
@@ -1478,7 +1585,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                                     onBuyItem(item.id, false, 1);
                                   }
                                 }}
-                                className={`flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
+                                className={`w-full min-h-[32px] px-2 py-1 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
                                   cardActionDisabled
                                     ? 'bg-[#1b1629] text-[#7c7199] border border-[#7c3aed]/15 cursor-not-allowed'
                                     : wearable && owned && equippedNow
@@ -1499,7 +1606,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </section>
 
               {/* Zone 3: Selected Item / Shadow Details Sidebar */}
-              <aside className="lg:w-[320px] xl:w-[345px] shrink-0 bg-[#0d0a17] border-t lg:border-t-0 lg:border-r border-[#7c3aed]/25 p-4 sm:p-5 lg:overflow-y-auto overflow-x-hidden flex flex-col justify-between gap-4">
+              <aside className="lg:w-[270px] xl:w-[300px] shrink-0 bg-[#0d0a17] border-t lg:border-t-0 lg:border-r border-[#7c3aed]/25 p-3.5 sm:p-4 lg:overflow-y-auto overflow-x-hidden flex flex-col justify-between gap-4">
                 {activeShopType === 'shadows' ? (
                   shadowShopTab === 'buy' && selectedShadowOffer ? (
                     (() => {

@@ -933,7 +933,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
                     {selectedItem.id === MUZAN_TOKEN_ID ? (
                       <div className="w-full py-2.5 px-3 rounded-xl text-xs font-extrabold text-center bg-[#2b0914] border border-[#fb7185]/45 text-[#fecdd3] leading-relaxed">
-                        عملة موزان (MUZAN TOKEN) — اجمع 3 توكنات مع 1,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف
+                        عملة موزان (MUZAN TOKEN) — اجمع 3 توكنات مع 2,000,000 د.س لشراء MUZAN TWIN BLADES من متجر السيوف
                       </div>
                     ) : (
                       <>

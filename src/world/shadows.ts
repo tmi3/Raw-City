@@ -70,11 +70,11 @@ export function getShadowEffectivePower(
 ): number {
   return Math.round((shadow.attackPower || 0) * Math.max(1, shadow.powerMultiplier ?? 1));
 }
-export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 100;
+export const BOSS_REPEAT_EXTRACTION_CHANCE_PCT = 45;
 export const UPGRADE_TO_S_SHARD_COST = 10;
 export const MERGE_SHADOW_SHARD_COST = 20;
 export const MIN_MERGED_SHADOW_POWER = 60;
-export const MAX_MERGED_SHADOW_POWER = 8_500_000;
+export const MAX_MERGED_SHADOW_POWER = 200_000_000;
 export const MAX_MERGED_SHADOW_HP = 3_000_000;
 export const MAX_SHADOW_POWER_MULTIPLIER = 4;
 export const EVOLVE_TO_K_SHARD_COST = 120;
@@ -112,6 +112,7 @@ export const SHADOW_RANK_ORDER: readonly ShadowRank[] = [
   'S',
   'SS',
   'SSS',
+  'SSS+',
   'K',
   'K+',
   'M',
@@ -136,8 +137,9 @@ export const SHADOW_RANK_LABELS: Record<ShadowRank, string> = {
   S: 'رتبة S',
   SS: 'رتبة SS · خارق',
   SSS: 'رتبة SSS · أسطوري مطلق',
+  'SSS+': 'رتبة SSS+ · أسطوري فائق',
   K: 'رتبة K · السيادة المطلقة',
-  'K+': 'رتبة K+ · شيطان الدم الأعلى',
+  'K+': 'رتبة K+ · السيادة العليا',
   M: 'رتبة M · سليل الملوك',
   'M+': 'رتبة M+ · هجين مطلق',
   'M++': 'رتبة M++ · القمة المطلقة',
@@ -161,6 +163,7 @@ export const SHADOW_SELL_VALUES_BY_RANK: Record<ShadowRank, number> = {
   S: 2000,
   SS: 4200,
   SSS: 8500,
+  'SSS+': 13500,
   K: 18000,
   'K+': 32000,
   M: 42000,
@@ -235,10 +238,11 @@ export const FOUNDING_40_SHADOW_BASE_ATTACK = 750_000;
 export const FOUNDING_40_SHADOW_MAX_HP = 600_000;
 export const ITACHI_SHADOW_ID = 'itachi-shadow-m-plus';
 export const ITACHI_BOSS_SOURCE_ID = 'itachi-boss';
-export const ITACHI_SHADOW_BASE_ATTACK = 2_400_000;
-export const ITACHI_SHADOW_M_PLUS_DAMAGE = 2_400_000;
-export const ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE = 4_200_000;
-export const ITACHI_SHADOW_LEVEL_ATTACK_BONUS = 400_000;
+export const ITACHI_SHADOW_M_DAMAGE = 50_000_000;
+export const ITACHI_SHADOW_BASE_ATTACK = 50_000_000;
+export const ITACHI_SHADOW_M_PLUS_DAMAGE = 100_000_000;
+export const ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE = 100_000_000;
+export const ITACHI_SHADOW_LEVEL_ATTACK_BONUS = 5_000_000;
 export const ITACHI_SHADOW_MAX_HP = 900_000;
 export const ITACHI_SHADOW_MAX_LEVEL = 10;
 export const K_PLUS_SHADOW_ID = 'k-plus-shadow';
@@ -251,6 +255,10 @@ export const GIANT_SMALL_SHADOW_ID = 'shadow-giant-small';
 export const GIANT_SMALL_SOURCE_ID = 'giant-small';
 export { DARKNESS_KING_SOURCE_ID, ASTRAL_TITAN_SOURCE_ID };
 
+export function isAboveSRank(rank: ShadowRank): boolean {
+  return getShadowRankIndex(rank) > getShadowRankIndex('S');
+}
+
 export function isItachiShadow(
   shadow: Pick<ShadowCompanion, 'id' | 'sourceEnemyId'>,
 ): boolean {
@@ -261,16 +269,46 @@ export function isItachiShadow(
   );
 }
 
+export function isGojoShadowCheck(
+  shadow: Pick<ShadowCompanion, 'id' | 'sourceEnemyId'>,
+): boolean {
+  return (
+    shadow.sourceEnemyId === GOJO_BOSS_SOURCE_ID ||
+    shadow.id === GOJO_SHADOW_ID ||
+    shadow.id.startsWith(`${GOJO_SHADOW_ID}-`)
+  );
+}
+
+export function isMuzanShadowCheck(
+  shadow: Pick<ShadowCompanion, 'id' | 'sourceEnemyId'>,
+): boolean {
+  return (
+    shadow.sourceEnemyId === MUZAN_BOSS_SOURCE_ID ||
+    shadow.id === MUZAN_SHADOW_ID ||
+    shadow.id.startsWith(`${MUZAN_SHADOW_ID}-`)
+  );
+}
+
+export function isRagnaShadowCheck(
+  shadow: Pick<ShadowCompanion, 'id' | 'sourceEnemyId'>,
+): boolean {
+  return (
+    shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID ||
+    shadow.id === RAGNA_SHADOW_ID ||
+    shadow.id.startsWith(`${RAGNA_SHADOW_ID}-`)
+  );
+}
+
 export function getItachiShadowAbilities(rank: ShadowRank): string[] {
-  const isApex = rank === 'M++';
-  const dmgText = (isApex ? ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE : ITACHI_SHADOW_M_PLUS_DAMAGE).toLocaleString('en-US');
-  const apexText = ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE.toLocaleString('en-US');
+  const isApex = rank === 'M+' || rank === 'M++';
+  const dmgText = (isApex ? ITACHI_SHADOW_M_PLUS_DAMAGE : ITACHI_SHADOW_M_DAMAGE).toLocaleString('en-US');
+  const apexText = ITACHI_SHADOW_M_PLUS_DAMAGE.toLocaleString('en-US');
   return [
     `سيف توتسوكا القرمزي (${dmgText} ضرر أساسي للضربة الواحدة بدون تطوير)`,
     'لهب الأمانتيراسو الأسود ودرع السوسانو القرمزي',
     isApex
-      ? 'تسوكيومي القمر القرمزي · أعلى رتبة في اللعبة (M++ لا يمكن دمجه مجدداً)'
-      : `قابل للدمج مع نسخة ثانية من ظل إيتاتشي M+ لإنتاج M++ (${apexText} ضرر)`,
+      ? 'تسوكيومي القمر القرمزي · أعلى رتبة لإيتاتشي (M+ لا يمكن دمجه مجدداً)'
+      : `قابل للدمج مع نسخة ثانية من ظل إيتاتشي M لإنتاج M+ (${apexText} ضرر)`,
   ];
 }
 
@@ -299,28 +337,72 @@ export function canMergeShadowPair(
       reasonAr: `يجب أن يكون الظلان بنفس الرتبة للدمج (${primary.rank} ≠ ${secondary.rank})`,
     };
   }
+  if (isItachiShadow(primary) || isItachiShadow(secondary)) {
+    if (!isItachiShadow(primary) || !isItachiShadow(secondary)) {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: 'ظل إيتاتشي يُدمج فقط مع نسخة ثانية من ظل إيتاتشي',
+      };
+    }
+    if (getShadowRankIndex(primary.rank) >= getShadowRankIndex('M+')) {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: 'بلغ ظل إيتاتشي أعلى رتبة (M+) ولا يمكن دمجه مجدداً',
+      };
+    }
+    if (primary.rank === 'M') {
+      const mergedLevel = Math.max(1, primary.level ?? 1, secondary.level ?? 1);
+      const nextPower =
+        ITACHI_SHADOW_M_PLUS_DAMAGE + (mergedLevel - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
+      return {
+        allowed: true,
+        nextRank: 'M+',
+        nextPower,
+      };
+    }
+  }
+  const isGojoPair = isGojoShadowCheck(primary) || isGojoShadowCheck(secondary);
+  const isMuzanPair = isMuzanShadowCheck(primary) || isMuzanShadowCheck(secondary);
+  const isRagnaPair = isRagnaShadowCheck(primary) || isRagnaShadowCheck(secondary);
+  if (isGojoPair || isMuzanPair || isRagnaPair) {
+    const sameBossSource =
+      (isGojoShadowCheck(primary) && isGojoShadowCheck(secondary)) ||
+      (isMuzanShadowCheck(primary) && isMuzanShadowCheck(secondary)) ||
+      (isRagnaShadowCheck(primary) && isRagnaShadowCheck(secondary));
+    if (!sameBossSource) {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: 'يُدمج هذا الظل فقط مع نسخة مطابقة من نفس الزعيم',
+      };
+    }
+    if (getShadowRankIndex(primary.rank) >= getShadowRankIndex('M')) {
+      return {
+        allowed: false,
+        nextRank: null,
+        nextPower: 0,
+        reasonAr: 'بلغ هذا الظل رتبة M ولا يمكن دمجه مجدداً',
+      };
+    }
+    if (primary.rank === 'K+') {
+      return {
+        allowed: true,
+        nextRank: 'M',
+        nextPower: getMergedShadowPower(primary.attackPower, secondary.attackPower, 'M'),
+      };
+    }
+  }
   if (primary.rank === 'Z+') {
     return {
       allowed: false,
       nextRank: null,
       nextPower: 0,
       reasonAr: 'الرتبة Z+ هي أعلى رتبة في اللعبة ولا يمكن دمجها مجدداً',
-    };
-  }
-  if (isItachiShadow(primary) && isItachiShadow(secondary) && primary.rank === 'M+') {
-    const mergedLevel = Math.max(1, primary.level ?? 1, secondary.level ?? 1);
-    const levelCeiling =
-      ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE + (mergedLevel - 1) * ITACHI_SHADOW_LEVEL_ATTACK_BONUS;
-    return {
-      allowed: true,
-      nextRank: 'M++',
-      nextPower: Math.min(
-        levelCeiling,
-        Math.max(
-          ITACHI_SHADOW_M_PLUS_PLUS_DAMAGE,
-          getMergedShadowPower(primary.attackPower, secondary.attackPower, 'M++'),
-        ),
-      ),
     };
   }
   const nextRank = getNextMergeRank(primary.rank);
@@ -357,10 +439,12 @@ export function getRankLabelAr(rank: ShadowRank): string {
       return 'الرتبة SS · خارق';
     case 'SSS':
       return 'الرتبة SSS · أسطوري';
+    case 'SSS+':
+      return 'الرتبة SSS+ · أسطوري فائق';
     case 'K':
       return 'الرتبة K · السيادة المطلقة';
     case 'K+':
-      return 'الرتبة K+ · شيطان الدم الأعلى';
+      return 'الرتبة K+ · السيادة العليا';
     case 'M':
       return 'الرتبة M · سليل الملوك';
     case 'M+':
@@ -390,8 +474,7 @@ export function getRankLabelAr(rank: ShadowRank): string {
 
 export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
   return Boolean(
-    shadow.sourceEnemyId === DARKNESS_KING_SOURCE_ID ||
-      shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID ||
+    shadow.sourceEnemyId === VARKON_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === ASTRAL_TITAN_SOURCE_ID ||
       shadow.sourceEnemyId === RAGNA_BOSS_SOURCE_ID ||
       shadow.sourceEnemyId === TOJI_BOSS_SOURCE_ID ||
@@ -403,16 +486,21 @@ export function isMajorUniqueBossShadow(shadow: ShadowCompanion): boolean {
       shadow.sourceEnemyId === ELEMENTAL_BOSS_SOURCE_ID ||
       shadow.id === VARKON_SHADOW_ID ||
       shadow.id.startsWith(`${VARKON_SHADOW_ID}-`) ||
-      shadow.id === DARKNESS_KING_SHADOW_ID ||
-      shadow.id.startsWith(`${DARKNESS_KING_SHADOW_ID}-`) ||
       shadow.id === ASTRAL_TITAN_SHADOW_ID ||
       shadow.id === RAGNA_SHADOW_ID ||
+      shadow.id.startsWith(`${RAGNA_SHADOW_ID}-`) ||
       shadow.id === TOJI_SHADOW_ID ||
+      shadow.id.startsWith(`${TOJI_SHADOW_ID}-`) ||
       shadow.id === MUZAN_SHADOW_ID ||
+      shadow.id.startsWith(`${MUZAN_SHADOW_ID}-`) ||
       shadow.id === GOJO_SHADOW_ID ||
+      shadow.id.startsWith(`${GOJO_SHADOW_ID}-`) ||
       shadow.id === SASUKE_SHADOW_ID ||
+      shadow.id.startsWith(`${SASUKE_SHADOW_ID}-`) ||
       shadow.id === K_PLUS_SHADOW_ID ||
-      shadow.id === ELEMENTAL_SHADOW_ID,
+      shadow.id.startsWith(`${K_PLUS_SHADOW_ID}-`) ||
+      shadow.id === ELEMENTAL_SHADOW_ID ||
+      shadow.id.startsWith(`${ELEMENTAL_SHADOW_ID}-`),
   );
 }
 
@@ -430,6 +518,7 @@ export const NEBULA_WING_HEAL_BY_RANK: Record<
   S: { directHealPct: 0.18, flatMinHeal: 140, cooldownSec: 13.5 },
   SS: { directHealPct: 0.21, flatMinHeal: 220, cooldownSec: 13 },
   SSS: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
+  'SSS+': { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
   K: { directHealPct: 0.25, flatMinHeal: 320, cooldownSec: 12 },
   'K+': { directHealPct: 0.25, flatMinHeal: 380, cooldownSec: 11.5 },
   M: { directHealPct: 0.25, flatMinHeal: 420, cooldownSec: 11 },
@@ -639,59 +728,17 @@ export function getProjectedRankKStats(shadow: ShadowCompanion): {
   };
 }
 
-export function canEvolveShadowToK(shadow: ShadowCompanion): {
+export function canEvolveShadowToK(_shadow: ShadowCompanion): {
   eligible: boolean;
   reasonAr: string;
 } {
-  if (shadow.sourceEnemyId !== DARKNESS_KING_SOURCE_ID) {
-    return {
-      eligible: false,
-      reasonAr: 'التطوير إلى رتبة K حصري لظل ملك الظلام (THE DARKNESS KING) فقط',
-    };
-  }
-  if (shadow.rank === 'K' || Boolean(shadow.evolvedToKAt)) {
-    return {
-      eligible: false,
-      reasonAr: 'بلغ ملك الظلام بالفعل الرتبة السيادية K ولا يمكن تكرار التطوير',
-    };
-  }
-  if (shadow.rank !== 'SSS') {
-    return {
-      eligible: false,
-      reasonAr: `يتطلب وصول ملك الظلام إلى رتبة SSS أولاً (رتبته الحالية: ${shadow.rank})`,
-    };
-  }
   return {
-    eligible: true,
-    reasonAr: 'مؤهل للتطوير إلى رتبة K السيادية!',
+    eligible: false,
+    reasonAr: 'تمت إزالة ظل ملك الظلام من نظام ظلال اللاعب',
   };
 }
 
-export function createCanonicalStarterShadows(): [ShadowCompanion, ShadowCompanion] {
-  const sRankCombat: ShadowCompanion = {
-    id: STARTER_S_SHADOW_ID,
-    sourceEnemyId: STARTER_S_SHADOW_ID,
-    nameEn: 'AZRAEL — ABYSS DRAGON KNIGHT',
-    nameAr: 'أزرايل — فارس الهاوية',
-    roleAr: 'ظل قتالي فائق · يبارز العملاق المؤسس تلقائياً',
-    rank: 'S',
-    rankAr: 'الرتبة S · خاص',
-    kind: 's-combat',
-    permanentStarter: true,
-    isBossShadow: false,
-    attackPower: 46,
-    hp: 1480,
-    maxHp: 1480,
-    level: 1,
-    extractedAt: 1,
-    accentHex: 0xf43f5e,
-    abilities: [
-      'ضربة المخالب المتتابعة (3 ضربات)',
-      'مراوغة تكتيكية والتفاف خلفي',
-      'تشتيت ومواجهة العملاق المؤسس مباشرة',
-    ],
-  };
-
+export function createCanonicalStarterShadows(): ShadowCompanion[] {
   const normalSupport: ShadowCompanion = {
     id: STARTER_SUPPORT_SHADOW_ID,
     sourceEnemyId: STARTER_SUPPORT_SHADOW_ID,
@@ -712,7 +759,7 @@ export function createCanonicalStarterShadows(): [ShadowCompanion, ShadowCompani
     abilities: getNebulaWingAbilities('E', 1),
   };
 
-  return [sRankCombat, normalSupport];
+  return [normalSupport];
 }
 
 export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompanion[]): ShadowCompanion[] {
@@ -753,13 +800,13 @@ export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompan
     result.push({
       id: SASUKE_SHADOW_ID,
       sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
-      nameEn: 'Sasuke Shadow K+',
-      nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
+      nameEn: 'Sasuke Shadow K',
+      nameAr: 'ظل ساسكي K (Sasuke Shadow K)',
       roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
       rank: 'K',
       rankAr: getRankLabelAr('K'),
       kind: 'extracted',
-      isBossShadow: false,
+      isBossShadow: true,
       attackPower: SASUKE_SHADOW_BASE_ATTACK,
       hp: SASUKE_SHADOW_MAX_HP,
       maxHp: SASUKE_SHADOW_MAX_HP,
@@ -774,7 +821,6 @@ export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompan
     });
   }
 
-  // Ensure SSS rank is represented (including Darkness King SSS ready to test SSS -> K evolution)
   const devSssId = 'dev-test-shadow-sss';
   if (!seenIds.has(devSssId) && !result.some((s) => s.rank === 'SSS' && !s.isBossShadow)) {
     seenIds.add(devSssId);
@@ -794,28 +840,6 @@ export function buildDeveloperTestShadows(existingShadows: readonly ShadowCompan
       level: 1,
       extractedAt: seq++,
       accentHex: 0xf43f5e,
-    });
-  }
-
-  const devDarknessSssId = 'dev-test-darkness-sss';
-  if (!seenIds.has(devDarknessSssId)) {
-    seenIds.add(devDarknessSssId);
-    result.push({
-      id: devDarknessSssId,
-      sourceEnemyId: DARKNESS_KING_SOURCE_ID,
-      nameEn: 'THE DARKNESS KING — SSS',
-      nameAr: 'ملك الظلام — رتبة SSS',
-      roleAr: 'الزعيم الثاني الأسطوري · جاهز للتطور إلى رتبة K',
-      rank: 'SSS',
-      rankAr: SHADOW_RANK_LABELS.SSS,
-      kind: 'extracted',
-      isBossShadow: true,
-      attackPower: 2200,
-      hp: 6400,
-      maxHp: 6400,
-      level: 1,
-      extractedAt: seq++,
-      accentHex: 0xa855f7,
     });
   }
 
@@ -851,7 +875,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 18,
     maxHp: 150,
-    maxAttempts: 3,
+    maxAttempts: 1,
     successChancePct: 75,
     accentHex: 0x3b82f6,
   },
@@ -866,7 +890,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 22,
     maxHp: 185,
-    maxAttempts: 3,
+    maxAttempts: 1,
     successChancePct: 70,
     accentHex: 0x6366f1,
   },
@@ -881,8 +905,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 27,
     maxHp: 225,
-    maxAttempts: 3,
-    successChancePct: 65,
+    maxAttempts: 1,
+    successChancePct: 62,
     accentHex: 0x7c3aed,
   },
   'enemy-citadel-1': {
@@ -896,8 +920,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 35,
     maxHp: 290,
-    maxAttempts: 3,
-    successChancePct: 55,
+    maxAttempts: 1,
+    successChancePct: 54,
     accentHex: 0x9333ea,
   },
   [GIANT_SMALL_SOURCE_ID]: {
@@ -912,8 +936,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     giantVariant: 'small',
     attackPower: 40,
     maxHp: 340,
-    maxAttempts: 3,
-    successChancePct: 80,
+    maxAttempts: 1,
+    successChancePct: 52,
     accentHex: 0x6366f1,
   },
   [GIANT_MAIN_SOURCE_ID]: {
@@ -928,8 +952,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     giantVariant: 'main',
     attackPower: 58,
     maxHp: 560,
-    maxAttempts: 2,
-    successChancePct: 75,
+    maxAttempts: 1,
+    successChancePct: 45,
     accentHex: 0x8b5cf6,
   },
   [VARKON_BOSS_SOURCE_ID]: {
@@ -944,22 +968,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 78,
     maxHp: 720,
     maxAttempts: 1,
-    successChancePct: 100,
-    accentHex: 0xa855f7,
-  },
-  [DARKNESS_KING_SOURCE_ID]: {
-    id: DARKNESS_KING_SHADOW_ID,
-    sourceEnemyId: DARKNESS_KING_SOURCE_ID,
-    nameEn: 'THE DARKNESS KING — ABYSS SHADOW',
-    nameAr: 'ملك الظلام — ظل الهاوية',
-    roleAr: 'الزعيم الثاني الأسطوري · قوة الهاوية والأرواح',
-    rank: 'SS',
-    rankAr: 'الرتبة SS · زعيم ثانٍ',
-    isBossShadow: true,
-    attackPower: 185,
-    maxHp: 2400,
-    maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 45,
     accentHex: 0xa855f7,
   },
   'war-boss-destruction': {
@@ -974,7 +983,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 6000,
     maxHp: 2600,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 42,
     accentHex: 0xff5a1f,
   },
   'war-boss-hunter': {
@@ -989,7 +998,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 6000,
     maxHp: 2400,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 42,
     accentHex: 0xf43f5e,
   },
   'war-boss-darkness': {
@@ -1004,8 +1013,323 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 6000,
     maxHp: 2800,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 42,
     accentHex: 0xa855f7,
+  },
+  'war-monster-fast': {
+    id: 'shadow-war-monster-fast',
+    sourceEnemyId: 'war-monster-fast',
+    nameEn: 'WAR STALKER SHADOW',
+    nameAr: 'ظل متعقب الحرب السريع',
+    roleAr: 'مقاتل حرب سريع الانقضاض',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 220,
+    maxHp: 900,
+    maxAttempts: 1,
+    successChancePct: 58,
+    accentHex: 0x38bdf8,
+  },
+  'war-monster-ranged': {
+    id: 'shadow-war-monster-ranged',
+    sourceEnemyId: 'war-monster-ranged',
+    nameEn: 'WAR ARCANIST SHADOW',
+    nameAr: 'ظل رامي الحرب البعيد',
+    roleAr: 'قناص طاقة الحرب بعيد المدى',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 260,
+    maxHp: 820,
+    maxAttempts: 1,
+    successChancePct: 56,
+    accentHex: 0x818cf8,
+  },
+  'war-monster-armored': {
+    id: 'shadow-war-monster-armored',
+    sourceEnemyId: 'war-monster-armored',
+    nameEn: 'WAR IRONCLAD SHADOW',
+    nameAr: 'ظل مدرع الحرب الصلب',
+    roleAr: 'مقاتل حرب مدرع ثقيل',
+    rank: 'B',
+    rankAr: getRankLabelAr('B'),
+    isBossShadow: false,
+    attackPower: 420,
+    maxHp: 1650,
+    maxAttempts: 1,
+    successChancePct: 50,
+    accentHex: 0x9333ea,
+  },
+  'war-monster-massive': {
+    id: 'shadow-war-monster-massive',
+    sourceEnemyId: 'war-monster-massive',
+    nameEn: 'WAR COLOSSUS SHADOW',
+    nameAr: 'ظل وحش الحرب الضخم',
+    roleAr: 'وحش حرب ثقيل الهجمات',
+    rank: 'A',
+    rankAr: getRankLabelAr('A'),
+    isBossShadow: false,
+    attackPower: 850,
+    maxHp: 3200,
+    maxAttempts: 1,
+    successChancePct: 44,
+    accentHex: 0xf43f5e,
+  },
+  'war-enemy-commander': {
+    id: 'shadow-war-enemy-commander',
+    sourceEnemyId: 'war-enemy-commander',
+    nameEn: 'WAR LEGION COMMANDER SHADOW',
+    nameAr: 'ظل قائد فيلق الحرب',
+    roleAr: 'قائد ميداني من رتبة S',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
+    isBossShadow: false,
+    attackPower: 2400,
+    maxHp: 6400,
+    maxAttempts: 1,
+    successChancePct: 38,
+    accentHex: 0xa855f7,
+  },
+  'frontier-monster-fast': {
+    id: 'shadow-frontier-monster-fast',
+    sourceEnemyId: 'frontier-monster-fast',
+    nameEn: 'FRONTIER STALKER SHADOW',
+    nameAr: 'ظل مغير الحدود السريع',
+    roleAr: 'مقاتل حدودي خاطف الهجمات',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 200,
+    maxHp: 820,
+    maxAttempts: 1,
+    successChancePct: 58,
+    accentHex: 0x38bdf8,
+  },
+  'frontier-monster-ranged': {
+    id: 'shadow-frontier-monster-ranged',
+    sourceEnemyId: 'frontier-monster-ranged',
+    nameEn: 'FRONTIER MARKSMAN SHADOW',
+    nameAr: 'ظل قناص الحدود',
+    roleAr: 'رامي طاقة حدودي',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 240,
+    maxHp: 760,
+    maxAttempts: 1,
+    successChancePct: 56,
+    accentHex: 0x818cf8,
+  },
+  'frontier-monster-armored': {
+    id: 'shadow-frontier-monster-armored',
+    sourceEnemyId: 'frontier-monster-armored',
+    nameEn: 'FRONTIER GUARDIAN SHADOW',
+    nameAr: 'ظل حارس الحدود المدرع',
+    roleAr: 'محارب حدودي صلب الدفاع',
+    rank: 'B',
+    rankAr: getRankLabelAr('B'),
+    isBossShadow: false,
+    attackPower: 390,
+    maxHp: 1500,
+    maxAttempts: 1,
+    successChancePct: 50,
+    accentHex: 0x9333ea,
+  },
+  'frontier-monster-massive': {
+    id: 'shadow-frontier-monster-massive',
+    sourceEnemyId: 'frontier-monster-massive',
+    nameEn: 'FRONTIER BEHEMOTH SHADOW',
+    nameAr: 'ظل عملاق الحدود الهائل',
+    roleAr: 'وحش حدودي ساحق',
+    rank: 'A',
+    rankAr: getRankLabelAr('A'),
+    isBossShadow: false,
+    attackPower: 780,
+    maxHp: 2900,
+    maxAttempts: 1,
+    successChancePct: 44,
+    accentHex: 0xf43f5e,
+  },
+  'random-gate-e': {
+    id: 'shadow-random-gate-e',
+    sourceEnemyId: 'random-gate-e',
+    nameEn: 'GATE STRAY SHADOW (E)',
+    nameAr: 'ظل وحش البوابة (E)',
+    roleAr: 'مخلوق صدع من رتبة E',
+    rank: 'E',
+    rankAr: getRankLabelAr('E'),
+    isBossShadow: false,
+    attackPower: 38,
+    maxHp: 260,
+    maxAttempts: 1,
+    successChancePct: 72,
+    accentHex: 0x94a3b8,
+  },
+  'random-gate-d': {
+    id: 'shadow-random-gate-d',
+    sourceEnemyId: 'random-gate-d',
+    nameEn: 'GATE CRAWLER SHADOW (D)',
+    nameAr: 'ظل وحش البوابة (D)',
+    roleAr: 'مخلوق صدع من رتبة D',
+    rank: 'D',
+    rankAr: getRankLabelAr('D'),
+    isBossShadow: false,
+    attackPower: 95,
+    maxHp: 520,
+    maxAttempts: 1,
+    successChancePct: 65,
+    accentHex: 0x38bdf8,
+  },
+  'random-gate-c': {
+    id: 'shadow-random-gate-c',
+    sourceEnemyId: 'random-gate-c',
+    nameEn: 'GATE FIEND SHADOW (C)',
+    nameAr: 'ظل وحش البوابة (C)',
+    roleAr: 'مخلوق صدع من رتبة C',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 260,
+    maxHp: 1100,
+    maxAttempts: 1,
+    successChancePct: 58,
+    accentHex: 0x22c55e,
+  },
+  'random-gate-b': {
+    id: 'shadow-random-gate-b',
+    sourceEnemyId: 'random-gate-b',
+    nameEn: 'GATE REAPER SHADOW (B)',
+    nameAr: 'ظل وحش البوابة (B)',
+    roleAr: 'مخلوق صدع من رتبة B',
+    rank: 'B',
+    rankAr: getRankLabelAr('B'),
+    isBossShadow: false,
+    attackPower: 680,
+    maxHp: 2400,
+    maxAttempts: 1,
+    successChancePct: 50,
+    accentHex: 0xa855f7,
+  },
+  'random-gate-a': {
+    id: 'shadow-random-gate-a',
+    sourceEnemyId: 'random-gate-a',
+    nameEn: 'GATE TITAN SHADOW (A)',
+    nameAr: 'ظل وحش البوابة (A)',
+    roleAr: 'مخلوق صدع من رتبة A',
+    rank: 'A',
+    rankAr: getRankLabelAr('A'),
+    isBossShadow: false,
+    attackPower: 1850,
+    maxHp: 5200,
+    maxAttempts: 1,
+    successChancePct: 44,
+    accentHex: 0xf59e0b,
+  },
+  'random-gate-s': {
+    id: 'shadow-random-gate-s',
+    sourceEnemyId: 'random-gate-s',
+    nameEn: 'GATE SOVEREIGN SHADOW (S)',
+    nameAr: 'ظل حارس البوابة (S)',
+    roleAr: 'مخلوق صدع من رتبة S',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
+    isBossShadow: false,
+    attackPower: 6200,
+    maxHp: 14000,
+    maxAttempts: 1,
+    successChancePct: 38,
+    accentHex: 0xf43f5e,
+  },
+  'random-gate-ss': {
+    id: 'shadow-random-gate-ss',
+    sourceEnemyId: 'random-gate-ss',
+    nameEn: 'GATE ABYSS WYRM SHADOW (SS)',
+    nameAr: 'ظل عملاق البوابة (SS)',
+    roleAr: 'مخلوق صدع نادر من رتبة SS',
+    rank: 'SS',
+    rankAr: getRankLabelAr('SS'),
+    isBossShadow: false,
+    attackPower: 18000,
+    maxHp: 32000,
+    maxAttempts: 1,
+    successChancePct: 32,
+    accentHex: 0xd946ef,
+  },
+  'city-conquest-soldier-c': {
+    id: 'shadow-city-conquest-soldier-c',
+    sourceEnemyId: 'city-conquest-soldier-c',
+    nameEn: 'ROYAL GUARD SHADOW (C)',
+    nameAr: 'ظل الحرس الملكي (C)',
+    roleAr: 'جندي حراسة القلعة المحتلة',
+    rank: 'C',
+    rankAr: getRankLabelAr('C'),
+    isBossShadow: false,
+    attackPower: 320,
+    maxHp: 1250,
+    maxAttempts: 1,
+    successChancePct: 58,
+    accentHex: 0x38bdf8,
+  },
+  'city-conquest-soldier-b': {
+    id: 'shadow-city-conquest-soldier-b',
+    sourceEnemyId: 'city-conquest-soldier-b',
+    nameEn: 'ROYAL LANCER SHADOW (B)',
+    nameAr: 'ظل الحرس الملكي (B)',
+    roleAr: 'محارب حراسة القلعة المحتلة',
+    rank: 'B',
+    rankAr: getRankLabelAr('B'),
+    isBossShadow: false,
+    attackPower: 760,
+    maxHp: 2600,
+    maxAttempts: 1,
+    successChancePct: 50,
+    accentHex: 0x9333ea,
+  },
+  'city-conquest-soldier-a': {
+    id: 'shadow-city-conquest-soldier-a',
+    sourceEnemyId: 'city-conquest-soldier-a',
+    nameEn: 'ROYAL PALADIN SHADOW (A)',
+    nameAr: 'ظل الحرس الملكي (A)',
+    roleAr: 'فارس نخبوي من القلعة المحتلة',
+    rank: 'A',
+    rankAr: getRankLabelAr('A'),
+    isBossShadow: false,
+    attackPower: 2100,
+    maxHp: 5800,
+    maxAttempts: 1,
+    successChancePct: 44,
+    accentHex: 0xf59e0b,
+  },
+  'city-conquest-soldier-s': {
+    id: 'shadow-city-conquest-soldier-s',
+    sourceEnemyId: 'city-conquest-soldier-s',
+    nameEn: 'ROYAL TEMPLAR SHADOW (S)',
+    nameAr: 'ظل الحرس الملكي (S)',
+    roleAr: 'حارس العرش النخبوي',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
+    isBossShadow: false,
+    attackPower: 7500,
+    maxHp: 16500,
+    maxAttempts: 1,
+    successChancePct: 38,
+    accentHex: 0xf43f5e,
+  },
+  'city-conquest-king': {
+    id: 'shadow-city-conquest-king',
+    sourceEnemyId: 'city-conquest-king',
+    nameEn: 'FALLOUT SOVEREIGN KING SHADOW',
+    nameAr: 'ظل ملك المدينة المحتلة (SSS)',
+    roleAr: 'زعيم عرش المدينة · قوة سيادية',
+    rank: 'SSS',
+    rankAr: getRankLabelAr('SSS'),
+    isBossShadow: true,
+    attackPower: 95000,
+    maxHp: 110000,
+    maxAttempts: 1,
+    successChancePct: 32,
+    accentHex: 0xfacc15,
   },
   [ASTRAL_TITAN_SOURCE_ID]: {
     id: ASTRAL_TITAN_SHADOW_ID,
@@ -1013,43 +1337,43 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     nameEn: 'ASTRAL TITAN — SHADOW',
     nameAr: 'العملاق النجمي — ظل الفضاء',
     roleAr: 'الزعيم النجمي الأسطوري · سيف الطاقة والعين البُعدية ASTRAL EYE',
-    rank: 'K',
-    rankAr: 'الرتبة K · السيادة النجمية',
+    rank: 'S',
+    rankAr: getRankLabelAr('S'),
     isBossShadow: true,
     attackPower: 85000,
     maxHp: 48000,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 45,
     accentHex: 0xa855f7,
   },
   [RAGNA_BOSS_SOURCE_ID]: {
     id: RAGNA_SHADOW_ID,
     sourceEnemyId: RAGNA_BOSS_SOURCE_ID,
-    nameEn: 'RAGNA SHADOW M+',
-    nameAr: 'ظل راغنا M+ (RAGNA SHADOW M+)',
-    roleAr: `ظل زعيم سري مجاني · السيف العملاق المتصدع والسلاسل القرمزية (${RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
-    rank: 'M+',
-    rankAr: 'الرتبة M+ · هجين مطلق',
+    nameEn: 'RAGNA SHADOW K+',
+    nameAr: 'ظل راغنا K+ (RAGNA SHADOW K+)',
+    roleAr: `ظل الزعيم راغنا · السيف العملاق المتصدع والسلاسل القرمزية (${RAGNA_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي)`,
+    rank: 'K+',
+    rankAr: getRankLabelAr('K+'),
     isBossShadow: true,
     attackPower: RAGNA_SHADOW_BASE_ATTACK,
     maxHp: RAGNA_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 22,
     accentHex: 0xf43f5e,
   },
   [TOJI_BOSS_SOURCE_ID]: {
     id: TOJI_SHADOW_ID,
     sourceEnemyId: TOJI_BOSS_SOURCE_ID,
-    nameEn: 'TOJI SHADOW',
-    nameAr: 'ظل توجي (TOJI SHADOW)',
+    nameEn: 'TOJI SHADOW SSS+',
+    nameAr: 'ظل توجي SSS+ (TOJI SHADOW)',
     roleAr: 'صياد اللعنات السريع · الرمح المقلوب والسريع الخاطف (قابل للتطوير)',
-    rank: 'K',
-    rankAr: 'الرتبة K · صياد اللعنات',
+    rank: 'SSS+',
+    rankAr: getRankLabelAr('SSS+'),
     isBossShadow: true,
     attackPower: TOJI_SHADOW_BASE_ATTACK,
     maxHp: TOJI_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 30,
     accentHex: 0xe11d48,
   },
   [MUZAN_BOSS_SOURCE_ID]: {
@@ -1064,44 +1388,44 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: MUZAN_SHADOW_BASE_ATTACK,
     maxHp: MUZAN_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 22,
     accentHex: 0xe11d48,
   },
   [GOJO_BOSS_SOURCE_ID]: {
     id: GOJO_SHADOW_ID,
     sourceEnemyId: GOJO_BOSS_SOURCE_ID,
-    nameEn: 'GOJO SHADOW M+',
-    nameAr: 'ظل غوجو M+ (GOJO SHADOW M+)',
+    nameEn: 'GOJO SHADOW K+',
+    nameAr: 'ظل غوجو K+ (GOJO SHADOW K+)',
     roleAr: 'الأقوى بلا منازع · تقنيات Blue و Red و Hollow Purple وقدرة INFINITY',
-    rank: 'M+',
-    rankAr: getRankLabelAr('M+'),
+    rank: 'K+',
+    rankAr: getRankLabelAr('K+'),
     isBossShadow: true,
     attackPower: GOJO_SHADOW_BASE_ATTACK,
     maxHp: GOJO_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 22,
     accentHex: 0x38bdf8,
   },
   [ITACHI_BOSS_SOURCE_ID]: {
     id: ITACHI_SHADOW_ID,
     sourceEnemyId: ITACHI_BOSS_SOURCE_ID,
-    nameEn: 'ITACHI SUSANOO SHADOW M+',
-    nameAr: 'ظل إيتاتشي M+ (السوسانو القرمزي)',
+    nameEn: 'ITACHI SUSANOO SHADOW M',
+    nameAr: 'ظل إيتاتشي M (السوسانو القرمزي)',
     roleAr: 'ظل إيتاتشي أوتشيها · السوسانو القرمزي وسيف توتسوكا والأمانتيراسو',
-    rank: 'M+',
-    rankAr: getRankLabelAr('M+'),
+    rank: 'M',
+    rankAr: getRankLabelAr('M'),
     isBossShadow: true,
-    attackPower: ITACHI_SHADOW_BASE_ATTACK,
+    attackPower: ITACHI_SHADOW_M_DAMAGE,
     maxHp: ITACHI_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 16,
     accentHex: 0xdc2626,
   },
   [SASUKE_BOSS_SOURCE_ID]: {
     id: SASUKE_SHADOW_ID,
     sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
-    nameEn: 'Sasuke Shadow K+',
-    nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
+    nameEn: 'Sasuke Shadow K',
+    nameAr: 'ظل ساسكي K (Sasuke Shadow K)',
     roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
     rank: 'K',
     rankAr: getRankLabelAr('K'),
@@ -1109,22 +1433,22 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
     maxHp: SASUKE_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 26,
     accentHex: 0x38bdf8,
   },
   [K_PLUS_BOSS_SOURCE_ID]: {
     id: K_PLUS_SHADOW_ID,
     sourceEnemyId: K_PLUS_BOSS_SOURCE_ID,
-    nameEn: 'KAELOR SHADOW K+',
-    nameAr: 'ظل سيد بوابة K+',
-    roleAr: 'الإمبراطور القرمزي · نصل الصدع السيادي وهالة K+',
-    rank: 'K+',
-    rankAr: getRankLabelAr('K+'),
+    nameEn: 'KAELOR SHADOW SSS',
+    nameAr: 'ظل كايلور (SSS)',
+    roleAr: 'الإمبراطور القرمزي · نصل الصدع السيادي وهالة SSS',
+    rank: 'SSS',
+    rankAr: getRankLabelAr('SSS'),
     isBossShadow: true,
     attackPower: 180_000,
     maxHp: 140_000,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 36,
     accentHex: 0xf43f5e,
   },
   [ELEMENTAL_BOSS_SOURCE_ID]: {
@@ -1139,7 +1463,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 24_000,
     maxHp: 28_000,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 44,
     accentHex: 0x38bdf8,
   },
   'citadel-mob-e': {
@@ -1153,7 +1477,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 22,
     maxHp: 90,
-    maxAttempts: 2,
+    maxAttempts: 1,
     successChancePct: 68,
     accentHex: 0x94a3b8,
   },
@@ -1168,7 +1492,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 65,
     maxHp: 210,
-    maxAttempts: 2,
+    maxAttempts: 1,
     successChancePct: 62,
     accentHex: 0x38bdf8,
   },
@@ -1183,7 +1507,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 180,
     maxHp: 520,
-    maxAttempts: 2,
+    maxAttempts: 1,
     successChancePct: 56,
     accentHex: 0x22c55e,
   },
@@ -1198,7 +1522,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 520,
     maxHp: 1_400,
-    maxAttempts: 2,
+    maxAttempts: 1,
     successChancePct: 50,
     accentHex: 0xa855f7,
   },
@@ -1213,7 +1537,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 1_500,
     maxHp: 3_600,
-    maxAttempts: 2,
+    maxAttempts: 1,
     successChancePct: 45,
     accentHex: 0xf59e0b,
   },
@@ -1228,7 +1552,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 5_200,
     maxHp: 11_000,
-    maxAttempts: 2,
+    maxAttempts: 1,
     successChancePct: 40,
     accentHex: 0xf43f5e,
   },
@@ -1243,8 +1567,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 16_000,
     maxHp: 28_000,
-    maxAttempts: 2,
-    successChancePct: 35,
+    maxAttempts: 1,
+    successChancePct: 34,
     accentHex: 0xd946ef,
   },
   'citadel-mob-sss': {
@@ -1258,8 +1582,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 48_000,
     maxHp: 75_000,
-    maxAttempts: 2,
-    successChancePct: 30,
+    maxAttempts: 1,
+    successChancePct: 28,
     accentHex: 0xfacc15,
   },
   'citadel-boss-10': {
@@ -1274,7 +1598,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 22_000,
     maxHp: 45_000,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 45,
     accentHex: 0xef4444,
   },
   'citadel-boss-20': {
@@ -1289,7 +1613,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: 180_000,
     maxHp: 220_000,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 34,
     accentHex: 0xfacc15,
   },
   'citadel-mob-k': {
@@ -1303,8 +1627,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 145_000,
     maxHp: 210_000,
-    maxAttempts: 2,
-    successChancePct: 55,
+    maxAttempts: 1,
+    successChancePct: 26,
     accentHex: 0xf43f5e,
   },
   'citadel-mob-k-plus': {
@@ -1318,8 +1642,8 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     isBossShadow: false,
     attackPower: 280_000,
     maxHp: 390_000,
-    maxAttempts: 2,
-    successChancePct: 50,
+    maxAttempts: 1,
+    successChancePct: 22,
     accentHex: 0xfacc15,
   },
   'citadel-boss-30': {
@@ -1328,13 +1652,13 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     nameEn: 'SASUKE UCHIHA SHADOW (CITADEL F30)',
     nameAr: 'ظل ساسكي أوتشيها — القمة 30 (SSS+)',
     roleAr: `زعيم الطابق الثلاثين بالقلعة · ${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير`,
-    rank: 'SSS',
-    rankAr: 'رتبة SSS+ · سيد الشارينغان',
+    rank: 'SSS+',
+    rankAr: getRankLabelAr('SSS+'),
     isBossShadow: true,
     attackPower: SASUKE_SHADOW_BASE_ATTACK,
     maxHp: 280_000,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 28,
     accentHex: 0xdc2626,
   },
   'citadel-boss-40': {
@@ -1349,7 +1673,7 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     attackPower: FOUNDING_40_SHADOW_BASE_ATTACK,
     maxHp: FOUNDING_40_SHADOW_MAX_HP,
     maxAttempts: 1,
-    successChancePct: 100,
+    successChancePct: 18,
     accentHex: 0xf43f5e,
   },
 };
@@ -1544,27 +1868,10 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     abilities: ['أمواج الهاوية البنفسجية', 'ضربات ملكية قاطعة (6,000 → 15,000)'],
   },
   {
-    sourceEnemyId: DARKNESS_KING_SOURCE_ID,
-    id: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].id,
-    nameAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].nameAr,
-    nameEn: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].nameEn,
-    roleAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].roleAr,
-    descriptionAr: 'ملك الظلام من رتبة SS؛ يستدعي طاقة الهاوية ويسحق أشد الزعماء.',
-    rank: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].rank,
-    rankAr: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].rankAr,
-    attackPower: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].attackPower,
-    maxHp: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].maxHp,
-    buyPrice: 55000,
-    isBossShadow: true,
-    uniqueOwned: false,
-    accentHex: SHADOW_TEMPLATES[DARKNESS_KING_SOURCE_ID].accentHex,
-    abilities: ['نصل ملك الظلام ودوامة الهاوية', 'أعمدة طاقة مظلمة فتاكة'],
-  },
-  {
     sourceEnemyId: SASUKE_BOSS_SOURCE_ID,
     id: SASUKE_SHADOW_ID,
-    nameAr: 'ظل ساسكي +K (Sasuke Shadow K+)',
-    nameEn: 'Sasuke Shadow K+',
+    nameAr: 'ظل ساسكي K (Sasuke Shadow K)',
+    nameEn: 'Sasuke Shadow K',
     roleAr: 'مقاتل أوتشيها أسطوري · نصل كوساناغي وتشيدوري',
     descriptionAr: `مقاتل نينجا من رتبة K بقوة هجوم أساسية ${SASUKE_SHADOW_BASE_ATTACK.toLocaleString('en-US')} وسلسلة كوساناغي وتشيدوري الصاعقة.`,
     rank: 'K',
@@ -1586,7 +1893,7 @@ export const SHADOW_SHOP_CATALOG: ShadowShopOffer[] = [
     nameAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].nameAr,
     nameEn: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].nameEn,
     roleAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].roleAr,
-    descriptionAr: 'العملاق النجمي من رتبة K بقوة 85,000 وسيف الطاقة والعين البُعدية ASTRAL EYE.',
+    descriptionAr: 'العملاق النجمي من رتبة S بقوة 85,000 وسيف الطاقة والعين البُعدية ASTRAL EYE.',
     rank: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].rank,
     rankAr: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].rankAr,
     attackPower: SHADOW_TEMPLATES[ASTRAL_TITAN_SOURCE_ID].attackPower,
@@ -1659,6 +1966,8 @@ export function isEligibleShadowSource(sourceEnemyId: string): boolean {
   return Boolean(SHADOW_TEMPLATES[sourceEnemyId]);
 }
 
+export type RemnantZoneTag = 'surface' | 'boss_arena' | 'random_gate' | 'city_conquest';
+
 interface ActiveRemnant {
   id: string;
   instanceKey?: string;
@@ -1666,6 +1975,7 @@ interface ActiveRemnant {
   template: ShadowTemplate;
   position: THREE.Vector3;
   inBossArena: boolean;
+  zoneTag: RemnantZoneTag;
   attemptsRemaining: number;
   maxAttempts: number;
   successChancePct: number;
@@ -1917,6 +2227,7 @@ export interface ShadowCombatHooks {
     labelAr: string,
   ) => boolean;
   inGojoVoidDomain?: boolean;
+  inCityConquest?: boolean;
   gojoVoidCenter?: THREE.Vector3;
   gojoVoidRadius?: number;
   getGojoVoidTargetPos?: () => THREE.Vector3 | null;
@@ -1968,6 +2279,7 @@ export interface ShadowExtractOutcome {
   success: boolean;
   startedFoundingExtraction?: boolean;
   failedFoundingGateExtraction?: boolean;
+  completedFoundingGateAttempt?: boolean;
   foundingSequenceId?: string;
   extractedShadow?: ShadowCompanion;
   feedback: ShadowExtractionFeedback | null;

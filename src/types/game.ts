@@ -61,6 +61,7 @@ export interface SwordAbilitySpec {
     | 'elemental-lightning-thunder'
     | 'muzan-crimson-twin-storm'
     | 'totsuka-sealing-slash'
+    | 'gojo-limitless-slash'
     | 'citadel-sss-sovereign-slash';
   nameAr: string;
   descriptionAr: string;
@@ -150,6 +151,7 @@ export type ShadowRank =
   | 'S'
   | 'SS'
   | 'SSS'
+  | 'SSS+'
   | 'K'
   | 'K+'
   | 'M'
@@ -165,7 +167,7 @@ export type ShadowRank =
   | 'Z'
   | 'Z+';
 
-export type PlayerRank = ShadowRank;
+export type PlayerRank = Exclude<ShadowRank, 'SSS+'>;
 
 export interface PlayerRankSaveState {
   currentRank: PlayerRank;
@@ -1914,9 +1916,11 @@ export interface FoundingExtractionSnapshot {
   isReplay: boolean;
   shadowNameAr: string;
   shadowNameEn: string;
+  rank?: ShadowRank;
   rankAr: string;
+  accentHex?: number;
   empoweredLevel?: number;
-  theme?: 'cyan' | 'astral';
+  theme?: 'cyan' | 'astral' | 'rank';
   headerTitleAr?: string;
   vortexLabelAr?: string;
   footerNoteAr?: string;

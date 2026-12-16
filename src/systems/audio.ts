@@ -1323,6 +1323,7 @@ export class AudioEngine {
       | 'muzan-crimson-twin-storm'
       | 'elemental-lightning-thunder'
       | 'totsuka-sealing-slash'
+      | 'gojo-limitless-slash'
       | 'citadel-sss-sovereign-slash',
   ): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
@@ -1335,7 +1336,11 @@ export class AudioEngine {
       this.playElementalThunderCombo(1);
       return;
     }
-    if (kind === 'dimension-cutter-rift' || kind === 'infinity-ten-slash') {
+    if (
+      kind === 'dimension-cutter-rift' ||
+      kind === 'infinity-ten-slash' ||
+      kind === 'gojo-limitless-slash'
+    ) {
       this.playComboFinisher();
       const nowSpatial = this.ctx.currentTime;
       const freqs =

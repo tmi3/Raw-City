@@ -2147,6 +2147,76 @@ export function getItemImageUrl(itemId: string): string {
     case 'itachi-shadow-m-plus': {
       return getShadowImageUrl('itachi-boss', 'M+', 0xdc2626);
     }
+    case 'gojo-sword': {
+      drawBackdrop(ctx, '#0b1e3b');
+      const aura = ctx.createRadialGradient(80, 74, 8, 80, 76, 66);
+      aura.addColorStop(0, 'rgba(56, 189, 248, 0.58)');
+      aura.addColorStop(0.55, 'rgba(139, 92, 246, 0.34)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(8, 8, 144, 144);
+
+      ctx.save();
+      ctx.translate(80, 82);
+      ctx.rotate(0.48);
+
+      // Six-Eyes cyan pommel crystal & obsidian-wrapped hilt
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.5, 16, 9, 28);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.6;
+      for (let wy = 20; wy <= 40; wy += 6) {
+        ctx.beginPath();
+        ctx.moveTo(-4.5, wy);
+        ctx.lineTo(4.5, wy);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 46, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Limitless halo ring guard
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-13, 12, 26, 5);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 14, 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Luminous Limitless blade (silver edge + cyan core + violet aura edge)
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(-5.5, 11);
+      ctx.lineTo(-4.2, -46);
+      ctx.quadraticCurveTo(-2, -62, 2, -72);
+      ctx.quadraticCurveTo(6, -50, 5.5, 11);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-1.8, -58, 3.6, 68);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(3.2, -52, 2, 60);
+      ctx.shadowBlur = 0;
+
+      // Floating Hollow-Purple & Azure sparks
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.arc(-14, -24, 2.8, 0, Math.PI * 2);
+      ctx.arc(14, -38, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.arc(15, -10, 2.8, 0, Math.PI * 2);
+      ctx.arc(-12, -48, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
     case 'gojo-manga-outfit': {
       drawBackdrop(ctx, '#122645');
       // Limitless cyan & violet aura

@@ -424,7 +424,7 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
             <div className="flex flex-col gap-2.5">
               <span className="text-xs font-bold text-[#d5ccbe]">
                 {isGojo
-                  ? 'فتح قدرة INFINITY (الزر Z) وطقم GOJO OUTFIT الكامل'
+                  ? 'مكافآت هزيمة غوجو M+: 1,000,000 عملة · لباس غوجو (مضمون +20,000 صحة) · سيف غوجو M+ (50%)'
                   : isItachi
                     ? 'غنائم بوابة إيتاتشي (سيف توتسوكا 20% · ظل إيتاتشي M+ مضمون 100% عبر EXTRACT)'
                     : isToji
