@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AudioEngine } from '../systems/audio';
 import { DEV_TEST_EFFECTIVE_LEVEL, IS_DEVELOPER_TEST_MODE } from '../systems/devTestMode';
 import {
@@ -135,11 +134,13 @@ import {
   CITADEL_ARTIFACT_ABYSSAL_HEART_ID,
   CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID,
   CITADEL_ARTIFACT_UCHIHA_CREST_ID,
+  CITADEL_BOSS_50_CHEST_ID,
   CITADEL_CHEST_EPIC_ID,
   CITADEL_CHEST_LEGENDARY_ID,
   CITADEL_CHEST_RARE_ID,
   CITADEL_CHEST_SECRET_ID,
   CITADEL_CRIMSON_GREATSWORD_ID,
+  CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID,
   CITADEL_FOUNDING_GREATSWORD_ID,
   CITADEL_MAT_ARMOR_T1_ID,
   CITADEL_MAT_ARMOR_T2_ID,
@@ -372,6 +373,7 @@ import {
   GOJO_BOSS_SOURCE_ID,
   GOJO_SHADOW_BASE_ATTACK,
   GOJO_SHADOW_ID,
+  isCitadelFloor41To50Source,
   isNebulaWingShadow,
   ITACHI_BOSS_SOURCE_ID,
   ITACHI_SHADOW_BASE_ATTACK,
@@ -381,6 +383,9 @@ import {
   MUZAN_BOSS_SOURCE_ID,
   MUZAN_SHADOW_BASE_ATTACK,
   MUZAN_SHADOW_ID,
+  NOCTURNE_50_BOSS_SOURCE_ID,
+  NOCTURNE_50_SHADOW_BASE_ATTACK,
+  NOCTURNE_50_SHADOW_ID,
   RAGNA_BOSS_SOURCE_ID,
   RAGNA_SHADOW_BASE_ATTACK,
   RAGNA_SHADOW_ID,
@@ -764,6 +769,7 @@ export class RawCityEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private envRT: THREE.WebGLRenderTarget;
+  private envNightRT: THREE.WebGLRenderTarget;
 
   private textures: ProceduralTextureSet;
   private materials: MaterialLibrary;
@@ -1219,8 +1225,74 @@ export class RawCityEngine {
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, w / h, 0.15, 650);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const bakeOutdoorEnv = (mode: 'day' | 'night'): THREE.WebGLRenderTarget => {
+      const envScene = new THREE.Scene();
+      const disposables: { dispose: () => void }[] = [];
+      const skyGeo = new THREE.SphereGeometry(20, 16, 12);
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: {
+          uZenith: { value: new THREE.Color(mode === 'day' ? 0x4580bd : 0x09132b) },
+          uHorizon: { value: new THREE.Color(mode === 'day' ? 0xead4b4 : 0x1d2b4d) },
+          uGround: { value: new THREE.Color(mode === 'day' ? 0x8b7556 : 0x1e1816) },
+        },
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vDir;
+          uniform vec3 uZenith;
+          uniform vec3 uHorizon;
+          uniform vec3 uGround;
+          void main() {
+            float y = vDir.y;
+            vec3 c = y >= 0.0
+              ? mix(uHorizon, uZenith, pow(y, 0.55))
+              : mix(uHorizon * 0.85, uGround, pow(-y, 0.65));
+            gl_FragColor = vec4(c, 1.0);
+          }
+        `,
+      });
+      envScene.add(new THREE.Mesh(skyGeo, skyMat));
+      disposables.push(skyGeo, skyMat);
+
+      // Sun / Moon specular highlight disc for crisp metallic & blade reflections
+      const keyGeo = new THREE.SphereGeometry(2.4, 12, 10);
+      const keyMat = new THREE.MeshBasicMaterial({
+        color: mode === 'day' ? 0xfff1d4 : 0x9fc2ff,
+      });
+      keyMat.color.multiplyScalar(mode === 'day' ? 3.2 : 1.9);
+      const keyMesh = new THREE.Mesh(keyGeo, keyMat);
+      keyMesh.position.set(10, mode === 'day' ? 12 : 9, 8);
+      envScene.add(keyMesh);
+      disposables.push(keyGeo, keyMat);
+
+      // Opposite warm city lantern / sky bounce card
+      const fillGeo = new THREE.SphereGeometry(2.2, 10, 8);
+      const fillMat = new THREE.MeshBasicMaterial({
+        color: mode === 'day' ? 0x9ec4eb : 0xff9f45,
+      });
+      fillMat.color.multiplyScalar(mode === 'day' ? 1.4 : 1.25);
+      const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+      fillMesh.position.set(-10, mode === 'day' ? 7 : 3, -9);
+      envScene.add(fillMesh);
+      disposables.push(fillGeo, fillMat);
+
+      const rt = pmrem.fromScene(envScene, 0.04);
+      for (let i = 0; i < disposables.length; i++) {
+        disposables[i].dispose();
+      }
+      return rt;
+    };
+
+    this.envRT = bakeOutdoorEnv('day');
+    this.envNightRT = bakeOutdoorEnv('night');
     this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 1.0;
     pmrem.dispose();
 
     const maxAniso = this.maxGpuAnisotropy;
@@ -1229,6 +1301,8 @@ export class RawCityEngine {
     this.equipMaterials = createEquipmentMaterials(Math.min(maxAniso, this.perfController.getProfile().anisoCap));
     this.physics = new CollisionWorld();
     this.atmosphere = new AtmosphereSystem(this.scene, this.isSoftwareGl);
+    this.atmosphere.setEnvironmentTextures(this.envRT.texture, this.envNightRT.texture);
+    this.atmosphere.setCloudDetail(this.perfController.getProfile().cloudDetail);
 
     this.city = buildSyrianCity(this.materials, this.physics);
     this.scene.add(this.city.root);
@@ -1270,7 +1344,7 @@ export class RawCityEngine {
     this.buildTrainingBrazier();
     this.scene.add(this.brazierGroup);
 
-    this.combatVfx = new CombatVfxSystem();
+    this.combatVfx = new CombatVfxSystem(this.textures);
     this.scene.add(this.combatVfx.root);
 
     this.character = new PlayerCharacter(this.textures, this.equipMaterials);
@@ -2561,6 +2635,7 @@ export class RawCityEngine {
     this.atmosphere?.setShadowQuality(profile.shadowMapSize, this.isSoftwareGl);
     this.atmosphere?.setShadowCoverage(profile.shadowCoverage);
     this.atmosphere?.setParticleScale(profile.particleScale);
+    this.atmosphere?.setCloudDetail(profile.cloudDetail);
     this.combatVfx?.setParticleScale(profile.particleScale);
     this.secondBossGate?.setDetailScale(profile.particleScale, Math.min(this.maxGpuAnisotropy, profile.anisoCap));
     this.textures?.setAnisotropy(Math.min(this.maxGpuAnisotropy, profile.anisoCap));
@@ -4054,21 +4129,168 @@ export class RawCityEngine {
                 ? 'مجد القلعة! فُتحت الطوابق 21 - 30'
                 : payload.floor === 30
                   ? 'قمة 30! هُزم ساسكي وفُتحت الطوابق 31 - 40!'
-                  : 'المجد الأعظم! سقط العملاق المؤسس في الطابق 40!',
-            0.42,
+                  : payload.floor === 40
+                    ? 'المجد الأعظم! سقط العملاق المؤسس وفُتحت طوابق الكسوف 41 - 50!'
+                    : payload.floor === 50
+                      ? 'انتصار إعجازي! سقط لورد الكسوف نوكتورن في الطابق 50!'
+                      : `انتصار! تم إكمال الطابق ${payload.floor}`,
+            0.44,
           );
         }
+
+        const bonus = payload.floorClearBonus;
+        if (bonus) {
+          const coinsEarned = bonus.coins > 0 ? this.grantEarnedCoins(bonus.coins) : 0;
+          const prevLevel = this.level;
+          if (bonus.xp > 0) {
+            this.grantXp(bonus.xp, true);
+          }
+          const leveledUp = this.level > prevLevel;
+          if (bonus.shadowShards > 0) {
+            this.shadowShards += bonus.shadowShards;
+          }
+
+          const dropEntries: BossRewardDropEntry[] = [];
+          if (bonus.guaranteedChestId && ITEM_CATALOG[bonus.guaranteedChestId]) {
+            const added = this.addItemToInventory(ITEM_CATALOG[bonus.guaranteedChestId], 1);
+            this.callbacks.onItemCollected(added, 1);
+            dropEntries.push({
+              item: added,
+              obtained: true,
+              chanceLabelAr: 'مكافأة إتمام مضمونة 100%',
+            });
+          }
+          if (bonus.rareChestId && ITEM_CATALOG[bonus.rareChestId]) {
+            const chestChance = bonus.rareChestChance ?? 0.35;
+            const won = Math.random() <= chestChance;
+            const tpl = ITEM_CATALOG[bonus.rareChestId];
+            if (won) {
+              const added = this.addItemToInventory(tpl, 1);
+              this.callbacks.onItemCollected(added, 1);
+            }
+            dropEntries.push({
+              item: tpl,
+              obtained: won,
+              chanceLabelAr: `صندوق نادر (${Math.round(chestChance * 100)}%)`,
+            });
+          }
+          if (bonus.rareMaterialId && ITEM_CATALOG[bonus.rareMaterialId]) {
+            const qty = Math.max(1, bonus.rareMaterialQty ?? 1);
+            const added = this.addItemToInventory(ITEM_CATALOG[bonus.rareMaterialId], qty);
+            this.callbacks.onItemCollected(added, qty);
+            dropEntries.push({
+              item: { ...added, quantity: qty },
+              obtained: true,
+              chanceLabelAr: `خامة تطوير مضمونة ×${qty}`,
+            });
+          }
+          if (bonus.rareWeaponId && ITEM_CATALOG[bonus.rareWeaponId]) {
+            const wepChance = bonus.rareWeaponChance ?? 0.15;
+            const won = Math.random() <= wepChance;
+            const tpl = ITEM_CATALOG[bonus.rareWeaponId];
+            if (won) {
+              const added = this.addItemToInventory(tpl, 1);
+              this.callbacks.onItemCollected(added, 1);
+            }
+            dropEntries.push({
+              item: tpl,
+              obtained: won,
+              chanceLabelAr: `سلاح أسطوري نادر (${Math.round(wepChance * 100)}%)`,
+            });
+          }
+
+          if (payload.floor === 50) {
+            const alreadyOwnsNocturneShadow = this.shadows
+              .getOwnedShadows()
+              .some((s) => s.id === NOCTURNE_50_SHADOW_ID);
+            const nocturneItem: GameItem = {
+              id: NOCTURNE_50_SHADOW_ID,
+              name: 'Nocturne Eclipse Shadow',
+              nameAr: 'ظل لورد الكسوف نوكتورن',
+              rarity: 'Legendary',
+              rarityAr: 'رتبة N · زعيم الطابق 50',
+              category: 'other',
+              description: 'Extractable shadow of Floor 50 Boss with 10,000,000 base damage.',
+              descriptionAr:
+                'ظل زعيم الطابق 50 بضرر أساسي 10,000,000 لكل ضربة دون تطوير — اقترب من بقايا الزعيم واضغط زر استخراج الظل (F)!',
+              buyPrice: 0,
+              sellPrice: 0,
+              quantity: 1,
+              stats: {
+                damage: NOCTURNE_50_SHADOW_BASE_ATTACK,
+                weightKg: 0,
+              },
+              specialAbility: null,
+            };
+            dropEntries.push({
+              item: nocturneItem,
+              obtained: alreadyOwnsNocturneShadow,
+              chanceLabelAr: alreadyOwnsNocturneShadow
+                ? '100% مضمون · مملوك مسبقاً'
+                : 'متاح عبر استخراج الظل (F) — 10,000,000 ضرر أساسي',
+            });
+          }
+
+          const floorRewards: BossVictoryRewards = {
+            bossId: payload.floor === 50 ? 'citadel-boss-50' : 'citadel-floor-clear',
+            floorNumber: payload.floor,
+            isCitadelBoss: payload.isBossFloor,
+            isFirstClear: payload.isBossFloor,
+            titleAr:
+              payload.floor === 50
+                ? `إسقاط زعيم الطابق 50 · ${payload.bossNameAr}`
+                : `إتمام الطابق ${payload.floor} · ${payload.floorNameAr}`,
+            accentTheme: payload.floor === 50 ? 'purple' : 'cyan',
+            shadowRewardNameAr:
+              payload.floor === 50
+                ? 'ظل لورد الكسوف نوكتورن (10,000,000 ضرر · زر F)'
+                : undefined,
+            footerSummaryAr:
+              payload.floor === 50
+                ? 'أنهيت طوابق الكسوف بانتصار ساحق! اقترب من هالة زعيم الطابق 50 واضغط زر استخراج الظل (F) لامتلاك ظله بضرر 10,000,000، أو واصل تطوير العتاد والظلال.'
+                : `تم فتح الطابق ${payload.unlockedFloor} بنجاح! يمكنك استخراج ظلال جميع وحوش هذا الطابق يدوياً عبر زر استخراج الظل (F) قبل الصعود.`,
+            guaranteedCoins: bonus.coins,
+            bonusCoinsWon: false,
+            bonusCoinsAmount: 0,
+            totalCoinsEarned: coinsEarned,
+            xpEarned: bonus.xp,
+            newLevel: this.level,
+            leveledUp,
+            shadowShardsEarned: bonus.shadowShards,
+            dropEntries,
+          };
+          this.evaluatePlayerRankPromotions(true);
+          this.callbacks.onBossVictory(floorRewards);
+        } else {
+          this.evaluatePlayerRankPromotions(true);
+        }
+
         this.callbacks.onToast(
           payload.isBossFloor
             ? `تم إكمال الطابق ${payload.floor} وحفظ التقدم في نقطة العودة (${payload.checkpointFloor})!`
             : `اكتمل الطابق ${payload.floor} · فُتح الطابق ${payload.unlockedFloor}!`,
         );
-        this.evaluatePlayerRankPromotions(true);
         this.callbacks.onProgressChanged(true);
         this.emitHud();
       },
       onDamagePlayer: (rawDamage, attackerNameAr) => {
         this.applyPlayerDamage(rawDamage, attackerNameAr);
+      },
+      onCitadelBossSfx: (kind) => {
+        if (kind === 'entry') {
+          this.audio.playCitadelBoss50Entry();
+        } else if (kind === 'telegraph') {
+          this.audio.playCitadelTelegraphWarning();
+        } else if (kind === 'heavy_slam') {
+          this.audio.playCitadelBoss50HeavySlam();
+          this.cameraShake = Math.max(this.cameraShake, 0.24);
+        } else if (kind === 'skill_burst') {
+          this.audio.playCitadelBoss50SkillBurst();
+          this.cameraShake = Math.max(this.cameraShake, 0.3);
+        } else if (kind === 'death') {
+          this.audio.playCitadelBoss50Death();
+          this.cameraShake = Math.max(this.cameraShake, 0.4);
+        }
       },
       onAutoSave: () => {
         this.callbacks.onProgressChanged(true);
@@ -4086,7 +4308,7 @@ export class RawCityEngine {
     }
     if (floor > 0 && !getCitadelFloorConfig(floor)) {
       this.audio.playPenaltyWarning();
-      this.callbacks.onToast('الطوابق من 41 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
+      this.callbacks.onToast('الطوابق من 51 إلى 100 مجهزة بالهيكل وقيد التوسعة القادمة!');
       return false;
     }
     const ok = this.citadel.enterFloor(floor, this.physics, this.shadows);
@@ -8694,7 +8916,11 @@ export class RawCityEngine {
     if (outcome.success) {
       if (outcome.extractedShadow) {
         this.syncExtractedShadowToInventory(outcome.extractedShadow);
-        if (outcome.extractedShadow.sourceEnemyId.startsWith('citadel-')) {
+        if (
+          outcome.extractedShadow.sourceEnemyId.startsWith('citadel-') &&
+          (!isCitadelFloor41To50Source(outcome.extractedShadow.sourceEnemyId) ||
+            outcome.extractedShadow.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID)
+        ) {
           this.citadel.markShadowSourceExtracted(outcome.extractedShadow.sourceEnemyId);
         }
       }
@@ -10878,7 +11104,8 @@ export class RawCityEngine {
       item.id === CITADEL_CHEST_EPIC_ID ||
       item.id === CITADEL_CHEST_LEGENDARY_ID ||
       item.id === CITADEL_CHEST_SECRET_ID ||
-      item.id === CITADEL_SASUKE_CHEST_ID
+      item.id === CITADEL_SASUKE_CHEST_ID ||
+      item.id === CITADEL_BOSS_50_CHEST_ID
     ) {
       if (!IS_DEVELOPER_TEST_MODE) this.consumeOne(idx);
       this.recordDailyMetric('open_chests', 1);
@@ -10956,6 +11183,22 @@ export class RawCityEngine {
         weaponCandidate =
           Math.random() < 0.35 ? CITADEL_FOUNDING_GREATSWORD_ID : CITADEL_TITAN_CLEAVER_ID;
         weaponChance = 0.45 * luckBoost;
+      } else if (item.id === CITADEL_BOSS_50_CHEST_ID) {
+        // Floor 50 Nocturne Boss Exclusive Chest: all 4 T3 lines + high Eclipse Sovereign Sword chance
+        coinsBase = 1_200_000;
+        shardsAmt = 140;
+        xpBase = 450_000;
+        matGrants.push(
+          CITADEL_MAT_SWORD_T3_ID,
+          CITADEL_MAT_SHADOW_T3_ID,
+          CITADEL_MAT_ARMOR_T3_ID,
+          CITADEL_MAT_SKILL_T3_ID,
+        );
+        artifactCandidate = CITADEL_ARTIFACT_UCHIHA_CREST_ID;
+        artifactChance = 1.0;
+        weaponCandidate =
+          Math.random() < 0.65 ? CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID : CITADEL_FOUNDING_GREATSWORD_ID;
+        weaponChance = 0.65;
       } else {
         // Sasuke Floor 30 Exclusive Chest: all 4 T3 lines + Uchiha Crest artifact
         coinsBase = 500_000;
@@ -11011,7 +11254,11 @@ export class RawCityEngine {
       this.evaluatePlayerRankPromotions(true);
       this.audio.playChestOpen();
       this.audio.playUpgradeSuccess();
-      if (item.id === CITADEL_SASUKE_CHEST_ID || item.id === CITADEL_CHEST_SECRET_ID) {
+      if (
+        item.id === CITADEL_SASUKE_CHEST_ID ||
+        item.id === CITADEL_CHEST_SECRET_ID ||
+        item.id === CITADEL_BOSS_50_CHEST_ID
+      ) {
         this.triggerImpactFrame('shadow-summon', `فتح ${item.nameAr}!`, 0.36);
       }
       this.callbacks.onToast(
@@ -17709,8 +17956,10 @@ export class RawCityEngine {
     this.combatVfx.update(delta);
 
     if (onSurface && this.mode !== 'paused') {
-      this.textures.waterBump.offset.y = (elapsed * 0.045) % 1;
-      this.textures.waterBump.offset.x = (elapsed * 0.018) % 1;
+      const wy = (elapsed * 0.045) % 1;
+      const wx = (elapsed * 0.018) % 1;
+      this.textures.waterBump.offset.set(wx, wy);
+      this.textures.waterNormal.offset.set(-wx * 0.7, wy * 1.15);
     }
 
     if (this.mode === 'intro') {
@@ -22197,6 +22446,7 @@ export class RawCityEngine {
     this.equipMaterials.dispose();
     this.textures.dispose();
     this.envRT.dispose();
+    this.envNightRT.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);

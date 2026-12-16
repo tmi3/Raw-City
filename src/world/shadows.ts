@@ -53,9 +53,14 @@ import { createTojiRig, TojiRig } from './tojiModel';
 import { ItachiBoss } from './itachiBoss';
 import { ITACHI_ARENA_FLOOR_Y, ItachiArenaSystem } from './itachiArena';
 import { createItachiSusanooRig, ItachiRig } from './itachiModel';
+import {
+  buildNocturneLord50BossRig,
+  CitadelMonsterVisualRig,
+} from './citadelMonsters';
 import { WarBossId, WarMonsterType } from '../types/game';
 
 export const MAX_ACTIVE_SHADOWS = 8;
+export const MAX_SHADOW_INVENTORY = 50;
 
 export function getMaxActiveShadowsForLevel(playerLevel: number): number {
   const lvl = Number.isFinite(playerLevel) ? Math.floor(playerLevel) : 1;
@@ -236,6 +241,10 @@ export const GOJO_SHADOW_MAX_HP = 580_000;
 export const GOJO_SHADOW_MAX_LEVEL = 10;
 export const FOUNDING_40_SHADOW_BASE_ATTACK = 750_000;
 export const FOUNDING_40_SHADOW_MAX_HP = 600_000;
+export const NOCTURNE_50_SHADOW_ID = 'shadow-citadel-boss-50';
+export const NOCTURNE_50_BOSS_SOURCE_ID = 'citadel-boss-50';
+export const NOCTURNE_50_SHADOW_BASE_ATTACK = 10_000_000;
+export const NOCTURNE_50_SHADOW_MAX_HP = 3_500_000;
 export const ITACHI_SHADOW_ID = 'itachi-shadow-m-plus';
 export const ITACHI_BOSS_SOURCE_ID = 'itachi-boss';
 export const ITACHI_SHADOW_M_DAMAGE = 50_000_000;
@@ -254,6 +263,13 @@ export const GIANT_MAIN_SOURCE_ID = 'giant-main';
 export const GIANT_SMALL_SHADOW_ID = 'shadow-giant-small';
 export const GIANT_SMALL_SOURCE_ID = 'giant-small';
 export { DARKNESS_KING_SOURCE_ID, ASTRAL_TITAN_SOURCE_ID };
+
+export function isCitadelFloor41To50Source(sourceEnemyId: string): boolean {
+  return (
+    sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID ||
+    /^citadel-mob-f4[1-9]$/.test(sourceEnemyId)
+  );
+}
 
 export function isAboveSRank(rank: ShadowRank): boolean {
   return getShadowRankIndex(rank) > getShadowRankIndex('S');
@@ -1676,6 +1692,156 @@ export const SHADOW_TEMPLATES: Record<string, ShadowTemplate> = {
     successChancePct: 18,
     accentHex: 0xf43f5e,
   },
+  'citadel-mob-f41': {
+    id: 'shadow-citadel-mob-f41',
+    sourceEnemyId: 'citadel-mob-f41',
+    nameEn: 'ABYSSAL SPEAR SHADOW (F41)',
+    nameAr: 'ظل حارس الهاوية الأرجواني (ط 41 · M)',
+    roleAr: 'حارس الطابق 41 بالقلعة · طعنات هاوية سريعة',
+    rank: 'M',
+    rankAr: getRankLabelAr('M'),
+    isBossShadow: false,
+    attackPower: 900_000,
+    maxHp: 1_150_000,
+    maxAttempts: 1,
+    successChancePct: 18,
+    accentHex: 0xc026d3,
+  },
+  'citadel-mob-f42': {
+    id: 'shadow-citadel-mob-f42',
+    sourceEnemyId: 'citadel-mob-f42',
+    nameEn: 'CRIMSON REAPER SHADOW (F42)',
+    nameAr: 'ظل حاصد القرمزي (ط 42 · M)',
+    roleAr: 'حارس الطابق 42 بالقلعة · منجل قرمزي قاتل',
+    rank: 'M',
+    rankAr: getRankLabelAr('M'),
+    isBossShadow: false,
+    attackPower: 1_150_000,
+    maxHp: 1_350_000,
+    maxAttempts: 1,
+    successChancePct: 18,
+    accentHex: 0xf43f5e,
+  },
+  'citadel-mob-f43': {
+    id: 'shadow-citadel-mob-f43',
+    sourceEnemyId: 'citadel-mob-f43',
+    nameEn: 'PHANTOM VANGUARD SHADOW (F43)',
+    nameAr: 'ظل طليعة الشبح (ط 43 · M)',
+    roleAr: 'حارس الطابق 43 بالقلعة · سرعة شبحية وهجوم مزدوج',
+    rank: 'M',
+    rankAr: getRankLabelAr('M'),
+    isBossShadow: false,
+    attackPower: 1_450_000,
+    maxHp: 1_600_000,
+    maxAttempts: 1,
+    successChancePct: 17,
+    accentHex: 0x38bdf8,
+  },
+  'citadel-mob-f44': {
+    id: 'shadow-citadel-mob-f44',
+    sourceEnemyId: 'citadel-mob-f44',
+    nameEn: 'ECLIPSE JUGGERNAUT SHADOW (F44)',
+    nameAr: 'ظل جبار الكسوف (ط 44 · +M)',
+    roleAr: 'حارس الطابق 44 بالقلعة · درع ثقيل وضربات ساحقة',
+    rank: 'M+',
+    rankAr: getRankLabelAr('M+'),
+    isBossShadow: false,
+    attackPower: 1_900_000,
+    maxHp: 1_950_000,
+    maxAttempts: 1,
+    successChancePct: 15,
+    accentHex: 0x10b981,
+  },
+  'citadel-mob-f45': {
+    id: 'shadow-citadel-mob-f45',
+    sourceEnemyId: 'citadel-mob-f45',
+    nameEn: 'INFERNO DRAKE SHADOW (F45)',
+    nameAr: 'ظل تنين الجحيم (ط 45 · +M)',
+    roleAr: 'حارس الطابق 45 بالقلعة · زئير ناري ونصل مشتعل',
+    rank: 'M+',
+    rankAr: getRankLabelAr('M+'),
+    isBossShadow: false,
+    attackPower: 2_400_000,
+    maxHp: 2_250_000,
+    maxAttempts: 1,
+    successChancePct: 15,
+    accentHex: 0xef4444,
+  },
+  'citadel-mob-f46': {
+    id: 'shadow-citadel-mob-f46',
+    sourceEnemyId: 'citadel-mob-f46',
+    nameEn: 'VOID CASTER SHADOW (F46)',
+    nameAr: 'ظل ساحر الفراغ (ط 46 · +M)',
+    roleAr: 'حارس الطابق 46 بالقلعة · طاقة فراغية متفجرة',
+    rank: 'M+',
+    rankAr: getRankLabelAr('M+'),
+    isBossShadow: false,
+    attackPower: 3_000_000,
+    maxHp: 2_550_000,
+    maxAttempts: 1,
+    successChancePct: 14,
+    accentHex: 0xa855f7,
+  },
+  'citadel-mob-f47': {
+    id: 'shadow-citadel-mob-f47',
+    sourceEnemyId: 'citadel-mob-f47',
+    nameEn: 'STORM ASSASSIN SHADOW (F47)',
+    nameAr: 'ظل قاتل العواصف (ط 47 · ++M)',
+    roleAr: 'حارس الطابق 47 بالقلعة · وميض برقي خاطف',
+    rank: 'M++',
+    rankAr: getRankLabelAr('M++'),
+    isBossShadow: false,
+    attackPower: 3_800_000,
+    maxHp: 2_800_000,
+    maxAttempts: 1,
+    successChancePct: 12,
+    accentHex: 0xf97316,
+  },
+  'citadel-mob-f48': {
+    id: 'shadow-citadel-mob-f48',
+    sourceEnemyId: 'citadel-mob-f48',
+    nameEn: 'ABYSS SERAPH SHADOW (F48)',
+    nameAr: 'ظل سيرافيم الهاوية (ط 48 · ++M)',
+    roleAr: 'حارس الطابق 48 بالقلعة · أجنحة الكسوف وسيوف متعددة',
+    rank: 'M++',
+    rankAr: getRankLabelAr('M++'),
+    isBossShadow: false,
+    attackPower: 4_700_000,
+    maxHp: 3_050_000,
+    maxAttempts: 1,
+    successChancePct: 12,
+    accentHex: 0x8b5cf6,
+  },
+  'citadel-mob-f49': {
+    id: 'shadow-citadel-mob-f49',
+    sourceEnemyId: 'citadel-mob-f49',
+    nameEn: 'VOID COLOSSUS SHADOW (F49)',
+    nameAr: 'ظل عملاق الفراغ (ط 49 · N)',
+    roleAr: 'حارس البوابة 49 بالقلعة · قوة رتبة N الساحقة',
+    rank: 'N',
+    rankAr: getRankLabelAr('N'),
+    isBossShadow: false,
+    attackPower: 6_200_000,
+    maxHp: 3_300_000,
+    maxAttempts: 1,
+    successChancePct: 10,
+    accentHex: 0x22d3ee,
+  },
+  'citadel-boss-50': {
+    id: NOCTURNE_50_SHADOW_ID,
+    sourceEnemyId: NOCTURNE_50_BOSS_SOURCE_ID,
+    nameEn: 'NOCTURNE LORD SHADOW (CITADEL F50)',
+    nameAr: 'ظل لورد الكسوف نوكتورن — القمة 50 (N)',
+    roleAr: `زعيم الطابق الخمسين بالقلعة · ${NOCTURNE_50_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي بدون تطوير`,
+    rank: 'N',
+    rankAr: getRankLabelAr('N'),
+    isBossShadow: true,
+    attackPower: NOCTURNE_50_SHADOW_BASE_ATTACK,
+    maxHp: NOCTURNE_50_SHADOW_MAX_HP,
+    maxAttempts: 1,
+    successChancePct: 100,
+    accentHex: 0x14b8a6,
+  },
 };
 
 export interface ShadowShopOffer {
@@ -2089,6 +2255,7 @@ interface SummonedShadowRig {
   gojoRig?: GojoRig;
   itachiRig?: ItachiRig;
   kPlusRig?: KPlusOverlordRig;
+  nocturne50Rig?: CitadelMonsterVisualRig;
   muzanEntranceTimer?: number;
   muzanEntranceBurstFired?: boolean;
   auraRing: THREE.Mesh;
@@ -2303,6 +2470,7 @@ const _normSize = new THREE.Vector3();
 
 function getTargetShadowHeight(shadow: ShadowCompanion): number {
   const src = shadow.sourceEnemyId;
+  if (shadow.id === NOCTURNE_50_SHADOW_ID || src === NOCTURNE_50_BOSS_SOURCE_ID) return 2.78;
   if (shadow.id === ASTRAL_TITAN_SHADOW_ID || src === ASTRAL_TITAN_SOURCE_ID) return 2.72;
   if (shadow.id === DARKNESS_KING_SHADOW_ID || src === DARKNESS_KING_SOURCE_ID) return 2.7;
   if (shadow.id === VARKON_SHADOW_ID || src === VARKON_BOSS_SOURCE_ID) return 2.68;
@@ -2649,52 +2817,73 @@ export class ShadowSystem {
     this.shadowPoolGeo.rotateX(-Math.PI / 2);
     this.shadowWispGeo = this.regGeo(new THREE.PlaneGeometry(0.38, 0.62));
     this.obsidianMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x090b12,
-        roughness: 0.45,
-        metalness: 0.55,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+        roughness: 0.42,
+        metalness: 0.62,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.35,
+        envMapIntensity: 1.35,
       }),
     );
     this.darkArmorMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x111626,
         emissive: 0x1e3a8a,
         emissiveIntensity: 0.28,
-        roughness: 0.38,
-        metalness: 0.65,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+        roughness: 0.36,
+        metalness: 0.72,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.28,
+        envMapIntensity: 1.4,
       }),
     );
     this.blueGlowMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x1d4ed8,
         emissive: 0x2563eb,
-        emissiveIntensity: 1.85,
-        roughness: 0.2,
+        emissiveIntensity: 1.95,
+        roughness: 0.18,
+        toneMapped: false,
       }),
     );
     this.purpleGlowMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x6d28d9,
         emissive: 0x9333ea,
-        emissiveIntensity: 2.0,
-        roughness: 0.2,
+        emissiveIntensity: 2.1,
+        roughness: 0.18,
+        toneMapped: false,
       }),
     );
     this.varkonCoreMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x581c87,
         emissive: 0xa855f7,
-        emissiveIntensity: 2.4,
-        roughness: 0.18,
+        emissiveIntensity: 2.5,
+        roughness: 0.16,
+        toneMapped: false,
       }),
     );
     this.bladeMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x0f172a,
         emissive: 0x6366f1,
-        emissiveIntensity: 0.95,
-        metalness: 0.85,
+        emissiveIntensity: 1.0,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+        metalness: 0.9,
         roughness: 0.18,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 1.6,
       }),
     );
     this.ringBlueMat = this.regMat(
@@ -2702,8 +2891,10 @@ export class ShadowSystem {
         color: 0x2563eb,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.82,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
     this.ringPurpleMat = this.regMat(
@@ -2711,8 +2902,10 @@ export class ShadowSystem {
         color: 0x9333ea,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.86,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
 
@@ -2738,7 +2931,9 @@ export class ShadowSystem {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
     this.summonSealInnerMat = this.regMat(
@@ -2747,7 +2942,9 @@ export class ShadowSystem {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
     this.summonSealOuterRing = new THREE.Mesh(sealOuterGeo, this.summonSealOuterMat);
@@ -2849,13 +3046,16 @@ export class ShadowSystem {
       this.bossExtractionAttempts.set(VARKON_BOSS_SOURCE_ID, 1);
     }
 
-    const [starterS, starterSupport] = createCanonicalStarterShadows();
+    const canonicalStarters = createCanonicalStarterShadows();
+    const starterSupport = canonicalStarters.find((st) => st.id === STARTER_SUPPORT_SHADOW_ID);
     const seenIds = new Set<string>();
     const cleanShadows: ShadowCompanion[] = [];
 
     for (const s of shadows) {
       if (!s || !s.id || seenIds.has(s.id)) continue;
       if (
+        s.id === STARTER_S_SHADOW_ID ||
+        s.sourceEnemyId === STARTER_S_SHADOW_ID ||
         s.id === 'citadel-eternal-guardian' ||
         s.sourceEnemyId === 'citadel-eternal-guardian' ||
         s.sourceEnemyId === 'citadel-guardian'
@@ -3084,38 +3284,50 @@ export class ShadowSystem {
           : Math.max(1, Math.min(10, Math.floor(s.level || 1)));
         const isCitadelSasuke30 = s.sourceEnemyId === 'citadel-boss-30';
         const isCitadelFounding40 = s.sourceEnemyId === 'citadel-boss-40';
+        const isCitadelNocturne50 =
+          s.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID || s.id === NOCTURNE_50_SHADOW_ID;
         const maxGenericAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceAtkMult);
         const citadelLvlAtkCap = Math.pow(1.16, clampedLvl - 1) * enhanceAtkMult * 1.1;
         const citadelLvlHpCap = Math.pow(1.13, clampedLvl - 1) * enhanceHpMult * 1.15;
         const baseWarAtk = isWarBoss ? getWarBossShadowComboDamage(clampedLvl) : 0;
         const normalizedAttackPower = isWarBoss
           ? Math.min(Math.round(baseWarAtk * enhanceAtkMult), Math.max(baseWarAtk, Math.round(s.attackPower || baseWarAtk)))
-          : isCitadelFounding40
+          : isCitadelNocturne50
             ? Math.min(
-                Math.round(FOUNDING_40_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
-                Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, Math.round(s.attackPower || FOUNDING_40_SHADOW_BASE_ATTACK)),
+                Math.round(NOCTURNE_50_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
+                Math.max(NOCTURNE_50_SHADOW_BASE_ATTACK, Math.round(s.attackPower || NOCTURNE_50_SHADOW_BASE_ATTACK)),
               )
-            : isCitadelSasuke30
+            : isCitadelFounding40
               ? Math.min(
-                  Math.round(SASUKE_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
-                  Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
+                  Math.round(FOUNDING_40_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
+                  Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, Math.round(s.attackPower || FOUNDING_40_SHADOW_BASE_ATTACK)),
                 )
-              : Math.min(maxGenericAtk, Math.max(1, Math.round(s.attackPower || 1)));
+              : isCitadelSasuke30
+                ? Math.min(
+                    Math.round(SASUKE_SHADOW_BASE_ATTACK * citadelLvlAtkCap),
+                    Math.max(SASUKE_SHADOW_BASE_ATTACK, Math.round(s.attackPower || SASUKE_SHADOW_BASE_ATTACK)),
+                  )
+                : Math.min(maxGenericAtk, Math.max(1, Math.round(s.attackPower || 1)));
         const maxGenericHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceHpMult);
         const normalizedMaxHp =
           isWarBoss && tpl
             ? Math.min(maxGenericHp, Math.max(tpl.maxHp, s.maxHp || tpl.maxHp))
-            : isCitadelFounding40
+            : isCitadelNocturne50
               ? Math.min(
-                  Math.min(maxGenericHp, Math.round(FOUNDING_40_SHADOW_MAX_HP * citadelLvlHpCap)),
-                  Math.max(FOUNDING_40_SHADOW_MAX_HP, Math.round(s.maxHp || FOUNDING_40_SHADOW_MAX_HP)),
+                  Math.max(maxGenericHp, Math.round(NOCTURNE_50_SHADOW_MAX_HP * citadelLvlHpCap)),
+                  Math.max(NOCTURNE_50_SHADOW_MAX_HP, Math.round(s.maxHp || NOCTURNE_50_SHADOW_MAX_HP)),
                 )
-              : isCitadelSasuke30
+              : isCitadelFounding40
                 ? Math.min(
-                    Math.min(maxGenericHp, Math.round(280_000 * citadelLvlHpCap)),
-                    Math.max(280_000, Math.round(s.maxHp || 280_000)),
+                    Math.min(maxGenericHp, Math.round(FOUNDING_40_SHADOW_MAX_HP * citadelLvlHpCap)),
+                    Math.max(FOUNDING_40_SHADOW_MAX_HP, Math.round(s.maxHp || FOUNDING_40_SHADOW_MAX_HP)),
                   )
-                : Math.min(maxGenericHp, Math.max(1, Math.round(s.maxHp || 1)));
+                : isCitadelSasuke30
+                  ? Math.min(
+                      Math.min(maxGenericHp, Math.round(280_000 * citadelLvlHpCap)),
+                      Math.max(280_000, Math.round(s.maxHp || 280_000)),
+                    )
+                  : Math.min(maxGenericHp, Math.max(1, Math.round(s.maxHp || 1)));
         cleanShadows.push({
           ...s,
           sourceEnemyId: s.sourceEnemyId || VARKON_BOSS_SOURCE_ID,
@@ -3145,31 +3357,18 @@ export class ShadowSystem {
                 ? s.extractedAt || 1
                 : undefined,
         });
-      } else if (s.id === STARTER_S_SHADOW_ID) {
-        const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : starterS.rank;
-        const maxStarterAtk = Math.round(MAX_MERGED_SHADOW_POWER * enhanceAtkMult);
-        const maxStarterHp = Math.round(MAX_MERGED_SHADOW_HP * enhanceHpMult);
-        cleanShadows.push({
-          ...starterS,
-          ...s,
-          id: STARTER_S_SHADOW_ID,
-          rank: preservedRank,
-          rankAr: s.rankAr || SHADOW_RANK_LABELS[preservedRank],
-          kind: 's-combat',
-          permanentStarter: true,
-          abilities: starterS.abilities,
-          attackPower: Math.min(maxStarterAtk, Math.max(1, Math.round(s.attackPower || starterS.attackPower))),
-          maxHp: Math.min(maxStarterHp, Math.max(1, Math.round(s.maxHp || starterS.maxHp))),
-          hp: Math.min(Math.min(maxStarterHp, s.maxHp || starterS.maxHp), s.hp ?? (s.maxHp || starterS.maxHp)),
-          ...(clampedTokenMult ? { powerMultiplier: clampedTokenMult } : {}),
-        });
       } else if (s.id === STARTER_SUPPORT_SHADOW_ID) {
-        const preservedRank = SHADOW_RANK_ORDER.includes(s.rank) ? s.rank : starterSupport.rank;
+        const preservedRank = SHADOW_RANK_ORDER.includes(s.rank)
+          ? s.rank
+          : (starterSupport?.rank ?? 'E');
         const preservedLevel = Math.max(1, Math.min(10, Math.floor(s.level || 1)));
         cleanShadows.push({
-          ...starterSupport,
+          ...(starterSupport ?? {}),
           ...s,
           id: STARTER_SUPPORT_SHADOW_ID,
+          sourceEnemyId: STARTER_SUPPORT_SHADOW_ID,
+          nameEn: s.nameEn || starterSupport?.nameEn || 'UMBRA WING — SKY SAVIOR',
+          nameAr: s.nameAr || starterSupport?.nameAr || 'جناح السديم — ظل الإنقاذ',
           rank: preservedRank,
           rankAr: s.rankAr || getRankLabelAr(preservedRank),
           roleAr: 'ظل دعم وإنقاذ · شفاء مباشر يصل إلى 25% عند رتبة SSS',
@@ -3204,18 +3403,30 @@ export class ShadowSystem {
       }
     }
 
+    // Deduplicate by normalized output ID in case a legacy entry remapped to a canonical boss/starter ID
+    const dedupedCleanShadows: ShadowCompanion[] = [];
+    const normalizedSeenIds = new Set<string>();
+    for (const sh of cleanShadows) {
+      if (!sh || !sh.id || normalizedSeenIds.has(sh.id)) continue;
+      normalizedSeenIds.add(sh.id);
+      dedupedCleanShadows.push(sh);
+    }
+    cleanShadows.length = 0;
+    cleanShadows.push(...dedupedCleanShadows);
+    seenIds.clear();
+    for (const id of normalizedSeenIds) seenIds.add(id);
+
     // Ensure non-retired canonical starting shadows exist permanently without wiping player data
     const addedStarterIds: string[] = [];
-    if (!seenIds.has(STARTER_S_SHADOW_ID) && !this.retiredStarterIds.has(STARTER_S_SHADOW_ID)) {
-      seenIds.add(STARTER_S_SHADOW_ID);
-      cleanShadows.unshift(starterS);
-      addedStarterIds.push(STARTER_S_SHADOW_ID);
-    }
-    if (!seenIds.has(STARTER_SUPPORT_SHADOW_ID) && !this.retiredStarterIds.has(STARTER_SUPPORT_SHADOW_ID)) {
-      seenIds.add(STARTER_SUPPORT_SHADOW_ID);
-      const insertAt = Math.min(1, cleanShadows.length);
-      cleanShadows.splice(insertAt, 0, starterSupport);
-      addedStarterIds.push(STARTER_SUPPORT_SHADOW_ID);
+    for (const starter of canonicalStarters) {
+      if (!seenIds.has(starter.id) && !this.retiredStarterIds.has(starter.id)) {
+        seenIds.add(starter.id);
+        cleanShadows.unshift({
+          ...starter,
+          ...(Array.isArray(starter.abilities) ? { abilities: [...starter.abilities] } : {}),
+        });
+        addedStarterIds.push(starter.id);
+      }
     }
 
     this.ownedShadows = cleanShadows;
@@ -3240,8 +3451,8 @@ export class ShadowSystem {
 
     if (equippedShadowId && seenIds.has(equippedShadowId)) {
       this.equippedShadowId = equippedShadowId;
-    } else if (seenIds.has(STARTER_S_SHADOW_ID)) {
-      this.equippedShadowId = STARTER_S_SHADOW_ID;
+    } else if (seenIds.has(STARTER_SUPPORT_SHADOW_ID)) {
+      this.equippedShadowId = STARTER_SUPPORT_SHADOW_ID;
     } else {
       const firstBoss = cleanShadows.find((s) => this.isBossShadowCompanion(s));
       this.equippedShadowId = firstBoss?.id ?? cleanShadows[0]?.id ?? null;
@@ -3250,7 +3461,11 @@ export class ShadowSystem {
     this.extractedCitadelSourceIds.clear();
     this.extractedInstanceKeys.clear();
     for (const s of cleanShadows) {
-      if (s.sourceEnemyId && s.sourceEnemyId.startsWith('citadel-')) {
+      if (
+        s.sourceEnemyId &&
+        s.sourceEnemyId.startsWith('citadel-') &&
+        (!isCitadelFloor41To50Source(s.sourceEnemyId) || s.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID)
+      ) {
         this.extractedCitadelSourceIds.add(s.sourceEnemyId);
       }
     }
@@ -3952,6 +4167,9 @@ export class ShadowSystem {
     if (this.hasRagnaShadow()) {
       return { granted: false };
     }
+    if (!this.hasShadowInventorySpace()) {
+      return { granted: false };
+    }
 
     const companion: ShadowCompanion = {
       id: RAGNA_SHADOW_ID,
@@ -4015,6 +4233,9 @@ export class ShadowSystem {
     shadow?: ShadowCompanion;
   } {
     if (this.hasTojiShadow()) {
+      return { granted: false };
+    }
+    if (!this.hasShadowInventorySpace()) {
       return { granted: false };
     }
 
@@ -4094,6 +4315,9 @@ export class ShadowSystem {
     shadow?: ShadowCompanion;
   } {
     if (this.hasMuzanShadow()) {
+      return { granted: false };
+    }
+    if (!this.hasShadowInventorySpace()) {
       return { granted: false };
     }
 
@@ -4181,6 +4405,12 @@ export class ShadowSystem {
       return {
         ok: false,
         messageAr: 'تمتلك Sasuke Shadow K+ بالفعل ولا يمكن الحصول عليه مجدداً',
+      };
+    }
+    if (!this.hasShadowInventorySpace()) {
+      return {
+        ok: false,
+        messageAr: this.getShadowInventoryFullMessageAr(),
       };
     }
 
@@ -4403,6 +4633,13 @@ export class ShadowSystem {
       return {
         ok: false,
         messageAr: `تمتلك ${offer.nameAr} بالفعل ولا يمكن شراء نسخة أخرى منه.`,
+      };
+    }
+
+    if (!this.hasShadowInventorySpace()) {
+      return {
+        ok: false,
+        messageAr: this.getShadowInventoryFullMessageAr(),
       };
     }
 
@@ -4717,20 +4954,39 @@ export class ShadowSystem {
   private readonly extractedInstanceKeys = new Set<string>();
   private readonly extractedCitadelSourceIds = new Set<string>();
 
+  public hasShadowInventorySpace(): boolean {
+    return this.ownedShadows.length < MAX_SHADOW_INVENTORY;
+  }
+
+  public getShadowInventoryFullMessageAr(): string {
+    return `حقيبة الظلال ممتلئة (${this.ownedShadows.length}/${MAX_SHADOW_INVENTORY})! قم ببيع بعض الظلال من المتجر لتحرير مساحة.`;
+  }
+
   public syncExtractedCitadelSourceIds(sourceIds: readonly string[]): void {
     for (const id of sourceIds) {
-      if (typeof id === 'string' && id.startsWith('citadel-')) {
+      if (
+        typeof id === 'string' &&
+        id.startsWith('citadel-') &&
+        (!isCitadelFloor41To50Source(id) || id === NOCTURNE_50_BOSS_SOURCE_ID)
+      ) {
         this.extractedCitadelSourceIds.add(id);
       }
     }
     for (const s of this.ownedShadows) {
-      if (s.sourceEnemyId && s.sourceEnemyId.startsWith('citadel-')) {
+      if (
+        s.sourceEnemyId &&
+        s.sourceEnemyId.startsWith('citadel-') &&
+        (!isCitadelFloor41To50Source(s.sourceEnemyId) || s.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID)
+      ) {
         this.extractedCitadelSourceIds.add(s.sourceEnemyId);
       }
     }
   }
 
   public hasExtractedCitadelSource(sourceEnemyId: string): boolean {
+    if (isCitadelFloor41To50Source(sourceEnemyId) && sourceEnemyId !== NOCTURNE_50_BOSS_SOURCE_ID) {
+      return false;
+    }
     return (
       this.extractedCitadelSourceIds.has(sourceEnemyId) ||
       this.hasOwnedShadowBySource(sourceEnemyId)
@@ -4765,8 +5021,13 @@ export class ShadowSystem {
       return false;
     }
 
-    // Strictly prevent duplicate extraction of any KIRO Citadel monster (boss or regular)
-    if (sourceEnemyId.startsWith('citadel-') && this.hasExtractedCitadelSource(sourceEnemyId)) {
+    // Strictly prevent duplicate extraction of Citadel Floors 1-40 monsters and Floor 50 Boss;
+    // Citadel Floors 41-49 allow every monster instance to spawn its own manual remnant once.
+    if (
+      sourceEnemyId.startsWith('citadel-') &&
+      (!isCitadelFloor41To50Source(sourceEnemyId) || template.isBossShadow) &&
+      this.hasExtractedCitadelSource(sourceEnemyId)
+    ) {
       return false;
     }
 
@@ -4851,6 +5112,7 @@ export class ShadowSystem {
       template,
       position: pos.clone(),
       inBossArena,
+      zoneTag: inBossArena ? 'boss_arena' : 'surface',
       attemptsRemaining: template.maxAttempts,
       maxAttempts: template.maxAttempts,
       successChancePct: bossChance,
@@ -4941,6 +5203,7 @@ export class ShadowSystem {
       template,
       position: pos.clone(),
       inBossArena,
+      zoneTag: inBossArena ? 'boss_arena' : 'surface',
       attemptsRemaining: 1,
       maxAttempts: 1,
       successChancePct: 100,
@@ -5021,6 +5284,7 @@ export class ShadowSystem {
       template,
       position: pos.clone(),
       inBossArena: true,
+      zoneTag: 'boss_arena',
       attemptsRemaining: 1,
       maxAttempts: 1,
       successChancePct: 100,
@@ -5092,6 +5356,7 @@ export class ShadowSystem {
       template,
       position: pos.clone(),
       inBossArena: true,
+      zoneTag: 'boss_arena',
       attemptsRemaining: 1,
       maxAttempts: 1,
       successChancePct: 100,
@@ -5178,6 +5443,7 @@ export class ShadowSystem {
       template,
       position: pos.clone(),
       inBossArena: inDimension,
+      zoneTag: inDimension ? 'boss_arena' : 'surface',
       attemptsRemaining: 1,
       maxAttempts: 1,
       successChancePct: 100,
@@ -5342,6 +5608,7 @@ export class ShadowSystem {
 
     if (
       tpl.sourceEnemyId.startsWith('citadel-') &&
+      (!isCitadelFloor41To50Source(tpl.sourceEnemyId) || tpl.isBossShadow) &&
       this.hasExtractedCitadelSource(tpl.sourceEnemyId)
     ) {
       this.removeRemnant(remnant.id);
@@ -5551,6 +5818,33 @@ export class ShadowSystem {
       };
     }
 
+    const preExistingMatch = this.ownedShadows.find(
+      (s) => s.id === tpl.id || s.sourceEnemyId === tpl.sourceEnemyId,
+    );
+    const isUniqueCitadel =
+      tpl.sourceEnemyId.startsWith('citadel-') &&
+      (!isCitadelFloor41To50Source(tpl.sourceEnemyId) || tpl.isBossShadow);
+    const willReuseExisting =
+      (tpl.isBossShadow || isUniqueCitadel) &&
+      Boolean(preExistingMatch) &&
+      tpl.sourceEnemyId !== ITACHI_BOSS_SOURCE_ID;
+    if (!willReuseExisting && !this.hasShadowInventorySpace()) {
+      const fullMsg = this.getShadowInventoryFullMessageAr();
+      const feedback: ShadowExtractionFeedback = {
+        key: this.feedbackSeq++,
+        success: false,
+        nameAr: tpl.nameAr,
+        nameEn: tpl.nameEn,
+        rank: tpl.rank,
+        rankAr: tpl.rankAr,
+        isBossShadow: tpl.isBossShadow,
+        messageAr: fullMsg,
+      };
+      this.lastFeedback = feedback;
+      this.feedbackTimer = 4.2;
+      return { attempted: true, success: false, feedback };
+    }
+
     if (tpl.isBossShadow) {
       this.varkonFirstClearAttemptUsed = true;
       const prevAttempts = this.bossExtractionAttempts.get(tpl.sourceEnemyId) ?? 0;
@@ -5565,13 +5859,10 @@ export class ShadowSystem {
     if (succeeded) {
       combatVfx.spawnShadowExtractBurst(remnant.position, true, tpl.isBossShadow);
 
-      const existingMatch = this.ownedShadows.find(
-        (s) => s.id === tpl.id || s.sourceEnemyId === tpl.sourceEnemyId,
-      );
+      const existingMatch = preExistingMatch;
       const existingSameId = Boolean(existingMatch);
 
       let companion: ShadowCompanion;
-      const isUniqueCitadel = tpl.sourceEnemyId.startsWith('citadel-');
       if (
         (tpl.isBossShadow || isUniqueCitadel) &&
         existingMatch &&
@@ -5647,7 +5938,13 @@ export class ShadowSystem {
                                     'زئير العمالقة والاندفاع الساحق كل ثالث ضربة',
                                     'زعيم الطابق الأربعين بالقلعة — رتبة M',
                                   ]
-                                : undefined;
+                                : tpl.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID
+                                  ? [
+                                      `نصل لورد الكسوف (${NOCTURNE_50_SHADOW_BASE_ATTACK.toLocaleString('en-US')} ضرر أساسي للضربة بدون تطوير)`,
+                                      'خسوف الهاوية القاطع كل ثالث ضربة (+45% ضرر وصدمة طيفية)',
+                                      'زعيم الطابق الخمسين بالقلعة — رتبة N',
+                                    ]
+                                  : undefined;
         companion = {
           id: newId,
           sourceEnemyId: tpl.sourceEnemyId,
@@ -5704,9 +6001,12 @@ export class ShadowSystem {
       if (remnant.instanceKey) {
         this.extractedInstanceKeys.add(remnant.instanceKey);
       }
-      if (tpl.sourceEnemyId.startsWith('citadel-')) {
+      if (
+        tpl.sourceEnemyId.startsWith('citadel-') &&
+        (!isCitadelFloor41To50Source(tpl.sourceEnemyId) || tpl.isBossShadow)
+      ) {
         this.extractedCitadelSourceIds.add(tpl.sourceEnemyId);
-        // Purge any other unextracted remnants of this same Citadel monster type so it cannot be extracted twice
+        // Purge any other unextracted remnants of this unique Citadel source so it cannot be extracted twice
         for (let i = this.remnants.length - 1; i >= 0; i--) {
           if (this.remnants[i].template.sourceEnemyId === tpl.sourceEnemyId) {
             this.root.remove(this.remnants[i].group);
@@ -5789,6 +6089,9 @@ export class ShadowSystem {
       };
       this.feedbackTimer = 4.2;
       return { ...existing };
+    }
+    if (!this.hasShadowInventorySpace()) {
+      return null;
     }
 
     const companion: ShadowCompanion = {
@@ -6367,6 +6670,7 @@ export class ShadowSystem {
     rig.gojoRig?.dispose();
     rig.itachiRig?.dispose();
     rig.kPlusRig?.dispose();
+    rig.nocturne50Rig?.dispose();
     if (rig.clonedMaterialsForDispose) {
       for (const mat of rig.clonedMaterialsForDispose) {
         mat.dispose();
@@ -7066,6 +7370,47 @@ export class ShadowSystem {
       };
     }
 
+    // Dedicated Floor 50 Boss Shadow — Nocturne Eclipse Lord (N Rank, 10M base damage)
+    if (
+      shadow.id === NOCTURNE_50_SHADOW_ID ||
+      shadow.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID ||
+      shadow.id.startsWith(`${NOCTURNE_50_SHADOW_ID}-`)
+    ) {
+      const root = new THREE.Group();
+      root.position.copy(spawnPos);
+
+      const nocturne50Rig = buildNocturneLord50BossRig({ variant: 'shadow' });
+      const norm = normalizeShadowModelScale(nocturne50Rig.root, targetHeight, 0.02);
+      const fadeEntries = this.captureFadeEntries(nocturne50Rig.root);
+      root.add(nocturne50Rig.root);
+      const { auraRing, shadowAura } = this.createSubtleShadowAura(root, norm.radius, norm.height, shadow.rank);
+      this.root.add(root);
+
+      return {
+        shadowId: shadow.id,
+        data: { ...shadow },
+        root,
+        bodyPivot: nocturne50Rig.bodyPivot,
+        leftArm: nocturne50Rig.leftArm,
+        rightArm: nocturne50Rig.rightArm,
+        leftLeg: nocturne50Rig.leftLeg,
+        rightLeg: nocturne50Rig.rightLeg,
+        nocturne50Rig,
+        fadeEntries,
+        shadowAura,
+        auraRing,
+        position: spawnPos.clone(),
+        yaw: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        attackCooldown: 0.28,
+        attackCounter: 0,
+        swingTimer: 0,
+        emergeTimer: 0.85,
+        dismissTimer: 0,
+        inArena,
+      };
+    }
+
     // Dedicated Sasuke Shadow K+ & Citadel F30 Sasuke rig preserving Uchiha outfit, Sharingan patterns, hair & Kusanagi in Solo Leveling palette
     if (
       shadow.id === SASUKE_SHADOW_ID ||
@@ -7315,6 +7660,7 @@ export class ShadowSystem {
           opacity: 0.92,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
         });
         extraGeos.push(haloRingGeo);
         extraMats.push(haloGoldMat);
@@ -7327,6 +7673,7 @@ export class ShadowSystem {
           opacity: 0.86,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
         });
         extraGeos.push(haloInnerGeo);
         extraMats.push(haloCrimsonMat);
@@ -7352,6 +7699,7 @@ export class ShadowSystem {
           opacity: 0.72,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
           polygonOffset: true,
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1,
@@ -7369,6 +7717,7 @@ export class ShadowSystem {
           opacity: 0.78,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
@@ -7386,6 +7735,7 @@ export class ShadowSystem {
           opacity: 0.9,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
         });
         const shardMatCrimson = new THREE.MeshBasicMaterial({
           color: 0xff2a6d,
@@ -7393,6 +7743,7 @@ export class ShadowSystem {
           opacity: 0.9,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
         });
         extraGeos.push(shardGeo);
         extraMats.push(shardMatGold, shardMatCrimson);
@@ -7558,21 +7909,33 @@ export class ShadowSystem {
         }),
       );
       const sBladeMat = this.regMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: 0x1e222e,
           emissive: 0x6d28d9,
-          emissiveIntensity: 0.85,
-          metalness: 0.82,
+          emissiveIntensity: 0.95,
+          normalMap: this.textures?.metalBrushedNormal ?? null,
+          normalScale: new THREE.Vector2(0.35, 0.35),
+          roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+          metalness: 0.9,
           roughness: 0.18,
+          clearcoat: 0.45,
+          clearcoatRoughness: 0.15,
+          envMapIntensity: 1.55,
         }),
       );
       const sObsidianArmor = this.regMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: 0x151822,
           emissive: 0x1a132c,
           emissiveIntensity: 0.26,
-          metalness: 0.68,
-          roughness: 0.34,
+          normalMap: this.textures?.metalBrushedNormal ?? null,
+          normalScale: new THREE.Vector2(0.48, 0.48),
+          roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+          metalness: 0.76,
+          roughness: 0.3,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.28,
+          envMapIntensity: 1.38,
         }),
       );
 
@@ -9413,6 +9776,7 @@ export class ShadowSystem {
         const isMuzanShadow = Boolean(rig.muzanRig);
         const isGojoShadow = Boolean(rig.gojoRig);
         const isKPlusShadow = Boolean(rig.kPlusRig);
+        const isNocturne50Shadow = Boolean(rig.nocturne50Rig);
         const reachBase = combatGojoVoidTarget
           ? 2.85
           : combatItachiBoss && hooks.itachiBoss
@@ -9454,7 +9818,8 @@ export class ShadowSystem {
           isTojiShadow ||
           isMuzanShadow ||
           isGojoShadow ||
-          isKPlusShadow
+          isKPlusShadow ||
+          isNocturne50Shadow
             ? 0.95
             : 0);
 
@@ -9495,27 +9860,29 @@ export class ShadowSystem {
         if ((!rig.sCombatExtra || rig.sCombatExtra.dodgeTimer <= 0) && distT > reach) {
           const stepSpd = isItachiRig
             ? 10.8
-            : isTojiShadow
-            ? 10.6
-            : isGojoShadow
-              ? 10.2
-              : isMuzanShadow
-                ? 9.8
-                : isRagnaShadow
-                  ? 9.6
-                  : isKPlusShadow
-                    ? 9.0
-                    : isSasukeShadow
-                      ? 8.9
-                      : isRankKDarkness
-                        ? 8.6
-                        : isAstralShadow
-                          ? 8.3
-                          : rig.sCombatExtra
-                            ? 8.2
-                            : rig.data.isBossShadow
-                              ? 7.0
-                              : 5.9;
+            : isNocturne50Shadow
+              ? 10.6
+              : isTojiShadow
+                ? 10.6
+                : isGojoShadow
+                  ? 10.2
+                  : isMuzanShadow
+                    ? 9.8
+                    : isRagnaShadow
+                      ? 9.6
+                      : isKPlusShadow
+                        ? 9.0
+                        : isSasukeShadow
+                          ? 8.9
+                          : isRankKDarkness
+                            ? 8.6
+                            : isAstralShadow
+                              ? 8.3
+                              : rig.sCombatExtra
+                                ? 8.2
+                                : rig.data.isBossShadow
+                                  ? 7.0
+                                  : 5.9;
           const nx = rig.position.x + Math.sin(rig.yaw) * stepSpd * dt;
           const nz = rig.position.z + Math.cos(rig.yaw) * stepSpd * dt;
           if (
@@ -9556,6 +9923,7 @@ export class ShadowSystem {
           const isMuzanDemonicExpansion = isMuzanShadow && rig.attackCounter % 3 === 0;
           const isGojoHollowPurple = isGojoShadow && rig.attackCounter % 3 === 0;
           const isKPlusFinisher = isKPlusShadow && rig.attackCounter % 3 === 0;
+          const isNocturne50Finisher = isNocturne50Shadow && rig.attackCounter % 3 === 0;
           const isFoundingHeavySlam = Boolean(rig.foundingRig) && rig.attackCounter % 3 === 0;
 
           if (rig.sCombatExtra) {
@@ -9564,6 +9932,10 @@ export class ShadowSystem {
             rig.attackCooldown = isFinisher ? 1.38 : 0.72;
             rig.swingTimer = isFinisher ? 0.42 : 0.3;
             hooks.onSRankSlashSound?.(rig.sCombatExtra.comboIndex);
+          } else if (isNocturne50Shadow) {
+            rig.attackCooldown = isNocturne50Finisher ? 0.84 : 0.62;
+            rig.swingTimer = isNocturne50Finisher ? 0.44 : 0.34;
+            hooks.onSRankSlashSound?.((rig.attackCounter - 1) % 3);
           } else if (isItachiRig) {
             rig.attackCooldown = isItachiSkillFinisher ? 0.78 : 0.56;
             rig.swingTimer = isItachiSkillFinisher ? 0.42 : 0.34;
@@ -9617,78 +9989,89 @@ export class ShadowSystem {
           // Apply capped RAGNA TOKEN powerMultiplier (up to ×4) across every summoned shadow cleanly
           const rawBaseAtk = isItachiRig
             ? Math.round(Math.max(itachiFloorAtk, rig.data.attackPower) * (isItachiSkillFinisher ? 1.35 : 1.0))
-            : isGojoShadow
-            ? Math.round(Math.max(GOJO_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isGojoHollowPurple ? 1.45 : 1.0))
-            : isMuzanShadow
-              ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.4 : 1.0))
-              : isTojiShadow
-                ? Math.round(Math.max(TOJI_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isTojiFlashFinisher ? 1.35 : 1.0))
-                : isRagnaShadow
-                  ? Math.round(Math.max(RAGNA_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isRagnaChainFinisher ? 1.35 : 1.0))
-                  : isKPlusShadow
-                    ? Math.round(rig.data.attackPower * (isKPlusFinisher ? 1.4 : 1.0))
-                    : isSasukeShadow
-                      ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
-                      : isWarBossShadow
-                        ? getWarBossShadowComboDamage(rig.data.level)
-                        : rig.sCombatExtra
-                          ? Math.round(rig.data.attackPower * (rig.sCombatExtra.comboIndex === 2 ? 1.32 : 0.92))
-                          : isAstralEclipseFinisher
-                            ? Math.round(rig.data.attackPower * 1.45)
-                            : isRankKFinisher
-                              ? Math.round(rig.data.attackPower * 1.65)
-                              : rig.data.sourceEnemyId === 'citadel-boss-40'
-                                ? Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, rig.data.attackPower)
-                                : isFoundingHeavySlam
-                                  ? Math.round(rig.data.attackPower * 1.22)
-                                  : rig.data.attackPower;
+            : isNocturne50Shadow || rig.data.sourceEnemyId === NOCTURNE_50_BOSS_SOURCE_ID
+              ? Math.round(Math.max(NOCTURNE_50_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isNocturne50Finisher ? 1.45 : 1.0))
+              : isGojoShadow
+                ? Math.round(Math.max(GOJO_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isGojoHollowPurple ? 1.45 : 1.0))
+                : isMuzanShadow
+                  ? Math.round(Math.max(MUZAN_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isMuzanDemonicExpansion ? 1.4 : 1.0))
+                  : isTojiShadow
+                    ? Math.round(Math.max(TOJI_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isTojiFlashFinisher ? 1.35 : 1.0))
+                    : isRagnaShadow
+                      ? Math.round(Math.max(RAGNA_SHADOW_BASE_ATTACK, rig.data.attackPower) * (isRagnaChainFinisher ? 1.35 : 1.0))
+                      : isKPlusShadow
+                        ? Math.round(rig.data.attackPower * (isKPlusFinisher ? 1.4 : 1.0))
+                        : isSasukeShadow
+                          ? Math.max(SASUKE_SHADOW_BASE_ATTACK, rig.data.attackPower)
+                          : isWarBossShadow
+                            ? getWarBossShadowComboDamage(rig.data.level)
+                            : rig.sCombatExtra
+                              ? Math.round(rig.data.attackPower * (rig.sCombatExtra.comboIndex === 2 ? 1.32 : 0.92))
+                              : isAstralEclipseFinisher
+                                ? Math.round(rig.data.attackPower * 1.45)
+                                : isRankKFinisher
+                                  ? Math.round(rig.data.attackPower * 1.65)
+                                  : rig.data.sourceEnemyId === 'citadel-boss-40'
+                                    ? Math.max(FOUNDING_40_SHADOW_BASE_ATTACK, rig.data.attackPower)
+                                    : isFoundingHeavySlam
+                                      ? Math.round(rig.data.attackPower * 1.22)
+                                      : rig.data.attackPower;
           const baseAtk = Math.round(rawBaseAtk * tokenMult * this.globalShadowPowerMultiplier);
-          const hitLabel = isItachiRig
-            ? isItachiSkillFinisher
-              ? `${rig.data.nameAr} · تسوكيومي!`
-              : (rig.attackCounter ?? 0) % 2 === 0
-                ? `${rig.data.nameAr} · الأمانتيراسو`
-                : `${rig.data.nameAr} · سيف توتسوكا`
-            : isGojoShadow
-            ? isGojoHollowPurple
-              ? 'GOJO SHADOW M+ · HOLLOW PURPLE!'
-              : (rig.attackCounter ?? 0) % 2 === 0
-                ? `${rig.data.nameAr} · تقنية RED`
-                : `${rig.data.nameAr} · تقنية BLUE`
-            : isMuzanShadow
-              ? isMuzanDemonicExpansion
-                ? 'MUZAN SHADOW K+ · DEMONIC EXPANSION!'
-                : `${rig.data.nameAr} · سياط الدم`
-              : isTojiShadow
-                ? isTojiFlashFinisher
-                  ? `${rig.data.nameAr} · الوميض والطلقة القاضية!`
-                  : `${rig.data.nameAr} · الرمح المقلوب`
-                : isRagnaShadow
-                  ? isRagnaChainFinisher
-                    ? `${rig.data.nameAr} · إعصار السلاسل!`
-                    : `${rig.data.nameAr} · النصل القرمزي`
-                  : isKPlusShadow
-                    ? isKPlusFinisher
-                      ? `${rig.data.nameAr} · صدع K+`
-                      : `${rig.data.nameAr} · نصل قرمزي`
-                    : isSasukeShadow
-                      ? isSasukeChidoriFinisher
-                        ? 'Sasuke Shadow K+ · تشيدوري!'
-                        : 'Sasuke Shadow K+ · كوساناغي'
-                      : isAstralShadow
-                        ? isAstralEclipseFinisher
-                          ? `${rig.data.nameAr} · ASTRAL EYE!`
-                          : `${rig.data.nameAr} · سيف الطاقة`
-                        : isRankKFinisher
-                          ? `${rig.data.nameAr} · دمار K`
-                          : isFoundingHeavySlam
-                            ? `${rig.data.nameAr} · سحق أسطوري`
-                            : isWarBossShadow
-                              ? `${rig.data.nameAr} · كومبو ${warBossComboStep}`
-                              : rig.data.nameAr;
+          const hitLabel = isNocturne50Shadow
+            ? isNocturne50Finisher
+              ? `${rig.data.nameAr} · خسوف الهاوية القاطع!`
+              : `${rig.data.nameAr} · نصل الكسوف`
+            : isItachiRig
+              ? isItachiSkillFinisher
+                ? `${rig.data.nameAr} · تسوكيومي!`
+                : (rig.attackCounter ?? 0) % 2 === 0
+                  ? `${rig.data.nameAr} · الأمانتيراسو`
+                  : `${rig.data.nameAr} · سيف توتسوكا`
+              : isGojoShadow
+                ? isGojoHollowPurple
+                  ? 'GOJO SHADOW M+ · HOLLOW PURPLE!'
+                  : (rig.attackCounter ?? 0) % 2 === 0
+                    ? `${rig.data.nameAr} · تقنية RED`
+                    : `${rig.data.nameAr} · تقنية BLUE`
+                : isMuzanShadow
+                  ? isMuzanDemonicExpansion
+                    ? 'MUZAN SHADOW K+ · DEMONIC EXPANSION!'
+                    : `${rig.data.nameAr} · سياط الدم`
+                  : isTojiShadow
+                    ? isTojiFlashFinisher
+                      ? `${rig.data.nameAr} · الوميض والطلقة القاضية!`
+                      : `${rig.data.nameAr} · الرمح المقلوب`
+                    : isRagnaShadow
+                      ? isRagnaChainFinisher
+                        ? `${rig.data.nameAr} · إعصار السلاسل!`
+                        : `${rig.data.nameAr} · النصل القرمزي`
+                      : isKPlusShadow
+                        ? isKPlusFinisher
+                          ? `${rig.data.nameAr} · صدع K+`
+                          : `${rig.data.nameAr} · نصل قرمزي`
+                        : isSasukeShadow
+                          ? isSasukeChidoriFinisher
+                            ? 'Sasuke Shadow K+ · تشيدوري!'
+                            : 'Sasuke Shadow K+ · كوساناغي'
+                          : isAstralShadow
+                            ? isAstralEclipseFinisher
+                              ? `${rig.data.nameAr} · ASTRAL EYE!`
+                              : `${rig.data.nameAr} · سيف الطاقة`
+                            : isRankKFinisher
+                              ? `${rig.data.nameAr} · دمار K`
+                              : isFoundingHeavySlam
+                                ? `${rig.data.nameAr} · سحق أسطوري`
+                                : isWarBossShadow
+                                  ? `${rig.data.nameAr} · كومبو ${warBossComboStep}`
+                                  : rig.data.nameAr;
 
           const spawnImpactVfx = (pos: THREE.Vector3, heavySlash: boolean) => {
-            if (isItachiRig) {
+            if (isNocturne50Shadow) {
+              hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, true);
+              if (isNocturne50Finisher) {
+                hooks.combatVfx.spawnBossShockwave(pos, 0x14b8a6, 5.4);
+              }
+            } else if (isItachiRig) {
               hooks.combatVfx.spawnShadowSlash(pos, rig.yaw, true);
               hooks.combatVfx.spawnBossShockwave(
                 pos,
@@ -9749,6 +10132,7 @@ export class ShadowSystem {
               rig.data.isBossShadow ||
                 isSasukeShadow ||
                 isItachiRig ||
+                isNocturne50Shadow ||
                 isRankKFinisher ||
                 isRagnaChainFinisher ||
                 isTojiFlashFinisher ||
@@ -10001,8 +10385,12 @@ export class ShadowSystem {
         if (!rig.entranceBurstFired) {
           rig.entranceBurstFired = true;
           hooks.combatVfx.spawnShadowSummonEnergy(rig.position);
+          if (rig.nocturne50Rig) {
+            hooks.combatVfx.spawnBossShockwave(rig.position, 0x14b8a6, 4.8);
+          }
         }
-        const ep = THREE.MathUtils.clamp(1 - rig.emergeTimer / (rig.foundingRig ? 0.52 : 0.48), 0, 1);
+        const emergeDur = rig.nocturne50Rig ? 0.85 : rig.foundingRig ? 0.52 : 0.48;
+        const ep = THREE.MathUtils.clamp(1 - rig.emergeTimer / emergeDur, 0, 1);
         const s = 0.28 + ep * 0.72;
         rig.root.scale.setScalar(s);
         rig.position.y -= (1 - ep) * 0.45;
@@ -10708,6 +11096,25 @@ export class ShadowSystem {
           );
         } else {
           kRig.torso.rotation.y = THREE.MathUtils.damp(kRig.torso.rotation.y, 0, 10, dt);
+        }
+      } else if (rig.nocturne50Rig) {
+        const nRig = rig.nocturne50Rig;
+        const isFinisher = rig.swingTimer > 0 && (rig.attackCounter ?? 0) % 3 === 0;
+        const activeNow = rig.swingTimer > 0 || moveSpeed > 0.25;
+        nRig.updateExtra?.(elapsed, dt, activeNow, isFinisher ? 1.65 : rig.swingTimer > 0 ? 1.25 : 0.9);
+        if (rig.emergeTimer > 0) {
+          const ep = Math.min(1, Math.max(0, 1 - rig.emergeTimer / 0.85));
+          nRig.updateCombatAnim?.('entry', ep, elapsed, rig.attackCounter ?? 0);
+        } else if (rig.swingTimer > 0) {
+          const dur = isFinisher ? 0.44 : 0.34;
+          const sp = Math.min(1, 1 - rig.swingTimer / dur);
+          const kind = isFinisher ? 'skill' : (rig.attackCounter ?? 0) % 2 === 0 ? 'heavy' : 'basic';
+          nRig.updateCombatAnim?.(kind, sp, elapsed, rig.attackCounter ?? 0);
+        } else if (moveSpeed > 0.25) {
+          rig.walkPhase += dt * 9.5;
+          nRig.updateCombatAnim?.('walk', rig.walkPhase, elapsed, 0);
+        } else {
+          nRig.updateCombatAnim?.('idle', 0, elapsed, 0);
         }
       } else {
         if (moveSpeed > 0.25) {

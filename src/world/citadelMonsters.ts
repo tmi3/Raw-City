@@ -5,14 +5,33 @@ import { createSasukeRig, getSharedSharinganTexture } from './sasukeModel';
 
 import { buildTitanModels } from './titanModels';
 
+export type CitadelCombatAnimKind =
+  | 'idle'
+  | 'entry'
+  | 'walk'
+  | 'basic'
+  | 'heavy'
+  | 'skill'
+  | 'hit'
+  | 'death';
+
 export interface CitadelMonsterVisualRig extends EnemyVisualRig {
   updateExtra?: (elapsed: number, dt: number, isAggressive: boolean, powerGlow: number) => void;
+  updateCombatAnim?: (
+    kind: CitadelCombatAnimKind,
+    progress: number,
+    elapsed: number,
+    comboStep: number,
+  ) => void;
   setFlash?: (amount: number) => void;
   sharinganTex?: THREE.CanvasTexture;
 }
 
 function buildCitadelBipedMonster(
-  archetype: Exclude<CitadelMonsterArchetype, 'sasuke-sss-plus' | 'founding-titan-40'>,
+  archetype: Exclude<
+    CitadelMonsterArchetype,
+    'sasuke-sss-plus' | 'founding-titan-40' | 'nocturne-lord-50'
+  >,
   accentHex: number,
 ): CitadelMonsterVisualRig {
   const root = new THREE.Group();
@@ -37,7 +56,10 @@ function buildCitadelBipedMonster(
 
   // Archetype dark armor palettes
   const armorPalette: Record<
-    Exclude<CitadelMonsterArchetype, 'sasuke-sss-plus' | 'founding-titan-40'>,
+    Exclude<
+      CitadelMonsterArchetype,
+      'sasuke-sss-plus' | 'founding-titan-40' | 'nocturne-lord-50'
+    >,
     number
   > = {
     'abyss-juggernaut': 0x16141c,
@@ -57,25 +79,29 @@ function buildCitadelBipedMonster(
   const bodyColor = armorPalette[archetype];
 
   const armorMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: bodyColor,
-      roughness: 0.36,
-      metalness: 0.72,
+      roughness: 0.32,
+      metalness: 0.78,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.32,
+      envMapIntensity: 1.3,
     }),
   );
   const darkPlateMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x09080d,
-      roughness: 0.48,
-      metalness: 0.65,
+      roughness: 0.42,
+      metalness: 0.7,
+      envMapIntensity: 1.2,
     }),
   );
   const glowMat = regM(
     new THREE.MeshStandardMaterial({
       color: accentHex,
       emissive: new THREE.Color(accentHex),
-      emissiveIntensity: 1.9,
-      roughness: 0.2,
+      emissiveIntensity: 2.05,
+      roughness: 0.18,
       toneMapped: false,
     }),
   );
@@ -86,17 +112,20 @@ function buildCitadelBipedMonster(
     }),
   );
   const boneMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xd6d3d1,
-      roughness: 0.45,
-      metalness: 0.2,
+      roughness: 0.4,
+      metalness: 0.18,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.45,
     }),
   );
   const auraMat = regM(
     new THREE.MeshBasicMaterial({
       color: accentHex,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.46,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -473,10 +502,11 @@ function buildSasukeBoss30Rig(): CitadelMonsterVisualRig {
     new THREE.MeshStandardMaterial({
       color: 0x7e22ce,
       emissive: new THREE.Color(0x9333ea),
-      emissiveIntensity: 1.55,
+      emissiveIntensity: 1.65,
       transparent: true,
-      opacity: 0.48,
-      roughness: 0.25,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      roughness: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -486,7 +516,8 @@ function buildSasukeBoss30Rig(): CitadelMonsterVisualRig {
     new THREE.MeshBasicMaterial({
       color: 0xdc2626,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.66,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -611,7 +642,8 @@ function buildFoundingTitan40BossRig(): CitadelMonsterVisualRig {
     new THREE.MeshBasicMaterial({
       color: 0xf43f5e,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.76,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -621,7 +653,8 @@ function buildFoundingTitan40BossRig(): CitadelMonsterVisualRig {
     new THREE.MeshBasicMaterial({
       color: 0xfbbf24,
       transparent: true,
-      opacity: 0.54,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -631,9 +664,10 @@ function buildFoundingTitan40BossRig(): CitadelMonsterVisualRig {
     new THREE.MeshStandardMaterial({
       color: 0xef4444,
       emissive: new THREE.Color(0xdc2626),
-      emissiveIntensity: 2.3,
+      emissiveIntensity: 2.35,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -739,6 +773,597 @@ function buildFoundingTitan40BossRig(): CitadelMonsterVisualRig {
 }
 
 /**
+ * Floor 50 Boss ("لورد الكسوف نوكتورن" - 250M HP) & its 10M-DMG Shadow Summon rig.
+ * Features full articulated combat animations: entry emergence, walk, alternating basic slashes,
+ * heavy overhead slam, eclipse skill burst, hit stagger, and kneeling death collapse.
+ */
+export function buildNocturneLord50BossRig(options?: {
+  variant?: 'boss' | 'shadow';
+}): CitadelMonsterVisualRig {
+  const isShadow = options?.variant === 'shadow';
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: Array<{
+    mat: THREE.Material & { opacity: number; transparent: boolean };
+    baseOpacity: number;
+    baseTransparent: boolean;
+  }> = [];
+  const flashables: Array<{
+    mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+    baseEmissive: THREE.Color;
+    baseIntensity: number;
+  }> = [];
+
+  const regG = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const regM = <T extends THREE.Material & { opacity: number; transparent: boolean }>(m: T): T => {
+    mats.push({ mat: m, baseOpacity: m.opacity, baseTransparent: m.transparent });
+    if (
+      m instanceof THREE.MeshStandardMaterial ||
+      m instanceof THREE.MeshPhysicalMaterial
+    ) {
+      flashables.push({
+        mat: m,
+        baseEmissive: m.emissive.clone(),
+        baseIntensity: m.emissiveIntensity,
+      });
+    }
+    return m;
+  };
+
+  const primaryGlowHex = isShadow ? 0x38bdf8 : 0x14b8a6;
+  const secondaryGlowHex = isShadow ? 0xa855f7 : 0xfacc15;
+  const armorBaseHex = isShadow ? 0x050511 : 0x080b14;
+  const armorTrimHex = isShadow ? 0x161233 : 0x111a26;
+
+  const obsidianArmorMat = regM(
+    new THREE.MeshPhysicalMaterial({
+      color: armorBaseHex,
+      emissive: new THREE.Color(isShadow ? 0x1e1b4b : 0x042f2e),
+      emissiveIntensity: isShadow ? 0.35 : 0.18,
+      roughness: 0.22,
+      metalness: 0.88,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.45,
+    }),
+  );
+  const royalPlateMat = regM(
+    new THREE.MeshPhysicalMaterial({
+      color: armorTrimHex,
+      emissive: new THREE.Color(isShadow ? 0x312e81 : 0x0f172a),
+      emissiveIntensity: 0.25,
+      roughness: 0.28,
+      metalness: 0.84,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.25,
+    }),
+  );
+  const primaryEnergyMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: primaryGlowHex,
+      emissive: new THREE.Color(primaryGlowHex),
+      emissiveIntensity: 2.5,
+      roughness: 0.15,
+      metalness: 0.2,
+      toneMapped: false,
+    }),
+  );
+  const secondaryGoldMat = regM(
+    new THREE.MeshStandardMaterial({
+      color: secondaryGlowHex,
+      emissive: new THREE.Color(secondaryGlowHex),
+      emissiveIntensity: 2.1,
+      roughness: 0.18,
+      metalness: 0.65,
+      toneMapped: false,
+    }),
+  );
+  const wingVeilMat = regM(
+    new THREE.MeshBasicMaterial({
+      color: isShadow ? 0x7c3aed : 0x0d9488,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  const sealMat = regM(
+    new THREE.MeshBasicMaterial({
+      color: primaryGlowHex,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  const innerSealMat = regM(
+    new THREE.MeshBasicMaterial({
+      color: secondaryGlowHex,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  const cloakMat = regM(
+    new THREE.MeshPhysicalMaterial({
+      color: isShadow ? 0x09061a : 0x070910,
+      emissive: new THREE.Color(isShadow ? 0x3b0764 : 0x042f2e),
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      roughness: 0.55,
+    }),
+  );
+
+  // Armored Sovereign Torso & Ribbed Chestplate
+  const torso = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.92, 1.15, 0.52)),
+    obsidianArmorMat,
+  );
+  torso.position.y = 1.56;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const chestPlate = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.98, 0.56, 0.58)),
+    royalPlateMat,
+  );
+  chestPlate.position.set(0, 1.76, 0.02);
+  bodyPivot.add(chestPlate);
+
+  // Pulsing Eclipse Core
+  const eclipseCore = new THREE.Mesh(
+    regG(new THREE.OctahedronGeometry(0.21, 1)),
+    primaryEnergyMat,
+  );
+  eclipseCore.position.set(0, 1.74, 0.31);
+  bodyPivot.add(eclipseCore);
+
+  const coreRing = new THREE.Mesh(
+    regG(new THREE.TorusGeometry(0.28, 0.032, 8, 24)),
+    secondaryGoldMat,
+  );
+  coreRing.position.set(0, 1.74, 0.31);
+  bodyPivot.add(coreRing);
+
+  // Waist & Armored Tassets
+  const waist = new THREE.Mesh(
+    regG(new THREE.CylinderGeometry(0.38, 0.48, 0.36, 8)),
+    obsidianArmorMat,
+  );
+  waist.position.y = 0.94;
+  bodyPivot.add(waist);
+
+  const cloak = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(1.18, 1.85, 0.05)),
+    cloakMat,
+  );
+  cloak.position.set(0, 1.12, -0.34);
+  cloak.rotation.x = 0.14;
+  bodyPivot.add(cloak);
+
+  // Sovereign Crowned Helm & Horned Crest
+  const head = new THREE.Group();
+  head.position.set(0, 2.34, 0.02);
+  bodyPivot.add(head);
+
+  const helm = new THREE.Mesh(
+    regG(new THREE.DodecahedronGeometry(0.27, 0)),
+    obsidianArmorMat,
+  );
+  helm.castShadow = true;
+  head.add(helm);
+
+  const visor = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.32, 0.14, 0.22)),
+    royalPlateMat,
+  );
+  visor.position.set(0, -0.02, 0.16);
+  head.add(visor);
+
+  const eyeGeo = regG(new THREE.BoxGeometry(0.11, 0.036, 0.05));
+  const leftBrow = new THREE.Mesh(eyeGeo, primaryEnergyMat);
+  leftBrow.position.set(-0.095, 0.03, 0.25);
+  leftBrow.rotation.z = 0.26;
+  const rightBrow = new THREE.Mesh(eyeGeo, primaryEnergyMat);
+  rightBrow.position.set(0.095, 0.03, 0.25);
+  rightBrow.rotation.z = -0.26;
+  head.add(leftBrow, rightBrow);
+
+  // Crown Spikes & Eclipse Horns
+  const hornGeo = regG(new THREE.ConeGeometry(0.06, 0.62, 6));
+  for (const side of [-1, 1]) {
+    const outerHorn = new THREE.Mesh(hornGeo, secondaryGoldMat);
+    outerHorn.position.set(side * 0.22, 0.34, 0);
+    outerHorn.rotation.z = -side * 0.52;
+    outerHorn.rotation.x = -0.15;
+    head.add(outerHorn);
+  }
+  const centerCrown = new THREE.Mesh(
+    regG(new THREE.OctahedronGeometry(0.13, 0)),
+    primaryEnergyMat,
+  );
+  centerCrown.position.set(0, 0.36, 0.06);
+  head.add(centerCrown);
+
+  // Massive Pauldrons
+  const pauldronGeo = regG(new THREE.DodecahedronGeometry(0.29, 0));
+  const pauldronSpikeGeo = regG(new THREE.ConeGeometry(0.065, 0.38, 5));
+  for (const side of [-1, 1]) {
+    const p = new THREE.Mesh(pauldronGeo, royalPlateMat);
+    p.position.set(side * 0.58, 2.02, 0);
+    bodyPivot.add(p);
+    const sp = new THREE.Mesh(pauldronSpikeGeo, secondaryGoldMat);
+    sp.position.set(side * 0.68, 2.24, 0);
+    sp.rotation.z = -side * 0.45;
+    bodyPivot.add(sp);
+  }
+
+  // Dual Articulated Spectral Eclipse Wings
+  const wingGroupLeft = new THREE.Group();
+  wingGroupLeft.position.set(-0.34, 1.92, -0.3);
+  bodyPivot.add(wingGroupLeft);
+
+  const wingGroupRight = new THREE.Group();
+  wingGroupRight.position.set(0.34, 1.92, -0.3);
+  bodyPivot.add(wingGroupRight);
+
+  const wingFinGeo = regG(new THREE.BoxGeometry(1.38, 0.42, 0.04));
+  const wingFeatherGeo = regG(new THREE.BoxGeometry(1.05, 0.24, 0.035));
+  for (const [wg, dir] of [
+    [wingGroupLeft, -1],
+    [wingGroupRight, 1],
+  ] as const) {
+    const upper = new THREE.Mesh(wingFinGeo, wingVeilMat);
+    upper.position.set(dir * 0.72, 0.28, -0.12);
+    upper.rotation.z = dir * 0.32;
+    upper.rotation.y = dir * -0.22;
+    const mid = new THREE.Mesh(wingFeatherGeo, secondaryGoldMat);
+    mid.position.set(dir * 0.62, -0.04, -0.12);
+    mid.rotation.z = dir * 0.1;
+    mid.rotation.y = dir * -0.2;
+    const lower = new THREE.Mesh(wingFeatherGeo, wingVeilMat);
+    lower.position.set(dir * 0.52, -0.34, -0.14);
+    lower.rotation.z = dir * -0.16;
+    lower.rotation.y = dir * -0.18;
+    wg.add(upper, mid, lower);
+  }
+
+  // Twin Back Eclipse Halos & Orbiting Runes
+  const backHaloGroup = new THREE.Group();
+  backHaloGroup.position.set(0, 2.04, -0.44);
+  bodyPivot.add(backHaloGroup);
+
+  const outerBackHalo = new THREE.Mesh(
+    regG(new THREE.TorusGeometry(1.22, 0.05, 10, 42)),
+    primaryEnergyMat,
+  );
+  const innerBackHalo = new THREE.Mesh(
+    regG(new THREE.TorusGeometry(0.84, 0.036, 8, 32)),
+    secondaryGoldMat,
+  );
+  backHaloGroup.add(outerBackHalo, innerBackHalo);
+
+  const runeShardGeo = regG(new THREE.OctahedronGeometry(0.12, 0));
+  const runeShards: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const shard = new THREE.Mesh(
+      runeShardGeo,
+      i % 2 === 0 ? primaryEnergyMat : secondaryGoldMat,
+    );
+    shard.position.set(Math.cos(a) * 1.22, Math.sin(a) * 1.22, 0);
+    backHaloGroup.add(shard);
+    runeShards.push(shard);
+  }
+
+  // Arms & Colossal Eclipse Sovereign Greatsword
+  const upperArmGeo = regG(new THREE.BoxGeometry(0.22, 0.88, 0.22));
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.58, 1.94, 0);
+  const leftArmMesh = new THREE.Mesh(upperArmGeo, royalPlateMat);
+  leftArmMesh.position.y = -0.38;
+  leftArm.add(leftArmMesh);
+  const leftGauntlet = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.25, 0.34, 0.25)),
+    primaryEnergyMat,
+  );
+  leftGauntlet.position.y = -0.78;
+  leftArm.add(leftGauntlet);
+  bodyPivot.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.58, 1.94, 0);
+  const rightArmMesh = new THREE.Mesh(upperArmGeo, royalPlateMat);
+  rightArmMesh.position.y = -0.38;
+  rightArm.add(rightArmMesh);
+  const rightGauntlet = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.25, 0.34, 0.25)),
+    secondaryGoldMat,
+  );
+  rightGauntlet.position.y = -0.78;
+  rightArm.add(rightGauntlet);
+  bodyPivot.add(rightArm);
+
+  // Colossal Eclipse Greatsword mounted to Right Gauntlet
+  const swordGroup = new THREE.Group();
+  swordGroup.position.set(0, -0.82, 0.14);
+  rightArm.add(swordGroup);
+
+  const hilt = new THREE.Mesh(
+    regG(new THREE.CylinderGeometry(0.036, 0.036, 0.56, 10)),
+    obsidianArmorMat,
+  );
+  hilt.rotation.x = Math.PI / 2;
+  const crossguard = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.62, 0.09, 0.12)),
+    secondaryGoldMat,
+  );
+  crossguard.position.z = 0.26;
+  const bladeCore = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.19, 0.055, 2.38)),
+    obsidianArmorMat,
+  );
+  bladeCore.position.z = 1.48;
+  bladeCore.castShadow = true;
+  const bladeEdge = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.25, 0.025, 2.32)),
+    primaryEnergyMat,
+  );
+  bladeEdge.position.z = 1.48;
+  const bladeTip = new THREE.Mesh(
+    regG(new THREE.ConeGeometry(0.14, 0.5, 4)),
+    primaryEnergyMat,
+  );
+  bladeTip.rotation.x = Math.PI / 2;
+  bladeTip.rotation.z = Math.PI / 4;
+  bladeTip.scale.set(1.0, 1.0, 0.32);
+  bladeTip.position.z = 2.86;
+  swordGroup.add(hilt, crossguard, bladeCore, bladeEdge, bladeTip);
+
+  // Heavy Greaves & Legs
+  const legGeo = regG(new THREE.BoxGeometry(0.25, 0.92, 0.26));
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.24, 0.92, 0);
+  const leftLegMesh = new THREE.Mesh(legGeo, obsidianArmorMat);
+  leftLegMesh.position.y = -0.46;
+  leftLeg.add(leftLegMesh);
+  bodyPivot.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.24, 0.92, 0);
+  const rightLegMesh = new THREE.Mesh(legGeo, obsidianArmorMat);
+  rightLegMesh.position.y = -0.46;
+  rightLeg.add(rightLegMesh);
+  bodyPivot.add(rightLeg);
+
+  // Ground Sovereign Eclipse Seals
+  const groundOuterSeal = new THREE.Mesh(
+    regG(new THREE.RingGeometry(1.15, 1.58, 40)),
+    sealMat,
+  );
+  groundOuterSeal.rotation.x = -Math.PI / 2;
+  groundOuterSeal.position.y = 0.055;
+  root.add(groundOuterSeal);
+
+  const groundInnerSeal = new THREE.Mesh(
+    regG(new THREE.RingGeometry(0.68, 0.94, 6)),
+    innerSealMat,
+  );
+  groundInnerSeal.rotation.x = -Math.PI / 2;
+  groundInnerSeal.position.y = 0.068;
+  root.add(groundInnerSeal);
+
+  const bossLight = new THREE.PointLight(primaryGlowHex, isShadow ? 1.8 : 2.8, isShadow ? 9 : 16, 1.5);
+  bossLight.position.set(0, 2.6, 0.5);
+  root.add(bossLight);
+
+  const dummyShield = new THREE.Mesh(
+    regG(new THREE.BoxGeometry(0.01, 0.01, 0.01)),
+    obsidianArmorMat,
+  );
+  dummyShield.visible = false;
+
+  return {
+    root,
+    bodyPivot,
+    head,
+    leftBrow,
+    rightBrow,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    shieldMesh: dummyShield,
+    swordGroup,
+    updateExtra: (elapsed, _dt, isAggressive, powerGlow) => {
+      const surge = 1 + powerGlow * 0.9;
+      outerBackHalo.rotation.z = elapsed * (isAggressive ? 2.2 : 0.95) * surge;
+      innerBackHalo.rotation.z = -elapsed * (isAggressive ? 2.9 : 1.45) * surge;
+      groundOuterSeal.rotation.z = elapsed * (isAggressive ? 1.7 : 0.7);
+      groundInnerSeal.rotation.z = -elapsed * (isAggressive ? 2.4 : 1.0);
+      coreRing.rotation.z = elapsed * 2.5;
+      eclipseCore.rotation.y = elapsed * 2.1;
+      eclipseCore.scale.setScalar(0.95 + Math.sin(elapsed * 5.0) * 0.14 + powerGlow * 0.18);
+      cloak.rotation.x = 0.14 + Math.sin(elapsed * 3.4) * 0.07;
+      primaryEnergyMat.emissiveIntensity =
+        2.1 + Math.sin(elapsed * 5.2) * 0.45 + powerGlow * 1.4;
+      secondaryGoldMat.emissiveIntensity =
+        1.85 + Math.cos(elapsed * 4.4) * 0.35 + powerGlow * 1.1;
+      bossLight.intensity = (isShadow ? 1.6 : 2.4 + Math.sin(elapsed * 4.5) * 0.45) * surge;
+      for (let i = 0; i < runeShards.length; i++) {
+        runeShards[i].rotation.y = elapsed * 3.0 + i;
+      }
+    },
+    updateCombatAnim: (kind, progress, elapsed, comboStep) => {
+      const p = THREE.MathUtils.clamp(progress, 0, 1);
+      // Reset baseline offsets cleanly
+      bodyPivot.position.set(0, 0, 0);
+      bodyPivot.rotation.set(0, 0, 0);
+      head.rotation.set(0, 0, 0);
+      leftArm.rotation.set(0, 0, 0);
+      rightArm.rotation.set(0, 0, 0);
+      leftLeg.rotation.set(0, 0, 0);
+      rightLeg.rotation.set(0, 0, 0);
+
+      if (kind === 'entry') {
+        // Dramatic portal emergence: rises from below, flares wings, slams greatsword
+        const rise = THREE.MathUtils.smoothstep(p, 0, 0.55);
+        bodyPivot.position.y = -2.2 * (1 - rise) + Math.sin(Math.min(1, p / 0.7) * Math.PI) * 0.45;
+        const wingOpen = Math.sin(p * Math.PI * 0.85);
+        wingGroupLeft.rotation.y = -0.35 * wingOpen;
+        wingGroupRight.rotation.y = 0.35 * wingOpen;
+        if (p < 0.62) {
+          const raise = p / 0.62;
+          rightArm.rotation.x = -2.35 * raise;
+          leftArm.rotation.x = -1.35 * raise;
+          bodyPivot.rotation.x = -0.18 * raise;
+        } else {
+          const slam = (p - 0.62) / 0.38;
+          rightArm.rotation.x = THREE.MathUtils.lerp(-2.35, -0.35, slam);
+          leftArm.rotation.x = THREE.MathUtils.lerp(-1.35, -0.25, slam);
+          bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.18, 0.16, Math.sin(slam * Math.PI));
+        }
+        return;
+      }
+
+      if (kind === 'walk') {
+        const swing = Math.sin(elapsed * 8.5) * 0.52;
+        leftLeg.rotation.x = swing;
+        rightLeg.rotation.x = -swing;
+        leftArm.rotation.x = -swing * 0.6;
+        rightArm.rotation.x = swing * 0.35 - 0.2;
+        bodyPivot.position.y = Math.abs(Math.cos(elapsed * 8.5)) * 0.08;
+        wingGroupLeft.rotation.y = Math.sin(elapsed * 4.2) * 0.14;
+        wingGroupRight.rotation.y = -Math.sin(elapsed * 4.2) * 0.14;
+        return;
+      }
+
+      if (kind === 'basic') {
+        const arc = Math.sin(p * Math.PI);
+        if (comboStep % 2 === 0) {
+          // Right-to-left diagonal cleave
+          rightArm.rotation.x = THREE.MathUtils.lerp(-2.05, 0.35, p);
+          rightArm.rotation.z = THREE.MathUtils.lerp(0.65, -0.55, p);
+          bodyPivot.rotation.y = THREE.MathUtils.lerp(-0.42, 0.45, p);
+          leftArm.rotation.x = -0.45 * arc;
+        } else {
+          // Reverse wide horizontal sweep
+          rightArm.rotation.x = -1.15;
+          rightArm.rotation.z = THREE.MathUtils.lerp(-0.75, 0.8, p);
+          bodyPivot.rotation.y = THREE.MathUtils.lerp(0.45, -0.45, p);
+          leftArm.rotation.x = -0.65 * arc;
+        }
+        wingGroupLeft.rotation.y = -0.22 * arc;
+        wingGroupRight.rotation.y = 0.22 * arc;
+        return;
+      }
+
+      if (kind === 'heavy') {
+        if (p < 0.48) {
+          const w = p / 0.48;
+          rightArm.rotation.x = -2.55 * w;
+          leftArm.rotation.x = -2.15 * w;
+          bodyPivot.rotation.x = -0.26 * w;
+          bodyPivot.position.y = 0.28 * w;
+          wingGroupLeft.rotation.y = -0.42 * w;
+          wingGroupRight.rotation.y = 0.42 * w;
+        } else {
+          const s = (p - 0.48) / 0.52;
+          rightArm.rotation.x = THREE.MathUtils.lerp(-2.55, 0.45, Math.min(1, s * 1.4));
+          leftArm.rotation.x = THREE.MathUtils.lerp(-2.15, -0.15, Math.min(1, s * 1.4));
+          bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.26, 0.28, Math.sin(s * Math.PI));
+          bodyPivot.position.y = 0.28 * (1 - s);
+          wingGroupLeft.rotation.y = THREE.MathUtils.lerp(-0.42, 0.1, s);
+          wingGroupRight.rotation.y = THREE.MathUtils.lerp(0.42, -0.1, s);
+        }
+        return;
+      }
+
+      if (kind === 'skill') {
+        const pulse = Math.sin(p * Math.PI);
+        bodyPivot.position.y = 0.38 * pulse;
+        leftArm.rotation.z = -1.35 * pulse;
+        rightArm.rotation.z = 1.35 * pulse;
+        rightArm.rotation.x = -0.85 * pulse;
+        leftArm.rotation.x = -0.85 * pulse;
+        head.rotation.x = -0.22 * pulse;
+        wingGroupLeft.rotation.y = -0.55 * pulse;
+        wingGroupRight.rotation.y = 0.55 * pulse;
+        return;
+      }
+
+      if (kind === 'hit') {
+        const recoil = Math.sin(p * Math.PI);
+        bodyPivot.rotation.x = -0.24 * recoil;
+        head.rotation.x = -0.28 * recoil;
+        leftArm.rotation.z = -0.25 * recoil;
+        rightArm.rotation.z = 0.25 * recoil;
+        return;
+      }
+
+      if (kind === 'death') {
+        const kneel = Math.min(1, p * 1.6);
+        const collapse = THREE.MathUtils.clamp((p - 0.35) / 0.65, 0, 1);
+        bodyPivot.position.y = -0.58 * kneel - 0.45 * collapse;
+        bodyPivot.rotation.x = collapse * 1.28;
+        head.rotation.x = 0.45 * kneel;
+        leftArm.rotation.x = -0.55 * collapse;
+        rightArm.rotation.x = 0.45 * collapse;
+        leftLeg.rotation.x = -0.75 * kneel;
+        rightLeg.rotation.x = 0.55 * kneel;
+        return;
+      }
+
+      // Idle breathing hover
+      bodyPivot.position.y = Math.sin(elapsed * 2.5) * 0.05;
+      rightArm.rotation.x = -0.22 + Math.sin(elapsed * 2.5) * 0.06;
+      leftArm.rotation.x = -0.14 - Math.sin(elapsed * 2.5) * 0.05;
+      wingGroupLeft.rotation.y = Math.sin(elapsed * 2.2) * 0.1;
+      wingGroupRight.rotation.y = -Math.sin(elapsed * 2.2) * 0.1;
+    },
+    setFlash: (amount: number) => {
+      const f = THREE.MathUtils.clamp(amount, 0, 1);
+      for (const entry of flashables) {
+        if (f > 0.01) {
+          entry.mat.emissive.setHex(0xff3366);
+          entry.mat.emissiveIntensity = entry.baseIntensity + f * 2.2;
+        } else {
+          entry.mat.emissive.copy(entry.baseEmissive);
+          entry.mat.emissiveIntensity = entry.baseIntensity;
+        }
+      }
+    },
+    setFade: (alpha: number) => {
+      const a = THREE.MathUtils.clamp(alpha, 0, 1);
+      for (const entry of mats) {
+        entry.mat.transparent = a < 0.99 || entry.baseTransparent;
+        entry.mat.opacity = entry.baseOpacity * a;
+      }
+      bossLight.intensity = (isShadow ? 1.8 : 2.6) * a;
+    },
+    dispose: () => {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.mat.dispose();
+    },
+  };
+}
+
+/**
  * Citadel Guardian ("حارس القلعة"): Independent Sovereign Sentinel exclusive to the Citadel.
  * Never extractable, never appears in player shadow inventory, never summonable.
  */
@@ -764,24 +1389,30 @@ export function createCitadelGuardianVisualRig(): CitadelMonsterVisualRig {
   };
 
   const obsidianMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x090b16,
-      roughness: 0.28,
-      metalness: 0.85,
+      roughness: 0.24,
+      metalness: 0.88,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.4,
     }),
   );
   const armorPlateMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x13162b,
-      roughness: 0.34,
-      metalness: 0.78,
+      roughness: 0.3,
+      metalness: 0.82,
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: 1.35,
     }),
   );
   const cyanVioletGlowMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: new THREE.Color(0x6366f1),
-      emissiveIntensity: 2.35,
+      emissiveIntensity: 2.4,
       roughness: 0.16,
       toneMapped: false,
     }),
@@ -790,21 +1421,25 @@ export function createCitadelGuardianVisualRig(): CitadelMonsterVisualRig {
     new THREE.MeshBasicMaterial({
       color: 0x22d3ee,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.7,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
     }),
   );
   const veilCloakMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x0c0e1d,
       emissive: new THREE.Color(0x312e81),
       emissiveIntensity: 0.45,
       transparent: true,
       opacity: 0.84,
       side: THREE.DoubleSide,
-      roughness: 0.55,
+      roughness: 0.52,
+      sheen: 0.5,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color(0x6366f1),
     }),
   );
 
@@ -1003,6 +1638,9 @@ export function createCitadelMonsterVisualRig(
   }
   if (archetype === 'founding-titan-40') {
     return buildFoundingTitan40BossRig();
+  }
+  if (archetype === 'nocturne-lord-50') {
+    return buildNocturneLord50BossRig({ variant: 'boss' });
   }
   return buildCitadelBipedMonster(archetype, accentHex);
 }

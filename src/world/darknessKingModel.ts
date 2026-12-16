@@ -215,12 +215,15 @@ export function buildDarknessKingRig(): DarknessKingRig {
   const smokeTex = regTex(createSmokeWispTexture());
 
   const obsidianArmorMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x15121c,
       bumpMap,
       bumpScale: 0.06,
-      roughness: 0.62,
-      metalness: 0.32,
+      roughness: 0.44,
+      metalness: 0.56,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.3,
+      envMapIntensity: 1.35,
     }),
   );
 
@@ -230,11 +233,12 @@ export function buildDarknessKingRig(): DarknessKingRig {
       map: albedoMap,
       emissive: new THREE.Color(0xff203c),
       emissiveMap,
-      emissiveIntensity: 1.55,
+      emissiveIntensity: 1.65,
       bumpMap,
       bumpScale: 0.08,
-      roughness: 0.72,
-      metalness: 0.22,
+      roughness: 0.68,
+      metalness: 0.25,
+      toneMapped: false,
     }),
   );
 
@@ -242,8 +246,8 @@ export function buildDarknessKingRig(): DarknessKingRig {
     new THREE.MeshStandardMaterial({
       color: 0xff2b48,
       emissive: new THREE.Color(0xff1a35),
-      emissiveIntensity: 2.6,
-      roughness: 0.18,
+      emissiveIntensity: 2.65,
+      roughness: 0.16,
       toneMapped: false,
     }),
   );
@@ -252,10 +256,10 @@ export function buildDarknessKingRig(): DarknessKingRig {
     new THREE.MeshStandardMaterial({
       color: 0xb95cff,
       emissive: new THREE.Color(0x9333ea),
-      emissiveIntensity: 2.1,
+      emissiveIntensity: 2.2,
       transparent: true,
       opacity: 0.88,
-      roughness: 0.2,
+      roughness: 0.18,
       toneMapped: false,
     }),
   );
@@ -265,18 +269,22 @@ export function buildDarknessKingRig(): DarknessKingRig {
       map: smokeTex,
       color: 0x9b4dff,
       transparent: true,
-      opacity: 0.54,
+      opacity: 0.56,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      toneMapped: false,
     }),
   );
 
   const ironChainMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x26252e,
-      roughness: 0.38,
-      metalness: 0.88,
+      roughness: 0.32,
+      metalness: 0.9,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.26,
+      envMapIntensity: 1.45,
     }),
   );
 

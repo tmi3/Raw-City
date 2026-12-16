@@ -33,6 +33,8 @@ export interface QualityProfileConfig {
   lightDistanceScale: number;
   lowPowerLights: boolean;
   glassClearcoat: number;
+  normalMapScale: number;
+  cloudDetail: number;
 }
 
 export function detectMobileDevice(): boolean {
@@ -60,6 +62,8 @@ export function resolveQualityProfile(
       lightDistanceScale: 0.55,
       lowPowerLights: true,
       glassClearcoat: 0,
+      normalMapScale: 0,
+      cloudDetail: 0,
     };
   }
 
@@ -76,6 +80,8 @@ export function resolveQualityProfile(
       lightDistanceScale: isMobile ? 0.58 : 0.65,
       lowPowerLights: true,
       glassClearcoat: isMobile ? 0.15 : 0.25,
+      normalMapScale: isMobile ? 0.45 : 0.6,
+      cloudDetail: isMobile ? 0 : 1,
     };
   } else if (preset === 'high') {
     base = {
@@ -89,6 +95,8 @@ export function resolveQualityProfile(
       lightDistanceScale: isMobile ? 0.78 : 0.9,
       lowPowerLights: isMobile,
       glassClearcoat: isMobile ? 0.45 : 0.85,
+      normalMapScale: isMobile ? 0.75 : 0.9,
+      cloudDetail: isMobile ? 1 : 2,
     };
   } else {
     // ultra
@@ -103,6 +111,8 @@ export function resolveQualityProfile(
       lightDistanceScale: isMobile ? 0.92 : 1.15,
       lowPowerLights: false,
       glassClearcoat: isMobile ? 0.65 : 1.0,
+      normalMapScale: isMobile ? 0.88 : 1.0,
+      cloudDetail: 2,
     };
   }
 
@@ -130,6 +140,8 @@ export function resolveQualityProfile(
     lightDistanceScale: Math.max(0.55, base.lightDistanceScale * (1 - tier * 0.12)),
     lowPowerLights: base.lowPowerLights || tier >= 2,
     glassClearcoat: tier >= 2 ? 0.25 : base.glassClearcoat,
+    normalMapScale: tier >= 3 ? 0.35 : tier === 2 ? base.normalMapScale * 0.65 : base.normalMapScale * 0.88,
+    cloudDetail: tier >= 2 ? Math.min(base.cloudDetail, 1) : base.cloudDetail,
   };
 }
 

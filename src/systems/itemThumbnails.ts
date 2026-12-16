@@ -827,6 +827,15 @@ export function getItemImageUrl(itemId: string): string {
   if (itemId.startsWith('shadow-enemy-')) {
     return getShadowImageUrl(itemId, 'S', 0x6366f1);
   }
+  if (itemId === 'shadow-citadel-boss-50' || itemId.startsWith('shadow-citadel-boss-50-')) {
+    return getShadowImageUrl('citadel-boss-50', 'N', 0x22d3ee);
+  }
+  if (itemId.startsWith('shadow-citadel-mob-f4')) {
+    const mRank =
+      itemId.includes('f49') ? 'N' : itemId.includes('f47') || itemId.includes('f48') ? 'M++' : itemId.includes('f44') || itemId.includes('f45') || itemId.includes('f46') ? 'M+' : 'M';
+    const accent = mRank === 'N' ? 0x22d3ee : mRank === 'M++' ? 0xfbbf24 : mRank === 'M+' ? 0xf43f5e : 0xc084fc;
+    return getShadowImageUrl(itemId.replace(/^shadow-/, ''), mRank, accent);
+  }
 
   const [canvas, ctx] = makeCtx();
 
@@ -1003,6 +1012,17 @@ export function getItemImageUrl(itemId: string): string {
       ctx.fillStyle = aura;
       ctx.fillRect(8, 8, 144, 144);
       drawSword(ctx, '#fecdd3', '#881337', '#fbbf24', true);
+      break;
+    }
+    case 'citadel-eclipse-sovereign-sword': {
+      drawBackdrop(ctx, '#09091f');
+      const aura = ctx.createRadialGradient(80, 74, 6, 80, 74, 66);
+      aura.addColorStop(0, 'rgba(34, 211, 238, 0.56)');
+      aura.addColorStop(0.55, 'rgba(168, 85, 247, 0.34)');
+      aura.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(8, 8, 144, 144);
+      drawSword(ctx, '#67e8f9', '#4c1d95', '#facc15', true);
       break;
     }
     case 'jasmine-tonic':
@@ -2483,25 +2503,29 @@ export function getItemImageUrl(itemId: string): string {
     case 'citadel-chest-epic':
     case 'citadel-chest-legendary':
     case 'citadel-chest-secret':
-    case 'citadel-sasuke-chest': {
+    case 'citadel-sasuke-chest':
+    case 'citadel-chest-eclipse-50': {
       const isSasuke = itemId === 'citadel-sasuke-chest';
+      const isEclipse50 = itemId === 'citadel-chest-eclipse-50';
       const isSecret = itemId === 'citadel-chest-secret';
       const isLeg = itemId === 'citadel-chest-legendary';
       const isEpic = itemId === 'citadel-chest-epic';
       drawBackdrop(
         ctx,
-        isSasuke ? '#2b0612' : isSecret ? '#180624' : isLeg ? '#261708' : isEpic ? '#1c0e33' : '#0f2338',
+        isEclipse50 ? '#071c26' : isSasuke ? '#2b0612' : isSecret ? '#180624' : isLeg ? '#261708' : isEpic ? '#1c0e33' : '#0f2338',
       );
-      const bodyColor = isSasuke
-        ? '#991b1b'
-        : isSecret
-          ? '#4c1d95'
-          : isLeg
-            ? '#b45309'
-            : isEpic
-              ? '#6d28d9'
-              : '#1d4ed8';
-      const trimColor = isSasuke ? '#f87171' : isSecret ? '#f472b6' : '#facc15';
+      const bodyColor = isEclipse50
+        ? '#0e7490'
+        : isSasuke
+          ? '#991b1b'
+          : isSecret
+            ? '#4c1d95'
+            : isLeg
+              ? '#b45309'
+              : isEpic
+                ? '#6d28d9'
+                : '#1d4ed8';
+      const trimColor = isEclipse50 ? '#67e8f9' : isSasuke ? '#f87171' : isSecret ? '#f472b6' : '#facc15';
       ctx.fillStyle = bodyColor;
       ctx.strokeStyle = trimColor;
       ctx.lineWidth = 3.5;
@@ -2515,7 +2539,7 @@ export function getItemImageUrl(itemId: string): string {
       ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        isSasuke ? 'SASUKE' : isSecret ? 'SECRET' : isLeg ? 'LEGEND' : isEpic ? 'EPIC' : 'RARE',
+        isEclipse50 ? 'ECLIPSE' : isSasuke ? 'SASUKE' : isSecret ? 'SECRET' : isLeg ? 'LEGEND' : isEpic ? 'EPIC' : 'RARE',
         80,
         98,
       );
@@ -2690,9 +2714,11 @@ export function getShadowImageUrl(sourceId: string, rank: string, accentHex: num
                   ? '#ef4444'
                   : sourceId === 'citadel-boss-40'
                     ? '#f43f5e'
-                    : sourceId === 'elemental-monster'
-                      ? '#38bdf8'
-                      : '#e9d5ff';
+                    : sourceId === 'citadel-boss-50' || sourceId.startsWith('citadel-mob-f4')
+                      ? '#22d3ee'
+                      : sourceId === 'elemental-monster'
+                        ? '#38bdf8'
+                        : '#e9d5ff';
     ctx.shadowColor = hex;
     ctx.shadowBlur = 10;
     ctx.beginPath();

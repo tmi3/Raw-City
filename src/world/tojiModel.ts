@@ -56,20 +56,26 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
   );
 
   const shirtMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x11141c,
-      roughness: 0.76,
-      metalness: 0.12,
+      roughness: 0.66,
+      metalness: 0.14,
+      sheen: 0.3,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color(0x334155),
       emissive: new THREE.Color(0x05060a),
       emissiveIntensity: 0.1,
     }),
   );
 
   const pantsMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xe9ecf2,
-      roughness: 0.84,
+      roughness: 0.8,
       metalness: 0.04,
+      sheen: 0.3,
+      sheenRoughness: 0.8,
+      sheenColor: new THREE.Color(0xffffff),
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }),
@@ -78,16 +84,18 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
   const sashMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x12141a,
-      roughness: 0.68,
+      roughness: 0.64,
       metalness: 0.16,
     }),
   );
 
   const wormMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x2d2238,
-      roughness: 0.56,
+      roughness: 0.38,
       metalness: 0.18,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.24,
       emissive: new THREE.Color(0x140d1c),
       emissiveIntensity: 0.35,
     }),
@@ -97,16 +105,20 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
     new THREE.MeshStandardMaterial({
       color: 0xf1f5f9,
       emissive: new THREE.Color(0x64748b),
-      emissiveIntensity: 0.25,
-      roughness: 0.25,
+      emissiveIntensity: 0.3,
+      roughness: 0.18,
+      toneMapped: false,
     }),
   );
 
   const steelMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xb8c4d4,
-      roughness: 0.2,
-      metalness: 0.92,
+      roughness: 0.15,
+      metalness: 0.95,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.6,
       emissive: new THREE.Color(0x0b2236),
       emissiveIntensity: 0.3,
     }),
@@ -115,7 +127,7 @@ export function createTojiRig(options: { variant: 'boss' | 'shadow' }): TojiRig 
   const goldMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0xd9a94e,
-      roughness: 0.26,
+      roughness: 0.24,
       metalness: 0.88,
     }),
   );

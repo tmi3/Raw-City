@@ -234,76 +234,92 @@ export function createMuzanGuardRig(options?: { isShadow?: boolean }): MuzanGuar
     }),
   );
   const fedoraWhiteMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xf1ede6,
-      roughness: 0.56,
+      roughness: 0.54,
       metalness: 0.05,
+      sheen: 0.3,
+      sheenRoughness: 0.78,
+      sheenColor: new THREE.Color(0xffffff),
     }),
   );
   const fedoraBandMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x100f15,
-      roughness: 0.42,
-      metalness: 0.18,
+      roughness: 0.38,
+      metalness: 0.2,
     }),
   );
   const coatMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x0d0c11,
-      roughness: 0.68,
-      metalness: 0.08,
+      roughness: 0.64,
+      metalness: 0.1,
+      sheen: 0.45,
+      sheenRoughness: 0.58,
+      sheenColor: new THREE.Color(0x7f1d1d),
     }),
   );
   const coatLiningMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x620c1b,
       emissive: new THREE.Color(0x3a050f),
       emissiveIntensity: 0.45,
-      roughness: 0.48,
+      roughness: 0.44,
       metalness: 0.12,
+      sheen: 0.4,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color(0xf43f5e),
       side: THREE.DoubleSide,
     }),
   );
   const vestMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: vestTex,
-      roughness: 0.44,
-      metalness: 0.24,
+      roughness: 0.4,
+      metalness: 0.26,
+      sheen: 0.25,
+      sheenRoughness: 0.65,
     }),
   );
   const shirtMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x16141d,
-      roughness: 0.64,
+      roughness: 0.62,
       metalness: 0.06,
     }),
   );
   const tieMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0xd4d9e2,
-      roughness: 0.34,
-      metalness: 0.3,
+      roughness: 0.3,
+      metalness: 0.32,
+      envMapIntensity: 1.2,
     }),
   );
   const pantsMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x111017,
-      roughness: 0.74,
+      roughness: 0.72,
       metalness: 0.06,
     }),
   );
   const shoeMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x09080d,
-      roughness: 0.26,
-      metalness: 0.42,
+      roughness: 0.2,
+      metalness: 0.46,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.35,
     }),
   );
   const silverAccentMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0xcbd5e1,
-      roughness: 0.25,
-      metalness: 0.8,
+      roughness: 0.2,
+      metalness: 0.88,
+      envMapIntensity: 1.45,
     }),
   );
   const eyeMat = regM(
@@ -319,20 +335,23 @@ export function createMuzanGuardRig(options?: { isShadow?: boolean }): MuzanGuar
     }),
   );
   const tendrilFleshMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x450712,
       emissive: new THREE.Color(0x991b1b),
-      emissiveIntensity: 1.35,
-      roughness: 0.34,
-      metalness: 0.22,
+      emissiveIntensity: 1.4,
+      roughness: 0.26,
+      metalness: 0.24,
+      clearcoat: 0.62,
+      clearcoatRoughness: 0.16,
+      toneMapped: false,
     }),
   );
   const tendrilEdgeMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0xe11d48,
       emissive: new THREE.Color(0xf43f5e),
-      emissiveIntensity: 2.1,
-      roughness: 0.22,
+      emissiveIntensity: 2.15,
+      roughness: 0.2,
       metalness: 0.35,
       toneMapped: false,
     }),

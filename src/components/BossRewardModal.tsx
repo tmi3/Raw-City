@@ -178,10 +178,12 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
   const isElemental = rewards.bossId === 'elemental-monster';
   const isMuzanGuard = rewards.bossId === 'muzan-guard';
   const isKPlusBoss = rewards.bossId === 'k-plus-boss';
+  const isCitadelBoss50 = rewards.bossId === 'citadel-boss-50';
+  const isCitadelFloorClear = rewards.bossId === 'citadel-floor-clear' || isCitadelBoss50;
   const isCrimsonElite = isRagna || isToji || isMuzanGuard || isKPlusBoss || isItachi;
   const isDarkness =
-    !isAstral && !isGojo && !isCrimsonElite && !isElemental && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
-  const isSasuke = rewards.bossId === 'sasuke-boss' || (!isGojo && !isCrimsonElite && !isElemental && rewards.accentTheme === 'crimson');
+    !isCitadelFloorClear && !isAstral && !isGojo && !isCrimsonElite && !isElemental && (rewards.bossId === 'darkness-king' || rewards.accentTheme === 'purple');
+  const isSasuke = rewards.bossId === 'sasuke-boss' || (!isCitadelFloorClear && !isGojo && !isCrimsonElite && !isElemental && rewards.accentTheme === 'crimson');
 
   return (
     <div
@@ -190,104 +192,122 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
     >
       <div
         className={`w-full max-w-2xl bg-[#11151d] rounded-2xl shadow-2xl overflow-hidden flex flex-col border ${
-          isGojo
-            ? 'border-[#38bdf8]/80 shadow-[0_0_40px_rgba(56,189,248,0.35)]'
-            : isCrimsonElite
-              ? 'border-[#f43f5e]/80 shadow-[0_0_40px_rgba(225,29,72,0.35)]'
-              : isAstral
-                ? 'border-[#f43f5e]/65'
-                : isSasuke
-                  ? 'border-[#dc2626]/65'
-                  : isDarkness
-                    ? 'border-[#c026d3]/50'
-                    : 'border-[#38d9ff]/40'
+          isCitadelBoss50
+            ? 'border-[#14b8a6]/85 shadow-[0_0_45px_rgba(20,184,166,0.38)]'
+            : isCitadelFloorClear
+              ? 'border-[#2dd4bf]/75 shadow-[0_0_32px_rgba(45,212,191,0.25)]'
+              : isGojo
+                ? 'border-[#38bdf8]/80 shadow-[0_0_40px_rgba(56,189,248,0.35)]'
+                : isCrimsonElite
+                  ? 'border-[#f43f5e]/80 shadow-[0_0_40px_rgba(225,29,72,0.35)]'
+                  : isAstral
+                    ? 'border-[#f43f5e]/65'
+                    : isSasuke
+                      ? 'border-[#dc2626]/65'
+                      : isDarkness
+                        ? 'border-[#c026d3]/50'
+                        : 'border-[#38d9ff]/40'
         }`}
       >
         {/* Header */}
         <div
           className={`px-6 py-5 border-b flex items-center justify-between gap-4 ${
-            isGojo
-              ? 'bg-gradient-to-l from-[#0c2d48] via-[#13193b] to-[#0a0f1e] border-[#38bdf8]/45'
-              : isCrimsonElite
-                ? 'bg-gradient-to-l from-[#3d0611] via-[#1b080e] to-[#0d0e14] border-[#f43f5e]/45'
-                : isAstral
-                  ? 'bg-gradient-to-l from-[#330827] via-[#1f0a35] to-[#110c19] border-[#c084fc]/40'
-                  : isSasuke
-                    ? 'bg-gradient-to-l from-[#2e0910] to-[#131018] border-[#dc2626]/35'
-                    : isDarkness
-                      ? 'bg-gradient-to-l from-[#240a2e] to-[#12101a] border-[#c026d3]/30'
-                      : 'bg-gradient-to-l from-[#0f1d2e] to-[#12161f] border-[#38d9ff]/25'
+            isCitadelBoss50
+              ? 'bg-gradient-to-l from-[#042f2e] via-[#131836] to-[#0a0e17] border-[#14b8a6]/50'
+              : isCitadelFloorClear
+                ? 'bg-gradient-to-l from-[#042f2e] via-[#0f172a] to-[#090d16] border-[#2dd4bf]/40'
+                : isGojo
+                  ? 'bg-gradient-to-l from-[#0c2d48] via-[#13193b] to-[#0a0f1e] border-[#38bdf8]/45'
+                  : isCrimsonElite
+                    ? 'bg-gradient-to-l from-[#3d0611] via-[#1b080e] to-[#0d0e14] border-[#f43f5e]/45'
+                    : isAstral
+                      ? 'bg-gradient-to-l from-[#330827] via-[#1f0a35] to-[#110c19] border-[#c084fc]/40'
+                      : isSasuke
+                        ? 'bg-gradient-to-l from-[#2e0910] to-[#131018] border-[#dc2626]/35'
+                        : isDarkness
+                          ? 'bg-gradient-to-l from-[#240a2e] to-[#12101a] border-[#c026d3]/30'
+                          : 'bg-gradient-to-l from-[#0f1d2e] to-[#12161f] border-[#38d9ff]/25'
           }`}
         >
           <div className="flex items-center gap-3.5">
             <div
               className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${
-                isGojo
-                  ? 'bg-[#0c2640] border-[#38bdf8]/85'
-                  : isCrimsonElite
-                    ? 'bg-[#3b0714] border-[#f43f5e]/85'
-                    : isAstral
-                      ? 'bg-[#2a0730] border-[#f43f5e]/75'
-                      : isSasuke
-                        ? 'bg-[#360b14] border-[#f87171]/60'
-                        : isDarkness
-                          ? 'bg-[#2e0c3a] border-[#e879f9]/60'
-                          : 'bg-[#0e2a3b] border-[#38d9ff]/60'
+                isCitadelFloorClear
+                  ? 'bg-[#073634] border-[#2dd4bf]/85'
+                  : isGojo
+                    ? 'bg-[#0c2640] border-[#38bdf8]/85'
+                    : isCrimsonElite
+                      ? 'bg-[#3b0714] border-[#f43f5e]/85'
+                      : isAstral
+                        ? 'bg-[#2a0730] border-[#f43f5e]/75'
+                        : isSasuke
+                          ? 'bg-[#360b14] border-[#f87171]/60'
+                          : isDarkness
+                            ? 'bg-[#2e0c3a] border-[#e879f9]/60'
+                            : 'bg-[#0e2a3b] border-[#38d9ff]/60'
               }`}
             >
               <Trophy
                 className={`w-6 h-6 ${
-                  isGojo
-                    ? 'text-[#38bdf8]'
-                    : isCrimsonElite
-                      ? 'text-[#fb7185]'
-                      : isAstral
+                  isCitadelFloorClear
+                    ? 'text-[#5eead4]'
+                    : isGojo
+                      ? 'text-[#38bdf8]'
+                      : isCrimsonElite
                         ? 'text-[#fb7185]'
-                        : isSasuke
-                          ? 'text-[#f87171]'
-                          : isDarkness
-                            ? 'text-[#e879f9]'
-                            : 'text-[#38d9ff]'
+                        : isAstral
+                          ? 'text-[#fb7185]'
+                          : isSasuke
+                            ? 'text-[#f87171]'
+                            : isDarkness
+                              ? 'text-[#e879f9]'
+                              : 'text-[#38d9ff]'
                 }`}
               />
             </div>
             <div className="flex flex-col gap-0.5">
               <span
                 className={`text-xs font-bold ${
-                  isGojo
-                    ? 'text-[#7dd3fc]'
-                    : isCrimsonElite
-                      ? 'text-[#fda4af]'
-                      : isAstral
-                        ? 'text-[#f5d0fe]'
-                        : isSasuke
-                          ? 'text-[#fca5a5]'
-                          : isDarkness
-                            ? 'text-[#e879f9]'
-                            : 'text-[#38d9ff]'
+                  isCitadelFloorClear
+                    ? 'text-[#5eead4]'
+                    : isGojo
+                      ? 'text-[#7dd3fc]'
+                      : isCrimsonElite
+                        ? 'text-[#fda4af]'
+                        : isAstral
+                          ? 'text-[#f5d0fe]'
+                          : isSasuke
+                            ? 'text-[#fca5a5]'
+                            : isDarkness
+                              ? 'text-[#e879f9]'
+                              : 'text-[#38d9ff]'
                 }`}
               >
-                {isGojo
-                  ? 'انتصار أسطوري في ساحة M-RANK GOJO'
-                  : isItachi
-                    ? 'انتصار في بوابة السوسانو القرمزي · M+ ITACHI'
-                    : isToji
-                    ? 'حدث لمرة واحدة · إيقاف غزو TOJI INVASION نهائياً'
-                    : isMuzanGuard
-                      ? 'انتصار على حارس النفق · رتبة S-RANK (ظل K+ وMUZAN TOKEN مضمونان)'
-                      : isKPlusBoss
-                        ? 'انتصار في بوابة K+ المنفصلة · رتبة K+'
-                        : rewards.isFirstClear
-                          ? 'أول انتصار أسطوري!'
-                          : isRagna
-                            ? 'انتصار في عرين راغنا السري · عرض غنائم ثلاثي الأبعاد'
-                            : isElemental
-                              ? 'انتصار في ساحة وحش العناصر الأربعة · ELEMENTAL MONSTER'
-                              : isAstral
-                                ? 'انتصار في البُعد النجمي'
-                                : isSasuke
-                                  ? 'انتصار في ساحة ساسكي'
-                                  : 'انتصار متكرر في الدهليز'}
+                {isCitadelBoss50
+                  ? `قمة طوابق الكسوف · زعيم الطابق ${rewards.floorNumber ?? 50} (رتبة N)`
+                  : isCitadelFloorClear
+                    ? `طوابق الكسوف بقلعة KIRO · طابق ${rewards.floorNumber ?? 41}`
+                    : isGojo
+                      ? 'انتصار أسطوري في ساحة M-RANK GOJO'
+                      : isItachi
+                        ? 'انتصار في بوابة السوسانو القرمزي · M+ ITACHI'
+                        : isToji
+                          ? 'حدث لمرة واحدة · إيقاف غزو TOJI INVASION نهائياً'
+                          : isMuzanGuard
+                            ? 'انتصار على حارس النفق · رتبة S-RANK (ظل K+ وMUZAN TOKEN مضمونان)'
+                            : isKPlusBoss
+                              ? 'انتصار في بوابة K+ المنفصلة · رتبة K+'
+                              : rewards.isFirstClear
+                                ? 'أول انتصار أسطوري!'
+                                : isRagna
+                                  ? 'انتصار في عرين راغنا السري · عرض غنائم ثلاثي الأبعاد'
+                                  : isElemental
+                                    ? 'انتصار في ساحة وحش العناصر الأربعة · ELEMENTAL MONSTER'
+                                    : isAstral
+                                      ? 'انتصار في البُعد النجمي'
+                                      : isSasuke
+                                        ? 'انتصار في ساحة ساسكي'
+                                        : 'انتصار متكرر في الدهليز'}
               </span>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#f5f0e8]">
                 {rewards.titleAr
@@ -423,25 +443,29 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
           {rewards.dropEntries.length > 0 ? (
             <div className="flex flex-col gap-2.5">
               <span className="text-xs font-bold text-[#d5ccbe]">
-                {isGojo
-                  ? 'مكافآت هزيمة غوجو M+: 1,000,000 عملة · لباس غوجو (مضمون +20,000 صحة) · سيف غوجو M+ (50%)'
-                  : isItachi
-                    ? 'غنائم بوابة إيتاتشي (سيف توتسوكا 20% · ظل إيتاتشي M+ مضمون 100% عبر EXTRACT)'
-                    : isToji
-                    ? 'المكافآت المضمونة 100% (مرة واحدة فقط — تم الحفظ الدائم)'
-                    : isMuzanGuard
-                      ? 'غنائم هزيمة موزان — أُضيفت مباشرة إلى المخزون وجيش الظلال'
-                      : isKPlusBoss
-                        ? 'غنائم بوابة K+ المنفصلة'
-                        : isRagna
-                          ? 'غنائم عرين راغنا السري ثلاثية الأبعاد (تُضاف تلقائياً دون تكرار · مجانية وقابلة للتطوير)'
-                          : isElemental
-                            ? 'غنائم ساحة وحش العناصر (سيف العناصر الأربعة 5% · تكلفة الدمـج 800,000 د.س)'
-                            : isSasuke
-                              ? 'غنائم ساحة ساسكي (سيف ساسكي 10% · سيف ساسكي المطور 3% · عيون الشارينغان 15%)'
-                              : rewards.isFirstClear
-                                ? 'غنائم الانتصار الأول والمضمونة'
-                                : 'غنائم بوابة الزعيم'}
+                {isCitadelBoss50
+                  ? 'غنائم زعيم الطابق 50 (صندوق الكسوف الأبدي · سيف حاكم الكسوف N · استخراج ظل بضرر 10,000,000 عبر F)'
+                  : isCitadelFloorClear
+                    ? `مكافآت إتمام الطابق ${rewards.floorNumber ?? ''} في قلعة KIRO (صناديق وخامات وفرصة سلاح نادر)`
+                    : isGojo
+                      ? 'مكافآت هزيمة غوجو M+: 1,000,000 عملة · لباس غوجو (مضمون +20,000 صحة) · سيف غوجو M+ (50%)'
+                      : isItachi
+                        ? 'غنائم بوابة إيتاتشي (سيف توتسوكا 20% · ظل إيتاتشي M+ مضمون 100% عبر EXTRACT)'
+                        : isToji
+                          ? 'المكافآت المضمونة 100% (مرة واحدة فقط — تم الحفظ الدائم)'
+                          : isMuzanGuard
+                            ? 'غنائم هزيمة موزان — أُضيفت مباشرة إلى المخزون وجيش الظلال'
+                            : isKPlusBoss
+                              ? 'غنائم بوابة K+ المنفصلة'
+                              : isRagna
+                                ? 'غنائم عرين راغنا السري ثلاثية الأبعاد (تُضاف تلقائياً دون تكرار · مجانية وقابلة للتطوير)'
+                                : isElemental
+                                  ? 'غنائم ساحة وحش العناصر (سيف العناصر الأربعة 5% · تكلفة الدمـج 800,000 د.س)'
+                                  : isSasuke
+                                    ? 'غنائم ساحة ساسكي (سيف ساسكي 10% · سيف ساسكي المطور 3% · عيون الشارينغان 15%)'
+                                    : rewards.isFirstClear
+                                      ? 'غنائم الانتصار الأول والمضمونة'
+                                      : 'غنائم بوابة الزعيم'}
               </span>
               <div className="grid grid-cols-1 gap-2.5">
                 {rewards.dropEntries.map((drop, idx) => (
@@ -449,15 +473,17 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
                     key={`${drop.item.id}-${idx}`}
                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
                       drop.obtained
-                        ? isGojo
-                          ? 'bg-gradient-to-l from-[#0b2742] to-[#131933] border-[#38bdf8]/70'
-                          : isCrimsonElite
-                            ? 'bg-gradient-to-l from-[#2b0913] to-[#15131c] border-[#f43f5e]/70'
-                            : isSasuke
-                              ? 'bg-[#281016] border-[#f87171]/60'
-                              : isDarkness
-                                ? 'bg-[#21112b] border-[#e879f9]/55'
-                                : 'bg-[#13222e] border-[#38d9ff]/55'
+                        ? isCitadelFloorClear
+                          ? 'bg-gradient-to-l from-[#062d2b] to-[#111926] border-[#2dd4bf]/70'
+                          : isGojo
+                            ? 'bg-gradient-to-l from-[#0b2742] to-[#131933] border-[#38bdf8]/70'
+                            : isCrimsonElite
+                              ? 'bg-gradient-to-l from-[#2b0913] to-[#15131c] border-[#f43f5e]/70'
+                              : isSasuke
+                                ? 'bg-[#281016] border-[#f87171]/60'
+                                : isDarkness
+                                  ? 'bg-[#21112b] border-[#e879f9]/55'
+                                  : 'bg-[#13222e] border-[#38d9ff]/55'
                         : 'bg-[#16181f] border-[#f5f0e8]/10 opacity-75'
                     }`}
                   >
@@ -570,40 +596,46 @@ export const BossRewardModal: React.FC<BossRewardModalProps> = ({
           <button
             onClick={onClose}
             className={`px-6 py-2.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
-              isGojo
-                ? 'bg-gradient-to-l from-[#0284c7] to-[#4f46e5] hover:from-[#38bdf8] hover:to-[#6366f1] text-white'
-                : isCrimsonElite
-                  ? 'bg-gradient-to-l from-[#e11d48] to-[#991b1b] hover:from-[#f43f5e] hover:to-[#dc2626] text-white'
-                  : isAstral
-                    ? 'bg-gradient-to-l from-[#e11d48] to-[#9333ea] hover:from-[#f43f5e] hover:to-[#a855f7] text-white'
-                    : isSasuke
-                      ? 'bg-[#dc2626] hover:bg-[#ef4444] text-white'
-                      : isDarkness
-                        ? 'bg-[#d946ef] hover:bg-[#e879f9] text-[#17061d]'
-                        : 'bg-[#38d9ff] hover:bg-[#5ce2ff] text-[#08131d]'
+              isCitadelFloorClear
+                ? 'bg-gradient-to-l from-[#0d9488] to-[#0284c7] hover:from-[#14b8a6] hover:to-[#38bdf8] text-white'
+                : isGojo
+                  ? 'bg-gradient-to-l from-[#0284c7] to-[#4f46e5] hover:from-[#38bdf8] hover:to-[#6366f1] text-white'
+                  : isCrimsonElite
+                    ? 'bg-gradient-to-l from-[#e11d48] to-[#991b1b] hover:from-[#f43f5e] hover:to-[#dc2626] text-white'
+                    : isAstral
+                      ? 'bg-gradient-to-l from-[#e11d48] to-[#9333ea] hover:from-[#f43f5e] hover:to-[#a855f7] text-white'
+                      : isSasuke
+                        ? 'bg-[#dc2626] hover:bg-[#ef4444] text-white'
+                        : isDarkness
+                          ? 'bg-[#d946ef] hover:bg-[#e879f9] text-[#17061d]'
+                          : 'bg-[#38d9ff] hover:bg-[#5ce2ff] text-[#08131d]'
             }`}
           >
-            {isGojo
-              ? 'العودة إلى ساحة غوجو · يعاد إحياؤه تلقائياً'
-              : isItachi
-                ? 'متابعة · استخرج ظل إيتاتشي M+ أو واجهه مجدداً خلال 10ث'
-                : isToji
-                ? 'متابعة · إصلاح الأضرار عبر BUILD & REPAIR'
-                : isMuzanGuard
-                  ? 'متابعة · الباب الضخم مفتوح نحو بوابة K+'
-                  : isKPlusBoss
-                    ? 'متابعة · بوابة K+ جاهزة للمواجهة مجدداً'
-                    : isRagna
-                      ? 'متابعة · راغنا جاهز للمواجهة مجدداً'
-                      : isElemental
-                        ? 'العودة إلى ساحة وحش العناصر · يعاد ظهوره تلقائياً'
-                        : isAstral
-                          ? 'متابعة · استخرج الظل (مضمون 100%)'
-                          : isSasuke
-                            ? 'العودة إلى ساحة ساسكي · واصل القتال'
-                            : isDarkness
-                              ? 'متابعة · استخرج الظل أو غادر الساحة'
-                              : 'متابعة · استخدم بوابة الخروج'}
+            {isCitadelBoss50
+              ? 'متابعة داخل قلعة KIRO · استخرج الظل (F)'
+              : isCitadelFloorClear
+                ? 'متابعة داخل قلعة KIRO'
+                : isGojo
+                  ? 'العودة إلى ساحة غوجو · يعاد إحياؤه تلقائياً'
+                  : isItachi
+                    ? 'متابعة · استخرج ظل إيتاتشي M+ أو واجهه مجدداً خلال 10ث'
+                    : isToji
+                      ? 'متابعة · إصلاح الأضرار عبر BUILD & REPAIR'
+                      : isMuzanGuard
+                        ? 'متابعة · الباب الضخم مفتوح نحو بوابة K+'
+                        : isKPlusBoss
+                          ? 'متابعة · بوابة K+ جاهزة للمواجهة مجدداً'
+                          : isRagna
+                            ? 'متابعة · راغنا جاهز للمواجهة مجدداً'
+                            : isElemental
+                              ? 'العودة إلى ساحة وحش العناصر · يعاد ظهوره تلقائياً'
+                              : isAstral
+                                ? 'متابعة · استخرج الظل (مضمون 100%)'
+                                : isSasuke
+                                  ? 'العودة إلى ساحة ساسكي · واصل القتال'
+                                  : isDarkness
+                                    ? 'متابعة · استخرج الظل أو غادر الساحة'
+                                    : 'متابعة · استخدم بوابة الخروج'}
           </button>
         </div>
       </div>

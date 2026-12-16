@@ -6383,6 +6383,117 @@ export class AudioEngine {
     this.stopGojoInfinityAudio();
   }
 
+  public playCitadelBoss50Entry(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 1.05);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, now);
+    sub.connect(filter);
+    filter.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 1.18);
+
+    const chime = this.ctx.createOscillator();
+    const chimeGain = this.ctx.createGain();
+    chime.type = 'triangle';
+    chime.frequency.setValueAtTime(294, now + 0.12);
+    chime.frequency.exponentialRampToValueAtTime(587, now + 0.72);
+    chimeGain.gain.setValueAtTime(0.001, now + 0.12);
+    chimeGain.gain.linearRampToValueAtTime(0.14, now + 0.25);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+    chime.connect(chimeGain);
+    chimeGain.connect(this.masterGain);
+    chime.start(now + 0.12);
+    chime.stop(now + 0.98);
+  }
+
+  public playCitadelTelegraphWarning(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.22);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  public playCitadelBoss50HeavySlam(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.45);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.52);
+  }
+
+  public playCitadelBoss50SkillBurst(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    [196, 294, 440].forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.035;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.48, t + 0.42);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.15, t + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.48);
+    });
+  }
+
+  public playCitadelBoss50Death(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || this.masterVolume <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(95, now + 1.25);
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 1.25);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 1.38);
+  }
+
   public dispose(): void {
     this.disposed = true;
     for (const voice of this.activeSwordSlashVoices) {

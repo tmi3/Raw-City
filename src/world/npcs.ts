@@ -981,6 +981,16 @@ const CITADEL_ENEMY_APPEARANCES: Record<
   'citadel-boss-20': { armorHex: 0x1b122b, pantsHex: 0x0f0b17, crestHex: 0xfacc15, skinHex: 0x9d8a74, irisHex: 0xfbbf24 },
   'citadel-boss-30': { armorHex: 0x1e0d2e, pantsHex: 0x0e0817, crestHex: 0xdc2626, skinHex: 0xa48e7e, irisHex: 0xef4444 },
   'citadel-boss-40': { armorHex: 0x290711, pantsHex: 0x12050a, crestHex: 0xfacc15, skinHex: 0xb09688, irisHex: 0xf43f5e },
+  'citadel-mob-f41': { armorHex: 0x26143d, pantsHex: 0x0f091a, crestHex: 0xd946ef, skinHex: 0x9b8694, irisHex: 0xe879f9 },
+  'citadel-mob-f42': { armorHex: 0x2c1138, pantsHex: 0x12081c, crestHex: 0xc084fc, skinHex: 0x9b8694, irisHex: 0xa855f7 },
+  'citadel-mob-f43': { armorHex: 0x30103a, pantsHex: 0x13071d, crestHex: 0xe879f9, skinHex: 0x988292, irisHex: 0xf0abfc },
+  'citadel-mob-f44': { armorHex: 0x3d0919, pantsHex: 0x17060d, crestHex: 0xf43f5e, skinHex: 0xa1868c, irisHex: 0xfb7185 },
+  'citadel-mob-f45': { armorHex: 0x450a1e, pantsHex: 0x18050d, crestHex: 0xfb7185, skinHex: 0x9e8488, irisHex: 0xf43f5e },
+  'citadel-mob-f46': { armorHex: 0x4c091c, pantsHex: 0x1a060e, crestHex: 0xfda4af, skinHex: 0x9b7e84, irisHex: 0xe11d48 },
+  'citadel-mob-f47': { armorHex: 0x451212, pantsHex: 0x180708, crestHex: 0xfbbf24, skinHex: 0xa69184, irisHex: 0xf59e0b },
+  'citadel-mob-f48': { armorHex: 0x4f180c, pantsHex: 0x1c0806, crestHex: 0xfacc15, skinHex: 0xa89282, irisHex: 0xfbbf24 },
+  'citadel-mob-f49': { armorHex: 0x0a2e38, pantsHex: 0x07151c, crestHex: 0x22d3ee, skinHex: 0x90a4ae, irisHex: 0x67e8f9 },
+  'citadel-boss-50': { armorHex: 0x071e2b, pantsHex: 0x050b14, crestHex: 0x22d3ee, skinHex: 0x9ea8b8, irisHex: 0x67e8f9 },
 };
 
 export function getEnemyPresetAppearance(sourceEnemyId: string): {
@@ -1672,55 +1682,118 @@ export class NpcManager {
     const pinGeo = this.regGeo(new THREE.SphereGeometry(0.009, 8, 6));
 
     const scleraMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.18, metalness: 0.02 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf4efe8,
+        roughness: 0.14,
+        metalness: 0.02,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.08,
+      }),
     );
     const pupilMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.12 }),
+      new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.1 }),
     );
-    const catchlightMat = this.regMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const catchlightMat = this.regMat(
+      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+    );
     const browHairMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x1d1612, roughness: 0.74 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x1d1612,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.25, 0.25),
+        roughness: 0.72,
+      }),
     );
     const lipMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0xa46d59, roughness: 0.56 }),
+      new THREE.MeshStandardMaterial({ color: 0xa46d59, roughness: 0.48 }),
     );
     const agalMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x171615, roughness: 0.68 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x171615,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.64,
+      }),
     );
     const beltMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x261d16, roughness: 0.55, metalness: 0.12 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x261d16,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        roughness: 0.46,
+        metalness: 0.12,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.45,
+      }),
     );
     const buckleMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0xb08f54, roughness: 0.35, metalness: 0.72 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xb08f54,
+        normalMap: textures.metalBrushedNormal,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: textures.metalBrushedRoughness,
+        roughness: 0.3,
+        metalness: 0.86,
+        envMapIntensity: 1.35,
+      }),
     );
     const soleMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.7 }),
     );
     const darkSoleMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x181716, roughness: 0.88 }),
+      new THREE.MeshStandardMaterial({ color: 0x181716, roughness: 0.86 }),
     );
     const shoeMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x2c241e, roughness: 0.54, metalness: 0.08 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x2c241e,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughness: 0.44,
+        metalness: 0.08,
+        clearcoat: 0.2,
+        clearcoatRoughness: 0.4,
+      }),
     );
     const shoeAccentMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x4b423a, roughness: 0.48, metalness: 0.1 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x4b423a,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.36, 0.36),
+        roughness: 0.46,
+        metalness: 0.1,
+      }),
     );
     const sneakerNavyMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0x263547, roughness: 0.52, metalness: 0.06 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x263547,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        roughness: 0.52,
+        metalness: 0.06,
+      }),
     );
     const buttonMat = this.regMat(
-      new THREE.MeshStandardMaterial({ color: 0xd9cbb0, roughness: 0.38, metalness: 0.25 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xd9cbb0,
+        normalMap: textures.metalBrushedNormal,
+        normalScale: new THREE.Vector2(0.3, 0.3),
+        roughness: 0.34,
+        metalness: 0.35,
+      }),
     );
 
     const getSkinMat = (hex: number) => {
       let m = this.skinMatCache.get(hex);
       if (!m) {
         m = this.regMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: hex,
             map: textures.npcFaceOverlay,
-            roughness: 0.53,
+            roughness: 0.5,
             metalness: 0.02,
+            sheen: 0.16,
+            sheenRoughness: 0.72,
+            sheenColor: new THREE.Color(0xf6cfba),
           }),
         );
         this.skinMatCache.set(hex, m);
@@ -1732,10 +1805,12 @@ export class NpcManager {
       let m = this.irisMatCache.get(hex);
       if (!m) {
         m = this.regMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: hex,
-            roughness: 0.22,
+            roughness: 0.14,
             metalness: 0.04,
+            clearcoat: 0.9,
+            clearcoatRoughness: 0.06,
           }),
         );
         this.irisMatCache.set(hex, m);
@@ -1748,12 +1823,17 @@ export class NpcManager {
       let m = this.outerCoatMatCache.get(key);
       if (!m) {
         m = this.regMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: hex,
             map: usesBrocadeVest ? textures.clothBrocadeVestColor : textures.clothTailoredColor,
             bumpMap: textures.fabricWeaveBump,
             bumpScale: 0.009,
+            normalMap: textures.fabricWeaveNormal,
+            normalScale: new THREE.Vector2(0.65, 0.65),
             roughness: 0.74,
+            sheen: 0.34,
+            sheenRoughness: 0.78,
+            sheenColor: new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.35),
           }),
         );
         this.outerCoatMatCache.set(key, m);
@@ -1770,7 +1850,9 @@ export class NpcManager {
             map: textures.denimTrouserColor,
             bumpMap: textures.fabricWeaveBump,
             bumpScale: 0.007,
-            roughness: 0.82,
+            normalMap: textures.fabricWeaveNormal,
+            normalScale: new THREE.Vector2(0.58, 0.58),
+            roughness: 0.8,
           }),
         );
         this.pantsMatCache.set(hex, m);
@@ -1784,12 +1866,17 @@ export class NpcManager {
       let m = this.headwearMatCache.get(key);
       if (!m) {
         m = this.regMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: hex,
             ...(isKeffiyeh ? { map: textures.keffiyehCheckColor } : {}),
             bumpMap: textures.fabricWeaveBump,
             bumpScale: 0.006,
-            roughness: 0.78,
+            normalMap: textures.fabricWeaveNormal,
+            normalScale: new THREE.Vector2(0.55, 0.55),
+            roughness: 0.76,
+            sheen: 0.28,
+            sheenRoughness: 0.8,
+            sheenColor: new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.3),
           }),
         );
         this.headwearMatCache.set(key, m);

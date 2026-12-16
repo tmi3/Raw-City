@@ -200,25 +200,79 @@ export class CityBuildingsSystem {
     };
 
     const interiorWallMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0xefe3ce, roughness: 0.88, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xefe3ce,
+        normalMap: materials.plasterWarm.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughness: 0.86,
+        metalness: 0.0,
+        envMapIntensity: 0.85,
+      }),
     );
     const warmFloorTileMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0xccb899, roughness: 0.72, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xccb899,
+        normalMap: materials.travertine.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: materials.travertine.roughnessMap,
+        roughness: 0.92,
+        metalness: 0.04,
+        envMapIntensity: 1.05,
+      }),
     );
     const rugMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0x7d2921, roughness: 0.94, metalness: 0.02 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x7d2921,
+        normalMap: materials.fabricAwningWarm.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.92,
+        metalness: 0.02,
+        sheen: 0.55,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(0xc45848),
+      }),
     );
     const rugBorderMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0xc99c4a, roughness: 0.88, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xc99c4a,
+        normalMap: materials.fabricAwningWarm.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.78,
+        metalness: 0.14,
+      }),
     );
     const fabricIndigoMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0x2a4563, roughness: 0.86 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x2a4563,
+        normalMap: materials.fabricAwningWarm.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.84,
+        sheen: 0.5,
+        sheenRoughness: 0.78,
+        sheenColor: new THREE.Color(0x6389b0),
+      }),
     );
     const fabricTealMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0x2e6661, roughness: 0.86 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x2e6661,
+        normalMap: materials.fabricAwningTeal.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.84,
+        sheen: 0.5,
+        sheenRoughness: 0.78,
+        sheenColor: new THREE.Color(0x5fa69e),
+      }),
     );
     const fabricCreamMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.86 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe6dcc8,
+        normalMap: materials.fabricAwningWarm.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.85,
+        sheen: 0.45,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(0xf7efe0),
+      }),
     );
     const emberMat = regMat(
       new THREE.MeshStandardMaterial({
@@ -229,17 +283,32 @@ export class CityBuildingsSystem {
       }),
     );
     const mirrorMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0xb9cad4, roughness: 0.08, metalness: 0.92 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xc8dae6,
+        roughness: 0.04,
+        metalness: 0.96,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        envMapIntensity: 1.8,
+      }),
     );
     const bedBlanketMat = regMat(
-      new THREE.MeshStandardMaterial({ color: 0x3b6359, roughness: 0.9 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x3b6359,
+        normalMap: materials.fabricAwningTeal.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.88,
+        sheen: 0.5,
+        sheenRoughness: 0.8,
+        sheenColor: new THREE.Color(0x689e90),
+      }),
     );
     const ceilingLampMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xffebc2,
         emissive: 0xffb347,
         emissiveIntensity: 1.25,
-        roughness: 0.3,
+        roughness: 0.28,
       }),
     );
 

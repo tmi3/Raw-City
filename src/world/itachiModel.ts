@@ -110,44 +110,54 @@ export function createItachiSusanooRig(options?: {
     new THREE.MeshStandardMaterial({
       color: 0x7f1d1d,
       emissive: new THREE.Color(0xb91c1c),
-      emissiveIntensity: isMPlusPlus ? 1.5 : 1.15,
-      roughness: 0.35,
+      emissiveIntensity: isMPlusPlus ? 1.55 : 1.2,
+      roughness: 0.3,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.54,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
+      toneMapped: false,
     }),
   );
   const chakraInnerFlameMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0xea580c,
       emissive: new THREE.Color(0xdc2626),
-      emissiveIntensity: isMPlusPlus ? 1.95 : 1.55,
-      roughness: 0.25,
+      emissiveIntensity: isMPlusPlus ? 2.0 : 1.6,
+      roughness: 0.22,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
+      toneMapped: false,
     }),
   );
 
   // Akatsuki cloak & Itachi character materials
   const akatsukiCloakMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: isShadow ? 0x09070d : 0x111116,
       emissive: new THREE.Color(isShadow ? 0x2a0610 : 0x0a0406),
       emissiveIntensity: isShadow ? 0.55 : 0.22,
-      roughness: 0.72,
+      roughness: 0.7,
       metalness: 0.08,
+      sheen: 0.48,
+      sheenRoughness: 0.6,
+      sheenColor: new THREE.Color(0x991b1b),
       side: THREE.DoubleSide,
     }),
   );
   const akatsukiLiningMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xb91c1c,
       emissive: new THREE.Color(0x7f1d1d),
       emissiveIntensity: 0.55,
-      roughness: 0.5,
+      roughness: 0.48,
+      sheen: 0.35,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color(0xf87171),
       side: THREE.DoubleSide,
     }),
   );
@@ -156,35 +166,40 @@ export function createItachiSusanooRig(options?: {
       color: isShadow ? 0x9e8991 : 0xe3c3ae,
       emissive: new THREE.Color(isShadow ? 0x3b0714 : 0x000000),
       emissiveIntensity: isShadow ? 0.4 : 0,
-      roughness: 0.62,
+      roughness: 0.58,
     }),
   );
   const hairMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x14141a,
-      roughness: 0.78,
-      metalness: 0.12,
+      roughness: 0.64,
+      metalness: 0.16,
     }),
   );
 
   // Totsuka + Yata Mirror Materials
   const gourdMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xd99b3d,
       emissive: new THREE.Color(0x7c2d12),
-      emissiveIntensity: 0.45,
-      roughness: 0.3,
-      metalness: 0.68,
+      emissiveIntensity: 0.48,
+      roughness: 0.24,
+      metalness: 0.82,
+      clearcoat: 0.4,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.45,
     }),
   );
   const totsukaBladeMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0xff6b2c,
       emissive: new THREE.Color(0xea580c),
-      emissiveIntensity: isMPlusPlus ? 2.8 : 2.3,
+      emissiveIntensity: isMPlusPlus ? 2.85 : 2.35,
       transparent: true,
-      opacity: 0.88,
-      roughness: 0.16,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      roughness: 0.14,
       toneMapped: false,
     }),
   );

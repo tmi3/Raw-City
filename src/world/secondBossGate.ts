@@ -440,10 +440,13 @@ export class SecondBossGateSystem {
 
   private createSharedMaterials(): void {
     this.obsidianStoneMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x16141d,
-        roughness: 0.78,
-        metalness: 0.16,
+        roughness: 0.52,
+        metalness: 0.34,
+        clearcoat: 0.2,
+        clearcoatRoughness: 0.4,
+        envMapIntensity: 1.25,
       }),
     );
 
@@ -457,17 +460,20 @@ export class SecondBossGateSystem {
         map: groundTex.map,
         emissive: new THREE.Color(0xb82468),
         emissiveMap: groundTex.emissiveMap,
-        emissiveIntensity: 0.95,
-        roughness: 0.86,
-        metalness: 0.12,
+        emissiveIntensity: 1.1,
+        roughness: 0.82,
+        metalness: 0.16,
       }),
     );
 
     this.ironChainMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x26252c,
-        roughness: 0.42,
-        metalness: 0.84,
+        roughness: 0.34,
+        metalness: 0.88,
+        clearcoat: 0.2,
+        clearcoatRoughness: 0.3,
+        envMapIntensity: 1.4,
       }),
     );
 
@@ -475,8 +481,8 @@ export class SecondBossGateSystem {
       new THREE.MeshStandardMaterial({
         color: 0xff2244,
         emissive: new THREE.Color(0xff1e3c),
-        emissiveIntensity: 2.2,
-        roughness: 0.2,
+        emissiveIntensity: 2.35,
+        roughness: 0.18,
         toneMapped: false,
       }),
     );
@@ -485,8 +491,8 @@ export class SecondBossGateSystem {
       new THREE.MeshStandardMaterial({
         color: 0xb94eff,
         emissive: new THREE.Color(0x9333ea),
-        emissiveIntensity: 1.9,
-        roughness: 0.22,
+        emissiveIntensity: 2.05,
+        roughness: 0.2,
         toneMapped: false,
       }),
     );
@@ -495,8 +501,8 @@ export class SecondBossGateSystem {
       new THREE.MeshStandardMaterial({
         color: 0xff5ce8,
         emissive: new THREE.Color(0xd926a9),
-        emissiveIntensity: 2.4,
-        roughness: 0.15,
+        emissiveIntensity: 2.55,
+        roughness: 0.14,
         toneMapped: false,
       }),
     );
@@ -508,9 +514,10 @@ export class SecondBossGateSystem {
         map: runeTex,
         emissive: new THREE.Color(0xffffff),
         emissiveMap: runeTex,
-        emissiveIntensity: 1.45,
-        roughness: 0.35,
-        metalness: 0.2,
+        emissiveIntensity: 1.6,
+        roughness: 0.3,
+        metalness: 0.24,
+        toneMapped: false,
       }),
     );
   }

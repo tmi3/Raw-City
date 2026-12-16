@@ -484,23 +484,30 @@ export function buildSyrianCity(
 
     const obsidianStoneMat = new THREE.MeshStandardMaterial({
       color: 0x171a22,
-      roughness: 0.62,
-      metalness: 0.24,
+      normalMap: materials.basaltDark.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughnessMap: materials.basaltDark.roughnessMap,
+      roughness: 0.76,
+      metalness: 0.28,
+      envMapIntensity: 1.25,
     });
     const sanctuaryGlowMat = new THREE.MeshStandardMaterial({
       color: 0x4ae8ff,
       emissive: new THREE.Color(0x1da8ff),
       emissiveIntensity: 1.35,
-      roughness: 0.2,
-      metalness: 0.1,
+      roughness: 0.18,
+      metalness: 0.12,
       toneMapped: false,
     });
     const gateGoldEmissiveMat = new THREE.MeshStandardMaterial({
       color: 0xffd57b,
       emissive: new THREE.Color(0xc97b1e),
       emissiveIntensity: 0.85,
-      roughness: 0.25,
-      metalness: 0.65,
+      normalMap: materials.brass.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.22,
+      metalness: 0.72,
+      envMapIntensity: 1.4,
     });
     extraMaterialsToDispose.push(obsidianStoneMat, sanctuaryGlowMat, gateGoldEmissiveMat);
 

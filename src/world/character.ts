@@ -374,18 +374,26 @@ export class PlayerCharacter {
 
     // Realistic PBR skin, woven fabric, neoprene mask, leather & sneaker materials (smooth shaded)
     const faceSkinMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: textures.heroFaceColor,
-        roughness: 0.56,
+        roughness: 0.5,
         metalness: 0.02,
+        clearcoat: 0.1,
+        clearcoatRoughness: 0.55,
+        sheen: 0.14,
+        sheenColor: new THREE.Color(0xf4b698),
       }),
     );
     this.faceSkinMat = faceSkinMat;
     this.defaultHeroFaceMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: textures.heroUncoveredFaceColor,
-        roughness: 0.5,
+        roughness: 0.48,
         metalness: 0.02,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.52,
+        sheen: 0.14,
+        sheenColor: new THREE.Color(0xf4b698),
       }),
     );
     this.purpleIrisTex = textures.heroPurpleIrisMap;
@@ -400,26 +408,30 @@ export class PlayerCharacter {
       }),
     );
     const skinMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xc99a7b,
-        roughness: 0.58,
+        roughness: 0.54,
         metalness: 0.02,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.58,
       }),
     );
     this.skinMat = skinMat;
     const skinShadowMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xa6785c,
-        roughness: 0.62,
+        roughness: 0.6,
         metalness: 0.01,
       }),
     );
     this.skinShadowMat = skinShadowMat;
     this.gojoSkinMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xeacbb4,
-        roughness: 0.52,
+        roughness: 0.48,
         metalness: 0.02,
+        clearcoat: 0.1,
+        clearcoatRoughness: 0.52,
       }),
     );
     this.sixEyesTex = createSixEyesTexture(192);
@@ -434,10 +446,12 @@ export class PlayerCharacter {
       }),
     );
     const scleraMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xf4efe8,
-        roughness: 0.18,
+        roughness: 0.1,
         metalness: 0.02,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.06,
       }),
     );
     const solidWhiteIrisTex = new THREE.DataTexture(
@@ -450,21 +464,23 @@ export class PlayerCharacter {
     solidWhiteIrisTex.needsUpdate = true;
     this.solidWhiteIrisTex = solidWhiteIrisTex;
     const irisMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x3b2618,
         map: solidWhiteIrisTex,
         emissiveMap: solidWhiteIrisTex,
         emissive: 0x000000,
         emissiveIntensity: 0,
-        roughness: 0.22,
+        roughness: 0.12,
         metalness: 0.04,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.04,
       }),
     );
     this.irisMat = irisMat;
     const pupilMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x0b0a0a,
-        roughness: 0.12,
+        roughness: 0.08,
       }),
     );
     const catchlightMat = regMat(
@@ -483,8 +499,10 @@ export class PlayerCharacter {
       new THREE.MeshStandardMaterial({
         color: 0x161717,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.006,
-        roughness: 0.78,
+        bumpScale: 0.005,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.76,
         metalness: 0.04,
       }),
     );
@@ -492,8 +510,8 @@ export class PlayerCharacter {
     const maskSeamMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x222424,
-        roughness: 0.68,
-        metalness: 0.06,
+        roughness: 0.65,
+        metalness: 0.08,
       }),
     );
     const hoodInnerMat = regMat(
@@ -501,6 +519,8 @@ export class PlayerCharacter {
         color: 0x101110,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.005,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.4, 0.4),
         roughness: 0.92,
         metalness: 0.0,
         side: THREE.DoubleSide,
@@ -510,11 +530,13 @@ export class PlayerCharacter {
       new THREE.MeshPhysicalMaterial({
         color: 0x282a27,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.009,
-        roughness: 0.87,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.85,
         metalness: 0.02,
-        sheen: 0.34,
-        sheenRoughness: 0.82,
+        sheen: 0.42,
+        sheenRoughness: 0.78,
         sheenColor: new THREE.Color(0x555955),
       }),
     );
@@ -523,17 +545,22 @@ export class PlayerCharacter {
         color: 0xffffff,
         map: textures.rawBrocadeTrim,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.009,
-        roughness: 0.82,
-        metalness: 0.04,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.52, 0.52),
+        roughness: 0.78,
+        metalness: 0.08,
+        envMapIntensity: 1.05,
       }),
     );
     this.plainRibMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x20221f,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.01,
-        roughness: 0.9,
+        bumpScale: 0.008,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        roughness: 0.88,
         metalness: 0.02,
       }),
     );
@@ -541,18 +568,26 @@ export class PlayerCharacter {
       new THREE.MeshStandardMaterial({
         map: textures.rawBrocadeTrim,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.008,
-        roughness: 0.76,
-        metalness: 0.06,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.72,
+        metalness: 0.1,
+        envMapIntensity: 1.1,
       }),
     );
     this.rawPanelMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: textures.rawBrocadePanel,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.008,
-        roughness: 0.78,
-        metalness: 0.05,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.75,
+        metalness: 0.08,
+        sheen: 0.35,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0x9ca39c),
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
@@ -573,82 +608,111 @@ export class PlayerCharacter {
       new THREE.MeshStandardMaterial({
         color: 0x2d302c,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.01,
-        roughness: 0.78,
-        metalness: 0.04,
+        bumpScale: 0.008,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.6, 0.6),
+        roughness: 0.75,
+        metalness: 0.05,
+        envMapIntensity: 1.0,
       }),
     );
     const backpackBackPanelMat = regMat(
       new THREE.MeshStandardMaterial({
         map: textures.rawBackpackBack,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.009,
-        roughness: 0.72,
-        metalness: 0.06,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.7,
+        metalness: 0.08,
+        envMapIntensity: 1.08,
       }),
     );
     const backpackPocketMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x353833,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.009,
-        roughness: 0.75,
-        metalness: 0.05,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.73,
+        metalness: 0.06,
       }),
     );
     const strapMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x2b2d2a,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.007,
-        roughness: 0.72,
-        metalness: 0.06,
+        bumpScale: 0.006,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.68,
+        metalness: 0.08,
       }),
     );
     const buckleMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x181919,
-        roughness: 0.42,
-        metalness: 0.35,
+        normalMap: textures.metalBrushedNormal,
+        normalScale: new THREE.Vector2(0.3, 0.3),
+        roughness: 0.34,
+        metalness: 0.65,
+        envMapIntensity: 1.35,
       }),
     );
     const cordMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x171816,
-        roughness: 0.82,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughness: 0.8,
         metalness: 0.03,
       }),
     );
     const agletMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x5c6066,
-        roughness: 0.32,
-        metalness: 0.72,
+        normalMap: textures.metalBrushedNormal,
+        normalScale: new THREE.Vector2(0.25, 0.25),
+        roughness: 0.24,
+        metalness: 0.85,
+        envMapIntensity: 1.5,
       }),
     );
     const gloveMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x171817,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.006,
-        roughness: 0.64,
-        metalness: 0.08,
+        bumpScale: 0.005,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.58,
+        metalness: 0.1,
+        envMapIntensity: 1.05,
       }),
     );
     const knucklePadMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x242626,
-        roughness: 0.48,
-        metalness: 0.16,
+        normalMap: textures.metalBrushedNormal,
+        normalScale: new THREE.Vector2(0.3, 0.3),
+        roughness: 0.38,
+        metalness: 0.32,
+        envMapIntensity: 1.25,
       }),
     );
     this.trouserMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x232522,
         bumpMap: textures.fabricWeaveBump,
-        bumpScale: 0.0085,
-        roughness: 0.84,
+        bumpScale: 0.007,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.82,
         metalness: 0.03,
+        sheen: 0.3,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(0x4b4f4a),
       }),
     );
     this.sneakerUpperMat = regMat(
@@ -656,21 +720,25 @@ export class PlayerCharacter {
         color: 0x7d817d,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.005,
-        roughness: 0.54,
-        metalness: 0.04,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.5,
+        metalness: 0.05,
+        envMapIntensity: 1.05,
       }),
     );
     this.sneakerOverlayMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x181a18,
-        roughness: 0.46,
-        metalness: 0.06,
+        roughness: 0.42,
+        metalness: 0.08,
+        envMapIntensity: 1.1,
       }),
     );
     this.sneakerMidsoleMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xa4a8a4,
-        roughness: 0.68,
+        roughness: 0.64,
         metalness: 0.02,
       }),
     );
@@ -683,7 +751,7 @@ export class PlayerCharacter {
     const outsoleMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x141514,
-        roughness: 0.88,
+        roughness: 0.86,
         metalness: 0.02,
       }),
     );
@@ -855,9 +923,10 @@ export class PlayerCharacter {
         color: 0x38bdf8,
         wireframe: true,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.36,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
     this.playerInfinitySphere = new THREE.Mesh(
@@ -870,9 +939,10 @@ export class PlayerCharacter {
       new THREE.MeshBasicMaterial({
         color: 0xa5f3fc,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.84,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
     this.playerInfinityRing = new THREE.Mesh(
@@ -884,12 +954,14 @@ export class PlayerCharacter {
 
     const infinityGroundMat = regMat(
       new THREE.MeshBasicMaterial({
+        map: textures.auraRingMap,
         color: 0x60a5fa,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.56,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       }),
     );
     this.playerInfinityGroundRing = new THREE.Mesh(
@@ -902,44 +974,62 @@ export class PlayerCharacter {
 
     // Gojo Cosplay Outfit shared materials (Manga black tight tee + pale-grey hakama + white spiky hair)
     const gojoShirtMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x14161b,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.008,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.65, 0.65),
         roughness: 0.72,
         metalness: 0.05,
+        sheen: 0.35,
+        sheenRoughness: 0.75,
+        sheenColor: new THREE.Color(0x475569),
       }),
     );
     const gojoHakamaMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xd0d5de,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.007,
-        roughness: 0.84,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.58, 0.58),
+        roughness: 0.82,
         metalness: 0.02,
+        sheen: 0.3,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(0xf1f5f9),
       }),
     );
     const gojoSashMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x101218,
-        roughness: 0.78,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.76,
         metalness: 0.04,
       }),
     );
     const gojoShoeMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x171920,
-        roughness: 0.65,
-        metalness: 0.06,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.32, 0.32),
+        roughness: 0.52,
+        metalness: 0.08,
+        envMapIntensity: 1.05,
       }),
     );
     const gojoHairMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xf3f6fc,
-        roughness: 0.44,
-        metalness: 0.06,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.22, 0.22),
+        roughness: 0.42,
+        metalness: 0.08,
         emissive: 0xdbeafe,
         emissiveIntensity: 0.14,
+        envMapIntensity: 1.1,
       }),
     );
 
@@ -949,19 +1039,24 @@ export class PlayerCharacter {
         color: 0x0c0d12,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.0085,
-        roughness: 0.62,
-        metalness: 0.14,
-        sheen: 0.48,
-        sheenRoughness: 0.55,
-        sheenColor: new THREE.Color(0x52467a),
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.72, 0.72),
+        roughness: 0.58,
+        metalness: 0.16,
+        sheen: 0.58,
+        sheenRoughness: 0.5,
+        sheenColor: new THREE.Color(0x635494),
+        envMapIntensity: 1.15,
         side: THREE.DoubleSide,
       }),
     );
     const heroCoatInnerMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x161722,
-        roughness: 0.72,
-        metalness: 0.08,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.68,
+        metalness: 0.1,
         side: THREE.DoubleSide,
       }),
     );
@@ -970,42 +1065,57 @@ export class PlayerCharacter {
         color: 0x13141b,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.0045,
-        roughness: 0.54,
-        metalness: 0.16,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughness: 0.48,
+        metalness: 0.18,
+        envMapIntensity: 1.15,
       }),
     );
     const heroHairMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0x0e0f14,
-        roughness: 0.38,
-        metalness: 0.18,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.24, 0.24),
+        roughness: 0.34,
+        metalness: 0.2,
         emissive: 0x0b0816,
         emissiveIntensity: 0.14,
+        envMapIntensity: 1.2,
       }),
     );
     const heroLipMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xb67b6a,
-        roughness: 0.52,
+        roughness: 0.48,
         metalness: 0.02,
       }),
     );
     const heroSilverMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xd1d8e4,
-        roughness: 0.2,
-        metalness: 0.92,
+        normalMap: textures.metalBrushedNormal,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughnessMap: textures.metalBrushedRoughness,
+        roughness: 0.24,
+        metalness: 0.94,
         emissive: 0x3b3556,
         emissiveIntensity: 0.16,
+        envMapIntensity: 1.45,
       }),
     );
     const heroLeatherMat = regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x0e0f14,
         bumpMap: textures.fabricWeaveBump,
         bumpScale: 0.005,
-        roughness: 0.42,
+        normalMap: textures.fabricWeaveNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.38,
         metalness: 0.18,
+        clearcoat: 0.24,
+        clearcoatRoughness: 0.42,
+        envMapIntensity: 1.2,
       }),
     );
 

@@ -3,30 +3,53 @@ import * as THREE from 'three';
 export interface ProceduralTextureSet {
   ablaqColor: THREE.CanvasTexture;
   ablaqBump: THREE.CanvasTexture;
+  ablaqNormal: THREE.CanvasTexture;
+  ablaqRoughness: THREE.CanvasTexture;
   aleppoStoneColor: THREE.CanvasTexture;
   aleppoStoneBump: THREE.CanvasTexture;
+  aleppoStoneNormal: THREE.CanvasTexture;
+  aleppoStoneRoughness: THREE.CanvasTexture;
   plasterColor: THREE.CanvasTexture;
   cobbleColor: THREE.CanvasTexture;
   cobbleBump: THREE.CanvasTexture;
+  cobbleNormal: THREE.CanvasTexture;
+  cobbleRoughness: THREE.CanvasTexture;
   asphaltColor: THREE.CanvasTexture;
+  asphaltNormal: THREE.CanvasTexture;
+  asphaltRoughness: THREE.CanvasTexture;
   travertineColor: THREE.CanvasTexture;
+  travertineNormal: THREE.CanvasTexture;
+  travertineRoughness: THREE.CanvasTexture;
   woodCarvedColor: THREE.CanvasTexture;
+  woodCarvedNormal: THREE.CanvasTexture;
+  woodCarvedRoughness: THREE.CanvasTexture;
   mashrabiyaColor: THREE.CanvasTexture;
   modernGlassColor: THREE.CanvasTexture;
   waterBump: THREE.CanvasTexture;
+  waterNormal: THREE.CanvasTexture;
   barkColor: THREE.CanvasTexture;
+  barkNormal: THREE.CanvasTexture;
+  foliageNormal: THREE.CanvasTexture;
+  terrainNormal: THREE.CanvasTexture;
+  terrainRoughness: THREE.CanvasTexture;
+  metalBrushedNormal: THREE.CanvasTexture;
+  metalBrushedRoughness: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   heroFaceColor: THREE.CanvasTexture;
   heroUncoveredFaceColor: THREE.CanvasTexture;
   heroPurpleIrisMap: THREE.CanvasTexture;
   npcFaceOverlay: THREE.CanvasTexture;
   fabricWeaveBump: THREE.CanvasTexture;
+  fabricWeaveNormal: THREE.CanvasTexture;
   rawBrocadeTrim: THREE.CanvasTexture;
   rawBrocadePanel: THREE.CanvasTexture;
   rawBackpackBack: THREE.CanvasTexture;
   rawChestEmblem: THREE.CanvasTexture;
   auraRingMap: THREE.CanvasTexture;
   auraParticleMap: THREE.CanvasTexture;
+  vfxGlowSoft: THREE.CanvasTexture;
+  vfxSlashArc: THREE.CanvasTexture;
+  vfxSparkStreak: THREE.CanvasTexture;
   keffiyehCheckColor: THREE.CanvasTexture;
   clothTailoredColor: THREE.CanvasTexture;
   clothBrocadeVestColor: THREE.CanvasTexture;
@@ -87,6 +110,84 @@ function addMineralGrain(
     d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n - warmBias * 0.6));
   }
   ctx.putImageData(img, 0, 0);
+}
+
+function heightCanvasToNormalCanvas(
+  src: HTMLCanvasElement,
+  strength = 2.4,
+): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  const sCtx = src.getContext('2d')!;
+  const sData = sCtx.getImageData(0, 0, w, h).data;
+  const [out, oCtx] = makeCanvas(w, h);
+  const outImg = oCtx.createImageData(w, h);
+  const dst = outImg.data;
+
+  const sample = (x: number, y: number): number => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return sData[(wy * w + wx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dX = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dY = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -dX * strength;
+      let ny = -dY * strength;
+      let nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+
+      const idx = (y * w + x) * 4;
+      dst[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+  oCtx.putImageData(outImg, 0, 0);
+  return out;
+}
+
+function heightCanvasToRoughnessCanvas(
+  src: HTMLCanvasElement,
+  highSurfaceRough: number,
+  recessedRough: number,
+): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  const sCtx = src.getContext('2d')!;
+  const sData = sCtx.getImageData(0, 0, w, h).data;
+  const [out, oCtx] = makeCanvas(w, h);
+  const outImg = oCtx.createImageData(w, h);
+  const dst = outImg.data;
+  const lo = Math.max(0, Math.min(1, highSurfaceRough));
+  const hi = Math.max(0, Math.min(1, recessedRough));
+
+  for (let i = 0; i < sData.length; i += 4) {
+    const heightNorm = sData[i] / 255;
+    // Higher points are slightly more worn/polished (lo); mortar/grooves rougher (hi)
+    const rVal = Math.round((hi + (lo - hi) * heightNorm) * 255);
+    dst[i] = rVal;
+    dst[i + 1] = rVal;
+    dst[i + 2] = rVal;
+    dst[i + 3] = 255;
+  }
+  oCtx.putImageData(outImg, 0, 0);
+  return out;
 }
 
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTextureSet {
@@ -987,33 +1088,264 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const denimTrouserColor = configureTexture(denC, true, aniso, 2, 2);
   textures.push(denimTrouserColor);
 
+  // 23. Derived Tangent-Space Normal & Calibrated Roughness Maps for Architecture, Roads, Metals, Foliage, Terrain & VFX
+  const ablaqNormal = configureTexture(heightCanvasToNormalCanvas(ablaqBC, 2.2), false, aniso, 2, 2);
+  const ablaqRoughness = configureTexture(heightCanvasToRoughnessCanvas(ablaqBC, 0.72, 0.96), false, aniso, 2, 2);
+  textures.push(ablaqNormal, ablaqRoughness);
+
+  const aleppoStoneNormal = configureTexture(heightCanvasToNormalCanvas(aleppoBC, 2.1), false, aniso, 2, 2);
+  const aleppoStoneRoughness = configureTexture(heightCanvasToRoughnessCanvas(aleppoBC, 0.74, 0.95), false, aniso, 2, 2);
+  textures.push(aleppoStoneNormal, aleppoStoneRoughness);
+
+  const cobbleNormal = configureTexture(heightCanvasToNormalCanvas(cobbleBC, 2.6), false, aniso, 1, 1);
+  const cobbleRoughness = configureTexture(heightCanvasToRoughnessCanvas(cobbleBC, 0.56, 0.96), false, aniso, 1, 1);
+  textures.push(cobbleNormal, cobbleRoughness);
+
+  const fabricWeaveNormal = configureTexture(heightCanvasToNormalCanvas(weaveC, 1.5), false, aniso, 4, 4);
+  textures.push(fabricWeaveNormal);
+
+  const waterNormal = configureTexture(heightCanvasToNormalCanvas(waterC, 3.0), false, aniso, 4, 4);
+  textures.push(waterNormal);
+
+  // Asphalt Normal & Roughness (256x256 mineral aggregate + subtle polished wheel paths)
+  const [asphHC, asphHCtx] = makeCanvas(256, 256);
+  {
+    const rand = seededRand(5599);
+    asphHCtx.fillStyle = '#808080';
+    asphHCtx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const v = Math.round(95 + rand() * 85);
+      asphHCtx.fillStyle = `rgb(${v},${v},${v})`;
+      asphHCtx.fillRect(x, y, 1 + (rand() > 0.7 ? 1 : 0), 1 + (rand() > 0.7 ? 1 : 0));
+    }
+    addMineralGrain(asphHCtx, 256, 256, rand, 28, 0);
+  }
+  const asphaltNormal = configureTexture(heightCanvasToNormalCanvas(asphHC, 1.6), false, aniso, 1, 1);
+  const asphaltRoughness = configureTexture(heightCanvasToRoughnessCanvas(asphHC, 0.72, 0.94), false, aniso, 1, 1);
+  textures.push(asphaltNormal, asphaltRoughness);
+
+  // Travertine Flagstone Normal & Roughness
+  const [travHC, travHCtx] = makeCanvas(256, 256);
+  {
+    const rand = seededRand(6699);
+    travHCtx.fillStyle = '#2c2c2c';
+    travHCtx.fillRect(0, 0, 256, 256);
+    const tile = 32;
+    for (let y = 0; y < 256; y += tile) {
+      for (let x = 0; x < 256; x += tile) {
+        const v = Math.round(182 + (rand() - 0.5) * 32);
+        travHCtx.fillStyle = `rgb(${v},${v},${v})`;
+        travHCtx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
+      }
+    }
+    addMineralGrain(travHCtx, 256, 256, rand, 18, 0);
+  }
+  const travertineNormal = configureTexture(heightCanvasToNormalCanvas(travHC, 1.8), false, aniso, 1, 1);
+  const travertineRoughness = configureTexture(heightCanvasToRoughnessCanvas(travHC, 0.62, 0.92), false, aniso, 1, 1);
+  textures.push(travertineNormal, travertineRoughness);
+
+  // Carved Wood Normal & Roughness
+  const woodCarvedNormal = configureTexture(heightCanvasToNormalCanvas(woodC, 1.9), false, aniso, 1, 1);
+  const woodCarvedRoughness = configureTexture(heightCanvasToRoughnessCanvas(woodC, 0.58, 0.88), false, aniso, 1, 1);
+  textures.push(woodCarvedNormal, woodCarvedRoughness);
+
+  // Bark Normal
+  const barkNormal = configureTexture(heightCanvasToNormalCanvas(barkC, 2.4), false, aniso, 1, 2);
+  textures.push(barkNormal);
+
+  // Brushed / Forged Metal Normal & Roughness (brass, wrought iron, copper patina, weapons)
+  const [metHC, metHCtx] = makeCanvas(256, 256);
+  {
+    const rand = seededRand(7881);
+    metHCtx.fillStyle = '#808080';
+    metHCtx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 1) {
+      const streak = Math.round(128 + (rand() - 0.5) * 32);
+      metHCtx.fillStyle = `rgb(${streak},${streak},${streak})`;
+      metHCtx.fillRect(0, y, 256, 1);
+    }
+    for (let i = 0; i < 90; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const len = 18 + rand() * 64;
+      const v = rand() > 0.5 ? 168 : 96;
+      metHCtx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+      metHCtx.fillRect(x, y, len, 1);
+    }
+  }
+  const metalBrushedNormal = configureTexture(heightCanvasToNormalCanvas(metHC, 1.15), false, aniso, 2, 2);
+  const metalBrushedRoughness = configureTexture(heightCanvasToRoughnessCanvas(metHC, 0.22, 0.52), false, aniso, 2, 2);
+  textures.push(metalBrushedNormal, metalBrushedRoughness);
+
+  // Organic Foliage & Grass Leaf Cluster Normal
+  const [folHC, folHCtx] = makeCanvas(256, 256);
+  {
+    const rand = seededRand(8331);
+    folHCtx.fillStyle = '#707070';
+    folHCtx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      const cx = rand() * 256;
+      const cy = rand() * 256;
+      const rx = 4 + rand() * 9;
+      const ry = 2 + rand() * 4;
+      const ang = rand() * Math.PI;
+      const v = Math.round(120 + rand() * 115);
+      folHCtx.save();
+      folHCtx.translate(cx, cy);
+      folHCtx.rotate(ang);
+      folHCtx.fillStyle = `rgba(${v},${v},${v},0.55)`;
+      folHCtx.beginPath();
+      folHCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      folHCtx.fill();
+      folHCtx.restore();
+    }
+  }
+  const foliageNormal = configureTexture(heightCanvasToNormalCanvas(folHC, 1.8), false, aniso, 3, 3);
+  textures.push(foliageNormal);
+
+  // Compact Sandy-Earth Terrain Normal & Roughness
+  const [terHC, terHCtx] = makeCanvas(256, 256);
+  {
+    const rand = seededRand(8911);
+    terHCtx.fillStyle = '#808080';
+    terHCtx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 75; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const r = 10 + rand() * 34;
+      const g = terHCtx.createRadialGradient(x, y, 2, x, y, r);
+      const val = rand() > 0.5 ? 190 : 72;
+      g.addColorStop(0, `rgba(${val},${val},${val},0.28)`);
+      g.addColorStop(1, 'rgba(128,128,128,0)');
+      terHCtx.fillStyle = g;
+      terHCtx.fillRect(0, 0, 256, 256);
+    }
+    addMineralGrain(terHCtx, 256, 256, rand, 32, 0);
+  }
+  const terrainNormal = configureTexture(heightCanvasToNormalCanvas(terHC, 1.45), false, aniso, 28, 28);
+  const terrainRoughness = configureTexture(heightCanvasToRoughnessCanvas(terHC, 0.84, 0.98), false, aniso, 28, 28);
+  textures.push(terrainNormal, terrainRoughness);
+
+  // 24. AAA Additive Combat VFX Textures (Radial Soft Glow, Tapered Slash Arc, Directional Streak)
+  const [vgC, vgCtx] = makeCanvas(128, 128);
+  {
+    vgCtx.clearRect(0, 0, 128, 128);
+    const rg = vgCtx.createRadialGradient(64, 64, 1, 64, 64, 62);
+    rg.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    rg.addColorStop(0.18, 'rgba(255, 252, 244, 0.92)');
+    rg.addColorStop(0.45, 'rgba(255, 240, 220, 0.42)');
+    rg.addColorStop(0.75, 'rgba(255, 220, 190, 0.1)');
+    rg.addColorStop(1, 'rgba(255, 200, 180, 0)');
+    vgCtx.fillStyle = rg;
+    vgCtx.fillRect(0, 0, 128, 128);
+  }
+  const vfxGlowSoft = configureTexture(vgC, true, 1, 1, 1);
+  vfxGlowSoft.wrapS = THREE.ClampToEdgeWrapping;
+  vfxGlowSoft.wrapT = THREE.ClampToEdgeWrapping;
+  textures.push(vfxGlowSoft);
+
+  const [vsC, vsCtx] = makeCanvas(256, 128);
+  {
+    vsCtx.clearRect(0, 0, 256, 128);
+    // Horizontal tapered crescent energy ribbon (u = along arc, v = radial thickness)
+    const hg = vsCtx.createLinearGradient(0, 0, 256, 0);
+    hg.addColorStop(0, 'rgba(255,255,255,0)');
+    hg.addColorStop(0.18, 'rgba(255,255,255,0.55)');
+    hg.addColorStop(0.55, 'rgba(255,255,255,1)');
+    hg.addColorStop(0.88, 'rgba(255,255,255,0.85)');
+    hg.addColorStop(1, 'rgba(255,255,255,0)');
+    vsCtx.fillStyle = hg;
+    vsCtx.fillRect(0, 0, 256, 128);
+
+    vsCtx.globalCompositeOperation = 'destination-in';
+    const vg = vsCtx.createLinearGradient(0, 0, 0, 128);
+    vg.addColorStop(0, 'rgba(255,255,255,0)');
+    vg.addColorStop(0.32, 'rgba(255,255,255,0.45)');
+    vg.addColorStop(0.68, 'rgba(255,255,255,1)');
+    vg.addColorStop(0.88, 'rgba(255,255,255,0.92)');
+    vg.addColorStop(1, 'rgba(255,255,255,0)');
+    vsCtx.fillStyle = vg;
+    vsCtx.fillRect(0, 0, 256, 128);
+    vsCtx.globalCompositeOperation = 'source-over';
+  }
+  const vfxSlashArc = configureTexture(vsC, true, 1, 1, 1);
+  vfxSlashArc.wrapS = THREE.ClampToEdgeWrapping;
+  vfxSlashArc.wrapT = THREE.ClampToEdgeWrapping;
+  textures.push(vfxSlashArc);
+
+  const [vkC, vkCtx] = makeCanvas(128, 64);
+  {
+    vkCtx.clearRect(0, 0, 128, 64);
+    const sg = vkCtx.createRadialGradient(64, 32, 2, 64, 32, 60);
+    sg.addColorStop(0, 'rgba(255,255,255,1)');
+    sg.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+    sg.addColorStop(0.75, 'rgba(255,255,255,0.18)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    vkCtx.save();
+    vkCtx.translate(64, 32);
+    vkCtx.scale(1, 0.45);
+    vkCtx.translate(-64, -32);
+    vkCtx.fillStyle = sg;
+    vkCtx.fillRect(0, 0, 128, 64);
+    vkCtx.restore();
+  }
+  const vfxSparkStreak = configureTexture(vkC, true, 1, 1, 1);
+  vfxSparkStreak.wrapS = THREE.ClampToEdgeWrapping;
+  vfxSparkStreak.wrapT = THREE.ClampToEdgeWrapping;
+  textures.push(vfxSparkStreak);
+
   return {
     ablaqColor,
     ablaqBump,
+    ablaqNormal,
+    ablaqRoughness,
     aleppoStoneColor,
     aleppoStoneBump,
+    aleppoStoneNormal,
+    aleppoStoneRoughness,
     plasterColor,
     cobbleColor,
     cobbleBump,
+    cobbleNormal,
+    cobbleRoughness,
     asphaltColor,
+    asphaltNormal,
+    asphaltRoughness,
     travertineColor,
+    travertineNormal,
+    travertineRoughness,
     woodCarvedColor,
+    woodCarvedNormal,
+    woodCarvedRoughness,
     mashrabiyaColor,
     modernGlassColor,
     waterBump,
+    waterNormal,
     barkColor,
+    barkNormal,
+    foliageNormal,
+    terrainNormal,
+    terrainRoughness,
+    metalBrushedNormal,
+    metalBrushedRoughness,
     contactShadow,
     heroFaceColor,
     heroUncoveredFaceColor,
     heroPurpleIrisMap,
     npcFaceOverlay,
     fabricWeaveBump,
+    fabricWeaveNormal,
     rawBrocadeTrim,
     rawBrocadePanel,
     rawBackpackBack,
     rawChestEmblem,
     auraRingMap,
     auraParticleMap,
+    vfxGlowSoft,
+    vfxSlashArc,
+    vfxSparkStreak,
     keffiyehCheckColor,
     clothTailoredColor,
     clothBrocadeVestColor,

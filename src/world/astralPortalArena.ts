@@ -428,20 +428,26 @@ export class AstralPortalArenaSystem {
 
   private createMaterials(sharedEyeTex: THREE.CanvasTexture): void {
     this.obsidianMat = this.regM(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x130e1e,
-        roughness: 0.56,
-        metalness: 0.42,
+        roughness: 0.44,
+        metalness: 0.52,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.3,
+        envMapIntensity: 1.35,
       }),
     );
 
     this.darkTrimMat = this.regM(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x2b1947,
         emissive: new THREE.Color(0x3b0764),
-        emissiveIntensity: 0.48,
-        roughness: 0.28,
-        metalness: 0.78,
+        emissiveIntensity: 0.52,
+        roughness: 0.22,
+        metalness: 0.84,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.2,
+        envMapIntensity: 1.45,
       }),
     );
 
@@ -449,7 +455,7 @@ export class AstralPortalArenaSystem {
       new THREE.MeshStandardMaterial({
         color: 0xe9d5ff,
         emissive: new THREE.Color(0x9333ea),
-        emissiveIntensity: 2.35,
+        emissiveIntensity: 2.4,
         roughness: 0.16,
         toneMapped: false,
       }),
@@ -459,7 +465,7 @@ export class AstralPortalArenaSystem {
       new THREE.MeshStandardMaterial({
         color: 0xff3864,
         emissive: new THREE.Color(0xff1444),
-        emissiveIntensity: 2.85,
+        emissiveIntensity: 2.9,
         roughness: 0.14,
         toneMapped: false,
       }),
@@ -470,14 +476,17 @@ export class AstralPortalArenaSystem {
     this.regT(floorTex.emissiveMap);
 
     this.floorMat = this.regM(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x1c1430,
         map: floorTex.map,
         emissive: new THREE.Color(0xffffff),
         emissiveMap: floorTex.emissiveMap,
-        emissiveIntensity: 1.35,
-        roughness: 0.24,
-        metalness: 0.48,
+        emissiveIntensity: 1.45,
+        roughness: 0.2,
+        metalness: 0.54,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.18,
+        envMapIntensity: 1.45,
       }),
     );
 
@@ -485,7 +494,8 @@ export class AstralPortalArenaSystem {
       new THREE.MeshBasicMaterial({
         map: sharedEyeTex,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.5,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
       }),

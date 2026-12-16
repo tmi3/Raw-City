@@ -116,36 +116,45 @@ export function buildKPlusOverlordRig(): KPlusOverlordRig {
   };
 
   const obsidianArmorMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x160c14,
-      roughness: 0.32,
-      metalness: 0.78,
+      roughness: 0.28,
+      metalness: 0.84,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 1.45,
     }),
   );
   const crimsonTrimMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0xe11d48,
       emissive: new THREE.Color(0x9f1239),
-      emissiveIntensity: 1.5,
-      roughness: 0.24,
-      metalness: 0.45,
+      emissiveIntensity: 1.6,
+      roughness: 0.2,
+      metalness: 0.48,
       toneMapped: false,
     }),
   );
   const goldTrimMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xf59e0b,
       emissive: new THREE.Color(0xb45309),
-      emissiveIntensity: 0.75,
-      roughness: 0.28,
-      metalness: 0.85,
+      emissiveIntensity: 0.78,
+      roughness: 0.22,
+      metalness: 0.9,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.5,
     }),
   );
   const cloakMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x2b0915,
-      roughness: 0.68,
+      roughness: 0.64,
       metalness: 0.14,
+      sheen: 0.5,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color(0xbe123c),
       side: THREE.DoubleSide,
     }),
   );

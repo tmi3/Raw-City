@@ -63,30 +63,35 @@ export class RagnaUndergroundArena {
     const basaltMat = regM(
       new THREE.MeshStandardMaterial({
         color: 0x120f17,
-        roughness: 0.85,
-        metalness: 0.22,
+        roughness: 0.78,
+        metalness: 0.26,
+        envMapIntensity: 1.15,
       }),
     );
     const darkArmorMetalMat = regM(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x1d1822,
-        roughness: 0.42,
-        metalness: 0.72,
+        roughness: 0.34,
+        metalness: 0.8,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.26,
+        envMapIntensity: 1.35,
       }),
     );
     const chainIronMat = regM(
       new THREE.MeshStandardMaterial({
         color: 0x525a6a,
-        roughness: 0.34,
-        metalness: 0.9,
+        roughness: 0.28,
+        metalness: 0.94,
+        envMapIntensity: 1.5,
       }),
     );
     const crimsonGlowMat = regM(
       new THREE.MeshStandardMaterial({
         color: 0xf43f5e,
         emissive: new THREE.Color(0xe11d48),
-        emissiveIntensity: 2.0,
-        roughness: 0.22,
+        emissiveIntensity: 2.1,
+        roughness: 0.18,
         toneMapped: false,
       }),
     );

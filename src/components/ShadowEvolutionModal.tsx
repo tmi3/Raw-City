@@ -76,6 +76,7 @@ const RANK_STYLE: Record<ShadowRank, string> = {
   M: 'bg-gradient-to-l from-[#3b0764] via-[#581c87] to-[#1e1b4b] border-[#d946ef] text-[#fae8ff]',
   'K+': 'bg-gradient-to-l from-[#4c0519] via-[#9f1239] to-[#1e1b4b] border-[#fb7185] text-[#ffe4e6] shadow-[0_0_14px_rgba(244,63,94,0.42)]',
   K: 'bg-gradient-to-l from-[#4c0519] via-[#581c87] to-[#713f12] border-[#facc15] text-[#fef08a] shadow-[0_0_12px_rgba(250,204,21,0.3)]',
+  'SSS+': 'bg-gradient-to-l from-[#4c0519] via-[#701a75] to-[#854d0e] border-[#f59e0b] text-[#fef3c7] shadow-[0_0_10px_rgba(245,158,11,0.35)]',
   SSS: 'bg-gradient-to-l from-[#3a0d2e] via-[#2c124f] to-[#4a2b09] border-[#fbbf24] text-[#fef08a]',
   SS: 'bg-[#3b0d2c] border-[#f43f5e] text-[#ffe4e6]',
   S: 'bg-[#2a1448] border-[#a855f7] text-[#e9d5ff]',

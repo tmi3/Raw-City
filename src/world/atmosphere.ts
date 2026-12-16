@@ -303,7 +303,10 @@ export class AtmosphereSystem {
     uStarIntensity: { value: number };
     uMoonIntensity: { value: number };
     uTime: { value: number };
+    uCloudDetail: { value: number };
   };
+  private envDayTex: THREE.Texture | null = null;
+  private envNightTex: THREE.Texture | null = null;
   private readonly dustPoints: THREE.Points;
   private readonly sunDirection = new THREE.Vector3(0.5, 0.5, 0.5).normalize();
   private readonly moonDirection = new THREE.Vector3(-0.35, 0.55, -0.75).normalize();
@@ -315,7 +318,7 @@ export class AtmosphereSystem {
 
   constructor(scene: THREE.Scene, isSoftwareGl: boolean) {
     this.currentShadowSize = isSoftwareGl ? 1024 : 2048;
-    // 1. Procedural Atmospheric Sky Dome (Continuous Day + Starlit Moonlit Night)
+    // 1. Procedural Atmospheric Sky Dome (Continuous Day + Drifting Volumetric Clouds + Starlit Moonlit Night)
     this.skyUniforms = {
       uZenith: { value: new THREE.Color(0x355b88) },
       uHorizon: { value: new THREE.Color(0xecc28e) },
@@ -325,6 +328,7 @@ export class AtmosphereSystem {
       uStarIntensity: { value: 0 },
       uMoonIntensity: { value: 0 },
       uTime: { value: 0 },
+      uCloudDetail: { value: isSoftwareGl ? 0 : 2 },
     };
 
     const skyGeo = new THREE.SphereGeometry(520, 32, 20);
@@ -351,6 +355,7 @@ export class AtmosphereSystem {
         uniform float uStarIntensity;
         uniform float uMoonIntensity;
         uniform float uTime;
+        uniform float uCloudDetail;
 
         float starHash(vec3 p) {
           p = fract(p * vec3(443.8975, 397.2973, 491.1871));
@@ -358,40 +363,89 @@ export class AtmosphereSystem {
           return fract((p.x + p.y) * p.z);
         }
 
+        float noise2D(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453);
+          float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+          float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+          float d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float cloudFbm(vec2 p, float detail) {
+          float v = 0.54 * noise2D(p);
+          p = p * 2.06 + vec2(11.3, 5.7);
+          v += 0.28 * noise2D(p);
+          if (detail > 1.5) {
+            p = p * 2.12 + vec2(3.1, 17.9);
+            v += 0.13 * noise2D(p);
+            p = p * 2.08 + vec2(9.4, 2.3);
+            v += 0.06 * noise2D(p);
+          }
+          return v;
+        }
+
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y, 0.0, 1.0);
-          float skyCurve = pow(h, 0.52);
+          float skyCurve = pow(h, 0.50);
           vec3 col = mix(uHorizon, uZenith, skyCurve);
 
-          // Solar atmospheric scatter & crisp sun disc
+          // Rayleigh + Mie atmospheric scatter & crisp sun disc
           float sunVisibility = 1.0 - smoothstep(0.35, 0.85, uMoonIntensity);
-          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          col += uSunColor * pow(sunDot, 10.0) * 0.28 * sunVisibility;
-          col += uSunColor * smoothstep(0.9982, 0.9994, sunDot) * 1.4 * sunVisibility;
+          vec3 sDir = normalize(uSunDir);
+          float sunDot = max(dot(dir, sDir), 0.0);
+          float horizonHaze = pow(1.0 - h, 4.2);
+          col += uSunColor * (pow(sunDot, 3.0) * 0.14 * horizonHaze + pow(sunDot, 12.0) * 0.30) * sunVisibility;
+          col += uSunColor * pow(sunDot, 110.0) * 0.65 * sunVisibility;
+          col += uSunColor * smoothstep(0.9984, 0.9995, sunDot) * 1.65 * sunVisibility;
 
-          // Starlit Night Sky & Moon Disc (fade in smoothly during twilight & night)
+          // Starlit Night Sky & Textured Moon Disc (fade in smoothly during twilight & night)
           if (uStarIntensity > 0.01 && dir.y > 0.02) {
-            vec3 starCell = floor(dir * 210.0);
+            vec3 starCell = floor(dir * 220.0);
             float h1 = starHash(starCell);
-            if (h1 > 0.992) {
+            if (h1 > 0.9915) {
               float twinkle = 0.65 + 0.35 * sin(uTime * 2.1 + h1 * 180.0);
-              float fadeHoriz = smoothstep(0.03, 0.28, dir.y);
-              float brightness = (h1 - 0.992) / 0.008;
-              col += vec3(0.88, 0.93, 1.0) * brightness * twinkle * fadeHoriz * uStarIntensity * 1.15;
+              float fadeHoriz = smoothstep(0.03, 0.26, dir.y);
+              float brightness = (h1 - 0.9915) / 0.0085;
+              col += vec3(0.88, 0.93, 1.0) * brightness * twinkle * fadeHoriz * uStarIntensity * 1.25;
             }
           }
           if (uMoonIntensity > 0.01) {
-            float mDot = max(dot(dir, normalize(uMoonDir)), 0.0);
-            float moonHalo = pow(mDot, 22.0) * 0.26;
+            vec3 mDir = normalize(uMoonDir);
+            float mDot = max(dot(dir, mDir), 0.0);
+            float moonHalo = pow(mDot, 22.0) * 0.28 + pow(mDot, 6.0) * 0.07;
             float moonDisc = smoothstep(0.9984, 0.9991, mDot);
+            float mare = noise2D(dir.xz * 82.0 + dir.xy * 40.0);
+            vec3 moonSurf = mix(vec3(0.76, 0.82, 0.92), vec3(0.98, 0.99, 1.0), smoothstep(0.32, 0.72, mare));
             col += vec3(0.55, 0.72, 1.0) * moonHalo * uMoonIntensity;
-            col += vec3(0.94, 0.96, 1.0) * moonDisc * 1.35 * uMoonIntensity;
+            col += moonSurf * moonDisc * 1.38 * uMoonIntensity;
+          }
+
+          // Volumetric-look layered drifting clouds projected onto upper sky plane
+          if (uCloudDetail > 0.5 && dir.y > 0.035) {
+            vec2 cloudUv = dir.xz / (dir.y + 0.16);
+            vec2 drift = vec2(uTime * 0.014, uTime * 0.007);
+            float f1 = cloudFbm(cloudUv * 0.65 + drift, uCloudDetail);
+            float f2 = cloudFbm(cloudUv * 0.65 + drift + normalize(sDir.xz + vec2(0.001)) * 0.14, 1.0);
+            float density = smoothstep(0.50, 0.78, f1);
+            float selfShade = clamp(0.55 + (f1 - f2) * 2.4, 0.22, 1.0);
+            float horizFade = smoothstep(0.035, 0.22, dir.y) * smoothstep(0.98, 0.42, dir.y * 0.65);
+            float alpha = density * horizFade * (0.58 - 0.24 * uMoonIntensity);
+
+            vec3 cloudBase = mix(uHorizon * 0.78 + vec3(0.18), vec3(0.96, 0.95, 0.93), 0.52);
+            vec3 cloudShadow = mix(uZenith * 0.72, uHorizon * 0.58, 0.5);
+            vec3 dayCloud = mix(cloudShadow, cloudBase, selfShade) + uSunColor * pow(sunDot, 8.0) * 0.42 * sunVisibility;
+            vec3 nightCloud = mix(vec3(0.07, 0.10, 0.18), vec3(0.24, 0.30, 0.44), selfShade);
+            vec3 finalCloud = mix(dayCloud, nightCloud, smoothstep(0.2, 0.85, uMoonIntensity));
+            col = mix(col, finalCloud, clamp(alpha, 0.0, 0.72));
           }
 
           // Ground bounce below horizon
           if (dir.y < 0.0) {
-            col = mix(uHorizon, uHorizon * 0.55, clamp(-dir.y * 4.0, 0.0, 1.0));
+            col = mix(uHorizon, uHorizon * 0.52, clamp(-dir.y * 4.0, 0.0, 1.0));
           }
           gl_FragColor = vec4(col, 1.0);
         }
@@ -425,20 +479,21 @@ export class AtmosphereSystem {
         void main() {
           vec3 d = normalize(vDir);
           float h = clamp(d.y, 0.0, 1.0);
-          vec3 deepVoid = vec3(0.035, 0.014, 0.065);
+          vec3 deepVoid = vec3(0.032, 0.012, 0.062);
           vec3 purpleStorm = vec3(0.18, 0.045, 0.28);
-          vec3 crimsonHaze = vec3(0.32, 0.035, 0.09);
+          vec3 crimsonHaze = vec3(0.34, 0.035, 0.095);
 
-          float clouds = sin(d.x * 7.0 + uTime * 0.14) * cos(d.z * 6.0 - uTime * 0.11);
+          float clouds = sin(d.x * 7.0 + uTime * 0.14) * cos(d.z * 6.0 - uTime * 0.11)
+                       + 0.45 * sin(d.x * 15.0 - uTime * 0.22) * sin(d.z * 13.0 + uTime * 0.17);
           vec3 col = mix(purpleStorm, deepVoid, pow(h, 0.65));
-          col = mix(col, crimsonHaze, clamp(0.45 - h + clouds * 0.12, 0.0, 0.55));
+          col = mix(col, crimsonHaze, clamp(0.45 - h + clouds * 0.11, 0.0, 0.58));
 
           // Blood Moon hanging low behind the northern abyss horizon (-Z)
           vec3 moonDir = normalize(vec3(0.05, 0.28, -0.95));
           float md = max(dot(d, moonDir), 0.0);
           float moonDisc = smoothstep(0.986, 0.990, md);
-          float moonHalo = pow(md, 14.0) * 0.55;
-          col += vec3(0.95, 0.16, 0.22) * moonDisc * 1.1;
+          float moonHalo = pow(md, 14.0) * 0.55 + pow(md, 5.0) * 0.14;
+          col += vec3(0.96, 0.18, 0.24) * moonDisc * 1.18;
           col += vec3(0.65, 0.08, 0.22) * moonHalo;
 
           if (d.y < 0.0) {
@@ -461,6 +516,7 @@ export class AtmosphereSystem {
     this.sunLight.castShadow = !isSoftwareGl;
     this.sunLight.shadow.mapSize.width = isSoftwareGl ? 1024 : 2048;
     this.sunLight.shadow.mapSize.height = isSoftwareGl ? 1024 : 2048;
+    this.sunLight.shadow.radius = isSoftwareGl ? 1.0 : 2.2;
     const d = this.shadowDistance;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
@@ -603,6 +659,15 @@ export class AtmosphereSystem {
 
     renderer.toneMappingExposure = THREE.MathUtils.lerp(k0.exposure, k1.exposure, t);
     materials.lanternGlow.emissiveIntensity = THREE.MathUtils.lerp(k0.lanternEmissive, k1.lanternEmissive, t);
+
+    const moonFactor = this.skyUniforms.uMoonIntensity.value;
+    if (this.envDayTex && this.envNightTex) {
+      const targetEnv = moonFactor > 0.45 ? this.envNightTex : this.envDayTex;
+      if (scene.environment !== targetEnv) {
+        scene.environment = targetEnv;
+      }
+      scene.environmentIntensity = moonFactor > 0.45 ? 0.78 : THREE.MathUtils.lerp(1.05, 0.82, moonFactor);
+    }
   }
 
   public applyTimeOfDay(
@@ -654,6 +719,10 @@ export class AtmosphereSystem {
 
     renderer.toneMappingExposure = p.exposure;
     materials.lanternGlow.emissiveIntensity = p.lanternEmissive;
+    if (this.envDayTex && scene.environment !== this.envDayTex) {
+      scene.environment = this.envDayTex;
+    }
+    scene.environmentIntensity = tod === 'dusk' ? 0.88 : 1.05;
   }
 
   public applyCinematicNightLighting(
@@ -706,6 +775,19 @@ export class AtmosphereSystem {
 
     renderer.toneMappingExposure = 1.16;
     materials.lanternGlow.emissiveIntensity = 4.1;
+    if (this.envNightTex && scene.environment !== this.envNightTex) {
+      scene.environment = this.envNightTex;
+    }
+    scene.environmentIntensity = 0.82;
+  }
+
+  public setEnvironmentTextures(dayTex: THREE.Texture, nightTex: THREE.Texture): void {
+    this.envDayTex = dayTex;
+    this.envNightTex = nightTex;
+  }
+
+  public setCloudDetail(detail: number): void {
+    this.skyUniforms.uCloudDetail.value = detail;
   }
 
   public setShadowQuality(mapSize: number, isSoftwareGl: boolean): void {
@@ -774,6 +856,10 @@ export class AtmosphereSystem {
     }
     scene.background = this.bgColor;
     renderer.toneMappingExposure = 1.18;
+    if (this.envNightTex && scene.environment !== this.envNightTex) {
+      scene.environment = this.envNightTex;
+    }
+    scene.environmentIntensity = 0.68;
   }
 
   public setSecondBossWorldMode(
@@ -818,6 +904,10 @@ export class AtmosphereSystem {
     }
     scene.background = this.bgColor;
     renderer.toneMappingExposure = 1.24;
+    if (this.envNightTex && scene.environment !== this.envNightTex) {
+      scene.environment = this.envNightTex;
+    }
+    scene.environmentIntensity = 0.76;
   }
 
   public setRandomGateWorldMode(
@@ -866,6 +956,10 @@ export class AtmosphereSystem {
     }
     scene.background = this.bgColor;
     renderer.toneMappingExposure = 1.2;
+    if (this.envNightTex && scene.environment !== this.envNightTex) {
+      scene.environment = this.envNightTex;
+    }
+    scene.environmentIntensity = 0.72;
   }
 
   public setGojoVoidDomainMode(
@@ -910,6 +1004,10 @@ export class AtmosphereSystem {
     }
     scene.background = this.bgColor;
     renderer.toneMappingExposure = 1.22;
+    if (this.envNightTex && scene.environment !== this.envNightTex) {
+      scene.environment = this.envNightTex;
+    }
+    scene.environmentIntensity = 0.85;
   }
 
   public update(playerPos: THREE.Vector3, elapsed: number): void {

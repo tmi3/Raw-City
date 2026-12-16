@@ -216,39 +216,57 @@ export class BossArenaSystem {
     // 1. Shared arena stone & dark metal materials
     const darkStoneMat = new THREE.MeshStandardMaterial({
       color: 0x262930,
-      roughness: 0.88,
-      metalness: 0.08,
+      normalMap: cityMats.basaltDark.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: cityMats.basaltDark.roughnessMap,
+      roughness: 0.86,
+      metalness: 0.1,
     });
     const carvedStoneMat = new THREE.MeshStandardMaterial({
       color: 0x353944,
-      roughness: 0.8,
-      metalness: 0.12,
+      normalMap: cityMats.aleppoStone.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: cityMats.aleppoStone.roughnessMap,
+      roughness: 0.78,
+      metalness: 0.14,
     });
     const basaltTrimMat = new THREE.MeshStandardMaterial({
       color: 0x17191f,
-      roughness: 0.55,
-      metalness: 0.42,
+      normalMap: cityMats.basaltDark.normalMap,
+      normalScale: new THREE.Vector2(0.6, 0.6),
+      roughnessMap: cityMats.basaltDark.roughnessMap,
+      roughness: 0.48,
+      metalness: 0.48,
+      envMapIntensity: 1.25,
     });
     const ancientGoldMat = new THREE.MeshStandardMaterial({
       color: 0x8b7652,
-      roughness: 0.45,
-      metalness: 0.58,
+      normalMap: cityMats.brass.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: cityMats.brass.roughnessMap,
+      roughness: 0.34,
+      metalness: 0.78,
+      envMapIntensity: 1.4,
     });
     this.runeRingMat = new THREE.MeshStandardMaterial({
       color: 0x185c75,
       emissive: 0x28d6ff,
-      emissiveIntensity: 0.65,
-      roughness: 0.3,
-      metalness: 0.25,
+      emissiveIntensity: 0.85,
+      roughness: 0.24,
+      metalness: 0.3,
+      toneMapped: false,
     });
     const portalVeilMat = new THREE.MeshStandardMaterial({
       color: 0x0c4a6e,
       emissive: 0x2de2ff,
-      emissiveIntensity: 0.95,
-      roughness: 0.2,
+      emissiveIntensity: 1.15,
+      roughness: 0.16,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.56,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
       side: THREE.DoubleSide,
+      toneMapped: false,
     });
     const exitVeilMat = portalVeilMat.clone();
 

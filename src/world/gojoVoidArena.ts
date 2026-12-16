@@ -261,13 +261,16 @@ export class GojoVoidArenaSystem {
     this.floorMap = map;
     this.floorEmissiveMap = emissiveMap;
     const floorGeo = new THREE.CircleGeometry(GOJO_VOID_RADIUS + 0.6, 64);
-    const floorMat = new THREE.MeshStandardMaterial({
+    const floorMat = new THREE.MeshPhysicalMaterial({
       map: this.floorMap,
       emissive: new THREE.Color(0x38bdf8),
       emissiveMap: this.floorEmissiveMap,
-      emissiveIntensity: 1.05,
-      roughness: 0.18,
-      metalness: 0.72,
+      emissiveIntensity: 1.15,
+      roughness: 0.14,
+      metalness: 0.76,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.5,
     });
     this.floorMesh = new THREE.Mesh(floorGeo, floorMat);
     this.floorMesh.rotation.x = -Math.PI / 2;
@@ -280,7 +283,10 @@ export class GojoVoidArenaSystem {
     const perimMat = new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
     });
     this.perimeterRing = new THREE.Mesh(perimGeo, perimMat);
     this.perimeterRing.rotation.x = Math.PI / 2;
@@ -292,9 +298,10 @@ export class GojoVoidArenaSystem {
     const ringMatA = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
     this.upperRingA = new THREE.Mesh(ringGeoA, ringMatA);
     this.upperRingA.rotation.x = Math.PI / 2;
@@ -305,9 +312,10 @@ export class GojoVoidArenaSystem {
     const ringMatB = new THREE.MeshBasicMaterial({
       color: 0xa5b4fc,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.68,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
     this.upperRingB = new THREE.Mesh(ringGeoB, ringMatB);
     this.upperRingB.rotation.x = Math.PI * 0.42;
@@ -319,9 +327,10 @@ export class GojoVoidArenaSystem {
     const haloMat = new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.38,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
     this.haloSphere = new THREE.Mesh(haloGeo, haloMat);
     this.haloSphere.position.set(GOJO_VOID_CENTER.x, GOJO_VOID_FLOOR_Y + 18.5, GOJO_VOID_CENTER.z - 22);
@@ -333,9 +342,10 @@ export class GojoVoidArenaSystem {
     const shardMat = new THREE.MeshBasicMaterial({
       color: 0xbae6fd,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
     this.shardsMesh = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
     this.shardsMesh.frustumCulled = false;

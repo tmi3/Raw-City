@@ -191,30 +191,39 @@ export function createSasukeRig(options: {
   );
 
   const tunicMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xc6cbd2,
-      roughness: 0.72,
+      roughness: 0.7,
       metalness: 0.06,
+      sheen: 0.35,
+      sheenRoughness: 0.78,
+      sheenColor: new THREE.Color(0xf1f5f9),
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
   );
 
   const hakamaMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x3b4254,
-      roughness: 0.76,
+      roughness: 0.72,
       metalness: 0.08,
+      sheen: 0.38,
+      sheenRoughness: 0.74,
+      sheenColor: new THREE.Color(0x64748b),
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
   );
 
   const ropeMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x6f577f,
-      roughness: 0.78,
+      roughness: 0.74,
       metalness: 0.06,
+      sheen: 0.3,
+      sheenRoughness: 0.8,
+      sheenColor: new THREE.Color(0xa78bfa),
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
@@ -229,17 +238,19 @@ export function createSasukeRig(options: {
   );
 
   const bracerMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x181b22,
-      roughness: 0.6,
-      metalness: 0.22,
+      roughness: 0.46,
+      metalness: 0.24,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.42,
     }),
   );
 
   const pantsMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x171920,
-      roughness: 0.78,
+      roughness: 0.76,
       metalness: 0.06,
     }),
   );
@@ -255,34 +266,41 @@ export function createSasukeRig(options: {
   const sandalMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x262925,
-      roughness: 0.85,
+      roughness: 0.82,
       metalness: 0.05,
     }),
   );
 
   const steelMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xe2e8f0,
-      roughness: 0.14,
-      metalness: 0.94,
+      roughness: 0.12,
+      metalness: 0.96,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.65,
       emissive: new THREE.Color(0x0ea5e9),
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.24,
     }),
   );
 
   const scabbardMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x12141a,
-      roughness: 0.42,
-      metalness: 0.38,
+      roughness: 0.28,
+      metalness: 0.44,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 1.35,
     }),
   );
 
   const silverMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0xb8c4d4,
-      roughness: 0.25,
-      metalness: 0.85,
+      roughness: 0.22,
+      metalness: 0.88,
+      envMapIntensity: 1.45,
     }),
   );
 
@@ -290,19 +308,22 @@ export function createSasukeRig(options: {
     new THREE.MeshStandardMaterial({
       color: 0xbae6fd,
       emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 2.2,
+      emissiveIntensity: 2.35,
       transparent: true,
-      opacity: 0.9,
-      roughness: 0.12,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      roughness: 0.1,
       depthWrite: false,
       toneMapped: false,
     }),
   );
 
   const scleraMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xf4f4f6,
-      roughness: 0.35,
+      roughness: 0.18,
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.08,
       emissive: new THREE.Color(0x333333),
       emissiveIntensity: 0.2,
     }),
@@ -314,19 +335,24 @@ export function createSasukeRig(options: {
 
   const eyeIrisMat = regMat(
     isShadow
-      ? new THREE.MeshStandardMaterial({
+      ? new THREE.MeshPhysicalMaterial({
           color: 0x38bdf8,
           emissive: new THREE.Color(0x6366f1),
-          emissiveIntensity: 1.4,
-          roughness: 0.2,
+          emissiveIntensity: 1.5,
+          roughness: 0.14,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.06,
+          toneMapped: false,
         })
-      : new THREE.MeshStandardMaterial({
+      : new THREE.MeshPhysicalMaterial({
           // Faithful Sharingan texture matching original Sasuke boss eyes
           map: resolvedSharinganTex,
           emissiveMap: resolvedSharinganTex,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.9,
-          roughness: 0.2,
+          emissiveIntensity: 0.95,
+          roughness: 0.14,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.06,
         }),
   );
 

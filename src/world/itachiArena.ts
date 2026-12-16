@@ -194,26 +194,32 @@ export class ItachiArenaSystem {
     };
 
     const obsidianMat = regM(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x140a0e,
-        roughness: 0.78,
-        metalness: 0.28,
+        roughness: 0.48,
+        metalness: 0.38,
+        clearcoat: 0.3,
+        clearcoatRoughness: 0.25,
+        envMapIntensity: 1.3,
       }),
     );
     const crimsonStoneMat = regM(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x5c1118,
         emissive: new THREE.Color(0x450a0a),
-        emissiveIntensity: 0.55,
-        roughness: 0.5,
+        emissiveIntensity: 0.58,
+        roughness: 0.34,
+        metalness: 0.18,
+        clearcoat: 0.38,
+        clearcoatRoughness: 0.22,
       }),
     );
     const crimsonGlowMat = regM(
       new THREE.MeshStandardMaterial({
         color: 0xef4444,
         emissive: new THREE.Color(0xdc2626),
-        emissiveIntensity: 2.3,
-        roughness: 0.2,
+        emissiveIntensity: 2.35,
+        roughness: 0.16,
         toneMapped: false,
       }),
     );
@@ -256,9 +262,11 @@ export class ItachiArenaSystem {
         new THREE.MeshBasicMaterial({
           color: 0xdc2626,
           transparent: true,
-          opacity: 0.88,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
+          toneMapped: false,
         }),
       ),
     );
@@ -271,9 +279,11 @@ export class ItachiArenaSystem {
         new THREE.MeshBasicMaterial({
           color: 0xf97316,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
+          toneMapped: false,
         }),
       ),
     );
@@ -296,9 +306,11 @@ export class ItachiArenaSystem {
         new THREE.MeshBasicMaterial({
           color: 0xdc2626,
           transparent: true,
-          opacity: 0.24,
+          opacity: 0.28,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
+          toneMapped: false,
         }),
       ),
     );

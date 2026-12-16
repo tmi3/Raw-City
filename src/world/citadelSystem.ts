@@ -132,6 +132,12 @@ interface CitadelLiveMob {
   aoeRadius: number;
   aoeDamageMult: number;
   powerGlow: number;
+  entryTimer: number;
+  attackAnimTimer: number;
+  attackAnimDuration: number;
+  attackAnimKind: 'basic' | 'heavy' | 'skill';
+  hitRecoilTimer: number;
+  comboStep: number;
   telegraphRing: THREE.Mesh | null;
   telegraphLine: THREE.Mesh | null;
 }
@@ -157,8 +163,14 @@ export interface CitadelDropCallbacks {
     isBossFloor: boolean;
     unlockedFloor: number;
     checkpointFloor: number;
+    floorNameAr: string;
+    bossNameAr: string;
+    floorClearBonus?: CitadelFloorConfig['floorClearBonus'];
   }) => void;
   onDamagePlayer: (rawDamage: number, attackerNameAr: string, accentHex: number) => void;
+  onCitadelBossSfx?: (
+    kind: 'entry' | 'telegraph' | 'heavy_slam' | 'skill_burst' | 'death',
+  ) => void;
   onAutoSave: () => void;
 }
 
@@ -311,11 +323,19 @@ export class CitadelSystem {
     // Procedural stone & basalt textures cloned with citadel masonry proportions
     const fortressStoneMap = this.cloneRepeatedTex(this.textures?.aleppoStoneColor, 3, 2);
     const fortressStoneBump = this.cloneRepeatedTex(this.textures?.aleppoStoneBump, 3, 2);
+    const fortressStoneNormal = this.cloneRepeatedTex(this.textures?.aleppoStoneNormal, 3, 2);
+    const fortressStoneRough = this.cloneRepeatedTex(this.textures?.aleppoStoneRoughness, 3, 2);
     const ablaqTowerMap = this.cloneRepeatedTex(this.textures?.ablaqColor, 2.5, 2.5);
     const ablaqTowerBump = this.cloneRepeatedTex(this.textures?.ablaqBump, 2.5, 2.5);
+    const ablaqTowerNormal = this.cloneRepeatedTex(this.textures?.ablaqNormal, 2.5, 2.5);
+    const ablaqTowerRough = this.cloneRepeatedTex(this.textures?.ablaqRoughness, 2.5, 2.5);
     const plazaCobbleMap = this.cloneRepeatedTex(this.textures?.cobbleColor, 8, 8);
     const plazaCobbleBump = this.cloneRepeatedTex(this.textures?.cobbleBump, 8, 8);
+    const plazaCobbleNormal = this.cloneRepeatedTex(this.textures?.cobbleNormal, 8, 8);
+    const plazaCobbleRough = this.cloneRepeatedTex(this.textures?.cobbleRoughness, 8, 8);
     const travertineInlayMap = this.cloneRepeatedTex(this.textures?.travertineColor, 4, 4);
+    const travertineInlayNormal = this.cloneRepeatedTex(this.textures?.travertineNormal, 4, 4);
+    const travertineInlayRough = this.cloneRepeatedTex(this.textures?.travertineRoughness, 4, 4);
 
     // Core architectural PBR materials
     const fortressStoneMat = this.regMat(
@@ -324,7 +344,10 @@ export class CitadelSystem {
         map: fortressStoneMap,
         bumpMap: fortressStoneBump,
         bumpScale: 0.08,
-        roughness: 0.8,
+        normalMap: fortressStoneNormal,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: fortressStoneRough,
+        roughness: 0.82,
         metalness: 0.14,
       }),
     );
@@ -334,7 +357,10 @@ export class CitadelSystem {
         map: ablaqTowerMap,
         bumpMap: ablaqTowerBump,
         bumpScale: 0.09,
-        roughness: 0.74,
+        normalMap: ablaqTowerNormal,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: ablaqTowerRough,
+        roughness: 0.76,
         metalness: 0.2,
       }),
     );
@@ -343,15 +369,23 @@ export class CitadelSystem {
         color: 0x161a26,
         bumpMap: fortressStoneBump,
         bumpScale: 0.05,
-        roughness: 0.68,
-        metalness: 0.28,
+        normalMap: fortressStoneNormal,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughnessMap: fortressStoneRough,
+        roughness: 0.66,
+        metalness: 0.3,
+        envMapIntensity: 1.15,
       }),
     );
     const spireSlateMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x121724,
-        roughness: 0.44,
-        metalness: 0.48,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+        roughness: 0.42,
+        metalness: 0.52,
+        envMapIntensity: 1.25,
       }),
     );
     const plazaStoneMat = this.regMat(
@@ -360,7 +394,10 @@ export class CitadelSystem {
         map: plazaCobbleMap,
         bumpMap: plazaCobbleBump,
         bumpScale: 0.05,
-        roughness: 0.76,
+        normalMap: plazaCobbleNormal,
+        normalScale: new THREE.Vector2(0.82, 0.82),
+        roughnessMap: plazaCobbleRough,
+        roughness: 0.78,
         metalness: 0.12,
       }),
     );
@@ -368,16 +405,26 @@ export class CitadelSystem {
       new THREE.MeshStandardMaterial({
         color: 0x565e73,
         map: travertineInlayMap,
-        roughness: 0.56,
+        normalMap: travertineInlayNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: travertineInlayRough,
+        roughness: 0.52,
         metalness: 0.2,
+        envMapIntensity: 1.15,
       }),
     );
     const lobbyMarbleMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x1e2436,
         map: travertineInlayMap,
-        roughness: 0.42,
-        metalness: 0.3,
+        normalMap: travertineInlayNormal,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: travertineInlayRough,
+        roughness: 0.36,
+        metalness: 0.28,
+        clearcoat: 0.26,
+        clearcoatRoughness: 0.25,
+        envMapIntensity: 1.3,
       }),
     );
     const goldTrimMat = this.regMat(
@@ -385,65 +432,83 @@ export class CitadelSystem {
         color: 0xe3b341,
         emissive: 0x623b08,
         emissiveIntensity: 0.3,
-        roughness: 0.28,
-        metalness: 0.86,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+        roughness: 0.24,
+        metalness: 0.9,
+        envMapIntensity: 1.45,
       }),
     );
     const wroughtIronMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x11131a,
-        roughness: 0.45,
-        metalness: 0.82,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: this.textures?.metalBrushedRoughness ?? null,
+        roughness: 0.42,
+        metalness: 0.86,
+        envMapIntensity: 1.25,
       }),
     );
     const royalBannerMat = this.regMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x6d1424,
-        roughness: 0.82,
+        normalMap: this.textures?.fabricWeaveNormal ?? null,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughness: 0.8,
         metalness: 0.08,
+        sheen: 0.45,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0xc85064),
       }),
     );
     const violetRuneMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0xc084fc,
         emissive: 0x9333ea,
-        emissiveIntensity: 1.25,
-        roughness: 0.24,
+        emissiveIntensity: 1.35,
+        roughness: 0.22,
         metalness: 0.3,
+        toneMapped: false,
       }),
     );
     const amberFlameMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0xfde68a,
         emissive: 0xf59e0b,
-        emissiveIntensity: 1.65,
-        roughness: 0.2,
+        emissiveIntensity: 1.85,
+        roughness: 0.18,
         metalness: 0.1,
+        toneMapped: false,
       }),
     );
     const cyanWindowMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0xe0f2fe,
         emissive: 0x38bdf8,
-        emissiveIntensity: 1.4,
-        roughness: 0.2,
+        emissiveIntensity: 1.5,
+        roughness: 0.18,
         metalness: 0.1,
+        toneMapped: false,
       }),
     );
     const violetWindowMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0xf3e8ff,
         emissive: 0xa855f7,
-        emissiveIntensity: 1.55,
-        roughness: 0.2,
+        emissiveIntensity: 1.65,
+        roughness: 0.18,
         metalness: 0.1,
+        toneMapped: false,
       }),
     );
     const windowRecessMat = this.regMat(
       new THREE.MeshStandardMaterial({
         color: 0x090c14,
-        roughness: 0.3,
-        metalness: 0.55,
+        roughness: 0.26,
+        metalness: 0.58,
+        envMapIntensity: 1.2,
       }),
     );
 
@@ -1597,6 +1662,9 @@ export class CitadelSystem {
     const stoneMat = this.regChamberMat(
       new THREE.MeshStandardMaterial({
         color: stonePalette[layoutVariant],
+        normalMap: this.textures?.aleppoStoneNormal ?? null,
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughnessMap: this.textures?.aleppoStoneRoughness ?? null,
         roughness: cfg.floor >= 21 ? 0.62 : 0.72,
         metalness: cfg.floor >= 21 ? 0.36 : 0.28,
       }),
@@ -1605,22 +1673,32 @@ export class CitadelSystem {
       new THREE.MeshStandardMaterial({
         color: cfg.accentHex,
         emissive: cfg.accentHex,
-        emissiveIntensity: cfg.floor >= 21 ? 0.95 : cfg.floor >= 11 ? 0.72 : 0.55,
-        roughness: 0.32,
-        metalness: 0.58,
+        emissiveIntensity: cfg.floor >= 21 ? 1.05 : cfg.floor >= 11 ? 0.8 : 0.62,
+        normalMap: this.textures?.metalBrushedNormal ?? null,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.28,
+        metalness: 0.64,
+        toneMapped: false,
       }),
     );
     const floorMat = this.regChamberMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: cfg.isBossFloor
-          ? cfg.floor === 30
-            ? 0x1f0a12
-            : cfg.floor === 20
-              ? 0x24132b
-              : 0x29151c
+          ? cfg.floor === 50
+            ? 0x0b1f24
+            : cfg.floor === 30
+              ? 0x1f0a12
+              : cfg.floor === 20
+                ? 0x24132b
+                : 0x29151c
           : floorPalette[layoutVariant],
-        roughness: cfg.floor >= 21 ? 0.44 : 0.52,
+        normalMap: this.textures?.travertineNormal ?? null,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: this.textures?.travertineRoughness ?? null,
+        roughness: cfg.floor >= 21 ? 0.42 : 0.5,
         metalness: cfg.floor >= 21 ? 0.32 : 0.25,
+        clearcoat: cfg.isBossFloor ? 0.22 : 0.12,
+        clearcoatRoughness: 0.35,
       }),
     );
 
@@ -2297,29 +2375,54 @@ export class CitadelSystem {
     const count = cfg.monsterCount;
     const isSasukeBoss30 = cfg.monsterArchetype === 'sasuke-sss-plus';
     const isFoundingBoss40 = cfg.monsterArchetype === 'founding-titan-40';
+    const isNocturneBoss50 = cfg.monsterArchetype === 'nocturne-lord-50';
     const scale =
-      isSasukeBoss30 || isFoundingBoss40
-        ? 1.0
-        : cfg.isBossFloor
-          ? cfg.floor === 20
-            ? 2.15
-            : 1.78
-          : cfg.floor >= 31
-            ? 1.5 + Math.min(0.28, (cfg.floor - 31) * 0.03)
-            : cfg.floor >= 21
-              ? 1.28 + (cfg.floor - 21) * 0.04
-              : 1.0 + (cfg.floor % 4) * 0.06;
-    const hpBarScale = isFoundingBoss40 ? 4.2 : isSasukeBoss30 ? 2.1 : scale;
+      isNocturneBoss50
+        ? 2.35
+        : isSasukeBoss30 || isFoundingBoss40
+          ? 1.0
+          : cfg.isBossFloor
+            ? cfg.floor === 20
+              ? 2.15
+              : 1.78
+            : cfg.floor >= 41
+              ? 1.62 + Math.min(0.32, (cfg.floor - 41) * 0.035)
+              : cfg.floor >= 31
+                ? 1.5 + Math.min(0.28, (cfg.floor - 31) * 0.03)
+                : cfg.floor >= 21
+                  ? 1.28 + (cfg.floor - 21) * 0.04
+                  : 1.0 + (cfg.floor % 4) * 0.06;
+    const hpBarScale = isNocturneBoss50
+      ? 3.45
+      : isFoundingBoss40
+        ? 4.2
+        : isSasukeBoss30
+          ? 2.1
+          : scale;
     const aiTier = cfg.monsterAiTier ?? 0;
 
     for (let i = 0; i < count; i++) {
-      const customRig = createCitadelMonsterVisualRig(cfg.monsterArchetype, cfg.accentHex);
+      const variant =
+        cfg.floorMobs && cfg.floorMobs.length > 0
+          ? cfg.floorMobs[i % cfg.floorMobs.length]
+          : null;
+      const mobArchetype = variant?.archetype ?? cfg.monsterArchetype;
+      const mobSourceEnemyId = variant?.sourceEnemyId ?? cfg.sourceEnemyId;
+      const mobNameAr = variant?.nameAr ?? cfg.monsterNameAr;
+      const mobNameEn = variant?.nameEn ?? cfg.monsterNameEn;
+      const mobRank = variant?.rank ?? cfg.monsterRank;
+      const mobHp = variant?.hp ?? cfg.monsterHp;
+      const mobRawDamage = variant?.rawDamage ?? cfg.monsterRawDamage;
+      const mobSpeed = variant?.speed ?? cfg.monsterSpeed;
+      const mobAccentHex = variant?.accentHex ?? cfg.accentHex;
+
+      const customRig = createCitadelMonsterVisualRig(mobArchetype, mobAccentHex);
       const rig: EnemyVisualRig | CitadelMonsterVisualRig =
-        customRig ?? createEnemyVisualRig(cfg.sourceEnemyId, this.textures);
+        customRig ?? createEnemyVisualRig(mobSourceEnemyId, this.textures);
       rig.root.scale.setScalar(scale);
 
       const spreadX =
-        count === 1 ? 0 : (i - (count - 1) * 0.5) * 5.2;
+        count === 1 ? 0 : (i - (count - 1) * 0.5) * (count >= 6 ? 4.2 : 5.2);
       const spawnZ = cfg.isBossFloor ? cz - 7.5 : cz - 4.0 + (i % 2) * 3.6;
       const spawnX = cx + spreadX;
 
@@ -2329,7 +2432,7 @@ export class CitadelSystem {
       // Add rank aura halo ring on floor & boss sovereign crown halo so rank/tier is unmistakable
       const auraGeo = this.regChamberGeo(new THREE.TorusGeometry(0.62, 0.04, 6, 20));
       const auraMat = this.regChamberMat(
-        new THREE.MeshBasicMaterial({ color: cfg.accentHex, transparent: true, opacity: 0.72 }),
+        new THREE.MeshBasicMaterial({ color: mobAccentHex, transparent: true, opacity: 0.72 }),
       );
       if (!customRig) {
         const auraRing = new THREE.Mesh(auraGeo, auraMat);
@@ -2338,7 +2441,7 @@ export class CitadelSystem {
         rig.root.add(auraRing);
       }
 
-      if (cfg.isBossFloor && !isSasukeBoss30 && !isFoundingBoss40) {
+      if (cfg.isBossFloor && !isSasukeBoss30 && !isFoundingBoss40 && !isNocturneBoss50) {
         const crownHalo = new THREE.Mesh(
           this.regChamberGeo(new THREE.TorusGeometry(0.32, 0.032, 6, 18)),
           auraMat,
@@ -2355,9 +2458,9 @@ export class CitadelSystem {
       if (aiTier >= 1) {
         const ringMat = this.regChamberMat(
           new THREE.MeshBasicMaterial({
-            color: cfg.accentHex,
+            color: aiTier >= 21 ? 0xf43f5e : mobAccentHex,
             transparent: true,
-            opacity: 0.58,
+            opacity: aiTier >= 21 ? 0.68 : 0.58,
             side: THREE.DoubleSide,
             depthWrite: false,
           }),
@@ -2372,15 +2475,15 @@ export class CitadelSystem {
 
         const lineMat = this.regChamberMat(
           new THREE.MeshBasicMaterial({
-            color: cfg.accentHex,
+            color: aiTier >= 21 ? 0xf59e0b : mobAccentHex,
             transparent: true,
-            opacity: 0.48,
+            opacity: aiTier >= 21 ? 0.58 : 0.48,
             side: THREE.DoubleSide,
             depthWrite: false,
           }),
         );
         telegraphLine = new THREE.Mesh(
-          this.regChamberGeo(new THREE.PlaneGeometry(1.15, 7.2)),
+          this.regChamberGeo(new THREE.PlaneGeometry(1.35, 7.6)),
           lineMat,
         );
         telegraphLine.rotation.x = -Math.PI / 2;
@@ -2392,19 +2495,19 @@ export class CitadelSystem {
       this.liveMobs.push({
         id: mobId,
         killInstanceKey: `citadel-kill-f${cfg.floor}-r${this.floorRunSeq}-${i}`,
-        nameAr: cfg.monsterNameAr,
-        nameEn: cfg.monsterNameEn,
-        rank: cfg.monsterRank,
+        nameAr: mobNameAr,
+        nameEn: mobNameEn,
+        rank: mobRank,
         isBoss: cfg.isBossFloor,
-        sourceEnemyId: cfg.sourceEnemyId,
-        hp: cfg.monsterHp,
-        maxHp: cfg.monsterHp,
-        rawDamage: cfg.monsterRawDamage,
-        speed: cfg.monsterSpeed,
-        accentHex: cfg.accentHex,
+        sourceEnemyId: mobSourceEnemyId,
+        hp: mobHp,
+        maxHp: mobHp,
+        rawDamage: mobRawDamage,
+        speed: mobSpeed,
+        accentHex: mobAccentHex,
         pos: new THREE.Vector3(spawnX, floorY, spawnZ),
         yaw: 0,
-        attackCooldown: 0.8 + i * 0.25,
+        attackCooldown: isNocturneBoss50 ? 1.45 : 0.8 + i * 0.25,
         hitFlashTimer: 0,
         walkPhase: i * 1.1,
         alive: true,
@@ -2416,7 +2519,7 @@ export class CitadelSystem {
         aiTier,
         aiState: 'chase',
         aiTimer: 0,
-        specialCooldown: aiTier >= 10 ? 1.5 : 1.8 + i * 0.65,
+        specialCooldown: isNocturneBoss50 ? 2.1 : aiTier >= 10 ? 1.5 : 1.8 + i * 0.65,
         evadeCooldown: 1.5 + i * 0.4,
         bossPhase: 1,
         skillStep: i % 3,
@@ -2425,10 +2528,19 @@ export class CitadelSystem {
         aoeCenter: new THREE.Vector3(spawnX, floorY, spawnZ),
         aoeRadius: 3.4,
         aoeDamageMult: 1.25,
-        powerGlow: 0,
+        powerGlow: isNocturneBoss50 ? 1.6 : 0,
+        entryTimer: isNocturneBoss50 ? 1.35 : 0,
+        attackAnimTimer: 0,
+        attackAnimDuration: 0.45,
+        attackAnimKind: 'basic',
+        hitRecoilTimer: 0,
+        comboStep: 0,
         telegraphRing,
         telegraphLine,
       });
+    }
+    if (isNocturneBoss50) {
+      this.setBanner('لورد الكسوف نوكتورن (250,000,000 HP) ينهض من الصدع الأبدي!', 4.2);
     }
   }
 
@@ -2828,10 +2940,16 @@ export class CitadelSystem {
       if (!mob.alive) {
         if (mob.telegraphRing) mob.telegraphRing.visible = false;
         if (mob.telegraphLine) mob.telegraphLine.visible = false;
-        if (mob.defeatTimer < 1.2) {
+        const customDeathRig = mob.rig as CitadelMonsterVisualRig;
+        const deathDur = mob.sourceEnemyId === 'citadel-boss-50' ? 1.45 : 0.85;
+        if (mob.defeatTimer < deathDur + 0.35) {
           mob.defeatTimer += dt;
-          const p = Math.min(1, mob.defeatTimer / 0.85);
-          mob.rig.root.rotation.x = p * (Math.PI * 0.45);
+          const p = Math.min(1, mob.defeatTimer / deathDur);
+          if (customDeathRig.updateCombatAnim) {
+            customDeathRig.updateCombatAnim('death', p, elapsed, mob.comboStep);
+          } else {
+            mob.rig.root.rotation.x = p * (Math.PI * 0.45);
+          }
           mob.rig.setFade(Math.max(0.15, 1 - p * 0.85));
           if (p >= 1) {
             mob.rig.root.visible = false;
@@ -2853,6 +2971,37 @@ export class CitadelSystem {
         mob.rig.root.scale.setScalar(mob.baseScale);
       }
 
+      if (mob.hitRecoilTimer > 0) {
+        mob.hitRecoilTimer = Math.max(0, mob.hitRecoilTimer - dt);
+      }
+      if (mob.attackAnimTimer > 0) {
+        mob.attackAnimTimer = Math.max(0, mob.attackAnimTimer - dt);
+      }
+
+      // Entry cinematic animation for Floor 50 Boss Nocturne
+      if (mob.entryTimer > 0) {
+        const wasFull = mob.entryTimer >= 1.34;
+        mob.entryTimer = Math.max(0, mob.entryTimer - dt);
+        if (wasFull) {
+          callbacks.onCitadelBossSfx?.('entry');
+          combatVfx.spawnHitSparks(mob.pos, 'special', mob.accentHex);
+        }
+        const entryProgress = 1 - mob.entryTimer / 1.35;
+        if (customRig.updateExtra) {
+          customRig.updateExtra(elapsed, dt, true, 1.5);
+        }
+        if (customRig.updateCombatAnim) {
+          customRig.updateCombatAnim('entry', entryProgress, elapsed, 0);
+        }
+        if (mob.entryTimer <= 0) {
+          callbacks.onCitadelBossSfx?.('heavy_slam');
+          combatVfx.spawnHitSparks(mob.pos, 'special', 0xfacc15);
+        }
+        mob.rig.root.position.copy(mob.pos);
+        mob.rig.root.rotation.y = mob.yaw;
+        continue;
+      }
+
       if (mob.attackCooldown > 0) {
         mob.attackCooldown = Math.max(0, mob.attackCooldown - dt);
       }
@@ -2868,60 +3017,101 @@ export class CitadelSystem {
       const dz = playerPos.z - mob.pos.z;
       const dist = Math.hypot(dx, dz);
       const isFounding40 = mob.sourceEnemyId === 'citadel-boss-40';
-      const attackReach = isFounding40 ? 4.4 : mob.isBoss ? 3.2 : mob.aiTier >= 11 ? 2.75 : mob.aiTier >= 1 ? 2.55 : 2.35;
+      const isNocturne50 = mob.sourceEnemyId === 'citadel-boss-50';
+      const attackReach = isNocturne50
+        ? 4.6
+        : isFounding40
+          ? 4.4
+          : mob.isBoss
+            ? 3.2
+            : mob.aiTier >= 21
+              ? 2.95
+              : mob.aiTier >= 11
+                ? 2.75
+                : mob.aiTier >= 1
+                  ? 2.55
+                  : 2.35;
 
-      // Floor 40 Boss dynamic phase shifts!
-      if (isFounding40) {
+      // Floor 40 & Floor 50 Boss dynamic phase shifts!
+      if (isFounding40 || isNocturne50) {
         const hpFrac = mob.hp / Math.max(1, mob.maxHp);
         const targetPhase: 1 | 2 | 3 = hpFrac <= 0.3 ? 3 : hpFrac <= 0.65 ? 2 : 1;
         if (targetPhase > mob.bossPhase) {
           mob.bossPhase = targetPhase;
-          mob.powerGlow = 2.0;
-          combatVfx.spawnHitSparks(mob.pos, 'special', 0xf43f5e);
-          this.setBanner(
-            targetPhase === 2
-              ? 'العملاق المؤسس: المرحلة الثانية — استيقاظ السلالة الغاضبة!'
-              : 'العملاق المؤسس: المرحلة النهائية — الفناء المطلق!',
-            4.0,
-          );
+          mob.powerGlow = 2.2;
+          combatVfx.spawnHitSparks(mob.pos, 'special', isNocturne50 ? 0x14b8a6 : 0xf43f5e);
+          if (isNocturne50) {
+            callbacks.onCitadelBossSfx?.('skill_burst');
+            this.setBanner(
+              targetPhase === 2
+                ? 'لورد الكسوف نوكتورن: المرحلة الثانية — إيقاظ هالة الكسوف!'
+                : 'لورد الكسوف نوكتورن: المرحلة النهائية — الكسوف الأبدي الكاسح!',
+              4.2,
+            );
+          } else {
+            this.setBanner(
+              targetPhase === 2
+                ? 'العملاق المؤسس: المرحلة الثانية — استيقاظ السلالة الغاضبة!'
+                : 'العملاق المؤسس: المرحلة النهائية — الفناء المطلق!',
+              4.0,
+            );
+          }
         }
       }
 
-      const phaseSpeedMult = isFounding40
+      const phaseSpeedMult = isNocturne50
         ? mob.bossPhase === 3
-          ? 1.34
+          ? 1.28
           : mob.bossPhase === 2
-            ? 1.18
+            ? 1.14
             : 1.0
-        : 1.0;
+        : isFounding40
+          ? mob.bossPhase === 3
+            ? 1.34
+            : mob.bossPhase === 2
+              ? 1.18
+              : 1.0
+          : 1.0;
       const effectiveSpeed = mob.speed * phaseSpeedMult;
 
       if (customRig.updateExtra) {
         customRig.updateExtra(
           elapsed,
           dt,
-          dist < 16 || (isFounding40 && mob.bossPhase > 1),
-          mob.powerGlow + (isFounding40 ? (mob.bossPhase - 1) * 0.45 : 0),
+          dist < 16 || ((isFounding40 || isNocturne50) && mob.bossPhase > 1),
+          mob.powerGlow + (isFounding40 || isNocturne50 ? (mob.bossPhase - 1) * 0.45 : 0),
         );
       }
 
       if (mob.aiTier >= 1) {
-        // Multi-skill tactical AI for Floors 21-29 (SSS), Floor 30 Sasuke, Floors 31-39 Siege/Evade, & Floor 40 Founding Titan
+        // Multi-skill tactical AI for Floors 21-50
         if (mob.aiState === 'windup_aoe') {
           mob.aiTimer -= dt;
-          mob.powerGlow = 1.25;
-          mob.rig.leftArm.rotation.x = -1.25;
-          mob.rig.rightArm.rotation.x = -1.25;
+          mob.powerGlow = 1.35;
+          if (customRig.updateCombatAnim) {
+            const p = 1 - Math.max(0, mob.aiTimer) / 0.95;
+            customRig.updateCombatAnim('heavy', p * 0.45, elapsed, mob.comboStep);
+          } else {
+            mob.rig.leftArm.rotation.x = -1.25;
+            mob.rig.rightArm.rotation.x = -1.25;
+          }
           if (mob.telegraphRing) {
             mob.telegraphRing.visible = true;
-            mob.telegraphRing.position.set(mob.aoeCenter.x, floorY + 0.07, mob.aoeCenter.z);
-            mob.telegraphRing.scale.setScalar(mob.aoeRadius);
+            mob.telegraphRing.position.set(mob.aoeCenter.x, floorY + 0.08, mob.aoeCenter.z);
+            const pulse = 1 + Math.sin(elapsed * 22) * 0.04;
+            mob.telegraphRing.scale.setScalar(mob.aoeRadius * pulse);
           }
           if (mob.aiTimer <= 0) {
             if (mob.telegraphRing) mob.telegraphRing.visible = false;
             combatVfx.spawnHitSparks(mob.aoeCenter, 'special', mob.accentHex);
+            if (isNocturne50) {
+              callbacks.onCitadelBossSfx?.('heavy_slam');
+              mob.attackAnimKind = 'heavy';
+              mob.attackAnimDuration = 0.48;
+              mob.attackAnimTimer = 0.26;
+            }
             const hitD = Math.hypot(playerPos.x - mob.aoeCenter.x, playerPos.z - mob.aoeCenter.z);
-            if (hitD <= mob.aoeRadius + 0.45 && Math.abs(playerPos.y - floorY) <= 3.4) {
+            if (hitD <= mob.aoeRadius + 0.4 && Math.abs(playerPos.y - floorY) <= 3.4) {
               callbacks.onDamagePlayer(
                 Math.round(mob.rawDamage * mob.aoeDamageMult),
                 mob.nameAr,
@@ -2934,27 +3124,45 @@ export class CitadelSystem {
           }
         } else if (mob.aiState === 'windup_dash') {
           mob.aiTimer -= dt;
-          mob.powerGlow = 1.4;
+          mob.powerGlow = 1.45;
           mob.yaw = Math.atan2(mob.dashDir.x, mob.dashDir.z);
+          if (customRig.updateCombatAnim) {
+            customRig.updateCombatAnim('heavy', 0.28, elapsed, mob.comboStep);
+          }
           if (mob.telegraphLine) {
             mob.telegraphLine.visible = true;
             mob.telegraphLine.position.set(
-              mob.pos.x + mob.dashDir.x * 3.6,
-              floorY + 0.07,
-              mob.pos.z + mob.dashDir.z * 3.6,
+              mob.pos.x + mob.dashDir.x * 3.8,
+              floorY + 0.08,
+              mob.pos.z + mob.dashDir.z * 3.8,
             );
             mob.telegraphLine.rotation.z = -mob.yaw;
           }
           if (mob.aiTimer <= 0) {
             if (mob.telegraphLine) mob.telegraphLine.visible = false;
             mob.aiState = 'dash';
-            mob.aiTimer = isFounding40 ? 0.38 : 0.34;
+            mob.aiTimer = isNocturne50 ? 0.42 : isFounding40 ? 0.38 : 0.34;
             mob.dashHitDone = false;
+            if (isNocturne50) {
+              callbacks.onCitadelBossSfx?.('skill_burst');
+            }
           }
         } else if (mob.aiState === 'dash') {
           mob.aiTimer -= dt;
-          mob.powerGlow = 1.45;
-          const dashSpeed = effectiveSpeed * (mob.aiTier === 20 ? 3.6 : mob.aiTier === 10 ? 3.5 : mob.aiTier >= 11 ? 3.15 : 2.9);
+          mob.powerGlow = 1.5;
+          const dashSpeed =
+            effectiveSpeed *
+            (mob.aiTier === 30
+              ? 3.45
+              : mob.aiTier >= 21
+                ? 3.2
+                : mob.aiTier === 20
+                  ? 3.6
+                  : mob.aiTier === 10
+                    ? 3.5
+                    : mob.aiTier >= 11
+                      ? 3.15
+                      : 2.9);
           mob.pos.x = THREE.MathUtils.clamp(
             mob.pos.x + mob.dashDir.x * dashSpeed * dt,
             CITADEL_CHAMBER_BOUNDS.minX + 1.2,
@@ -2966,12 +3174,31 @@ export class CitadelSystem {
             CITADEL_CHAMBER_BOUNDS.maxZ - 1.2,
           );
           mob.pos.y = floorY;
-          mob.rig.rightArm.rotation.x = -1.45;
-          if (!mob.dashHitDone && Math.hypot(playerPos.x - mob.pos.x, playerPos.z - mob.pos.z) <= (isFounding40 ? 3.5 : 2.45)) {
+          if (customRig.updateCombatAnim) {
+            customRig.updateCombatAnim('basic', 0.55, elapsed, 0);
+          } else {
+            mob.rig.rightArm.rotation.x = -1.45;
+          }
+          if (
+            !mob.dashHitDone &&
+            Math.hypot(playerPos.x - mob.pos.x, playerPos.z - mob.pos.z) <=
+              (isNocturne50 || isFounding40 ? 3.4 : 2.45)
+          ) {
             mob.dashHitDone = true;
             combatVfx.spawnHitSparks(playerPos, 'special', mob.accentHex);
             callbacks.onDamagePlayer(
-              Math.round(mob.rawDamage * (mob.aiTier === 20 ? 1.42 : mob.aiTier === 10 ? 1.28 : 1.2)),
+              Math.round(
+                mob.rawDamage *
+                  (mob.aiTier === 30
+                    ? 1.48
+                    : mob.aiTier >= 21
+                      ? 1.32
+                      : mob.aiTier === 20
+                        ? 1.42
+                        : mob.aiTier === 10
+                          ? 1.28
+                          : 1.2),
+              ),
               mob.nameAr,
               mob.accentHex,
             );
@@ -2995,14 +3222,21 @@ export class CitadelSystem {
           );
           mob.pos.y = floorY;
           if (dist > 0.05) mob.yaw = Math.atan2(dx, dz);
+          if (customRig.updateCombatAnim) {
+            customRig.updateCombatAnim('walk', 0.5, elapsed, 0);
+          }
           if (mob.aiTimer <= 0) mob.aiState = 'chase';
         } else {
-          // Reactive evasion for Floors 31-40 when pressured at close range
+          // Reactive evasion for Floors 31-50 when pressured at close range
           if (mob.aiTier >= 11 && mob.evadeCooldown <= 0 && dist <= attackReach + 0.9) {
             const nx = dist > 0.05 ? dx / dist : 0;
             const nz = dist > 0.05 ? dz / dist : 1;
             const sideSign = i % 2 === 0 ? 1 : -1;
-            mob.evadeCooldown = isFounding40 ? 3.4 : Math.max(2.4, 4.2 - (mob.aiTier - 10) * 0.16);
+            mob.evadeCooldown = isNocturne50
+              ? 3.8
+              : isFounding40
+                ? 3.4
+                : Math.max(2.2, 4.2 - (mob.aiTier - 10) * 0.1);
             mob.aiState = 'evade';
             mob.aiTimer = 0.34;
             mob.dashDir.set(-nz * sideSign - nx * 0.35, 0, nx * sideSign - nz * 0.35).normalize();
@@ -3013,13 +3247,148 @@ export class CitadelSystem {
           }
 
           // Chase + trigger tactical special skills
-          if (mob.specialCooldown <= 0 && dist <= 18) {
+          if (mob.specialCooldown <= 0 && dist <= 18.5) {
             const nx = dist > 0.05 ? dx / dist : 0;
             const nz = dist > 0.05 ? dz / dist : 1;
             const step = mob.skillStep;
-            mob.skillStep = (mob.skillStep + 1) % (mob.aiTier === 20 ? 5 : mob.aiTier === 10 ? 5 : 4);
+            mob.skillStep =
+              (mob.skillStep + 1) %
+              (mob.aiTier === 30 || mob.aiTier === 20 || mob.aiTier === 10 ? 5 : 4);
 
-            if (mob.aiTier === 20) {
+            if (mob.aiTier === 30) {
+              // Floor 50 Boss: Nocturne Lord of the Eclipse — dodgeable telegraphed skills + SFX/VFX
+              mob.specialCooldown =
+                mob.bossPhase === 3 ? 1.85 : mob.bossPhase === 2 ? 2.15 : 2.55;
+              if (step === 0) {
+                // Heavy overhead cleave with clear ground ring warning so player can dodge!
+                mob.aiState = 'windup_aoe';
+                mob.aiTimer = mob.bossPhase === 3 ? 0.78 : 0.92;
+                mob.aoeCenter.set(playerPos.x, floorY, playerPos.z);
+                mob.aoeRadius = mob.bossPhase === 3 ? 5.6 : 4.8;
+                mob.aoeDamageMult = mob.bossPhase === 3 ? 1.65 : 1.45;
+                callbacks.onCitadelBossSfx?.('telegraph');
+                this.setBanner('تحذير: لورد الكسوف يجهّز سحق الهاوية (راوغ الدائرة)!', 1.8);
+              } else if (step === 1) {
+                // Crescent Eclipse wave spread
+                mob.powerGlow = 1.6;
+                mob.attackAnimKind = 'skill';
+                mob.attackAnimDuration = 0.52;
+                mob.attackAnimTimer = 0.52;
+                callbacks.onCitadelBossSfx?.('skill_burst');
+                const spread =
+                  mob.bossPhase === 3
+                    ? [-0.52, -0.34, -0.17, 0, 0.17, 0.34, 0.52]
+                    : mob.bossPhase === 2
+                      ? [-0.4, -0.2, 0, 0.2, 0.4]
+                      : [-0.28, 0, 0.28];
+                for (const ang of spread) {
+                  const rx = nx * Math.cos(ang) - nz * Math.sin(ang);
+                  const rz = nx * Math.sin(ang) + nz * Math.cos(ang);
+                  this.spawnCitadelProjectile(
+                    mob.pos,
+                    rx,
+                    rz,
+                    12.8 + mob.bossPhase * 1.1,
+                    Math.round(mob.rawDamage * 0.92),
+                    0x14b8a6,
+                    mob.nameAr,
+                    0.55,
+                  );
+                }
+                this.setBanner('لورد الكسوف: شفرات الكسوف المتتابعة!', 1.8);
+              } else if (step === 2) {
+                // Telegraphed shadow dash cleave along clear ground line
+                mob.aiState = 'windup_dash';
+                mob.aiTimer = mob.bossPhase === 3 ? 0.68 : 0.82;
+                mob.dashDir.set(nx, 0, nz);
+                callbacks.onCitadelBossSfx?.('telegraph');
+                this.setBanner('تحذير: انقضاض الكسوف السريع — تحرك جانباً!', 1.8);
+              } else if (step === 3) {
+                // Colossal center Eclipse Nova slam with clear 1.0s warning window
+                mob.aiState = 'windup_aoe';
+                mob.aiTimer = mob.bossPhase === 3 ? 0.84 : 1.02;
+                mob.aoeCenter.copy(mob.pos);
+                mob.aoeRadius = mob.bossPhase === 3 ? 7.6 : 6.6;
+                mob.aoeDamageMult = mob.bossPhase === 3 ? 1.72 : 1.5;
+                callbacks.onCitadelBossSfx?.('telegraph');
+                this.setBanner('تحذير: انفجار الكسوف العظيم — ابتعد عن النطاق!', 1.8);
+              } else {
+                // Golden-Teal Eclipse Nova Orb Ring + Evasive Sidestep
+                mob.powerGlow = 1.75;
+                mob.attackAnimKind = 'skill';
+                mob.attackAnimDuration = 0.5;
+                mob.attackAnimTimer = 0.5;
+                callbacks.onCitadelBossSfx?.('skill_burst');
+                const orbCount = mob.bossPhase === 3 ? 10 : 8;
+                for (let o = 0; o < orbCount; o++) {
+                  const ang = (o / orbCount) * Math.PI * 2 + elapsed * 0.35;
+                  this.spawnCitadelProjectile(
+                    mob.pos,
+                    Math.cos(ang),
+                    Math.sin(ang),
+                    11.2 + mob.bossPhase * 0.9,
+                    Math.round(mob.rawDamage * 0.86),
+                    o % 2 === 0 ? 0xfacc15 : 0x14b8a6,
+                    mob.nameAr,
+                    0.48,
+                  );
+                }
+                mob.aiState = 'evade';
+                mob.aiTimer = 0.38;
+                const sign = Math.random() > 0.5 ? 1 : -1;
+                mob.dashDir.set(-nz * sign, 0, nx * sign);
+                this.setBanner('لورد الكسوف: دوامة النجوم المنكسفة!', 1.8);
+              }
+            } else if (mob.aiTier >= 21) {
+              // Floors 41-49 (M -> N): Escalating multi-skill elites with dodgeable telegraphs
+              mob.specialCooldown = Math.max(1.55, 2.35 - (mob.aiTier - 21) * 0.09);
+              if (step === 0) {
+                mob.aiState = 'windup_dash';
+                mob.aiTimer = 0.58;
+                mob.dashDir.set(nx, 0, nz);
+                callbacks.onCitadelBossSfx?.('telegraph');
+              } else if (step === 1) {
+                mob.powerGlow = 1.3;
+                const waveCount = mob.aiTier >= 27 ? 5 : 4;
+                for (let w = 0; w < waveCount; w++) {
+                  const ang = (w - (waveCount - 1) * 0.5) * 0.2;
+                  const rx = nx * Math.cos(ang) - nz * Math.sin(ang);
+                  const rz = nx * Math.sin(ang) + nz * Math.cos(ang);
+                  this.spawnCitadelProjectile(
+                    mob.pos,
+                    rx,
+                    rz,
+                    12.6 + (mob.aiTier - 21) * 0.32,
+                    Math.round(mob.rawDamage * 0.86),
+                    mob.accentHex,
+                    mob.nameAr,
+                    0.46,
+                  );
+                }
+              } else if (step === 2) {
+                mob.aiState = 'windup_aoe';
+                mob.aiTimer = 0.72;
+                mob.aoeCenter.set(playerPos.x, floorY, playerPos.z);
+                mob.aoeRadius = 4.2 + (mob.aiTier - 21) * 0.14;
+                mob.aoeDamageMult = 1.38;
+                callbacks.onCitadelBossSfx?.('telegraph');
+              } else {
+                mob.aiState = 'evade';
+                mob.aiTimer = 0.34;
+                const sign = i % 2 === 0 ? 1 : -1;
+                mob.dashDir.set(-nz * sign, 0, nx * sign);
+                this.spawnCitadelProjectile(
+                  mob.pos,
+                  nx,
+                  nz,
+                  13.6,
+                  Math.round(mob.rawDamage * 0.9),
+                  mob.accentHex,
+                  mob.nameAr,
+                  0.46,
+                );
+              }
+            } else if (mob.aiTier === 20) {
               // Floor 40 Founding Titan multi-phase Boss AI
               mob.specialCooldown = mob.bossPhase === 3 ? 1.35 : mob.bossPhase === 2 ? 1.75 : 2.15;
               if (step === 0) {
@@ -3227,7 +3596,7 @@ export class CitadelSystem {
               }
             }
           } else if (dist > attackReach) {
-            // Coordinated encirclement / group siege flanking on Floors 31-39
+            // Coordinated encirclement / group siege flanking on Floors 31-49
             let targetX = playerPos.x;
             let targetZ = playerPos.z;
             if (mob.aiTier >= 11 && aliveMobIndices.length > 1 && dist > attackReach * 1.15) {
@@ -3260,28 +3629,59 @@ export class CitadelSystem {
             mob.pos.y = floorY;
 
             mob.walkPhase += dt * effectiveSpeed * 2.3;
-            const swing = Math.sin(mob.walkPhase) * 0.52;
-            mob.rig.leftLeg.rotation.x = swing;
-            mob.rig.rightLeg.rotation.x = -swing;
-            mob.rig.leftArm.rotation.x = -swing * 0.65;
-            mob.rig.rightArm.rotation.x = swing * 0.65;
+            if (customRig.updateCombatAnim) {
+              if (mob.hitRecoilTimer > 0) {
+                customRig.updateCombatAnim('hit', 1 - mob.hitRecoilTimer / 0.22, elapsed, mob.comboStep);
+              } else {
+                customRig.updateCombatAnim('walk', 0, elapsed, mob.comboStep);
+              }
+            } else {
+              const swing = Math.sin(mob.walkPhase) * 0.52;
+              mob.rig.leftLeg.rotation.x = swing;
+              mob.rig.rightLeg.rotation.x = -swing;
+              mob.rig.leftArm.rotation.x = -swing * 0.65;
+              mob.rig.rightArm.rotation.x = swing * 0.65;
+            }
           } else {
             if (dist > 0.05) mob.yaw = Math.atan2(dx, dz);
             mob.rig.leftLeg.rotation.x = 0;
             mob.rig.rightLeg.rotation.x = 0;
             if (mob.attackCooldown <= 0) {
-              mob.attackCooldown = isFounding40
+              mob.attackCooldown = isNocturne50
                 ? mob.bossPhase === 3
-                  ? 0.92
-                  : 1.15
-                : mob.aiTier >= 11
-                  ? 1.15
-                  : mob.isBoss
-                    ? 1.35
-                    : 1.55;
+                  ? 0.96
+                  : 1.18
+                : isFounding40
+                  ? mob.bossPhase === 3
+                    ? 0.92
+                    : 1.15
+                  : mob.aiTier >= 21
+                    ? 1.08
+                    : mob.aiTier >= 11
+                      ? 1.15
+                      : mob.isBoss
+                        ? 1.35
+                        : 1.55;
+              mob.comboStep = (mob.comboStep + 1) % 3;
+              mob.attackAnimKind = mob.comboStep === 2 && isNocturne50 ? 'heavy' : 'basic';
+              mob.attackAnimDuration = mob.attackAnimKind === 'heavy' ? 0.5 : 0.38;
+              mob.attackAnimTimer = mob.attackAnimDuration;
               mob.rig.rightArm.rotation.x = -1.35;
               combatVfx.spawnHitSparks(playerPos, 'combo', mob.accentHex);
-              callbacks.onDamagePlayer(mob.rawDamage, mob.nameAr, mob.accentHex);
+              callbacks.onDamagePlayer(
+                mob.attackAnimKind === 'heavy' ? Math.round(mob.rawDamage * 1.25) : mob.rawDamage,
+                mob.nameAr,
+                mob.accentHex,
+              );
+            } else if (customRig.updateCombatAnim) {
+              if (mob.attackAnimTimer > 0) {
+                const animP = 1 - mob.attackAnimTimer / Math.max(0.01, mob.attackAnimDuration);
+                customRig.updateCombatAnim(mob.attackAnimKind, animP, elapsed, mob.comboStep);
+              } else if (mob.hitRecoilTimer > 0) {
+                customRig.updateCombatAnim('hit', 1 - mob.hitRecoilTimer / 0.22, elapsed, mob.comboStep);
+              } else {
+                customRig.updateCombatAnim('idle', 0, elapsed, mob.comboStep);
+              }
             } else {
               mob.rig.rightArm.rotation.x *= 0.88;
             }
@@ -3366,6 +3766,10 @@ export class CitadelSystem {
         if (this.state.defeatedBossFloors.includes(30)) {
           nextUnlock = Math.max(nextUnlock, 31);
         }
+      } else if (floor === 40) {
+        if (this.state.defeatedBossFloors.includes(40)) {
+          nextUnlock = Math.max(nextUnlock, 41);
+        }
       } else {
         nextUnlock = Math.max(nextUnlock, floor + 1);
       }
@@ -3379,6 +3783,9 @@ export class CitadelSystem {
     if (!this.state.defeatedBossFloors.includes(30) && nextUnlock > 30) {
       nextUnlock = 30;
     }
+    if (!this.state.defeatedBossFloors.includes(40) && nextUnlock > 40) {
+      nextUnlock = 40;
+    }
     nextUnlock = Math.min(CITADEL_IMPLEMENTED_FLOORS, nextUnlock);
     this.state.highestUnlockedFloor = nextUnlock;
     this.state.checkpointFloor = Math.max(this.state.checkpointFloor, nextUnlock);
@@ -3391,7 +3798,9 @@ export class CitadelSystem {
             ? 'مجد عظيم! هُزم أزرائيل في الطابق 20! فُتحت الطوابق الأسطورية 21 - 30!'
             : floor === 30
               ? 'نصر تاريخي! هزمت ساسكي أوتشيها (SSS+) وفُتحت طوابق 31 - 40!'
-              : 'إنجاز أسطوري خالد! أسقطت العملاق المؤسس (100,000,000 HP) في الطابق 40!'
+              : floor === 40
+                ? 'إنجاز أسطوري خالد! أسقطت العملاق المؤسس (100M HP) وفُتحت طوابق الكسوف 41 - 50!'
+                : 'انتصار إعجازي أسطوري! أسقطت لورد الكسوف نوكتورن (250,000,000 HP) في الطابق 50!'
         : `تم تطهير الطابق ${floor}! فُتح الطابق ${nextUnlock} وحُفظ التقدم تلقائياً.`,
       6.0,
     );
@@ -3401,6 +3810,9 @@ export class CitadelSystem {
       isBossFloor: cfg.isBossFloor,
       unlockedFloor: this.state.highestUnlockedFloor,
       checkpointFloor: this.state.checkpointFloor,
+      floorNameAr: cfg.nameAr,
+      bossNameAr: cfg.monsterNameAr,
+      floorClearBonus: cfg.floorClearBonus,
     });
     callbacks.onAutoSave();
   }
@@ -3418,6 +3830,9 @@ export class CitadelSystem {
     mob.defeatTimer = 0;
     if (mob.telegraphRing) mob.telegraphRing.visible = false;
     if (mob.telegraphLine) mob.telegraphLine.visible = false;
+    if (mob.sourceEnemyId === 'citadel-boss-50') {
+      callbacks.onCitadelBossSfx?.('death');
+    }
     this.state.totalCitadelKills += 1;
     combatVfx.spawnHitSparks(mob.pos, 'special', mob.accentHex);
 
@@ -3611,7 +4026,12 @@ export class CitadelSystem {
       this._tmpVec.copy(mob.pos).sub(origin);
       const dist = Math.hypot(this._tmpVec.x, this._tmpVec.z);
       const effectiveRange =
-        range + (mob.sourceEnemyId === 'citadel-boss-40' ? 2.8 : mob.isBoss ? 1.5 : 0.7);
+        range +
+        (mob.sourceEnemyId === 'citadel-boss-40' || mob.sourceEnemyId === 'citadel-boss-50'
+          ? 2.8
+          : mob.isBoss
+            ? 1.5
+            : 0.7);
       if (dist > effectiveRange || Math.abs(this._tmpVec.y) > 4.6) continue;
       this._tmpVec.y = 0;
       if (dist > 0.05 && this._tmpVec.normalize().dot(forwardDir) < arcCos) continue;
@@ -3619,6 +4039,7 @@ export class CitadelSystem {
       const dmg = Math.max(1, Math.round(damage));
       mob.hp = Math.max(0, mob.hp - dmg);
       mob.hitFlashTimer = 0.18;
+      mob.hitRecoilTimer = 0.22;
       combatVfx.spawnHitSparks(mob.pos, mob.isBoss ? 'special' : 'combo', mob.accentHex);
       onHitFeedback?.(mob.pos, dmg, mob.nameAr);
       hitCount += 1;
@@ -3670,13 +4091,19 @@ export class CitadelSystem {
       const mob = this.liveMobs[i];
       if (!mob.alive) continue;
       const d = Math.hypot(mob.pos.x - center.x, mob.pos.z - center.z);
-      const bossExtra = mob.sourceEnemyId === 'citadel-boss-40' ? 2.6 : mob.isBoss ? 1.4 : 0.6;
+      const bossExtra =
+        mob.sourceEnemyId === 'citadel-boss-40' || mob.sourceEnemyId === 'citadel-boss-50'
+          ? 2.6
+          : mob.isBoss
+            ? 1.4
+            : 0.6;
       if (d > radius + bossExtra) continue;
       if (Math.abs(mob.pos.y - center.y) > 6.0) continue;
 
       const dmg = Math.max(1, Math.round(damage));
       mob.hp = Math.max(0, mob.hp - dmg);
       mob.hitFlashTimer = 0.18;
+      mob.hitRecoilTimer = 0.22;
       combatVfx.spawnHitSparks(mob.pos, 'special', mob.accentHex);
       onHitFeedback?.(mob.pos, dmg, mob.nameAr);
       hitCount += 1;
@@ -3721,7 +4148,12 @@ export class CitadelSystem {
     return {
       id: best.id,
       pos: best.pos.clone(),
-      radius: best.sourceEnemyId === 'citadel-boss-40' ? 2.4 : best.isBoss ? 1.55 : 0.9,
+      radius:
+        best.sourceEnemyId === 'citadel-boss-40' || best.sourceEnemyId === 'citadel-boss-50'
+          ? 2.4
+          : best.isBoss
+            ? 1.55
+            : 0.9,
     };
   }
 
@@ -3745,6 +4177,7 @@ export class CitadelSystem {
     const dmg = Math.max(1, Math.round(damage));
     mob.hp = Math.max(0, mob.hp - dmg);
     mob.hitFlashTimer = 0.14;
+    mob.hitRecoilTimer = 0.2;
     combatVfx.spawnHitSparks(mob.pos, 'combo', mob.accentHex);
     onHitFeedback?.(mob.pos, dmg, mob.nameAr);
     if (mob.hp <= 0) {

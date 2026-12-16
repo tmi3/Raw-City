@@ -109,6 +109,7 @@ export const CITADEL_CRIMSON_GREATSWORD_ID = 'citadel-crimson-greatsword';
 export const CITADEL_SSS_SOVEREIGN_SWORD_ID = 'citadel-sss-sovereign-sword';
 export const CITADEL_TITAN_CLEAVER_ID = 'citadel-titan-cleaver';
 export const CITADEL_FOUNDING_GREATSWORD_ID = 'citadel-founding-greatsword';
+export const CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID = 'citadel-eclipse-sovereign-sword';
 export const CITADEL_SSS_SOVEREIGN_DAMAGE_BY_LEVEL = [
   500_000, 625_000, 775_000, 950_000, 1_150_000, 1_400_000,
 ] as const;
@@ -120,6 +121,12 @@ export const CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL = [
 ] as const;
 export const CITADEL_FOUNDING_GREATSWORD_UPGRADE_COSTS = [
   180_000, 320_000, 520_000, 780_000, 1_100_000,
+] as const;
+export const CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL = [
+  1_250_000, 1_550_000, 1_900_000, 2_300_000, 2_750_000, 3_300_000,
+] as const;
+export const CITADEL_ECLIPSE_SOVEREIGN_UPGRADE_COSTS = [
+  280_000, 480_000, 760_000, 1_150_000, 1_650_000,
 ] as const;
 
 export interface FixedWeaponUpgradeCurve {
@@ -269,6 +276,7 @@ export const CITADEL_CHEST_EPIC_ID = 'citadel-chest-epic';
 export const CITADEL_CHEST_LEGENDARY_ID = 'citadel-chest-legendary';
 export const CITADEL_CHEST_SECRET_ID = 'citadel-chest-secret';
 export const CITADEL_SASUKE_CHEST_ID = 'citadel-sasuke-chest';
+export const CITADEL_BOSS_50_CHEST_ID = 'citadel-chest-eclipse-50';
 
 // Floors 21-30 Rare Passive Artifacts (balanced capped stats, NO x2 damage)
 export const CITADEL_ARTIFACT_ABYSSAL_HEART_ID = 'citadel-artifact-abyssal-heart';
@@ -1101,6 +1109,33 @@ export function normalizeSavedItem(item: GameItem): GameItem {
           : {}),
       },
       specialAbility: null,
+      quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
+      upgradeLevel: clampedLevel,
+      maxUpgradeLevel: maxLevel,
+      ...(mult ? { powerMultiplier: mult } : {}),
+    };
+  }
+  if (item.id === CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID) {
+    const maxLevel = CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1;
+    const clampedLevel = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    return {
+      ...CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM,
+      ...item,
+      name: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.name,
+      nameAr: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.nameAr,
+      rarity: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.rarity,
+      rarityAr: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.rarityAr,
+      description: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.description,
+      descriptionAr: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.descriptionAr,
+      stats: {
+        ...CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.stats,
+        damage:
+          CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL[clampedLevel] ??
+          CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL[0],
+      },
+      specialAbility: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.specialAbility
+        ? { ...CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM.specialAbility }
+        : null,
       quantity: Math.max(1, Math.floor(item.quantity ?? 1)),
       upgradeLevel: clampedLevel,
       maxUpgradeLevel: maxLevel,
@@ -3511,6 +3546,37 @@ export const CITADEL_FOUNDING_GREATSWORD_ITEM: GameItem = {
   maxUpgradeLevel: CITADEL_FOUNDING_GREATSWORD_DAMAGE_BY_LEVEL.length - 1,
 };
 
+export const CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM: GameItem = {
+  id: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID,
+  name: 'Nocturne Eclipse Sovereign Blade',
+  nameAr: 'نصل لورد الكسوف الأبدي (ط50)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · سلاح زعيم الطابق 50 (N)',
+  category: 'sword',
+  description:
+    'Abyssal sovereign greatsword forged from Floor 50 Eclipse Lord Nocturne. Deals 1,250,000 base damage.',
+  descriptionAr:
+    'سيف لورد الكسوف نوكتورن الحصري من الطابق 50؛ ضرره الأساسي 1,250,000 لكل ضربة مع تعزيز سرعة وهجوم عالٍ!',
+  stats: {
+    damage: CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL[0],
+    attackSpeed: 1.85,
+    speedBonusPct: 28,
+    swordDamagePct: 32,
+    weightKg: 1.5,
+  },
+  specialAbility: {
+    id: 'citadel-sss-sovereign-slash',
+    nameAr: 'خسوف الهاوية القاطع',
+    descriptionAr: 'تُطلق موجة كسوف أرجوانية ذهبية تمحو دفاعات الزعماء.',
+    cooldownSec: 6.5,
+    damageMultiplier: 2.65,
+  },
+  sellPrice: 1_200_000,
+  quantity: 1,
+  upgradeLevel: 0,
+  maxUpgradeLevel: CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1,
+};
+
 // =========================================================================
 // FLOORS 21-30 EXCLUSIVE MATERIALS (4 LINES, BALANCED & CAPPED, NO x2 WEAPON MULTIPLIER)
 // =========================================================================
@@ -3790,6 +3856,23 @@ export const CITADEL_SASUKE_CHEST_ITEM: GameItem = {
   quantity: 1,
 };
 
+export const CITADEL_BOSS_50_CHEST_ITEM: GameItem = {
+  id: CITADEL_BOSS_50_CHEST_ID,
+  name: "Nocturne's Floor 50 Eclipse Chest",
+  nameAr: 'صندوق لورد الكسوف النادر (ط50)',
+  rarity: 'Legendary',
+  rarityAr: 'خرافي · صندوق زعيم الطابق 50 (N)',
+  category: 'other',
+  description:
+    'Exclusive mythic chest from defeating Floor 50 Boss Nocturne. Grants abundant Coins, Shadow Shards, Tier-3 materials, and high drop chance for the Eclipse Sovereign Blade.',
+  descriptionAr:
+    'صندوق زعيم الطابق الخمسين (لورد الكسوف نوكتورن): يمنح ملايين العملات وشظايا الظل ومواد تطوير المستوى 3 وفرصة عالية لسلاح لورد الكسوف.',
+  stats: { weightKg: 2.6 },
+  specialAbility: null,
+  sellPrice: 750_000,
+  quantity: 1,
+};
+
 // =========================================================================
 // FLOORS 21-30 RARE PASSIVE ARTIFACTS (CAPPED, NO x2 MULTIPLIERS)
 // =========================================================================
@@ -3926,6 +4009,7 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [CITADEL_SSS_SOVEREIGN_SWORD_ID]: CITADEL_SSS_SOVEREIGN_SWORD_ITEM,
   [CITADEL_TITAN_CLEAVER_ID]: CITADEL_TITAN_CLEAVER_ITEM,
   [CITADEL_FOUNDING_GREATSWORD_ID]: CITADEL_FOUNDING_GREATSWORD_ITEM,
+  [CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID]: CITADEL_ECLIPSE_SOVEREIGN_SWORD_ITEM,
   [CITADEL_MAT_SWORD_T1_ID]: CITADEL_MAT_SWORD_T1_ITEM,
   [CITADEL_MAT_SWORD_T2_ID]: CITADEL_MAT_SWORD_T2_ITEM,
   [CITADEL_MAT_SWORD_T3_ID]: CITADEL_MAT_SWORD_T3_ITEM,
@@ -3943,6 +4027,7 @@ export const ITEM_CATALOG: Record<string, GameItem> = {
   [CITADEL_CHEST_LEGENDARY_ID]: CITADEL_CHEST_LEGENDARY_ITEM,
   [CITADEL_CHEST_SECRET_ID]: CITADEL_CHEST_SECRET_ITEM,
   [CITADEL_SASUKE_CHEST_ID]: CITADEL_SASUKE_CHEST_ITEM,
+  [CITADEL_BOSS_50_CHEST_ID]: CITADEL_BOSS_50_CHEST_ITEM,
   [CITADEL_ARTIFACT_ABYSSAL_HEART_ID]: CITADEL_ARTIFACT_ABYSSAL_HEART_ITEM,
   [CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ID]: CITADEL_ARTIFACT_SUSANOO_FRAGMENT_ITEM,
   [CITADEL_ARTIFACT_UCHIHA_CREST_ID]: CITADEL_ARTIFACT_UCHIHA_CREST_ITEM,
@@ -4515,6 +4600,29 @@ export function getUpgradePreview(item: GameItem): UpgradePreviewResult {
     };
   }
 
+  if (item.id === CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID) {
+    const maxLevel = CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL.length - 1;
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
+    const currentStat =
+      CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL[level] ??
+      CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL[0];
+    const canUpgrade = level < maxLevel;
+    const nextStat = canUpgrade
+      ? CITADEL_ECLIPSE_SOVEREIGN_DAMAGE_BY_LEVEL[level + 1]
+      : currentStat;
+    const cost = canUpgrade ? CITADEL_ECLIPSE_SOVEREIGN_UPGRADE_COSTS[level] : 0;
+    return {
+      canUpgrade,
+      level,
+      maxLevel,
+      cost,
+      statLabelAr: 'قوة الضرر',
+      currentStat,
+      nextStat,
+      bonusPerLevel: nextStat - currentStat,
+    };
+  }
+
   if (item.id === SASUKE_DEVELOPED_SWORD_ID) {
     const maxLevel = SASUKE_DEVELOPED_SWORD_DAMAGE_BY_LEVEL.length - 1;
     const level = Math.max(0, Math.min(maxLevel, Math.floor(item.upgradeLevel ?? 0)));
@@ -4954,6 +5062,10 @@ export interface EquipmentMaterialSet {
 function createBlackFleeceTextures(anisotropy: number): {
   colorMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  fleeceNormalMap: THREE.CanvasTexture;
+  steelNormalMap: THREE.CanvasTexture;
+  steelRoughnessMap: THREE.CanvasTexture;
+  leatherNormalMap: THREE.CanvasTexture;
 } {
   const size = 256;
   const colorCanvas = document.createElement('canvas');
@@ -5008,6 +5120,113 @@ function createBlackFleeceTextures(anisotropy: number): {
   cCtx.putImageData(cImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
 
+  const heightToNormalTex = (
+    srcData: Uint8ClampedArray,
+    w: number,
+    h: number,
+    strength: number,
+    rx: number,
+    ry: number,
+  ): THREE.CanvasTexture => {
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = w;
+    outCanvas.height = h;
+    const oCtx = outCanvas.getContext('2d')!;
+    const outImg = oCtx.createImageData(w, h);
+    const dst = outImg.data;
+    const at = (px: number, py: number) =>
+      srcData[((((py % h) + h) % h) * w + (((px % w) + w) % w)) * 4] / 255;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const tl = at(x - 1, y - 1);
+        const t = at(x, y - 1);
+        const tr = at(x + 1, y - 1);
+        const l = at(x - 1, y);
+        const r = at(x + 1, y);
+        const bl = at(x - 1, y + 1);
+        const b = at(x, y + 1);
+        const br = at(x + 1, y + 1);
+        const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+        const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+        let nx = -dx * strength;
+        let ny = -dy * strength;
+        let nz = 1;
+        const inv = 1 / Math.hypot(nx, ny, nz);
+        nx *= inv;
+        ny *= inv;
+        nz *= inv;
+        const idx = (y * w + x) * 4;
+        dst[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        dst[idx + 3] = 255;
+      }
+    }
+    oCtx.putImageData(outImg, 0, 0);
+    const t = new THREE.CanvasTexture(outCanvas);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.anisotropy = Math.min(8, Math.max(1, anisotropy));
+    t.needsUpdate = true;
+    return t;
+  };
+
+  // Damascus folded-steel height & roughness map (128x128)
+  const sSize = 128;
+  const sCanvas = document.createElement('canvas');
+  sCanvas.width = sSize;
+  sCanvas.height = sSize;
+  const sCtx = sCanvas.getContext('2d')!;
+  const sImg = sCtx.createImageData(sSize, sSize);
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = sSize;
+  rCanvas.height = sSize;
+  const rCtx = rCanvas.getContext('2d')!;
+  const rImg = rCtx.createImageData(sSize, sSize);
+  for (let y = 0; y < sSize; y++) {
+    for (let x = 0; x < sSize; x++) {
+      const wave =
+        Math.sin(x * 0.24 + Math.sin(y * 0.14) * 2.2) * 0.5 +
+        Math.cos(y * 0.35 - Math.sin(x * 0.11) * 1.6) * 0.35;
+      const brush = (rand() - 0.5) * 0.28;
+      const idx = (y * sSize + x) * 4;
+      const hVal = Math.max(0, Math.min(255, Math.round(128 + (wave * 26 + brush * 30))));
+      sImg.data[idx] = hVal;
+      sImg.data[idx + 1] = hVal;
+      sImg.data[idx + 2] = hVal;
+      sImg.data[idx + 3] = 255;
+
+      // Etched bands vary slightly between 0.13 (mirror-honed steel) and 0.34 (acid-etched ripple)
+      const rough = Math.max(28, Math.min(92, Math.round(52 - wave * 18 + brush * 16)));
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  sCtx.putImageData(sImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  // Pebble leather height map (128x128)
+  const lCanvas = document.createElement('canvas');
+  lCanvas.width = sSize;
+  lCanvas.height = sSize;
+  const lCtx = lCanvas.getContext('2d')!;
+  lCtx.fillStyle = '#505050';
+  lCtx.fillRect(0, 0, sSize, sSize);
+  for (let i = 0; i < 240; i++) {
+    const px = rand() * sSize;
+    const py = rand() * sSize;
+    const pr = 2 + rand() * 3.5;
+    const pv = Math.round(145 + rand() * 75);
+    lCtx.fillStyle = `rgb(${pv},${pv},${pv})`;
+    lCtx.beginPath();
+    lCtx.arc(px, py, pr, 0, Math.PI * 2);
+    lCtx.fill();
+  }
+  const lImg = lCtx.getImageData(0, 0, sSize, sSize);
+
   const colorMap = new THREE.CanvasTexture(colorCanvas);
   colorMap.colorSpace = THREE.SRGBColorSpace;
   colorMap.wrapS = THREE.RepeatWrapping;
@@ -5023,18 +5242,41 @@ function createBlackFleeceTextures(anisotropy: number): {
   bumpMap.anisotropy = Math.min(8, Math.max(1, anisotropy));
   bumpMap.needsUpdate = true;
 
-  return { colorMap, bumpMap };
+  const fleeceNormalMap = heightToNormalTex(bImg.data, size, size, 1.4, 3, 3);
+  const steelNormalMap = heightToNormalTex(sImg.data, sSize, sSize, 1.3, 2, 2);
+  const leatherNormalMap = heightToNormalTex(lImg.data, sSize, sSize, 2.0, 2, 2);
+
+  const steelRoughnessMap = new THREE.CanvasTexture(rCanvas);
+  steelRoughnessMap.wrapS = THREE.RepeatWrapping;
+  steelRoughnessMap.wrapT = THREE.RepeatWrapping;
+  steelRoughnessMap.repeat.set(2, 2);
+  steelRoughnessMap.anisotropy = Math.min(8, Math.max(1, anisotropy));
+  steelRoughnessMap.needsUpdate = true;
+
+  return { colorMap, bumpMap, fleeceNormalMap, steelNormalMap, steelRoughnessMap, leatherNormalMap };
 }
 
 export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMaterialSet {
-  const { colorMap, bumpMap } = createBlackFleeceTextures(maxAnisotropy);
+  const {
+    colorMap,
+    bumpMap,
+    fleeceNormalMap,
+    steelNormalMap,
+    steelRoughnessMap,
+    leatherNormalMap,
+  } = createBlackFleeceTextures(maxAnisotropy);
 
-  const hoodieFabric = new THREE.MeshStandardMaterial({
+  const hoodieFabric = new THREE.MeshPhysicalMaterial({
     map: colorMap,
     bumpMap,
-    bumpScale: 0.018,
-    roughness: 0.92,
+    bumpScale: 0.014,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.9,
     metalness: 0.0,
+    sheen: 0.42,
+    sheenRoughness: 0.82,
+    sheenColor: new THREE.Color(0x52565e),
   });
 
   const hoodieRib = new THREE.MeshStandardMaterial({
@@ -5045,70 +5287,103 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     metalness: 0.0,
   });
 
-  const aleppoHoodieFabric = new THREE.MeshStandardMaterial({
+  const aleppoHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x2d3c34,
     bumpMap,
-    bumpScale: 0.022,
-    roughness: 0.88,
+    bumpScale: 0.015,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.86,
     metalness: 0.02,
+    sheen: 0.4,
+    sheenRoughness: 0.8,
+    sheenColor: new THREE.Color(0x4b6356),
   });
 
   const aleppoHoodieRib = new THREE.MeshStandardMaterial({
     color: 0x1a241f,
-    roughness: 0.92,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughness: 0.9,
     metalness: 0.0,
   });
 
-  const damascusRoyalHoodieFabric = new THREE.MeshStandardMaterial({
+  const damascusRoyalHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x61262c,
     bumpMap,
-    bumpScale: 0.02,
-    roughness: 0.84,
-    metalness: 0.04,
+    bumpScale: 0.015,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughness: 0.82,
+    metalness: 0.05,
+    sheen: 0.48,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xa64652),
   });
 
   const damascusRoyalHoodieRib = new THREE.MeshStandardMaterial({
     color: 0xb68b44,
-    roughness: 0.65,
-    metalness: 0.25,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.25, 0.25),
+    roughness: 0.52,
+    metalness: 0.42,
+    envMapIntensity: 1.25,
   });
 
-  const citadelWardenHoodieFabric = new THREE.MeshStandardMaterial({
+  const citadelWardenHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x2a3342,
     bumpMap,
-    bumpScale: 0.024,
-    roughness: 0.78,
-    metalness: 0.14,
+    bumpScale: 0.016,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.76,
+    metalness: 0.16,
+    sheen: 0.38,
+    sheenRoughness: 0.76,
+    sheenColor: new THREE.Color(0x526480),
   });
 
   const citadelWardenHoodieRib = new THREE.MeshStandardMaterial({
     color: 0xd4a359,
-    roughness: 0.35,
-    metalness: 0.72,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.3,
+    metalness: 0.78,
+    envMapIntensity: 1.45,
   });
 
-  const guardianHoodieFabric = new THREE.MeshStandardMaterial({
+  const guardianHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x101319,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.026,
-    roughness: 0.8,
-    metalness: 0.12,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughness: 0.78,
+    metalness: 0.14,
+    sheen: 0.44,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0x3a485e),
   });
 
   const guardianHoodieRib = new THREE.MeshStandardMaterial({
     color: 0x0b0d12,
     bumpMap,
-    bumpScale: 0.03,
-    roughness: 0.86,
+    bumpScale: 0.02,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.84,
     metalness: 0.14,
   });
 
   const guardianHoodieSilver = new THREE.MeshStandardMaterial({
     color: 0xa5b4c7,
-    roughness: 0.24,
-    metalness: 0.88,
-    envMapIntensity: 1.5,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.8,
+    metalness: 0.9,
+    envMapIntensity: 1.65,
   });
 
   const guardianHoodieCyanGlow = new THREE.MeshStandardMaterial({
@@ -5120,20 +5395,27 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const guardianHunterFabric = new THREE.MeshStandardMaterial({
+  const guardianHunterFabric = new THREE.MeshPhysicalMaterial({
     color: 0x0e1118,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.026,
-    roughness: 0.78,
-    metalness: 0.14,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughness: 0.76,
+    metalness: 0.16,
+    sheen: 0.44,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0x364a6b),
   });
 
   const guardianHunterRib = new THREE.MeshStandardMaterial({
     color: 0x090b10,
     bumpMap,
-    bumpScale: 0.03,
-    roughness: 0.84,
+    bumpScale: 0.02,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.82,
     metalness: 0.15,
   });
 
@@ -5146,20 +5428,30 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const guardianSlayerBladeBlack = new THREE.MeshStandardMaterial({
+  const guardianSlayerBladeBlack = new THREE.MeshPhysicalMaterial({
     color: 0x101520,
-    roughness: 0.18,
-    metalness: 0.9,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.85,
+    metalness: 0.92,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.14,
     emissive: new THREE.Color(0x0d3f8f),
     emissiveIntensity: 0.55,
-    envMapIntensity: 1.7,
+    envMapIntensity: 1.75,
   });
 
-  const guardianSlayerSilverEdge = new THREE.MeshStandardMaterial({
+  const guardianSlayerSilverEdge = new THREE.MeshPhysicalMaterial({
     color: 0xd0dceb,
-    roughness: 0.14,
-    metalness: 0.95,
-    envMapIntensity: 1.85,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.72,
+    metalness: 0.96,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.9,
   });
 
   const guardianSlayerBlueGlow = new THREE.MeshStandardMaterial({
@@ -5171,13 +5463,18 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const brooksBladeObsidian = new THREE.MeshStandardMaterial({
+  const brooksBladeObsidian = new THREE.MeshPhysicalMaterial({
     color: 0x1e1312,
-    roughness: 0.2,
-    metalness: 0.88,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.82,
+    metalness: 0.9,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.15,
     emissive: new THREE.Color(0x7a1a05),
     emissiveIntensity: 0.72,
-    envMapIntensity: 1.75,
+    envMapIntensity: 1.8,
   });
 
   const brooksFireCore = new THREE.MeshStandardMaterial({
@@ -5211,20 +5508,27 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     envMapIntensity: 1.65,
   });
 
-  const proHoodieFabric = new THREE.MeshStandardMaterial({
+  const proHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x161214,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.026,
-    roughness: 0.78,
-    metalness: 0.14,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughness: 0.76,
+    metalness: 0.16,
+    sheen: 0.44,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0x523228),
   });
 
   const proHoodieRib = new THREE.MeshStandardMaterial({
     color: 0x2c140e,
     bumpMap,
-    bumpScale: 0.028,
-    roughness: 0.84,
+    bumpScale: 0.02,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.82,
     metalness: 0.12,
   });
 
@@ -5239,18 +5543,25 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
 
   const proHoodieGoldTrim = new THREE.MeshStandardMaterial({
     color: 0xffbe55,
-    roughness: 0.22,
-    metalness: 0.9,
-    envMapIntensity: 1.7,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.2,
+    metalness: 0.92,
+    envMapIntensity: 1.75,
   });
 
-  const darknessBladeObsidian = new THREE.MeshStandardMaterial({
+  const darknessBladeObsidian = new THREE.MeshPhysicalMaterial({
     color: 0x09080d,
-    roughness: 0.16,
-    metalness: 0.92,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.75,
+    metalness: 0.94,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.1,
     emissive: new THREE.Color(0x3a0728),
     emissiveIntensity: 0.72,
-    envMapIntensity: 1.8,
+    envMapIntensity: 1.9,
   });
 
   const darknessFlameRed = new THREE.MeshStandardMaterial({
@@ -5279,13 +5590,18 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const darknessHoodieFabric = new THREE.MeshStandardMaterial({
+  const darknessHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x0b0812,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.028,
-    roughness: 0.76,
-    metalness: 0.18,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughness: 0.74,
+    metalness: 0.2,
+    sheen: 0.46,
+    sheenRoughness: 0.7,
+    sheenColor: new THREE.Color(0x4c1d95),
     emissive: new THREE.Color(0x1f0a36),
     emissiveIntensity: 0.35,
   });
@@ -5293,9 +5609,11 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
   const darknessHoodieRib = new THREE.MeshStandardMaterial({
     color: 0x160922,
     bumpMap,
-    bumpScale: 0.03,
-    roughness: 0.82,
-    metalness: 0.14,
+    bumpScale: 0.02,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.8,
+    metalness: 0.16,
   });
 
   const darknessHoodiePurpleTrim = new THREE.MeshStandardMaterial({
@@ -5315,47 +5633,69 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
 
   const bladeSteel = new THREE.MeshStandardMaterial({
     color: 0xc9ced4,
-    roughness: 0.24,
-    metalness: 0.9,
-    envMapIntensity: 1.4,
-  });
-
-  const damascusBladeSteel = new THREE.MeshStandardMaterial({
-    color: 0x9cd2df,
-    roughness: 0.16,
-    metalness: 0.94,
-    envMapIntensity: 1.7,
-  });
-
-  const citadelBladeGold = new THREE.MeshStandardMaterial({
-    color: 0xf2d18c,
-    roughness: 0.18,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.9,
     metalness: 0.92,
-    envMapIntensity: 1.8,
+    envMapIntensity: 1.55,
+  });
+
+  const damascusBladeSteel = new THREE.MeshPhysicalMaterial({
+    color: 0x9cd2df,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.78,
+    metalness: 0.95,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.85,
+  });
+
+  const citadelBladeGold = new THREE.MeshPhysicalMaterial({
+    color: 0xf2d18c,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.76,
+    metalness: 0.94,
+    clearcoat: 0.4,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.85,
   });
 
   const guardianBladeSilver = new THREE.MeshStandardMaterial({
     color: 0x455366,
-    roughness: 0.15,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.78,
     metalness: 0.95,
     emissive: new THREE.Color(0x0b3a4a),
     emissiveIntensity: 0.45,
-    envMapIntensity: 1.8,
+    envMapIntensity: 1.85,
   });
 
   const sasukeBladeSteel = new THREE.MeshStandardMaterial({
     color: 0xdce4ee,
-    roughness: 0.14,
-    metalness: 0.95,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.26, 0.26),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.72,
+    metalness: 0.96,
     emissive: new THREE.Color(0x0a2540),
     emissiveIntensity: 0.25,
-    envMapIntensity: 1.8,
+    envMapIntensity: 1.9,
   });
 
   const sasukeObsidianMat = new THREE.MeshStandardMaterial({
     color: 0x15171d,
-    roughness: 0.48,
-    metalness: 0.35,
+    normalMap: leatherNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.46,
+    metalness: 0.38,
+    envMapIntensity: 1.25,
   });
 
   const sasukeChidoriGlow = new THREE.MeshStandardMaterial({
@@ -5367,11 +5707,16 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const katanaEdgeSteel = new THREE.MeshStandardMaterial({
+  const katanaEdgeSteel = new THREE.MeshPhysicalMaterial({
     color: 0xe6edf6,
-    roughness: 0.13,
-    metalness: 0.96,
-    envMapIntensity: 1.9,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.68,
+    metalness: 0.97,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.95,
   });
 
   const infinityCyanGlow = new THREE.MeshStandardMaterial({
@@ -5403,33 +5748,49 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
 
   const ironChainSteel = new THREE.MeshStandardMaterial({
     color: 0x3b4250,
-    roughness: 0.34,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: steelRoughnessMap,
+    roughness: 1.0,
     metalness: 0.9,
-    envMapIntensity: 1.5,
+    envMapIntensity: 1.55,
   });
 
   const guardSteel = new THREE.MeshStandardMaterial({
     color: 0x676b70,
-    roughness: 0.42,
-    metalness: 0.84,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.38,
+    metalness: 0.86,
+    envMapIntensity: 1.35,
   });
 
   const guardBrass = new THREE.MeshStandardMaterial({
     color: 0xd4a348,
-    roughness: 0.25,
-    metalness: 0.9,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.22,
+    metalness: 0.92,
+    envMapIntensity: 1.55,
   });
 
   const gripLeather = new THREE.MeshStandardMaterial({
     color: 0x3b271c,
-    roughness: 0.72,
+    normalMap: leatherNormalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.68,
     metalness: 0.05,
+    envMapIntensity: 0.95,
   });
 
   const warBossIronMat = new THREE.MeshStandardMaterial({
     color: 0x16171c,
-    roughness: 0.34,
-    metalness: 0.86,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.95,
+    metalness: 0.88,
+    envMapIntensity: 1.45,
   });
   const warBossLavaGlow = new THREE.MeshStandardMaterial({
     color: 0xff6a1a,
@@ -5453,27 +5814,40 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const katanaHoodieFabric = new THREE.MeshStandardMaterial({
+  const katanaHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x162231,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.024,
-    roughness: 0.78,
+    bumpScale: 0.016,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughness: 0.76,
     metalness: 0.16,
+    sheen: 0.42,
+    sheenRoughness: 0.74,
+    sheenColor: new THREE.Color(0x3b597d),
   });
   const katanaHoodieRib = new THREE.MeshStandardMaterial({
     color: 0xd4a348,
-    roughness: 0.4,
-    metalness: 0.68,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.25, 0.25),
+    roughness: 0.34,
+    metalness: 0.74,
+    envMapIntensity: 1.45,
   });
 
-  const shadowHoodieFabric = new THREE.MeshStandardMaterial({
+  const shadowHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x171024,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.026,
-    roughness: 0.78,
-    metalness: 0.15,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.76,
+    metalness: 0.16,
+    sheen: 0.45,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0x6b21a8),
     emissive: new THREE.Color(0x280d4a),
     emissiveIntensity: 0.25,
   });
@@ -5481,17 +5855,22 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     color: 0xa855f7,
     emissive: new THREE.Color(0x7e22ce),
     emissiveIntensity: 0.85,
-    roughness: 0.3,
-    metalness: 0.25,
+    roughness: 0.28,
+    metalness: 0.28,
   });
 
-  const darknessGatedHoodieFabric = new THREE.MeshStandardMaterial({
+  const darknessGatedHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x130a0f,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.026,
-    roughness: 0.76,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.74,
     metalness: 0.18,
+    sheen: 0.44,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0x881337),
     emissive: new THREE.Color(0x3b0714),
     emissiveIntensity: 0.3,
   });
@@ -5499,17 +5878,22 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     color: 0xe11d48,
     emissive: new THREE.Color(0xbe123c),
     emissiveIntensity: 1.0,
-    roughness: 0.26,
-    metalness: 0.2,
+    roughness: 0.24,
+    metalness: 0.22,
   });
 
-  const infinityHoodieFabric = new THREE.MeshStandardMaterial({
+  const infinityHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x0c2130,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.024,
-    roughness: 0.7,
+    bumpScale: 0.016,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughness: 0.68,
     metalness: 0.24,
+    sheen: 0.44,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(0x0e7490),
     emissive: new THREE.Color(0x064e63),
     emissiveIntensity: 0.35,
   });
@@ -5526,23 +5910,35 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     color: 0x252b36,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.03,
-    roughness: 0.56,
-    metalness: 0.52,
+    bumpScale: 0.02,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.9,
+    metalness: 0.58,
+    envMapIntensity: 1.35,
   });
   const ironChainHoodieRib = new THREE.MeshStandardMaterial({
     color: 0x94a3b8,
-    roughness: 0.26,
-    metalness: 0.86,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.24,
+    metalness: 0.88,
+    envMapIntensity: 1.55,
   });
 
-  const dimensionHoodieFabric = new THREE.MeshStandardMaterial({
+  const dimensionHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x100b26,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.026,
-    roughness: 0.7,
+    bumpScale: 0.018,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.68,
     metalness: 0.25,
+    sheen: 0.48,
+    sheenRoughness: 0.66,
+    sheenColor: new THREE.Color(0x9d174d),
     emissive: new THREE.Color(0x2a0f4d),
     emissiveIntensity: 0.42,
   });
@@ -5555,13 +5951,18 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const tojiHoodieFabric = new THREE.MeshStandardMaterial({
+  const tojiHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x0f1117,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.024,
+    bumpScale: 0.016,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
     roughness: 0.72,
     metalness: 0.16,
+    sheen: 0.38,
+    sheenRoughness: 0.74,
+    sheenColor: new THREE.Color(0x3f2234),
     emissive: new THREE.Color(0x1f070c),
     emissiveIntensity: 0.25,
   });
@@ -5569,16 +5970,21 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     color: 0x2a1426,
     emissive: new THREE.Color(0xe11d48),
     emissiveIntensity: 0.65,
-    roughness: 0.35,
-    metalness: 0.3,
+    roughness: 0.32,
+    metalness: 0.32,
   });
-  const gojoOutfitFabric = new THREE.MeshStandardMaterial({
+  const gojoOutfitFabric = new THREE.MeshPhysicalMaterial({
     color: 0x14161b,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.02,
-    roughness: 0.62,
+    bumpScale: 0.015,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.6,
     metalness: 0.14,
+    sheen: 0.4,
+    sheenRoughness: 0.7,
+    sheenColor: new THREE.Color(0x2b4569),
     emissive: new THREE.Color(0x0c1b33),
     emissiveIntensity: 0.25,
   });
@@ -5586,16 +5992,21 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     color: 0xd0d6df,
     emissive: new THREE.Color(0x38bdf8),
     emissiveIntensity: 0.52,
-    roughness: 0.42,
-    metalness: 0.18,
+    roughness: 0.4,
+    metalness: 0.2,
   });
-  const tojiSpearSteel = new THREE.MeshStandardMaterial({
+  const tojiSpearSteel = new THREE.MeshPhysicalMaterial({
     color: 0xc2cddb,
-    roughness: 0.18,
-    metalness: 0.94,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.72,
+    metalness: 0.96,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.1,
     emissive: new THREE.Color(0x0c2438),
     emissiveIntensity: 0.32,
-    envMapIntensity: 1.85,
+    envMapIntensity: 1.9,
   });
   const tojiSpearSlotGlow = new THREE.MeshStandardMaterial({
     color: 0x67e8f9,
@@ -5606,13 +6017,18 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const elementalBladeSteel = new THREE.MeshStandardMaterial({
+  const elementalBladeSteel = new THREE.MeshPhysicalMaterial({
     color: 0x16293d,
-    roughness: 0.22,
-    metalness: 0.9,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.78,
+    metalness: 0.92,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.12,
     emissive: new THREE.Color(0x0b3b54),
     emissiveIntensity: 0.42,
-    envMapIntensity: 1.8,
+    envMapIntensity: 1.85,
   });
 
   const elementalWaterGlow = new THREE.MeshStandardMaterial({
@@ -5633,13 +6049,18 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const muzanObsidianSteel = new THREE.MeshStandardMaterial({
+  const muzanObsidianSteel = new THREE.MeshPhysicalMaterial({
     color: 0x160a10,
-    roughness: 0.2,
-    metalness: 0.92,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughnessMap: steelRoughnessMap,
+    roughness: 0.76,
+    metalness: 0.94,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.1,
     emissive: new THREE.Color(0x3b0714),
     emissiveIntensity: 0.45,
-    envMapIntensity: 1.85,
+    envMapIntensity: 1.9,
   });
 
   const muzanCrimsonBladeGlow = new THREE.MeshStandardMaterial({
@@ -5653,10 +6074,13 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
 
   const totsukaGourdGold = new THREE.MeshStandardMaterial({
     color: 0xd9a451,
-    roughness: 0.28,
-    metalness: 0.72,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.24,
+    metalness: 0.78,
     emissive: new THREE.Color(0x5c2308),
     emissiveIntensity: 0.35,
+    envMapIntensity: 1.5,
   });
 
   const totsukaFlameBlade = new THREE.MeshStandardMaterial({
@@ -5679,27 +6103,39 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     toneMapped: false,
   });
 
-  const weakEHoodieFabric = new THREE.MeshStandardMaterial({
+  const weakEHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x3b424c,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.018,
-    roughness: 0.94,
+    bumpScale: 0.015,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.92,
     metalness: 0.0,
+    sheen: 0.3,
+    sheenRoughness: 0.85,
+    sheenColor: new THREE.Color(0x606875),
   });
   const weakEHoodieRib = new THREE.MeshStandardMaterial({
     color: 0x262b32,
-    roughness: 0.95,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.94,
     metalness: 0.0,
   });
 
-  const royalExclusiveHoodieFabric = new THREE.MeshStandardMaterial({
+  const royalExclusiveHoodieFabric = new THREE.MeshPhysicalMaterial({
     color: 0x1b0f2e,
     map: colorMap,
     bumpMap,
-    bumpScale: 0.025,
-    roughness: 0.68,
-    metalness: 0.22,
+    bumpScale: 0.016,
+    normalMap: fleeceNormalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.66,
+    metalness: 0.24,
+    sheen: 0.48,
+    sheenRoughness: 0.66,
+    sheenColor: new THREE.Color(0x6d28d9),
     emissive: new THREE.Color(0x3b0764),
     emissiveIntensity: 0.45,
   });
@@ -5707,15 +6143,19 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     color: 0xd97706,
     emissive: new THREE.Color(0x92400e),
     emissiveIntensity: 0.45,
-    roughness: 0.28,
-    metalness: 0.78,
+    roughness: 0.26,
+    metalness: 0.82,
+    envMapIntensity: 1.5,
   });
   const royalExclusiveGoldTrim = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
+    normalMap: steelNormalMap,
+    normalScale: new THREE.Vector2(0.25, 0.25),
     emissive: new THREE.Color(0xd97706),
     emissiveIntensity: 1.15,
-    roughness: 0.2,
-    metalness: 0.9,
+    roughness: 0.18,
+    metalness: 0.92,
+    envMapIntensity: 1.75,
   });
 
   return {
@@ -5805,6 +6245,10 @@ export function createEquipmentMaterials(maxAnisotropy: number): EquipmentMateri
     dispose: () => {
       colorMap.dispose();
       bumpMap.dispose();
+      fleeceNormalMap.dispose();
+      steelNormalMap.dispose();
+      steelRoughnessMap.dispose();
+      leatherNormalMap.dispose();
       hoodieFabric.dispose();
       hoodieRib.dispose();
       hoodieCord.dispose();
@@ -7358,7 +7802,8 @@ export function createSwordModelById(
   if (
     swordId === CITADEL_SSS_SOVEREIGN_SWORD_ID ||
     swordId === CITADEL_TITAN_CLEAVER_ID ||
-    swordId === CITADEL_FOUNDING_GREATSWORD_ID
+    swordId === CITADEL_FOUNDING_GREATSWORD_ID ||
+    swordId === CITADEL_ECLIPSE_SOVEREIGN_SWORD_ID
   ) {
     const sovereign = new THREE.Group();
     const grip = new THREE.Mesh(

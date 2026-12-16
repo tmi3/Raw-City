@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ProceduralTextureSet } from './textures';
 
 interface SparkParticle {
   mesh: THREE.Mesh;
@@ -134,7 +135,7 @@ export class CombatVfxSystem {
   private ambientSkipTick = 0;
   private hasActivePoolFx = false;
 
-  constructor() {
+  constructor(textures?: ProceduralTextureSet) {
     const sparkGeo = new THREE.OctahedronGeometry(0.048, 0);
     this.geometries.push(sparkGeo);
 
@@ -143,7 +144,9 @@ export class CombatVfxSystem {
         color: 0xffcf70,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(mat);
       const mesh = new THREE.Mesh(sparkGeo, mat);
@@ -168,7 +171,9 @@ export class CombatVfxSystem {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(mat);
       const mesh = new THREE.Mesh(arcGeo, mat);
@@ -193,7 +198,9 @@ export class CombatVfxSystem {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(mat);
       const mesh = new THREE.Mesh(ringGeo, mat);
@@ -219,7 +226,9 @@ export class CombatVfxSystem {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(mat);
       const mesh = new THREE.Mesh(lanceGeo, mat);
@@ -242,7 +251,9 @@ export class CombatVfxSystem {
         color: b % 2 === 0 ? 0x4ae8ff : 0xd4f8ff,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(mat);
       const segments: THREE.Mesh[] = [];
@@ -293,7 +304,9 @@ export class CombatVfxSystem {
         color: 0xf4f8ff,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(mat);
       const mesh = new THREE.Mesh(streakGeo, mat);
@@ -334,11 +347,14 @@ export class CombatVfxSystem {
     moteGeo.setAttribute('position', this.ambientPosAttr);
     this.geometries.push(moteGeo);
     const moteMat = new THREE.PointsMaterial({
+      map: textures?.vfxGlowSoft ?? textures?.auraParticleMap ?? null,
       color: 0xffefc9,
-      size: 0.085,
+      size: textures?.vfxGlowSoft ? 0.13 : 0.085,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.48,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
     this.materials.push(moteMat);
     this.ambientPoints = new THREE.Points(moteGeo, moteMat);
@@ -351,7 +367,10 @@ export class CombatVfxSystem {
     for (let i = 0; i < 44; i++) {
       const mat = new THREE.MeshStandardMaterial({
         color: i % 3 === 0 ? 0x3b3f4a : i % 3 === 1 ? 0x262932 : 0x4b4844,
-        roughness: 0.9,
+        normalMap: textures?.cobbleNormal ?? null,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughnessMap: textures?.cobbleRoughness ?? null,
+        roughness: 0.88,
         metalness: 0.08,
         transparent: true,
         opacity: 1,
@@ -385,7 +404,9 @@ export class CombatVfxSystem {
         color: i % 3 === 0 ? 0x3b82f6 : i % 3 === 1 ? 0x6d28d9 : 0x090b16,
         transparent: true,
         opacity: 0,
+        blending: i % 3 === 2 ? THREE.NormalBlending : THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: i % 3 === 2,
       });
       this.materials.push(mat);
       const mesh = new THREE.Mesh(tendrilGeo, mat);
@@ -413,21 +434,27 @@ export class CombatVfxSystem {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       const leftMat = new THREE.MeshBasicMaterial({
         color: 0x22d3ee,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       const rightMat = new THREE.MeshBasicMaterial({
         color: 0xe879f9,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       this.materials.push(riftMat, leftMat, rightMat);
       const riftPlane = new THREE.Mesh(riftPlaneGeo, riftMat);

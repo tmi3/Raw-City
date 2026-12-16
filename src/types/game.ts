@@ -1944,7 +1944,9 @@ export interface BossRewardDropEntry {
 }
 
 export interface BossVictoryRewards {
-  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo' | 'itachi-boss';
+  bossId?: 'founding-titan' | 'darkness-king' | 'sasuke-boss' | 'astral-titan' | 'ragna-boss' | 'toji-boss' | 'elemental-monster' | 'muzan-guard' | 'k-plus-boss' | 'm-rank-gojo' | 'itachi-boss' | 'citadel-floor-clear' | 'citadel-boss-50';
+  floorNumber?: number;
+  isCitadelBoss?: boolean;
   isFirstClear: boolean;
   titleAr?: string;
   accentTheme?: 'cyan' | 'purple' | 'crimson';
@@ -2198,7 +2200,8 @@ export type CitadelMonsterArchetype =
   | 'abyss-seraph'
   | 'void-colossus'
   | 'storm-assassin'
-  | 'founding-titan-40';
+  | 'founding-titan-40'
+  | 'nocturne-lord-50';
 
 export interface CitadelDropEntry {
   itemId: string;
@@ -2207,11 +2210,36 @@ export interface CitadelDropEntry {
   maxQty?: number;
 }
 
+export interface CitadelFloorClearBonus {
+  coins: number;
+  xp: number;
+  shadowShards: number;
+  guaranteedChestId?: string;
+  rareChestId?: string;
+  rareChestChance?: number;
+  rareMaterialId?: string;
+  rareMaterialQty?: number;
+  rareWeaponId?: string;
+  rareWeaponChance?: number;
+}
+
 export interface CitadelUpgradesState {
   skillLevel: number;
   cooldownLevel: number;
   skillDamageBonusPct: number;
   cooldownReductionPct: number;
+}
+
+export interface CitadelFloorMobVariant {
+  sourceEnemyId: string;
+  archetype: CitadelMonsterArchetype;
+  nameAr: string;
+  nameEn: string;
+  rank: CitadelRank;
+  hp: number;
+  rawDamage: number;
+  speed: number;
+  accentHex: number;
 }
 
 export interface CitadelFloorConfig {
@@ -2230,6 +2258,7 @@ export interface CitadelFloorConfig {
   sourceEnemyId: string;
   monsterArchetype?: CitadelMonsterArchetype;
   monsterAiTier?: number;
+  floorMobs?: CitadelFloorMobVariant[];
   accentHex: number;
   coinDropPerKill: number;
   xpDropPerKill: number;
@@ -2240,6 +2269,7 @@ export interface CitadelFloorConfig {
   bossSwordDropId?: string;
   bossSwordDropChance?: number;
   bossExclusiveChestId?: string;
+  floorClearBonus?: CitadelFloorClearBonus;
   secret: CitadelSecretRewardSpec;
   challenges?: CitadelChallengeSpec[];
   traps?: CitadelTrapSpec[];

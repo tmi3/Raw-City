@@ -175,20 +175,26 @@ export function createGojoRig(): GojoRig {
   );
 
   const shirtMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x14161b,
-      roughness: 0.68,
+      roughness: 0.64,
       metalness: 0.14,
+      sheen: 0.35,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color(0x475569),
       emissive: new THREE.Color(0x050814),
       emissiveIntensity: 0.12,
     }),
   );
 
   const hakamaMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xd0d5de,
-      roughness: 0.78,
+      roughness: 0.74,
       metalness: 0.04,
+      sheen: 0.32,
+      sheenRoughness: 0.8,
+      sheenColor: new THREE.Color(0xf1f5f9),
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }),
@@ -197,35 +203,41 @@ export function createGojoRig(): GojoRig {
   const sashMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x101218,
-      roughness: 0.66,
+      roughness: 0.62,
       metalness: 0.12,
     }),
   );
 
   const shoeMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x16181f,
-      roughness: 0.52,
+      roughness: 0.42,
       metalness: 0.16,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.36,
     }),
   );
 
   const scleraMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xf8fafc,
-      roughness: 0.24,
+      roughness: 0.14,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.06,
       emissive: new THREE.Color(0xbfe8ff),
       emissiveIntensity: 0.28,
     }),
   );
 
   const eyeIrisMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: sixEyesTex,
       emissiveMap: sixEyesTex,
       emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 1.75,
-      roughness: 0.12,
+      emissiveIntensity: 1.85,
+      roughness: 0.1,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.05,
       toneMapped: false,
     }),
   );

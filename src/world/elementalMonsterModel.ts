@@ -67,33 +67,41 @@ export function createElementalMonsterRig(): ElementalMonsterRig {
     }),
   );
   const stormMetalMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x4b5568,
-      roughness: 0.26,
-      metalness: 0.86,
+      roughness: 0.22,
+      metalness: 0.9,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 1.45,
     }),
   );
   const waterCoreMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x0ea5e9,
       emissive: new THREE.Color(0x22d3ee),
-      emissiveIntensity: 1.75,
-      roughness: 0.14,
+      emissiveIntensity: 1.85,
+      roughness: 0.08,
       metalness: 0.18,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.55,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       toneMapped: false,
     }),
   );
   const waterStreamMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x38bdf8,
       emissive: new THREE.Color(0x0284c7),
-      emissiveIntensity: 1.35,
-      roughness: 0.18,
+      emissiveIntensity: 1.4,
+      roughness: 0.12,
       metalness: 0.1,
+      clearcoat: 0.75,
+      clearcoatRoughness: 0.1,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.84,
       toneMapped: false,
     }),
   );

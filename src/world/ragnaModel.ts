@@ -40,10 +40,13 @@ export function createRagnaWeaponMesh(
   const weapon = new THREE.Group();
 
   const obsidianMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x111018,
-      roughness: 0.36,
-      metalness: 0.84,
+      roughness: 0.3,
+      metalness: 0.88,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.45,
       emissive: new THREE.Color(0x1a0308),
       emissiveIntensity: 0.3,
     }),
@@ -52,8 +55,8 @@ export function createRagnaWeaponMesh(
     new THREE.MeshStandardMaterial({
       color: 0xff2a4b,
       emissive: new THREE.Color(0xe11d48),
-      emissiveIntensity: 2.5,
-      roughness: 0.16,
+      emissiveIntensity: 2.55,
+      roughness: 0.14,
       metalness: 0.4,
       toneMapped: false,
     }),
@@ -61,15 +64,16 @@ export function createRagnaWeaponMesh(
   const ironChainMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x525866,
-      roughness: 0.35,
-      metalness: 0.92,
+      roughness: 0.28,
+      metalness: 0.94,
+      envMapIntensity: 1.5,
     }),
   );
   const gripMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x0d090f,
-      roughness: 0.85,
-      metalness: 0.12,
+      roughness: 0.78,
+      metalness: 0.14,
     }),
   );
 
@@ -238,37 +242,43 @@ export function createRagnaRig(options?: { variant?: RagnaRigVariant }): RagnaRi
     }),
   );
   const obsidianArmorMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x131218,
-      roughness: 0.36,
-      metalness: 0.82,
+      roughness: 0.3,
+      metalness: 0.86,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.45,
       emissive: new THREE.Color(0x1f050c),
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.24,
     }),
   );
   const darkPlateMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x1e1b24,
-      roughness: 0.42,
-      metalness: 0.72,
+      roughness: 0.36,
+      metalness: 0.78,
+      envMapIntensity: 1.3,
     }),
   );
   const silverHairMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0xe5e7eb,
-      roughness: 0.28,
-      metalness: 0.55,
+      roughness: 0.24,
+      metalness: 0.58,
       emissive: new THREE.Color(0x64748b),
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.38,
+      envMapIntensity: 1.35,
     }),
   );
   const chainMat = regMat(
     new THREE.MeshStandardMaterial({
       color: 0x5c6475,
-      roughness: 0.32,
-      metalness: 0.92,
+      roughness: 0.26,
+      metalness: 0.94,
       emissive: new THREE.Color(0x1e293b),
-      emissiveIntensity: 0.2,
+      emissiveIntensity: 0.22,
+      envMapIntensity: 1.5,
     }),
   );
   const glowMat = regMat(
@@ -281,12 +291,15 @@ export function createRagnaRig(options?: { variant?: RagnaRigVariant }): RagnaRi
     }),
   );
   const hornMat = regMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x09060b,
-      roughness: 0.3,
-      metalness: 0.5,
+      roughness: 0.24,
+      metalness: 0.54,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 1.35,
       emissive: new THREE.Color(0x7f1d1d),
-      emissiveIntensity: 0.3,
+      emissiveIntensity: 0.32,
     }),
   );
 

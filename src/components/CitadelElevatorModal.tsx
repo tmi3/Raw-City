@@ -46,6 +46,8 @@ const RANK_BADGE_COLORS: Record<string, string> = {
   'K+': 'bg-gradient-to-l from-[#881337] via-[#4c1d95] to-[#b45309] text-[#fef08a] border-[#fbbf24]/85',
   M: 'bg-gradient-to-l from-[#450a0a] via-[#7f1d1d] to-[#701a75] text-[#fef08a] border-[#facc15] shadow-[0_0_14px_rgba(244,63,94,0.5)]',
   'M+': 'bg-gradient-to-l from-[#450a0a] via-[#991b1b] to-[#581c87] text-[#fef08a] border-[#facc15] shadow-[0_0_16px_rgba(250,204,21,0.55)]',
+  'M++': 'bg-gradient-to-l from-[#7f1d1d] via-[#b45309] to-[#4c1d95] text-[#fef3c7] border-[#fbbf24] shadow-[0_0_16px_rgba(251,191,36,0.55)]',
+  N: 'bg-gradient-to-l from-[#083344] via-[#0e7490] to-[#3b0764] text-[#cffafe] border-[#22d3ee] shadow-[0_0_18px_rgba(34,211,238,0.58)]',
 };
 
 export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
@@ -57,6 +59,7 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
   const boss10Defeated = citadel.defeatedBossFloors.includes(10);
   const boss20Defeated = citadel.defeatedBossFloors.includes(20);
   const boss30Defeated = citadel.defeatedBossFloors.includes(30);
+  const boss40Defeated = citadel.defeatedBossFloors.includes(40);
   const implementedBrackets = CITADEL_100_FLOOR_BRACKETS.filter((b) => b.implemented);
   const plannedBrackets = CITADEL_100_FLOOR_BRACKETS.filter((b) => !b.implemented);
 
@@ -70,13 +73,15 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
 
     const lockReason = !citadel.entryUnlocked
       ? `يتطلب رتبة ${CITADEL_MIN_PLAYER_RANK}`
-      : cfg.floor >= 31 && !boss30Defeated
-        ? 'اهزم زعيم الطابق 30 (ساسكي)'
-        : cfg.floor >= 21 && !boss20Defeated
-          ? 'اهزم زعيم الطابق 20 (أزرائيل)'
-          : cfg.floor >= 11 && !boss10Defeated
-            ? 'اهزم زعيم الطابق 10'
-            : `أكمل الطابق ${cfg.floor - 1}`;
+      : cfg.floor >= 41 && !boss40Defeated
+        ? 'اهزم زعيم الطابق 40 (العملاق المؤسس)'
+        : cfg.floor >= 31 && !boss30Defeated
+          ? 'اهزم زعيم الطابق 30 (ساسكي)'
+          : cfg.floor >= 21 && !boss20Defeated
+            ? 'اهزم زعيم الطابق 20 (أزرائيل)'
+            : cfg.floor >= 11 && !boss10Defeated
+              ? 'اهزم زعيم الطابق 10'
+              : `أكمل الطابق ${cfg.floor - 1}`;
 
     return (
       <button
@@ -145,6 +150,11 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
           </span>
           {!unlocked ? (
             <span className="text-[#94a3b8] truncate">{lockReason}</span>
+          ) : cfg.floor === 50 ? (
+            <span className="text-[#67e8f9] font-bold flex items-center gap-0.5 truncate">
+              <Crown className="w-3 h-3 text-[#facc15] shrink-0" />
+              250M HP · ظل 10M
+            </span>
           ) : cfg.floor === 40 ? (
             <span className="text-[#fda4af] font-bold flex items-center gap-0.5 truncate">
               <Crown className="w-3 h-3 text-[#facc15] shrink-0" />
@@ -315,7 +325,8 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
             const bracketLocked =
               (bracket.bracketIndex === 2 && !boss10Defeated) ||
               (bracket.bracketIndex === 3 && !boss20Defeated) ||
-              (bracket.bracketIndex === 4 && !boss30Defeated);
+              (bracket.bracketIndex === 4 && !boss30Defeated) ||
+              (bracket.bracketIndex === 5 && !boss40Defeated);
 
             return (
               <section key={bracket.bracketIndex} className="flex flex-col gap-3">
@@ -342,11 +353,13 @@ export const CitadelElevatorModal: React.FC<CitadelElevatorModalProps> = ({
                       </span>
                     ) : bracketLocked ? (
                       <span className="px-2 py-0.5 rounded bg-[#2b0912] border border-[#f43f5e]/50 text-[#fda4af] font-bold">
-                        {bracket.bracketIndex === 4
-                          ? 'مغلق حتى هزيمة ساسكي (ط 30)'
-                          : bracket.bracketIndex === 3
-                            ? 'مغلق حتى هزيمة أزرائيل (ط 20)'
-                            : 'مغلق حتى هزيمة فالغور (ط 10)'}
+                        {bracket.bracketIndex === 5
+                          ? 'مغلق حتى هزيمة العملاق المؤسس (ط 40)'
+                          : bracket.bracketIndex === 4
+                            ? 'مغلق حتى هزيمة ساسكي (ط 30)'
+                            : bracket.bracketIndex === 3
+                              ? 'مغلق حتى هزيمة أزرائيل (ط 20)'
+                              : 'مغلق حتى هزيمة فالغور (ط 10)'}
                       </span>
                     ) : null}
                   </div>

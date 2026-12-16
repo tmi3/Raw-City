@@ -445,14 +445,17 @@ export function buildAstralTitanRig(options?: {
 
   // Core PBR Materials (identical visual fidelity between Astral Titan boss and extracted shadow)
   const obsidianArmorMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x120d1d,
       map: armorTex.map,
       emissive: new THREE.Color(0x8b5cf6),
       emissiveMap: armorTex.emissiveMap,
-      emissiveIntensity: 1.05,
-      roughness: 0.34,
-      metalness: 0.78,
+      emissiveIntensity: 1.1,
+      roughness: 0.3,
+      metalness: 0.82,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.4,
       transparent: false,
       opacity: 1.0,
     }),
@@ -461,32 +464,39 @@ export function buildAstralTitanRig(options?: {
   const darkUnderArmorMat = regM(
     new THREE.MeshStandardMaterial({
       color: 0x09060f,
-      roughness: 0.72,
-      metalness: 0.25,
+      roughness: 0.66,
+      metalness: 0.3,
+      envMapIntensity: 1.15,
       transparent: false,
       opacity: 1.0,
     }),
   );
 
   const violetTrimMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x4c1d95,
       emissive: new THREE.Color(0x5b21b6),
-      emissiveIntensity: 0.65,
-      roughness: 0.22,
-      metalness: 0.88,
+      emissiveIntensity: 0.68,
+      roughness: 0.2,
+      metalness: 0.9,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.5,
       transparent: false,
       opacity: 1.0,
     }),
   );
 
   const cloakMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x0c0814,
       emissive: new THREE.Color(0x3b0764),
       emissiveIntensity: 0.32,
-      roughness: 0.88,
-      metalness: 0.08,
+      roughness: 0.82,
+      metalness: 0.1,
+      sheen: 0.55,
+      sheenRoughness: 0.52,
+      sheenColor: new THREE.Color(0x7c3aed),
       side: THREE.DoubleSide,
       transparent: false,
       opacity: 1.0,
@@ -520,12 +530,15 @@ export function buildAstralTitanRig(options?: {
   );
 
   const wingFeatherMat = regM(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x100b1b,
       emissive: new THREE.Color(0x6b21a8),
-      emissiveIntensity: 0.55,
-      roughness: 0.38,
-      metalness: 0.72,
+      emissiveIntensity: 0.58,
+      roughness: 0.32,
+      metalness: 0.78,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 1.4,
       transparent: false,
       opacity: 1.0,
     }),
